@@ -9,7 +9,9 @@ enum Truth {
     H_TAKE_ICE, H_HELD_DOOR, H_MATE_BRAKE, H_MATE_LADDER_BRAKE, H_CRATE_MATE, H_CRATE_HELD, H_CRATE_LYING, H_PLATE_SLIDE, H_WELD_FETCH, H_SAW_POST,
     H_LAY_FEET, H_JOIN3, H_CUT_JOIN, H_CUT2, H_PRESS2, H_BRIDGE_GATE, H_BRIDGE_SUNK, H_GATE_BRAKE, H_GATE_CRATE, H_LADDER_CATCH,
     H_CRATE_IN_GATE, H_PUSH2, H_DUCK, H_LAID_DOOR, H_BRIDGE_PUSH, H_BRIDGE_TURN, H_BRIDGE_PASS, H_CRATE_BRAKE, H_GLIDE_PUSH, H_PASS_GRIP,
-    H_CUT_FREE, H_WELD_WEIGHT, H_LAY_WEDGE_LEAVE, H_CRATE_STOPS_CRATE, H_CUT_BRIDGE, H_N
+    H_CUT_FREE, H_WELD_WEIGHT, H_LAY_WEDGE_LEAVE, H_CRATE_STOPS_CRATE, H_CUT_BRIDGE,
+    P_ANY, P_FERRY, P_FERRY_WATER, P_GLIDE, P_SLED, P_ON_PLATE, P_OFF_PLATE, P_IN_GATE, P_WELD, P_SHIFT_BRIDGE, P_NEW_BRIDGE, P_OFF_WATER, P_LOADED, P_SINK,   // try-out: only possible with g_tryPush
+    H_N
 };
 struct TruthInfo { const char* id; const char* says; };
 static const TruthInfo TRUTH[H_N] = {
@@ -48,6 +50,10 @@ static const TruthInfo TRUTH[H_N] = {
     { "leave the door ajar", "the ladder stays in the gate and you walk away without it" },
     { "crate stops a crate", "a crate stops another gliding crate" },
     { "bridge and goods", "one cut makes a bridge that stays and a piece that is already across" },
+    { "P push a ladder", "a lying ladder is pushed" }, { "P ferry", "the other man rides on a pushed ladder" }, { "P moving bridge", "the other man rides on a bridge that is pushed along the water" },
+    { "P ladder glides", "a pushed ladder glides over the ice" }, { "P sled", "the other man glides over the ice on a ladder" }, { "P onto a plate", "a ladder is pushed onto a plate" }, { "P off a plate", "a ladder is pushed off a plate" },
+    { "P into a gate", "a ladder is pushed into a gate" }, { "P weld by pushing", "two ladders are welded by pushing one" }, { "P shift the bridge", "a bridge is pushed along the water" }, { "P push out a bridge", "a ladder on land becomes a bridge by being pushed" },
+    { "P push a bridge ashore", "a bridge is pushed onto land" }, { "P carry the carrier", "the man who rides holds a ladder himself" }, { "P crate takes its place", "a crate pushes the bridge away and sinks where it was" },
 };
 
 // which job shows which: the self-test proves that it can't be done without
@@ -61,7 +67,7 @@ static bool canGet(const Board& b, const St& s, const bool* on, int k) { for (in
 
 // could this kind of move be it at all? (cheap)
 static bool maybe(int h, const Board& b, const St& s, int mv, const St& o) {
-    switch (h) {
+    if (h >= P_ANY) return g_tryPush && s.held && mv < 6; switch (h) {
     case H_TAKE_ICE: case H_BRIDGE_PASS: case H_PASS_GRIP: return mv == MV_LADDER && !s.held && s.held2 && o.held;
     case H_HELD_DOOR: return mv < 4 && !s.held && s.held2 && b.np; case H_LAID_DOOR: return mv < 4 && b.np;
     case H_MATE_BRAKE: case H_MATE_LADDER_BRAKE: case H_GATE_BRAKE: case H_CRATE_BRAKE: return mv < 4 && b.t[o.p] == T_ICE;
@@ -74,6 +80,9 @@ static bool maybe(int h, const Board& b, const St& s, int mv, const St& o) {
 }
 static bool isTruth(int h, const Board& b, const St& s, int mv) {   // s: before, p is the man who moves
     St o; if (mv >= MV_N || !stepSim(b, s, mv, o) || !maybe(h, b, s, mv, o)) return false; Info I; stepSim(b, s, mv, o, &I); int cut = 0, weld = 0; for (const Job& j : I.job) (j.weld ? weld : cut)++;
+    if (h >= P_ANY) { bool sank = false; for (const Seg& g : I.seg) sank |= g.sank; if (h == P_WELD) return weld && !I.shift.empty(); for (const Shift& g : I.shift) {
+        auto has = [&](int l, int i) { for (int j = 0; j < g.len; j++) if (l + j * g.st == i) return true; return false; }; auto wet = [&](const St& w, int l) { for (int j = 0; j < g.len; j++) { const int i = l + j * g.st; if (b.t[i] == T_WATER && !w.filled(b, i)) return true; } return false; }; auto tile = [&](int l, bool gate) { for (int j = 0; j < g.len; j++) { const int i = l + j * g.st; if ((gate ? b.t[i] == T_GATE : b.t[i] == T_FLOOR && b.ch[i] != 0) && !has(l == g.to ? g.from : g.to, i)) return true; } return false; };
+        if (h == P_ANY || (h == P_FERRY && g.rider) || (h == P_FERRY_WATER && g.rider && wet(s, g.from) && wet(o, g.to)) || (h == P_GLIDE && g.n > 1) || (h == P_SLED && g.n > 1 && g.rider) || (h == P_ON_PLATE && tile(g.to, false)) || (h == P_OFF_PLATE && tile(g.from, false)) || (h == P_IN_GATE && tile(g.to, true)) || (h == P_SHIFT_BRIDGE && wet(s, g.from) && wet(o, g.to)) || (h == P_NEW_BRIDGE && !wet(s, g.from) && wet(o, g.to)) || (h == P_OFF_WATER && wet(s, g.from) && !wet(o, g.to)) || (h == P_LOADED && g.load) || (h == P_SINK && sank && wet(s, g.from))) return true; } return false; }
     auto stop = [&](int& why, std::vector<int>& bad) { if (s.held != o.held || b.t[o.p] != T_ICE || o.lying(b, o.p) >= 0) return false; St q; Info K; if (stepSim(b, o, mv, q, &K)) return false; why = K.why; bad = K.bad; return true; }; int why = 0; std::vector<int> bad; const Now N(b, s, 0), M(b, o, 0);
     // the tiles ahead of a crate that has just come to rest on the ice
     auto ahead = [&](std::vector<int>& r) { r.clear(); int dx, dy; if (mv < 4) { dx = DX[mv]; dy = DY[mv]; } else { const int q = mv == MV_SLIDE_POS ? 1 : -1; dx = s.ax[s.held - 1] ? 0 : q; dy = s.ax[s.held - 1] ? q : 0; } for (const Seg& g : I.seg) { if (g.sank) continue; bool ice = true; const int st = b.bax[g.k] ? b.w : 1; for (int j = 0; j < b.bl[g.k]; j++) ice &= b.t[o.c[g.k] + j * st] == T_ICE; if (!ice) continue; for (int j = 0; j < b.bl[g.k]; j++) { const int q = nextTile(b, o.c[g.k] + j * st, dx, dy); if (q >= 0 && !o.covers(b, g.k, q)) r.push_back(q); } } }; std::vector<int> r;

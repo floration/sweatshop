@@ -62,6 +62,7 @@ BUILDING
                  "-2 0": solve the boards written in obj\draft.txt (map; things; goal x y direction length), "-2 1" also shows
                  every stage of the solution. With "* 2" after the goal it tries two crates in every place
                  "-3 0": which jobs need which discovery of src\truth.h. "-3 24 6 18": experiment 24 seconds each with 6 and 18
+                 "-4 4 0": the finished jobs under a try-out rule that is not in the game (end of DISCOVERIES.md)
     shots.req    also render a tour of the game into shots\
 
 FILES

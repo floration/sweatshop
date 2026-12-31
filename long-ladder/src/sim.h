@@ -70,7 +70,9 @@ struct St {
 };
 struct Seg { int k, from, to; float t0, d; bool sank; };   // one block on its way: when it started (in tiles you walked), how far it went
 struct Job { int i; bool down, weld; };   // a machine did something: on the line after tile i
-struct Info { int why = 0; std::vector<int> bad, sweep; std::vector<Seg> seg; std::vector<Job> job; St mid; int turned = 0, n = 1; bool passed = false; };   // bad: the tiles in the way. n: how many tiles you went. mid: put down, but not yet cut or welded. passed: from hand to hand
+struct Shift { int from, to, st, len, n; bool rider, load; };   // try-out only: a lying ladder was pushed. st: from one of its tiles to the next. n: how far. rider: the other man stood on it. load: with a ladder in his hands
+static int g_tryPush = 0;   // a try-out for the lab, always 0 in the game: lying ladders can be pushed and take the other man along. 1: only a crate pushes them; 2: a held ladder does too, and passes over where that can't be; 3: a held ladder does and never passes over; 4: like 1, and a pushed ladder may lose the land and float; 5: like 2, and it floats
+struct Info { int why = 0; std::vector<Shift> shift; std::vector<int> bad, sweep; std::vector<Seg> seg; std::vector<Job> job; St mid; int turned = 0, n = 1; bool passed = false; };   // bad: the tiles in the way. n: how many tiles you went. mid: put down, but not yet cut or welded. passed: from hand to hand
 
 static inline int nextTile(const Board& b, int i, int dx, int dy) { int x = b.x(i) + dx, y = b.y(i) + dy; return x < 0 || y < 0 || x >= b.w || y >= b.h ? -1 : y * b.w + x; }
 static const int DX[4] = { 1, 0, -1, 0 }, DY[4] = { 0, 1, 0, -1 };
@@ -106,6 +108,18 @@ static bool weldPair(const Board& b, const St& s, int& x, int& y) {
 struct Stepper {
     const Board& b; int rules; Info* info; int why = 0;
     bool no(int w, int i) { if (!why) why = w; if (info && i >= 0) info->bad.push_back(i); return false; }
+    // try-out: a lying ladder goes one tile over, and on if all of it is on ice. Both ends have to stay on land. Nobody pushes the one he stands on
+    bool pushLying(const St& s, St& o, const Now& N, int k, int dx, int dy) {
+        if (s.on(b, k, s.p) >= 0) return false; const int L = o.len[k], dl = dx + dy * b.w, from = o.l[k], a = s.held - 1; const bool ride = o.p2 != NOBODY && o.on(b, k, o.p2) >= 0; int gone = 0;
+        for (;;) {
+            bool ok = true, ice = true; for (int j = 0; j < L && ok; j++) {
+                const int r = nextTile(b, o.tile(b, k, j), dx, dy); if (r < 0) { ok = false; break; } const int t = N.kind(s, r); if (t == T_WALL || t == T_FENCE || (g_tryPush < 4 && t == T_WATER && (j == 0 || j == L - 1)) || o.block(b, r) >= 0 || r == o.p || (r == o.p2 && !ride)) ok = false;
+                for (int q = 0; q < o.nl; q++) if (q != k && !o.inHand(q) && o.on(b, q, r) >= 0) ok = false; ice &= b.t[r] == T_ICE; }
+            if (ok && ride && o.held2) for (int j = 0; j < o.len[o.held2 - 1] && ok; j++) { const int r = nextTile(b, o.tile(b, o.held2 - 1, j), dx, dy); if (r < 0 || N.kind(s, r) == T_WALL || o.block(b, r) >= 0 || (a >= 0 && s.on(b, a, r - dl) >= 0)) ok = false; }
+            if (!ok) break; o.l[k] = (uint8_t)(o.l[k] + dl); if (ride) { o.p2 = (uint8_t)(o.p2 + dl); if (o.held2) o.l[o.held2 - 1] = (uint8_t)(o.l[o.held2 - 1] + dl); } gone++; if (!ice) break;
+        }
+        if (gone && info) info->shift.push_back({ from, o.l[k], o.step(b, k), L, gone, ride, ride && o.held2 }); return gone > 0;
+    }
     // one block goes one tile over, and on if it is on ice. s: how everything stood before this step
     bool pushBlock(const St& s, St& o, const Now& N, int k, int dx, int dy, float t0) {
         const int L = b.bl[k], st = b.bax[k] ? b.w : 1; int gone = 0, from = o.c[k]; bool sank = false;
@@ -113,7 +127,9 @@ struct Stepper {
             bool ok = true; int wet = 0;
             for (int j = 0; j < L; j++) {
                 int at = o.c[k] + j * st, r = nextTile(b, at, dx, dy); if (r < 0) { ok = false; continue; } if (o.covers(b, k, r)) { wet += N.kind(s, r) == T_WATER; continue; }
-                int t = N.kind(s, r), q = s.block(b, r), q2 = o.block(b, r); if (t == T_WALL || t == T_FENCE || (q >= 0 && q != k) || (q2 >= 0 && q2 != k) || s.lying(b, r) >= 0 || r == s.p2 || s.mateHas(b, r)) { ok = false; if (info && !gone) info->bad.push_back(r); continue; } wet += t == T_WATER;
+                if (g_tryPush && !gone && o.lying(b, r) >= 0) pushLying(s, o, N, o.lying(b, r), dx, dy);
+                int t = N.kind(s, r), q = s.block(b, r), q2 = o.block(b, r); if (g_tryPush) { if (t == T_WALL || t == T_FENCE || (q >= 0 && q != k) || (q2 >= 0 && q2 != k) || o.lying(b, r) >= 0 || r == o.p2 || o.mateHas(b, r)) { ok = false; if (info && !gone) info->bad.push_back(r); continue; } wet += t == T_WATER; continue; }
+                if (t == T_WALL || t == T_FENCE || (q >= 0 && q != k) || (q2 >= 0 && q2 != k) || s.lying(b, r) >= 0 || r == s.p2 || s.mateHas(b, r)) { ok = false; if (info && !gone) info->bad.push_back(r); continue; } wet += t == T_WATER;
             }
             if (ok && wet == L && (rules & R_NOFILL)) ok = false; if (ok && wet && wet < L && (rules & R_NOSPAN)) ok = false;
             if (!ok) { if (!gone) { for (int j = 0; j < L; j++) no(WHY_CRATE, o.c[k] + j * st); return false; } break; }
@@ -127,6 +143,7 @@ struct Stepper {
         const int a = s.held - 1, L = s.len[a]; bool ok = true; int moved = 0;
         for (int k = 0; k < L; k++) {
             int from = s.tile(b, a, k), q = nextTile(b, from, dx, dy); if (q < 0) { ok = no(WHY_WALL, from); continue; } int t = N.kind(s, q); if (t == T_WALL) { ok = no(WHY_WALL, q); continue; } if (s.mateHas(b, q)) { ok = no(WHY_MATE, q); continue; } if ((rules & R_LOWHIGH) && (t == T_WATER || t == T_FENCE)) { ok = false; continue; }
+            if (g_tryPush > 1 && g_tryPush != 4) { const int y = o.lying(b, q); if (y >= 0 && o.l[y] == s.l[y]) { bool above = false; for (int j = 0; j < L; j++) above |= s.on(b, y, s.tile(b, a, j)) >= 0; if (!above && !pushLying(s, o, N, y, dx, dy) && g_tryPush == 3) { ok = no(WHY_REST, q); continue; } } }
             int c = s.block(b, q); if (c < 0 || (moved >> c & 1)) continue; if (rules & R_NOACROSS) { int g = s.on(b, a, s.p); bool wet = false; for (int j = std::min(g, k) + 1; j < std::max(g, k); j++) wet |= N.kind(s, s.tile(b, a, j)) == T_WATER; if (wet) { ok = false; continue; } }
             if ((rules & R_NOPUSH) || (slide && (rules & R_NOSHIFTPUSH))) { ok = false; continue; } moved |= 1 << c; if (!pushBlock(s, o, N, c, dx, dy, t0)) ok = false;
         }
@@ -139,12 +156,13 @@ struct Stepper {
         if (q == s.p2) return no(WHY_MATE, q); if (t == T_ICE && (rules & R_NOICE) && !lad) return false;
         if (!s.held) { if (s.block(b, q) >= 0) return no(WHY_CRATE, q); if (t == T_WALL) return no(WHY_WALL, q); if (t == T_FENCE || (t == T_WATER && !lad)) return no(WHY_LOW, q); o.p = (uint8_t)q; return !wedged(o); }
         bool ok = true; if (t == T_FENCE || (t == T_WATER && (!lad || (rules & R_NOCARRY)))) ok = no(WHY_LOW, q); if (!shove(s, o, N, DX[d], DY[d], false, t0)) ok = false; if (!ok) return false;
+        if (g_tryPush && (q == o.p2 || (t == T_WATER && o.lying(b, q) < 0))) return no(WHY_LOW, q);
         o.p = (uint8_t)q; o.l[s.held - 1] = (uint8_t)(s.l[s.held - 1] + DX[d] + DY[d] * b.w); return !wedged(o);
     }
     // a ladder has just been put down: the saws under it cut, then the welders join what meets
     void machines(St& o, int a) {
-        const int bit = o.ax[a] ? SAW_Y : SAW_X, st = o.step(b, a); if (!(rules & R_NOCUT)) for (int k = o.len[a] - 2; k >= 0; k--) { const int i = o.tile(b, a, k); if (!(b.mk[i] & bit) || o.nl >= MAXL) continue; const int n = o.nl++; o.l[n] = (uint8_t)(i + st); o.ax[n] = o.ax[a]; o.red[n] = o.red[a]; o.col[n] = o.col[a]; o.len[n] = (uint8_t)(o.len[a] - 1 - k); o.len[a] = (uint8_t)(k + 1); if (info) info->job.push_back({ i, o.ax[a] != 0, false }); }
-        int x, y; if (!(rules & R_NOFUSE)) while (weldPair(b, o, x, y)) { if (info) info->job.push_back({ o.tile(b, x, o.len[x] - 1), o.ax[x] != 0, true }); o.len[x] = (uint8_t)(o.len[x] + o.len[y]); const int e = --o.nl; if (y != e) { o.l[y] = o.l[e]; o.ax[y] = o.ax[e]; o.red[y] = o.red[e]; o.drop[y] = o.drop[e]; o.len[y] = o.len[e]; o.col[y] = o.col[e]; if (o.held2 == e + 1) o.held2 = (uint8_t)(y + 1); } o.l[e] = o.ax[e] = o.red[e] = o.drop[e] = o.len[e] = o.col[e] = 0; }
+        const int bit = o.ax[a < 0 ? 0 : a] ? SAW_Y : SAW_X, st = o.step(b, a < 0 ? 0 : a); if (a >= 0 && !(rules & R_NOCUT)) for (int k = o.len[a] - 2; k >= 0; k--) { const int i = o.tile(b, a, k); if (!(b.mk[i] & bit) || o.nl >= MAXL) continue; const int n = o.nl++; o.l[n] = (uint8_t)(i + st); o.ax[n] = o.ax[a]; o.red[n] = o.red[a]; o.col[n] = o.col[a]; o.len[n] = (uint8_t)(o.len[a] - 1 - k); o.len[a] = (uint8_t)(k + 1); if (info) info->job.push_back({ i, o.ax[a] != 0, false }); }
+        int x, y; if (!(rules & R_NOFUSE)) while (weldPair(b, o, x, y)) { if (info) info->job.push_back({ o.tile(b, x, o.len[x] - 1), o.ax[x] != 0, true }); o.len[x] = (uint8_t)(o.len[x] + o.len[y]); const int e = --o.nl; if (y != e) { o.l[y] = o.l[e]; o.ax[y] = o.ax[e]; o.red[y] = o.red[e]; o.drop[y] = o.drop[e]; o.len[y] = o.len[e]; o.col[y] = o.col[e]; if (o.held2 == e + 1) o.held2 = (uint8_t)(y + 1); if (o.held == e + 1) o.held = (uint8_t)(y + 1); } o.l[e] = o.ax[e] = o.red[e] = o.drop[e] = o.len[e] = o.col[e] = 0; }
         for (int k = 0; k < o.nl; k++) if (!o.inHand(k)) { int g = o.on(b, k, o.p); if (g >= 0) o.drop[k] = (uint8_t)g; }
     }
     bool run(const St& s, int mv, St& o) {
@@ -152,13 +170,13 @@ struct Stepper {
         if (mv == MV_SWAP) { if (s.p2 == NOBODY) return false; o = s.swapped(); return true; }
         if (mv < 4) {
             if (!walk(s, mv, o, 0)) { o = s; if (info) info->seg.clear(); return false; } int n = 1;
-            while (b.t[o.p] == T_ICE && !safe(o, o.p)) { St q; Info* keep = info; Info tmp; if (keep) info = &tmp; bool ok = walk(o, mv, q, (float)n); info = keep; if (!ok) { if (rules & R_NOBRAKE) { o = s; return false; } break; } if (keep) for (const Seg& g : tmp.seg) keep->seg.push_back(g); o = q; n++; }
-            if (info) info->n = n; return true;
+            while (b.t[o.p] == T_ICE && !safe(o, o.p)) { St q; Info* keep = info; Info tmp; if (keep) info = &tmp; bool ok = walk(o, mv, q, (float)n); info = keep; if (!ok) { if (rules & R_NOBRAKE) { o = s; return false; } break; } if (keep) { for (const Seg& g : tmp.seg) keep->seg.push_back(g); for (const Shift& g : tmp.shift) keep->shift.push_back(g); } o = q; n++; }
+            if (info) info->n = n; if (g_tryPush && b.nm) machines(o, -1); return true;
         }
         const Now N(b, s, rules);
         if (mv == MV_SLIDE_POS || mv == MV_SLIDE_NEG) {
             if (!s.held) return no(WHY_HANDS, -1); if (rules & R_NOSHIFT) return false; int q = mv == MV_SLIDE_POS ? 1 : -1, k = s.on(b, a, s.p); if (k - q < 0 || k - q >= s.len[a]) return no(WHY_END, s.p);
-            if (!shove(s, o, N, s.ax[a] ? 0 : q, s.ax[a] ? q : 0, true, 0)) { o = s; if (info) info->seg.clear(); return false; } o.l[a] = (uint8_t)(s.l[a] + q * s.step(b, a)); if (wedged(o)) { o = s; return false; } return true;
+            if (!shove(s, o, N, s.ax[a] ? 0 : q, s.ax[a] ? q : 0, true, 0)) { o = s; if (info) info->seg.clear(); return false; } o.l[a] = (uint8_t)(s.l[a] + q * s.step(b, a)); if (wedged(o)) { o = s; return false; } if (g_tryPush && b.nm) machines(o, -1); return true;
         }
         if (mv == MV_CW || mv == MV_CCW) {
             if (!s.held) return no(WHY_HANDS, -1); if (rules & R_NOTURN) return false; static thread_local std::vector<int> sw; sweepTiles(b, s, mv == MV_CW, sw); if (info) info->sweep = sw; bool ok = true;

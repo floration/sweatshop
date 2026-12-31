@@ -162,6 +162,48 @@ Job numbers as in the game. Don't build these again.
 - leaving the ladder in the gate and walking away: 35
 - a crate stops another gliding crate: 43
 
+## Try-out: what if a lying ladder could be pushed?
+
+goochie asked which one mechanic would open up the most. The proposal: a lying ladder can be pushed, and a man standing on it rides along. **It is not in the game.** The rule sits behind a switch (`g_tryPush` in `src/sim.h`) that only the lab turns on.
+
+The proposal had a hole: a carried ladder passes *over* lying ones, which is how a ladder gets carried across a bridge. So the question is what does the pushing. Five versions, all 121 jobs solved again under each:
+
+| Version | Jobs untouched | Impossible | Shorter | Longer | Lose the trick they are about |
+| --- | --- | --- | --- | --- | --- |
+| 1. A crate pushes it, both ends must stay on land | 120 | 0 | 0 | 0 | 1 (job 121) |
+| 2. A carried ladder pushes it too, and passes over when it can't | 100 | 2 | 8 | 5 | 7 |
+| 3. A carried ladder pushes it and never passes over | 87 | 10 | 5 | 15 | 7 |
+| 4. Like 1, but it may lose the land and float | 120 | 0 | 0 | 0 | 1 (job 121) |
+| 5. Like 2, but it floats | 98 | 2 | 10 | 6 | 9 |
+
+Then random rooms, 22 to 30 seconds for each idea and version (all but 3), about 15 billion positions. Can the idea be the only way?
+
+| Idea | 1 | 2 | 4 | 5 |
+| --- | --- | --- | --- | --- |
+| push a ladder onto a plate | yes | yes | yes | yes |
+| push it off a plate | yes | yes | yes | yes |
+| shift a bridge along the water | yes | yes | yes | yes |
+| push a ladder out over water, so that it becomes a bridge | yes | yes | yes | yes |
+| push a bridge ashore | yes | yes | yes | yes |
+| a crate pushes the bridge away and sinks where it was | yes | no | yes | yes |
+| the other man rides along | yes | no | yes | yes |
+| he rides over the water | no | no | yes | yes |
+| the ladder glides over ice | no | yes | no | yes |
+| weld by pushing | no | yes | no | yes |
+| the man who rides carries a ladder himself | no | no | no | yes |
+| push it into a gate | no | no | no | no |
+| glide over ice with a man on it | no | no | no | no |
+
+"No" means not found, not impossible.
+
+**What it says.** Version 4 is the one to try: eight new ideas for the price of one old job. The ferry only works because the ladder floats. As long as both ends have to stay on land, there is land all along the way, and he can walk there. Version 5 can do the most, but every walk past a ladder moves it, and 23 old jobs change.
+
+**What it doesn't say.** That these are good puzzles. In many of the boards found, the ladder is simply in the way of a crate and gets shoved aside. That is necessary, and still no aha. The hopeful ones are the bridge that is moved while it is in use, and the crate that takes the bridge's place.
+
+Repeat it with `gen.req`: `-4 4 0` goes through the finished jobs under version 4, `-4 4 22` searches, `-2 1 4` solves the boards in `obj/draft.txt` with it.
+
+*Mistake found on the way:* with two men, the search didn't notice when the other man was already holding the ladder at the goal, and called some ideas necessary that weren't. Fixed, and the four two-man ideas above were searched again. Jobs 115 to 121 weren't affected, since the self-test proves them in a different way, nor were the results "0 of so many rooms", since the mistake could only add hits.
+
 ## Adding one
 
 Write the truth as a question about one step in `src/truth.h`. `gen.req` with `-3 0` lists which jobs need which truths, `-3 24 6 18` searches 24 seconds each for numbers 6 and 18, and `-2 1` solves boards written by hand in `obj/draft.txt` and says what they need. Add the job at the end of `src/levels.h` and a line to `SHOWS`, then write it down here, also when it didn't work.
