@@ -264,7 +264,29 @@ How well each predicted the feeling (1 perfect, 0 useless, below 0 backward): st
 
 ---
 
-## 10. Proposals, none of them built
+### Second test: One to ten
+
+Ten new jobs (103 to 112), meant to be a 1 to a 10. The game now counts all steps until the first solution and divides them by the fewest possible.
+
+They were found by a new stand-in (`src/player.h`) that walks the board, thinks 40, 150 or 500 positions ahead and has its steps counted the same way. These are its ratios. It is a program, not a person. On the ten rated jobs it fits only roughly: it gave Double shift 133 (rated 3) and End to end 88 (rated 0), so it is far off where two ladders or a welder are involved.
+
+| Job | Fewest steps | Ratio, thinking 40 / 150 / 500 ahead |
+|---|---|---|
+| One, Two | 12, 12 | not measured, picked by eye |
+| Three | 12 | 8 / 4 / 7 |
+| Four | 17 | 10 / 8 / 6 |
+| Five | 25 | 11 / 13 / 11 |
+| Six | 19 | 74 / 78 / 36 |
+| Seven | 35 | 37 / 41 / 22 |
+| Eight | 45 | 48 / 25 / 19 |
+| Nine | 31 | 194 / 155 / 53 |
+| Ten | 47 | 70 / 75 / 21 |
+
+The order from Six on is a judgement and not the ratio: number of parts that hang together, and steps that can't be taken back. The harder jobs are also longer, so this test can't tell length from difficulty. The player's ratings and ratios go here when they come in.
+
+## 10. Proposals
+
+The step counter and a stand-in that walks (section 9) are built since; the rest is not.
 
 1. Make jobs that are really hard, and have them rated before adding more.
 2. Since the rating failed: count switches between objects instead of detours and compare again.

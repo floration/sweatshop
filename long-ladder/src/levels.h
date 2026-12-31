@@ -230,10 +230,31 @@ static const Level LV[] = {   // name, the line under it, what waits there (0 la
       "##########|#..#.....#|#..##....#|#...#....#|#...##...#|#...#.~~.#|#.....~..#|##########", "H5 3 6 4 0, v4 6 1 0, v3 8 4 0", 2, 1, 1, 3, 14, R_NOCARRY | R_NOTURN, "carry one across another" },
     { "Clocking off", "Last one. Bring everybody, bring both halves.", 0, 9, 5,
       "##########|#...=....#|#...=....#|#...=~...#|#..=.....#|###=.....#|#..=..~..#|##########", "H3 2 6 0 0, h2 6 2 0, w2 8 4, m1 6 3", 4, 5, 0, 5, 24, R_ONEMAN | R_NOHAND | R_NOFUSE, "over the fence, then into one" },
+    // One to ten (102): meant to go from 1 to 10 out of 10. Found by deep.h, which looks for boards that make its player walk far more than necessary
+    { "One", "Two of you, one ladder, one low fence.", 0, 0, 6,
+      "##########|#........#|#........#|#........#|#.....==##|####===..#|#........#|##########", "H5 1 4 4 0, m1 7 6", 1, 6, 0, 5, 12, R_ONEMAN | R_NOHAND, "both of them have to do some of it" },
+    { "Two", "Mind the ice.", 1, 0, 6,
+      "##########|#........#|#.##...,,#|###,,,,,.#|#.......##|#..#.....#|#.....,..#|##########", "H5 2 4 3 0", 1, 6, 0, 5, 12, R_NOBRAKE, "choose the grip that stops you" },
+    { "Three", "Two crates, one puddle.", 0, 0, 1,
+      "#########|#.......#|#....~..#|#.......#|#.......#|#.......#|#########", "H5 2 3 0 0, o1 2 2, o1 4 1", 1, 1, 0, 5, 12, 329, "a crate where it isn't in the way" },
+    { "Four", "Two crates, no brakes.", 1, 1, 6,
+      "#########|#.##.#..#|#....,,.#|#...,,,##|#...,,,.#|#...,,,.#|#########", "H4 2 5 1 0, o1 2 4, o1 3 4", 1, 2, 1, 4, 17, 265, "get the crates out of the corner first" },
+    { "Five", "Two long crates and a short one.", 2, 2, 0,
+      "########|##.....#|#......#|#......#|#......#|#......#|########", "V4 4 1 0 0, d2 2 3, d2 1 3, o1 6 3", 2, 1, 1, 4, 25, 265, "they only move along when there is room" },
+    { "Six", "A long crate, a short one, a gate and a ditch.", 0, 6, 6,
+      "#########|#.......#|#..A....#|#.~...a.#|#.~.....#|#.~.....#|#.....#.#|#########", "H4 4 3 2 0, o2 4 5, o1 3 6", 2, 6, 0, 4, 19, 33097, "through the gate, back underneath" },
+    { "Seven", "Two ladders, more water than ladder.", 2, 1, 0,
+      "#########|#.......#|#..~.~~.#|#...#...#|#.......#|#..#....#|#########", "H4 1 4 2 0, h3 5 3 0", 1, 1, 1, 4, 35, 6609, "one is the floor for the other, again and again" },
+    { "Eight", "Two gates, one crate, one ladder.", 0, 7, 1,
+      "#########|#......##|###A....#|#.......#|#....b.a#|#....B..#|#.......#|#########", "V4 6 3 2 0, o1 3 4", 3, 1, 0, 4, 45, 49417, "the way out goes the other way first" },
+    { "Nine", "Two gates, two ladders, one crate.", 0, 6, 6,
+      "#########|#.......#|#b....a.#|#.......#|#....#.##|#....A.B#|#########", "V4 4 1 1 0, v3 3 2 0, o1 6 5", 6, 3, 1, 3, 31, 43289, "everything is a weight, and everything is in the way" },
+    { "Ten", "Two gates, two ladders, one crate. Good luck.", 1, 6, 6,
+      "#########|#.......#|#..b...##|#....a..#|#...##..#|#...AB..#|#########", "V4 3 2 2 0, v3 5 1 0, o1 6 3", 6, 2, 1, 4, 47, 43289, "everything, in the right order" },
 };
 static const int NLV = sizeof LV / sizeof LV[0];
 struct Chapter { const char* name; int a, an, bn, b[8]; };   // jobs a.., and after them the hard ones in b, easiest first by how hard they are to see through (hard.h; the self-test prints it), never by steps. The place of a job in LV never changes, so saves stay right; the number on it comes from here
-static const Chapter CH[] = { { "Carrying", 0, 6 }, { "Letting go", 6, 6 }, { "Fill the gap", 12, 5, 3, { 62, 64, 63 } }, { "Long crates", 17, 5, 3, { 65, 67, 66 } }, { "Switches", 22, 5, 3, { 68, 69, 70 } }, { "Ice", 27, 5, 3, { 71, 73, 72 } }, { "Two ladders", 32, 5, 3, { 75, 74, 76 } }, { "The saw", 42, 5, 3, { 77, 78, 79 } }, { "The welder", 47, 5, 3, { 80, 81, 82 } }, { "Pass it over", 52, 6, 3, { 83, 85, 84 } }, { "Everything", 37, 5 }, { "All hands", 58, 4 }, { "Two at once", 0, 0, 8, { 88, 92, 86, 91, 89, 87, 90, 93 } }, { "The deep end", 0, 0, 8, { 95, 94, 97, 96, 99, 98, 100, 101 } } };
+static const Chapter CH[] = { { "Carrying", 0, 6 }, { "Letting go", 6, 6 }, { "Fill the gap", 12, 5, 3, { 62, 64, 63 } }, { "Long crates", 17, 5, 3, { 65, 67, 66 } }, { "Switches", 22, 5, 3, { 68, 69, 70 } }, { "Ice", 27, 5, 3, { 71, 73, 72 } }, { "Two ladders", 32, 5, 3, { 75, 74, 76 } }, { "The saw", 42, 5, 3, { 77, 78, 79 } }, { "The welder", 47, 5, 3, { 80, 81, 82 } }, { "Pass it over", 52, 6, 3, { 83, 85, 84 } }, { "Everything", 37, 5 }, { "All hands", 58, 4 }, { "Two at once", 0, 0, 8, { 88, 92, 86, 91, 89, 87, 90, 93 } }, { "The deep end", 0, 0, 8, { 95, 94, 97, 96, 99, 98, 100, 101 } }, { "One to ten", 102, 10 } };
 static const int REMADE[] = { 40, 41, 68, 71, 72, 74, 76, 78, 79, 83, 84, 85, 88, 89, 91, 92, 94, 96, 98, 100 };   // other boards since version 4 of the save file
 static const int NCH = sizeof CH / sizeof CH[0];
 struct Order { int id[NLV] = {}, pos[NLV] = {}, first[NCH + 1] = {}, n = 0; Order() { for (int c = 0; c < NCH; c++) { first[c] = n; for (int k = 0; k < CH[c].an + CH[c].bn && n < NLV; k++) { const int i = k < CH[c].an ? CH[c].a + k : CH[c].b[k - CH[c].an]; if (i < NLV) { id[n] = i; pos[i] = n++; } } } first[NCH] = n; } };

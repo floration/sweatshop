@@ -41,22 +41,29 @@ KEYS
   T                    turn marks on / off: dots where a turn would sweep, red crosses for what is in the way
   Esc                  all jobs, sound, full screen (also F11)
 
-  Progress is kept in long-ladder.sav next to the exe.
+  Progress is kept in long-ladder.sav next to the exe. So is what every job took until it worked for the first time: all steps
+  (also the ones you undid or lost to a restart; pressing undo is free), restarts and time. The list of jobs shows it, with how
+  many times the shortest solution that is. Nothing is counted after the first time, and nothing leaves your PC.
+
+  The last row, One to ten, is meant to go from 1 to 10 out of 10 in difficulty. That is a guess until people have played it.
 
 BUILDING
   build.bat needs the Visual Studio Build Tools (or g++) and nothing else. With the Vulkan SDK installed it recompiles the shaders,
-  otherwise it uses the ones in src\spv. Every build runs long-ladder.exe --selftest, which solves all 102 jobs, proves that
+  otherwise it uses the ones in src\spv. Every build runs long-ladder.exe --selftest, which solves all 112 jobs, proves that
   each one can't be done without the trick it is about, and plays every solution through the real keys.
 
   Small files that make build.bat do more (each is deleted after use):
-    gen.req      "60 4": search 60 seconds for new boards of kind 4 (the list is in src\gen.cpp), result in obj\gen.txt
+    gen.req      "60 4": search 60 seconds for new boards of kind 4 (the list is in src\gen.cpp), result in obj\gen.txt.
+                 "90 -1 13": 90 seconds of kind 13 of src\deep.h, which looks for boards that make a player walk in circles
     shots.req    also render a tour of the game into shots\
 
 FILES
   src\sim.h      the rules and the solver, shared by the game, the tests and the search
   src\hard.h     how hard a job is to see through: a stand-in player tries what looks right first, and its detours are counted.
                  The hard jobs are ordered by this, not by steps. gen.req "0" writes the rating of every job to obj\gen.txt.
-  src\levels.h   the 102 jobs as text; add new ones at the end, since progress is kept by their place in the list.
+                 A player rated ten jobs and it was wrong about them, so don't trust it.
+  src\player.h   the next try: a stand-in that walks the board, all its steps divided by the fewest possible. Used by src\deep.h
+  src\levels.h   the 112 jobs as text; add new ones at the end, since progress is kept by their place in the list.
                  CH below them says which jobs make up a chapter and in what order they are played
   src\game.h draw.h screens.h ui.h audio.h render.h    the game
   src\models.h   every model, built in code at start-up with the shapes in src\mold.h
