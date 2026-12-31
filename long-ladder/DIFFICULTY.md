@@ -303,6 +303,7 @@ The order from Six on is a judgement and not the ratio: number of parts that han
 - **Length predicted nothing** (correlation 0.07). The longest job, Ten, was "stupidly easy".
 - **My order was wrong.** Seven, Nine and Ten were aimed at 7, 9 and 10 and came out as easy as One to Three. The stand-in's highest ratio, on Nine, belongs to one of the player's lowest.
 - **The player's own explanation:** the hard ones were hard "because i didnt instantly see the thing it needed". One idea that stays hidden, not a long chain of steps.
+- **Nine took 0 restarts and "0 minutes"**, which means under 30 seconds of counted time for about 60 steps: no stopping to think along the way. The timer of that build missed looking at the board before the first step (beyond about 20 seconds), so time spent planning up front is unknown. Fixed since.
 - **What separates the two groups here:** one ladder and crates that can be spoiled (ratio 7 to 23) against two ladders, or no crates (ratio 2 to 5). In the first group fewer than half of all positions can still be solved. With so few jobs that can be chance, and it doesn't explain the order inside the group.
 
 ## 10. Proposals
