@@ -1,5 +1,5 @@
 # A wing of the museum: a wide gallery straight through to the small room with the best piece (museum.py), and four rooms on each side of it.
-# Walls between camera and curator sink into the floor while playing, so every one of them is a model of its own; so are the cases (halls.py),
+# Walls between camera and curator get a hole cut into them while playing (src\peep.inc), so every one of them is a model of its own; so are the cases (halls.py),
 # because not every room has three. src\galleries.h knows all these sizes, change both together. x to the east, y to the north, z up.
 import math
 import halls as Ha, museum as Mu
@@ -14,7 +14,7 @@ def shelf_(x, y, mat, trim):  # for one big piece, so one sees from the door wha
     with at(T(x, y, 0)):
         Mu.disc(0, 0, 3.02, .98, .07, 'brass', 40); Mu.disc(0, -.07, 3.02, .89, .02, mat, 40); box((0, -.46, 2.28), (1.30, .92, .09), c(trim)); box((0, -.46, 2.225), (1.20, .84, .03), c('brass'))
         for s in (-1, 1): box((s * .44, -.10, 2.05), (.09, .20, .36), c(trim)); box((s * .44, -.28, 2.13), (.09, .40, .18), c(trim))
-def column_(x, y, col, lamp):  # stays when the walls around it sink
+def column_(x, y, col, lamp):  # at the corners of the rooms, a model of its own as well
     box((x, y, .22), (.66, .66, .44), c('stone2')); box((x, y, Ha.HH / 2), (.46, .46, HH), c(col)); box((x, y, HH - .14), (.68, .68, .30), c(col)); box((x, y, 4.2), (.52, .52, .08), c('brass'))
     if lamp: tube(curve([(x, y - .23, 2.52), (x, y - .42, 2.48), (x, y - .46, 2.66)], 5), .022, c('brass'), 8); ball((x, y - .46, 2.80), .14, c('lampy'), 20); box((x, y - .24, 2.62), (.16, .06, .34), c('brass'))
 def rug(x, y, w, d, mat): box((x, y, .006), (w, d, .012), c('brass')); box((x, y, .010), (w - .24, d - .24, .020), c(mat))
@@ -33,7 +33,7 @@ def hall_(i, name):
                 Ha.flagcloth(s * HX, y - 4.6, -90 * s, mat, i); [Ha.post_(s * HX, y - d, col, -90 * s) for d in (2.7, 6.5)]
                 rug(s * GX, y - 6.0, 7.8, 3.1, mat); box((s * (GW + 1.35), y - 4.3, .006), (2.7, 1.9, .012), c('brass')); box((s * (GW + 1.35), y - 4.3, .010), (2.7, 1.7, .020), c(mat))
             for x in (7.1, 16.3): Ha.flagcloth(s * x, HN, 0, mat, i)
-            shelf_(s * GX, HN, mat, trim); [column_(s * GW, y, col, True) for y in BACK[1:] + [BACK[-1] - D]]
+            shelf_(s * GX, HN, mat, trim)
         box((0, HN + .15, (LINTEL + HH) / 2), (2 * OPEN + .1, .3, HH - LINTEL), c(wall)); box((0, HN + .08, HH + .06), (2 * OPEN + .1, .5, .12), c(trim)); box((0, HN - .02, LINTEL + .10), (2 * OPEN + .46, .46, .22), c(col))
         with at(T(0, HN, 0)): Mu.disc(0, -.0, 4.70, .50, .07, 'brass', 36); Mu.disc(0, -.07, 4.70, .43, .02, mat, 36)
         with at(T(0, HN - .13, 4.70)): Mu.brassed(*Mu.EMBLEM()[i], .60)
@@ -63,7 +63,7 @@ def bench(i, name):
 def urn(): Mu._urn(0, 0, .34, .62, 'clay'); Mu.fronds(0, 0, .56, 11, .95, .15, 'leaf2', 1.2, 7)
 def models():
     o = {'gu': (urn, .3)}
-    for i, n in enumerate(Mu.NAMES): o.update({'h_' + n: (hall_(i, n), 0), 'gp_' + n: (between(i, n), 0), 'gs_' + n: (along(i, n), 0), 'gb_' + n: (bench(i, n), .3)})
+    for i, n in enumerate(Mu.NAMES): o.update({'h_' + n: (hall_(i, n), 0), 'gp_' + n: (between(i, n), 0), 'gs_' + n: (along(i, n), 0), 'gb_' + n: (bench(i, n), .3), 'gc_' + n: (lambda n=n: column_(0, 0, Ha.LOOK[n][5], True), 0)})
     return o
 def layout(q, X, name):
     q('h_' + name, X, 0)

@@ -26,7 +26,7 @@ void peephole(FrameDesc& f) {
         for (int i = 0; i < 5; i++) hit[i] = tmin(hit[i], firstHit(c, camP, pos + fr * AT[i][0] + V(0, AT[i][1], 0)));
     }
     int n = 0; float close = 1; for (float h : hit) if (h < 0.99f) { n++; close = tmin(close, h); } if (n >= 2) peepOn = true; if (!n) peepOn = false;
-    const float full = peepOn ? clampf(0.5f / tmax(close, 0.05f), PEEP_R, 3.2f) : peepR;      // something right in front of the camera needs a bigger hole
+    const bool wall = inWing(); const float full = peepOn ? clampf((wall ? 0.95f : 0.5f) / tmax(close, 0.05f), PEEP_R, wall ? 5.0f : 3.2f) : peepR;      // something right in front of the camera needs a bigger hole. A wall of the museum fills the whole picture, so there it opens until nothing of it is left
     float dt = time - peepAt; peepAt = time; if (freeCam || dt < 0 || dt > 0.5f) { peepK = peepOn; peepV = 0; peepR = full; } else {
         peepR = peepK < 0.05f ? full : damp(peepR, full, 6, dt); for (dt = tmin(dt, 0.1f); dt > 0; dt -= 1 / 120.0f) { const float s = tmin(dt, 1 / 120.0f); peepV += ((peepOn ? 1.0f : 0.0f) - peepK) * 260 * s; peepV *= expf(-17 * s); peepK += peepV * s; } if (!peepOn && peepK < 0.02f) peepK = peepV = 0; }
     f.peep = peepR * tmax(0.0f, peepK);

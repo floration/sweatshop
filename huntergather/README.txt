@@ -189,7 +189,9 @@ have the key and unlock it yourself, for free.
 Every wing is a long gallery with eight rooms along it, and every room has a theme
 and 20 to 40 pieces: Butterflies, Moths, Horns and jaws and so on. The signs in the
 gallery say what is where and how much of it you have. At the far end is a pedestal
-for your best piece. Walls that would be in the way sink into the floor.
+for your best piece. Where a wall is in the way, a round hole opens in it around you.
+The Plants wing is decorated with what it shows: bare at first, then greener at 25,
+50 and 75 percent of its pieces on display, and all in bloom at 100.
 Walk up to any case and all the new pieces from your bag go where they
 belong; doubles stay in the bag, for the stall. With nothing new to put away you
 look into the case instead: see what is missing, read about a piece, take it out
@@ -386,6 +388,8 @@ compiled again; otherwise the committed ones in src\spv are used.
               the camera never jumps and nothing sticks out of the ground
               guide.inc has Atlas, the travel guide, and the list of places,
               guidetests.h goes to all of them and back
+              decor.inc hangs up and puts down the decorations of the Plants
+              wing in five stages, decortests.h walks between them
   shaders\    GLSL. skins.glsl paints the colors and patterns onto the families,
               fx.glsl has the scrolling ripples and the sphere map reflections,
               grass.vert the grass, glint.vert the twinkles, water.frag the water,
@@ -403,8 +407,9 @@ compiled again; otherwise the committed ones in src\spv are used.
               families, museum.py for the entrance hall and the pedestal rooms,
               halls.py for the cases and the skeleton, gallery.py for the
               wings with their eight rooms (src\galleries.h says what is shown
-              in which one), rooms.py for the other rooms, places.py for the places and vehicles, animals.py for
-              the animals)
+              in which one), greens.py for the plants that decorate the Plants
+              wing, rooms.py for the other rooms, places.py for the places and
+              vehicles, animals.py for the animals)
               Everything in the world is made of the 72 colors in
               src\palette.h. palette.py puts them on the models (by hand in
               PICK, otherwise the nearest one), the game does it for the finds,
@@ -423,7 +428,8 @@ only those of walking and the tools, with "skip" only those of stone skipping,
 with "town" only those of the first island, with "swamp" only those of the swamp,
 with "village" only those of the cave, the city and the growing village, with
 "alien" only those of the saucer, Ollo and his tools. "slide" checks and draws
-only the slides, which takes a minute, "guide" only Atlas. "info" draws two posters
+only the slides, which takes a minute, "guide" only Atlas, "decor" only the
+decorations of the Plants wing in all five stages. "info" draws two posters
 about the game, info_world.png and info_game.png, from its current numbers.
 "all" takes all.
 Pacing test: put any text into bot.req as well. A bot (src\bot.h) then plays

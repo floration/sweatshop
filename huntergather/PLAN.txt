@@ -75,6 +75,9 @@ RULES THAT DO NOT CHANGE
     the green, and turns the good tools into alien ones for finds
 [x] Atlas, a travel guide next to the museum's door: takes one to every place,
     the caves and the slides, free and from the start
+[x] Walls in the wings stay up, a hole opens around the curator instead. The
+    Plants wing gets greener in five stages the more is on display there
+[ ] Decorations for the other ten wings, once goochie has seen the plants
 
 7. DOWN THE HOLES
 [x] One hole next to the museum, three slides: wood, swamp cave, ice. Time,

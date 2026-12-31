@@ -20,10 +20,10 @@ W.d_clay = d_clay; W.d_boards = d_boards
 C.update({k: hexc(v) for k, v in dict(inwall='e9e2cf', inwall2='6f9a94', floor='c08a58', carpet='b23a34', shirt='5b8fc4', shirt2='d98a9c', skirt='4f6f9a', apron='f4ead2', tan='c98d64', dskin='8a5a3c', blond='d9a84a', gray='8f8c88', capg='4c9a6a', palm='6aa83a', trunk='a9825c', awn='d9483a', awnw='fbf4e6', brass='d9b04a', slot='2c2a2e', ropec='d8c49a', board='a8794c', petalb='7f8fe8', dirt2='6a4a2e', fishy='1d5570', stem='6cb83a', stem2='8bd04a', typha='7d4a26').items()}); I.kind('typha', 'soft', .5, 'box', .05)
 I.kind('star star2 clay clay2 clay3', 'clay', .7, 'box', .12); I.kind('inwall', 'plaster', 3.2, 'box', 0); I.kind('inwall2', 'wood', 1.4, 'box', .15); I.kind('stem stem2', 'soft', .5, 'box', 0); I.kind('floor', 'boards', 2.6, 'box', .25); I.kind('carpet shirt shirt2 skirt apron awn awnw capg', 'cloth', 1.1, 'box', 0); I.kind('tan dskin', 'soft', .8, 'box', .1); I.kind('blond gray hair', 'bark', .45, 'box', .1); I.kind('palm', 'leaf', 1., 'box', 0); I.kind('trunk', 'bark', .8, 'uv', 0); I.kind('brass', 'soft', .4, 'box', .85); I.kind('board ropec', 'planks', 1.05, 'uv', 0); I.kind('petalb pink', 'soft', .5, 'box', 0); I.kind('dirt2', 'rock', .8, 'box', 0)
 I2.add()
-import kinds as K, halls as Ha, gallery as Ga, ships as Se, palms as Pa, hands as Hd, island as Is, alien as Al
+import kinds as K, halls as Ha, gallery as Ga, ships as Se, palms as Pa, hands as Hd, island as Is, alien as Al, greens as Gr
 W.KEYS = list(C)
 import palette as Pal
-Pal.PICK.update(Al.PICK); Pal.ready(); W.TINT = lambda n, a: a if n in ('gem', 'glass', 'plaster') else Pal.neutral(a)
+Pal.PICK.update(Al.PICK); Pal.PICK.update(Gr.PICK); Pal.ready(); W.TINT = lambda n, a: a if n in ('gem', 'glass', 'plaster') else Pal.neutral(a)
 if 'pal' in sys.argv: Pal.table(os.path.join(ROOT, 'test_results', 'palette.png')); bpy.ops.wm.quit_blender(); os._exit(0)
 if 'kinds' in sys.argv: import kindshot; kindshot.main(); bpy.ops.wm.quit_blender(); os._exit(0)
 W.material = lambda k: None
@@ -659,6 +659,7 @@ def main():
     flat0()
     for n, (f, cards, ao) in Pl.models().items(): model(n, f, bool(cards), ground=n not in Pl.FREE and not n.startswith('a_'), ao=ao)
     for n, (f, ao) in Al.models().items(): model(n, f, ground=n in ('ufolegs', 'ufocamp'), ao=ao)
+    for n, (f, cards, ao) in Gr.models().items(): model(n, f, cards, ground=False, ao=ao)
     layout(); landing(); Pa.share(INST)
     # the ground: height, what grows there, and how much sky it sees
     def grid_of(x0, y0, step, nx, ny, height, fields, oy, mine):
