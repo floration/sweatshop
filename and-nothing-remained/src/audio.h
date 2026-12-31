@@ -1,28 +1,26 @@
-// audio.h - every sound is synthesised at startup and mixed by hand into waveOut.
+// audio.h - every sound is synthesised at startup, kept at 22050 Hz and 8 bit (gunsound.h) and mixed by hand into waveOut.
 // Sound travels at 343 m/s here: you see the tracer, then the crack reaches you, then the report.
 #pragma once
 #include "base.h"
 #include <windows.h>
 #include <mmsystem.h>
 
-enum Snd { S_RIFLE, S_PISTOL, S_CRACK, S_WHIZ, S_THUD, S_STONE, S_FLESH, S_STEP0, S_STEP1, S_STEP2, S_BOLT, S_MAGOUT, S_MAGIN, S_DRY, S_KILL, S_DEATH, S_UI, S_SCOPE, S_SPAWN,
+enum Snd { S_RIFLE, S_GLOCK, S_GLOCKS, S_MOSSBERG, S_MP5, S_MP5S, S_M24, S_COLT, S_PUMP, S_CRACK,   /* the ones with an S at the end: with a suppressor */ S_WHIZ, S_THUD, S_STONE, S_FLESH, S_STEP0, S_STEP1, S_STEP2, S_BOLT, S_MAGOUT, S_MAGIN, S_DRY, S_KILL, S_DEATH, S_UI, S_SCOPE, S_SPAWN,
     S_THUNDER, S_ZAP, S_CRACKLE, S_BUZZ, S_BOOM, S_HOOK, S_SIZZLE, S_WIRE, S_DASH, S_POP, S_THROW, S_CHING, S_PIP, S_TONE, S_SNOW, S_DOOR, S_SQUEAK, S_COUNT };
 
 struct Audio {
     static const int RATE = 44100, N = 441, BUFS = 5;
-    struct Voice { const std::vector<float>* s; double pos, rate; float l, r, lp, zl; int delay; };
-    std::vector<float> snd[S_COUNT]; std::vector<Voice> voices; CRITICAL_SECTION cs; HWAVEOUT dev; WAVEHDR hdr[BUFS]; short buf[BUFS][N * 2]; HANDLE ev, th; volatile bool quit; bool ok; volatile float volume; float wind, w1, w2, w3, gust; u32 r; volatile float breath; float brPhase;
+    struct Voice { const std::vector<float>* s; double pos, rate; float l, r, lp, zl; int delay, chan; float cut; };   // chan: only one voice at a time on each, 0 as many as you like. cut: 1, or on its way to 0 because another one took its place
+    std::vector<float> snd[S_COUNT], raw[S_COUNT];   /* raw: as synthesized. snd: as kept and played, see gunsound.h */ std::vector<Voice> voices; CRITICAL_SECTION cs; HWAVEOUT dev; WAVEHDR hdr[BUFS]; short buf[BUFS][N * 2]; HANDLE ev, th; volatile bool quit; bool ok; volatile float volume; float wind, w1, w2, w3, gust; u32 r; volatile float breath; float brPhase;
     volatile float rain, ski, statik, windK; float rn1, rn2, sk1, sk2, crk, skPh;   // beds that run under everything: rain, skis on snow, static before a strike
 
     float n() { return rnd01(r) * 2 - 1; }
-    template<class F> void make(int id, float secs, F f) { snd[id].resize((size_t)(secs * RATE)); for (size_t i = 0; i < snd[id].size(); i++) snd[id][i] = f(i / (float)RATE); float pk = 1e-6f; for (float x : snd[id]) pk = tmax(pk, fabsf(x)); size_t m = snd[id].size(); for (size_t i = 0; i < m; i++) { float e = tmin(1.0f, (m - i) / 400.0f); snd[id][i] *= e / pk; } }
+#include "gunsound.h"
+    template<class F> void make(int id, float secs, F f) { raw[id].resize((size_t)(secs * RATE)); for (size_t i = 0; i < raw[id].size(); i++) raw[id][i] = f(i / (float)RATE); level(raw[id]); }
     void synth() {
         r = 99991; float a = 0, b = 0, c = 0;
         make(S_RIFLE, 2.4f, [&](float t) { float x = n(); a += (x - a) * 0.55f; b += (x - b) * (0.03f + 0.22f * expf(-t * 9)); c += (x - c) * 0.012f; return a * expf(-t * 55) * 1.5f + b * expf(-t * 7.5f) * 2.0f + c * expf(-t * 2.0f) * 3.4f + sinf(2 * PI * (38 * t + 5 * (1 - expf(-t * 30)))) * expf(-t * 11) * 0.9f; }); a = b = c = 0;
-        make(S_PISTOL, 2.0f, [&](float t) {   // the revolver: a hard crack, a chest-thump that drops in pitch, and a long rolling tail
-            float x = n(); a += (x - a) * 0.6f; b += (x - b) * (0.04f + 0.25f * expf(-t * 14)); c += (x - c) * 0.010f;
-            float thump = sinf(2 * PI * (46 * t + 7 * (1 - expf(-t * 22)))) * expf(-t * 7.5f), crack = (x - a) * expf(-t * 140);
-            float v = crack * 1.8f + a * expf(-t * 60) * 1.2f + b * expf(-t * 8.5f) * 2.3f + c * expf(-t * 2.3f) * 3.6f + thump * 1.7f; return v / (1 + fabsf(v) * .35f); }); a = b = c = 0;
+        { int k = 0; const GunTone* g = tones(k); for (int i = 0; i < k; i++) shotSound(g[i]); metal(); }
         make(S_CRACK, 0.35f, [&](float t) { float x = n(); a += (x - a) * 0.3f; return (x - a) * expf(-t * 160) * 2.2f + a * expf(-t * 22) * 0.6f; }); a = b = 0;
         make(S_WHIZ, 0.4f, [&](float t) { float x = n(), f = 0.35f - t * 0.6f; a += f * (x - a - b * 0.25f); b += f * a; return (a * 0.6f + sinf(2 * PI * (1900 * t - 1800 * t * t)) * 0.12f) * sinf(PI * tmin(1.0f, t / 0.4f)); }); a = b = 0;
         make(S_THUD, 0.3f, [&](float t) { a += (n() - a) * 0.09f; return a * expf(-t * 24) * 3 + sinf(2 * PI * 70 * t) * expf(-t * 40); }); a = 0;
@@ -30,8 +28,6 @@ struct Audio {
         make(S_FLESH, 0.3f, [&](float t) { a += (n() - a) * 0.16f; return a * expf(-t * 20) * 2 * (1 + 0.6f * sinf(t * 300)) + sinf(2 * PI * 95 * t * (1 - t)) * expf(-t * 26); });
         for (int k = 0; k < 3; k++) { a = b = 0; make(S_STEP0 + k, 0.22f, [&](float t) { float x = n(); a += (x - a) * (0.16f + k * 0.05f); b += (a - b) * 0.04f; return (a - b) * (expf(-t * 38) + 0.5f * expf(-fabsf(t - 0.07f - k * 0.01f) * 70)) + (n() * 0.1f) * expf(-t * 20); }); }
         auto click = [&](float t, float t0, float f, float d) { t -= t0; return t < 0 ? 0.0f : (n() * 0.7f + sinf(2 * PI * f * t) * 0.6f + sinf(2 * PI * f * 2.76f * t) * 0.3f) * expf(-t * d); };
-        make(S_BOLT, 0.62f, [&](float t) { return click(t, 0, 1900, 90) + click(t, .13f, 1300, 70) + 0.1f * n() * (t > .16f && t < .36f ? 1 : 0) + click(t, .37f, 1500, 60) * 1.2f + click(t, .48f, 2300, 110); });
-        make(S_MAGOUT, 0.3f, [&](float t) { return click(t, 0, 1700, 90) + click(t, .10f, 700, 50); }); make(S_MAGIN, 0.35f, [&](float t) { return click(t, 0, 600, 60) + click(t, .12f, 1500, 70) * 1.3f; }); make(S_DRY, 0.08f, [&](float t) { return click(t, 0, 2600, 160); });
         make(S_SCOPE, 0.35f, [&](float t) { return sinf(2 * PI * (900 + 5200 * t) * t) * 0.25f * tmin(1.0f, t * 12) * expf(-t * 9) + click(t, 0, 3000, 180) * 0.7f; });
         make(S_KILL, 0.9f, [&](float t) { return (sinf(2 * PI * 196 * t) + 0.6f * sinf(2 * PI * 293.7f * t) + 0.3f * sinf(2 * PI * 587 * t) * expf(-t * 6)) * expf(-t * 4.5f) * tmin(1.0f, t * 200); });
         make(S_DEATH, 2.6f, [&](float t) { a += (n() - a) * 0.02f; return (sinf(2 * PI * 55 * t) + 0.7f * sinf(2 * PI * 58.3f * t) + 0.4f * sinf(2 * PI * 110.5f * t)) * expf(-t * 1.5f) * tmin(1.0f, t * 60) + a * 3 * expf(-t * 2); });
@@ -69,20 +65,20 @@ struct Audio {
         }
         EnterCriticalSection(&cs);
         for (size_t k = 0; k < voices.size();) { Voice& v = voices[k]; const std::vector<float>& s = *v.s; int i = 0; if (v.delay > 0) { int d = tmin(v.delay, N); v.delay -= d; i = d; } bool done = false;
-            for (; i < N; i++) { size_t p = (size_t)v.pos; if (p + 1 >= s.size()) { done = true; break; } float fr = (float)(v.pos - p), x = s[p] + (s[p + 1] - s[p]) * fr; v.zl += (x - v.zl) * v.lp; m[i * 2] += v.zl * v.l; m[i * 2 + 1] += v.zl * v.r; v.pos += v.rate; }
+            for (; i < N; i++) { size_t p = (size_t)v.pos; if (p >= s.size() || v.cut <= 0) { done = true; break; } if (v.cut < 1) v.cut -= 1 / 90.0f; float x = s[p] * v.cut; v.zl += (x - v.zl) * v.lp; m[i * 2] += v.zl * v.l; m[i * 2 + 1] += v.zl * v.r; v.pos += v.rate; }
             if (done) { voices[k] = voices.back(); voices.pop_back(); } else k++; }
         LeaveCriticalSection(&cs);
         float vol = volume; for (int i = 0; i < N * 2; i++) { float x = m[i] * vol; x = x / (1 + fabsf(x) * 0.6f) * 1.25f; o[i] = (short)(clampf(x, -1, 1) * 32000); }
     }
     bool offline = false;   // recording a video: no device, the recorder pulls the mix itself, frame by frame
     void init(float vol, bool off = false) {
-        ok = false; volume = vol; wind = w1 = w2 = w3 = 0; gust = 0.4f; quit = false; breath = 0; brPhase = 0; quietBeds(); InitializeCriticalSection(&cs); synth(); if (off) { offline = ok = true; LOG("audio: offline, for the recorder"); return; } WAVEFORMATEX f = {}; f.wFormatTag = WAVE_FORMAT_PCM; f.nChannels = 2; f.nSamplesPerSec = RATE; f.wBitsPerSample = 16; f.nBlockAlign = 4; f.nAvgBytesPerSec = RATE * 4;
+        ok = false; volume = vol; wind = w1 = w2 = w3 = 0; gust = 0.4f; quit = false; breath = 0; brPhase = 0; quietBeds(); InitializeCriticalSection(&cs); synth(); keptAs = -1; encode(0); if (off) { offline = ok = true; LOG("audio: offline, for the recorder"); return; } WAVEFORMATEX f = {}; f.wFormatTag = WAVE_FORMAT_PCM; f.nChannels = 2; f.nSamplesPerSec = RATE; f.wBitsPerSample = 16; f.nBlockAlign = 4; f.nAvgBytesPerSec = RATE * 4;
         ev = CreateEventA(0, FALSE, FALSE, 0); if (waveOutOpen(&dev, WAVE_MAPPER, &f, (DWORD_PTR)ev, 0, CALLBACK_EVENT) != MMSYSERR_NOERROR) { LOG("audio: no output device, running silent"); return; }
         memset(hdr, 0, sizeof hdr); for (int i = 0; i < BUFS; i++) { hdr[i].lpData = (LPSTR)buf[i]; hdr[i].dwBufferLength = N * 4; memset(buf[i], 0, sizeof buf[i]); waveOutPrepareHeader(dev, &hdr[i], sizeof(WAVEHDR)); waveOutWrite(dev, &hdr[i], sizeof(WAVEHDR)); }
         ok = true; th = CreateThread(0, 0, thread, this, 0, 0); SetThreadPriority(th, THREAD_PRIORITY_TIME_CRITICAL); LOG("audio: on");
     }
     void shutdown() { if (!ok) return; if (offline) { ok = false; return; } quit = true; SetEvent(ev); WaitForSingleObject(th, 1000); waveOutReset(dev); for (int i = 0; i < BUFS; i++) waveOutUnprepareHeader(dev, &hdr[i], sizeof(WAVEHDR)); waveOutClose(dev); ok = false; }
-    void add(int id, float l, float rr, float lp, float rate, float delay) { if (!ok) return; Voice v; v.s = &snd[id]; v.pos = 0; v.rate = rate; v.l = l; v.r = rr; v.lp = lp; v.zl = 0; v.delay = (int)(delay * RATE); EnterCriticalSection(&cs); if (voices.size() < 72) voices.push_back(v); LeaveCriticalSection(&cs); }
+    void add(int id, float l, float rr, float lp, float rate, float delay, int chan = 0) { if (!ok) return; Voice v; v.s = &snd[id]; v.pos = 0; v.rate = rate * srate / RATE; v.l = l; v.r = rr; v.lp = lp; v.zl = 0; v.delay = (int)(delay * RATE); v.chan = chan; v.cut = 1; EnterCriticalSection(&cs); if (chan) for (auto& q : voices) if (q.chan == chan && q.cut >= 1) q.cut = .99f; if (voices.size() < 72) voices.push_back(v); LeaveCriticalSection(&cs); }
     void ui(int id, float g, float rate = 1) { add(id, g, g, 1, rate, 0); }
     // rel: source relative to the listener, right: listener's right, ref: distance at which it has dropped to half
     void at(int id, vec3 rel, vec3 right, float gain, float ref, float rate = 1) {

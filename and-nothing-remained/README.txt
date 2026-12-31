@@ -127,6 +127,17 @@ rounds. In the first world a glock suppressor lies in the first zone's medium bu
 third zone's small one, and thermo scopes in the large ones of the second and the fourth.
 Settings are kept in and-nothing-remained.cfg next to the exe.
 
+You have weight: getting going and stopping take a moment, sideways and backward are slower than forward, a jump
+is about 40 cm and landing costs you speed. Your head is remi-gaillard's, hung on springs: it moves with every step, and it
+wobbles when you change direction, crouch, land, fire, are shot at or hit, more the closer you are to death. Bullets go
+where the crosshair is, so all of it moves your aim. Recoil goes up and a bit sideways. Most of it comes back down by
+itself, the rest you have to pull down, and it and the spread grow while you keep firing.
+
+Every sound is synthesized and then kept the way Half-Life and the first Counter-Strike kept theirs: mono, 22050 Hz,
+8 bit, played back without smoothing. The game page can change that to 16 bit or 11025 Hz. A shot is a pressure
+wave, a crack and a short body of noise, driven into clipping, and after it, separately, the metal of the gun
+(src\gunsound.h).
+
 INVENTORY
 ---------
 The game goes on while it is open.
@@ -224,7 +235,7 @@ enemies  The kinds of enemies. Make as many as you like: the model (soldier, ora
 weapons  Every number of every weapon, in your hands and in an enemy's.
 items    How many fit in one place, armor, healing, and how likely a thing lies around or is in a pocket.
 recipes  What can be combined into what.
-game     You (health, speed, what you start with), sounds, drones, lightning, rock hail, acid, batteries, blood, how much lies around.
+game     You (health, speed, how heavy you are, how much your head wobbles, what you start with), sounds, drones, lightning, rock hail, acid, batteries, blood, how much lies around.
 On these pages: drag a line or use the wheel (with Shift ten steps), click a number to write one, right click
 for the normal one. Yellow means it isn't the normal one.
 
@@ -270,6 +281,7 @@ build.bat finds the Visual Studio Build Tools, or g++. No libraries needed.
                     sets props (every texture set, every prop close up) lights (shoots out every light there is)
                     yard (every outdoor prop close up) solid (nothing may stop a shot, a look or a body where there is
                     nothing to see: goes through every prop and the whole world. Run it after adding or changing a prop)
+                    feel (weight, jump, head and recoil in numbers) sounds (measures the shots and writes obj\guns.wav)
                     trailer: films the trailer again (src\trailer.h) into trailer\, needs ffmpeg and ..\logo\intro
 Every number of the game is in src\props.h (enemies, weapons, items, recipes, game). A line in one of its tables
 puts it into the editor, the world file and the layout.
