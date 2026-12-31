@@ -67,12 +67,12 @@ THE TEST ROOMS (on the title and in the list of jobs)
     Z, R, Esc        undo, start again, the list of rooms
     H                watch the room being solved; any key stops it
     V                look straight down / from the side
-    T                try another look: garden, cake, bathhouse, harbor, moving day, warehouse. These are concepts (src\themes.h); only the look changes
-  Walls are as high as they look. The lighter the gray, the higher: the floor is dark, then 0.5, 1.0 and 1.5, and the sides have a line
-  every 0.5. Smooth blocks with a thin frame on top are for standing on. Low walls that are broken off on top are not, but the ladder
-  swings over them and can lie on them. Around the slab is a pit, and the ladder can hang out over it. Pillars, chimneys, scaffolding and
-  raw walls stop it at any height. While you hold a ladder, everything too high for it has a red edge.
-  Lever consoles are 1.0 high. Men, ladders and goals behind something shine through it.
+    T                try what stands on the low walls: truck tires, open bins, wire cages, bottle crates (a trial; only the look changes)
+  The rooms are in a warehouse. Things are as high as they look, and height is only how many are stacked: one is 0.5, two 1.0, three 1.5.
+  Pallets are for standing on. Tires (or whatever T has put there) are not, but the ladder swings over them and can lie on them. Around the
+  floor is a drop, and the ladder can hang out over it. Racks stop it at any height. While you hold a ladder, everything too high for it has
+  a red edge. Lifts have a black and yellow edge and open one more X for each step. Their lever has the same color, and its display shows
+  how high they are, 0 to 3. Lever consoles are 1.0 high. Men, ladders and goals behind something shine through it.
   The ladder passes over every block that isn't higher than itself. Put down, it comes to rest on the highest block under it.
   At 0.5 above his feet he is stuck inside it until somebody lifts it. At 1.0 he ducks and walks out, at 1.5 he just walks out.
   A step goes 0.5 up or down at most. A man can step onto any ladder within that, also one the other
@@ -98,7 +98,7 @@ BUILDING
                  "-5 0": check the rules of the test rooms and take apart the rooms in obj\rooms.txt (map;things and goal), "-5 1" step by step
                  "-5 60 r": change each room in obj\rooms.txt bit by bit for 60 seconds and keep what needs more tricks
                  "-5 60k40 5 f14": 60 seconds each for new rooms of kind 5 and for rooms around trick 14 (src\hunt.h, src\room.h)
-    shots.req    also render a tour of the game into shots\ ("--rooms" in it: only the test rooms, "--concepts": only their five looks)
+    shots.req    also render a tour of the game into shots\ ("--rooms" in it: only the test rooms, "--concepts": only the looks of the warehouse)
 
 FILES
   src\sim.h      the rules and the solver, shared by the game, the tests and the search

@@ -156,7 +156,30 @@ static void lift(Forge& f) {   // only the platform; the arms below it are arms(
 static void arms(Forge& f) {   // one unit high, squeezed to what is open
     f.both([&](float z) { f.own(); f.pipe(V(-.41f, .04f, z * .40f), V(.41f, .96f, z * .40f), .040f, 8); f.pipe(V(.41f, .04f, z * .33f), V(-.41f, .96f, z * .33f), .040f, 8); f.paint(DK); f.pipe(V(0, .5f, z * .28f), V(0, .5f, z * .46f), .045f, 10); }); f.paint(V(.30f, .31f, .32f)); f.both([&](float x) { for (int k = 0; k < 2; k++) f.pipe(V(x * .41f, .04f + k * .92f, -.44f), V(x * .41f, .04f + k * .92f, .44f), .030f, 8); });
 }
-static void con(Forge& f) { consoleOf(f, V(.33f, .34f, .35f), 0, MET); }
+static void con(Forge& f) {   // all in the color of its lift. The lever lies at .62; the four posts are 1.0 high and carry a ladder
+    f.paint(DK); f.box(V(0, .05f, 0), V(.98f, .10f, .98f), .012f); f.own(); f.box(V(0, .34f, 0), V(.88f, .50f, .88f), .02f); f.paint(V(.13f, .135f, .14f)); f.box(V(0, .600f, 0), V(.92f, .04f, .92f), .010f); four(f, [&] { f.own(); f.box(V(.435f, .54f, .435f), V(.11f, .90f, .11f), .015f); f.paint(DK); f.box(V(.435f, .985f, .435f), V(.125f, .03f, .125f), .006f); });
+}
+static void display(Forge& f) { f.own(); f.box(V(0, -.02f, 0), V(.54f, .07f, .50f), .018f); f.box(V(0, -.12f, .02f), V(.30f, .20f, .26f), .01f); f.paint(V(.012f, .014f, .016f)); f.box(V(0, .012f, 0), V(.48f, .012f, .44f), 0); }   // lies flat here, its top edge at -z
+template <int N> static void level(Forge& f) {   // what it shows: the number, and beside it a bar for each step
+    static const u8 S[4] = { 0x3f, 0x06, 0x5b, 0x4f }; static const float P[7][3] = { { 0, -.155f, 1 }, { .095f, -.078f, 0 }, { .095f, .078f, 0 }, { 0, .155f, 1 }, { -.095f, .078f, 0 }, { -.095f, -.078f, 0 }, { 0, 0, 1 } }; const vec3 ON = { .62f, .66f, .56f }, OFF = { .045f, .05f, .05f };
+    f.paint(ON, 127); for (int k = 0; k < 7; k++) if (S[N] >> k & 1) f.box(V(P[k][0] - .065f - (N == 1 ? .06f : 0), .022f, P[k][1]), P[k][2] > 0 ? V(.235f, .010f, .048f) : V(.048f, .010f, .180f), 0);
+    for (int k = 0; k < 3; k++) { if (k < N) f.paint(ON, 127); else f.paint(OFF); f.box(V(.165f, .022f, .120f - k * .120f), V(.085f, .010f, .080f), 0); }
+}
+// other things nobody would stand on, instead of the bottles: truck tires, open bins, wire cages
+template <int N> static void tires(Forge& f) {
+    for (int q = 0; q < N; q++) { const float y = q * .5f, R = .495f - q * .028f; f.paint(V(.075f, .076f, .080f)); f.lathe({ { .25f, y + .09f }, { .30f, y + .02f }, { R - .07f, y + .005f }, { R - .02f, y + .06f }, { R - .02f, y + .43f }, { R - .07f, y + .495f }, { .30f, y + .48f }, { .25f, y + .41f }, { .29f, y + .25f }, { .25f, y + .09f } }, 28); for (int k = 0; k < 22; k++) f.at(V(0, 0, 0), k * 2 * PI / 22, [&] { f.box(V(0, y + .25f, R - .022f), V(.085f, .34f, .040f), .006f); }); f.paint(V(.30f, .30f, .29f)); f.lathe({ { R - .105f, y + .490f }, { R - .105f, y + .499f }, { R - .145f, y + .497f }, { R - .145f, y + .485f } }, 28); }
+}
+template <int N> static void bins(Forge& f) {
+    const vec3 C = { .10f, .235f, .25f }; for (int q = 0; q < N; q++) {
+        const bool last = q == N - 1; const float y = q * .5f, w = .985f - q * .055f, e = w * .5f; f.paint(C * .85f); if (last) { f.box(V(0, y + .05f, 0), V(w - .10f, .06f, w - .10f), 0); four(f, [&] { f.box(V(0, y + .25f, e - .055f), V(w - .09f, .44f, .030f), 0); }); } else f.box(V(0, y + .24f, 0), V(w - .08f, .46f, w - .08f), .01f);
+        f.paint(C * 1.25f); rimBox(f, w, y + .455f, .085f, last ? .075f : .14f); f.paint(C); four(f, [&] { for (int k = -1; k < 2; k++) f.box(V(k * w * .29f, y + .23f, e - .038f), V(.05f, .38f, .03f), .006f); });
+    }
+}
+template <int N> static void cages(Forge& f) {
+    for (int q = 0; q < N; q++) { const float y = q * .5f, w = .98f - q * .055f, e = w * .5f - .025f; f.paint(V(.20f, .21f, .22f)); f.box(V(0, y + .035f, 0), V(w - .04f, .03f, w - .04f), 0); f.paint(V(.50f, .52f, .54f)); rimBox(f, w, y + .035f, .06f, .05f); rimBox(f, w, y + .47f, .06f, .05f); four(f, [&] { f.box(V(e, y + .25f, e), V(.05f, .44f, .05f), .006f); for (int k = 0; k < 5; k++) f.pipe(V(-e + 2 * e * (k + 1) / 6, y + .05f, e), V(-e + 2 * e * (k + 1) / 6, y + .46f, e), .013f, 6); f.pipe(V(-e, y + .25f, e), V(e, y + .25f, e), .013f, 6); }); }
+}
+static const int NFILL = 3; static const char* const FILL[NFILL][2] = { { "Truck tires", "pallets hold you, tires don't, racks go all the way up" }, { "Open bins", "pallets hold you, open bins don't, racks go all the way up" }, { "Wire cages", "pallets hold you, wire cages don't, racks go all the way up" } };
+static void (*const PROPS[5 + NFILL * 3])(Forge&) = { display, level<0>, level<1>, level<2>, level<3>, tires<1>, tires<2>, tires<3>, bins<1>, bins<2>, bins<3>, cages<1>, cages<2>, cages<3> };
 static void skirt(Forge& f) { f.paint(V(.36f, .365f, .37f), STONE); f.box(V(0, -.82f, 0), V(1, 1.60f, 1), 0); f.paint(V(.50f, .51f, .51f)); f.box(V(0, -.07f, 0), V(1.05f, .12f, 1.05f), .01f); four(f, [&] { f.paint(DK); f.box(V(0, -.42f, .53f), V(.20f, .44f, .09f), .02f); }); }
 static void d1(Forge& f) {   // a forklift
     const vec3 C = { .33f, .055f, .035f }; f.paint(C); f.box(V(0, .42f, -.12f), V(.74f, .30f, 1.22f), .04f); f.box(V(0, .66f, -.52f), V(.70f, .34f, .46f), .06f); f.paint(V(.10f, .10f, .105f)); f.box(V(0, .46f, -.80f), V(.76f, .50f, .22f), .06f); f.box(V(0, .62f, -.06f), V(.42f, .12f, .40f), .04f); f.box(V(0, .85f, -.27f), V(.42f, .42f, .10f), .04f); f.pipe(V(0, .55f, .42f), V(0, .92f, .26f), .025f, 7); f.ring(V(0, .93f, .25f), V(0, 1, -.45f), .12f, .018f, 16, 6);
