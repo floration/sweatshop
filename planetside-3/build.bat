@@ -20,6 +20,13 @@ if not exist src\main.cpp (
   echo Imported, no main.cpp yet
   exit /b 0
 )
+rem The models and their textures are made in Blender (tools\*.py) and kept in assets\models.pak, so nobody needs Blender to build.
+rem Only when models.req exists (never committed) are they made again: one line for each run, for example "rifles" or "pack".
+if exist models.req (
+  powershell -NoProfile -Command "$b = Get-ChildItem 'C:\Program Files\Blender Foundation\*\blender.exe' | Select-Object -Last 1; if (-not $b) { 'NO BLENDER'; exit }; $run = @(); foreach ($n in (Get-Content models.req)) { $n = $n.Trim(); if (-not $n) { continue }; if ($n -like 'pack*') { foreach ($p in $run) { $p.WaitForExit() } }; while (@($run | Where-Object { -not $_.HasExited }).Count -ge 6) { Start-Sleep -Milliseconds 300 }; $l = 'obj\make_' + ($n -replace '\W', '_'); $p = Start-Process -FilePath $b.FullName -ArgumentList ('-b --python-exit-code 1 -P tools\make.py -- ' + $n) -PassThru -WindowStyle Hidden -RedirectStandardOutput ($l + '.log') -RedirectStandardError ($l + '.err'); $null = $p.Handle; $p.PriorityClass = 'Idle'; $run += $p }; foreach ($p in $run) { $p.WaitForExit(); if ($p.ExitCode -ne 0) { 'MODEL FAILED ' + $p.ExitCode } }; foreach ($n in (Get-Content models.req)) { $n = $n.Trim(); if ($n) { $l = 'obj\make_' + ($n -replace '\W', '_'); '---- ' + $n; Get-Content ($l + '.log') | Where-Object { $_ -match 'KIT|Error|error' }; Get-Content ($l + '.err') | Select-Object -Last 14 } }"
+  if exist models.only del /q models.req models.only & exit /b 0
+  del /q models.req
+)
 set "GLSLC="
 if defined VULKAN_SDK if exist "%VULKAN_SDK%\Bin\glslc.exe" set "GLSLC=%VULKAN_SDK%\Bin\glslc.exe"
 if not defined GLSLC for /d %%d in ("C:\VulkanSDK\*") do if exist "%%d\Bin\glslc.exe" set "GLSLC=%%d\Bin\glslc.exe"
