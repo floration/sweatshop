@@ -42,6 +42,16 @@ def crisp(p, r, lid, m, side):                          # Zeye with hard edges: 
     for a, h in ((.62, '#1d4666'), (.53, '#4a94c6'), (.28, '#040304')): Zb(c, (r * a, r * a, r * .7), h, .009, op='paint', wet=1, skin=0)
     W.eye = False; lidcap(p, r * 1.17, m.up, -side * m.slant, lid, 1, .006, skin=.2); lidcap(p, r * 1.17, m.low, side * m.slant * .3, lid, -1, .006, skin=.2)
 
+def grin(c, g, lower):                                  # one closed ring of clay rolled round and laid on the face, a clean hole inside it and the teeth behind it
+    H = .056 + 1.9 * g; e = -.172 + c * .80; up = [(-.180, e), (-.098, -.186 + c * .20), (0, -.194), (.098, -.186 + c * .20), (.180, e)]; low = [(x, y0 - H * h) for x, y0, h in ((.158, e - .012, .42), (.090, -.188 + c * .12, .88), (0, -.194, 1.), (-.090, -.188 + c * .12, .88), (-.158, e - .012, .42))]
+    R = [*up, *low]; ring = curve([*R[-2:], *R, *R[:3]], 8)[16:16 + 8 * len(R)]                  # round and round, no start and no end
+    A = np.array([(x, y, land((x, y, 0), (0, 0, 1), .75)[2]) for x, y in ring]); f = lambda x, y: np.stack([np.ones_like(x), x * x, y, y * y, x * x * y], -1); w = np.linalg.lstsq(f(A[:, 0], A[:, 1]), A[:, 2], rcond=None)[0]; z = lambda x, y: float(f(np.array(float(x)), np.array(float(y))) @ w)
+    Zp([(x, y) for x, y in ring], .17, NOIR, (0, 0, z(0, -.2) - .02), k=.004, rnd=.004, op='cut', skin=0)
+    top = [(x * .93, y - .026, z(x, y) - .026) for x, y in up]; band(top, [.024, .038, .042, .038, .024], 9, w=.86)
+    if lower: b = [(x, np.interp(abs(x), (0, .090, .158), (low[2][1], low[1][1], low[0][1])) + .016, z(x, low[2][1] + .02) - .040) for x in np.linspace(-.13, .13, 7)]; band(b, [.012, .022, .025, .026, .025, .022, .012], 8, '#f2ead4', w=.86)
+    P = [(x, y, z(x, y) + .004) for x, y in ring]
+    return lambda: Zt([*P, P[0]], .0245, '#9e4a3c', .006, 1, skin=.08, wet=.35)
+
 def sterling(m, B=''):
     sk, sk1, sk2, suit, lap, cream, hair, hair1, silver, silver1 = '#c48454', '#d59565', '#9a5c3a', '#2f7f86', '#5e2038', '#ece0c6', '#54321f', '#7e5232', '#c9ccd0', '#9097a0'
     pose, d = POSES.get(B or m.name, ('open', (.16, .95, .12)))
@@ -68,7 +78,7 @@ def sterling(m, B=''):
         Zt([land((x, .395 + .008 * math.sin(x * 20), 0), (0, 0, 1)) for x in np.linspace(-.15, .15, 7)], .008, sk2, .014, 3, op='cut', skin=0)
         # the smile that never quite switches off
         c = .062 + .012 * m.love - .085 * m.mad; g = .034 + .058 * m.open + dict(sparks=.012, cheek=.012, reset=.02, error=.012).get(B, 0)
-        mouth([(-.185, -.180 + c, .33), (-.10, -.215, .405), (0, -.228, .428), (.10, -.215, .405), (.185, -.180 + c, .33)], g, '#a04a3c', 9, m.open > .2 or bool(B), .033)
+        lips = grin(c, g, m.open > .2 or bool(B))
         Zt([(0, .21, .35), (0, .09, .455), (0, -.005, .51)], [.042, .052, .060], sk, .035, skin=.3); [Zb((s * .052, -.013, .46), (.038, .034, .04), sk, .02, skin=.3) for s in (-1, 1)]
         for s in (-1, 1):
             q = Mood(m.name); q.lx, q.ly = m.lx, m.ly; q.up = max(m.up, .30) if m.up > -.9 else m.up; o = {}
@@ -87,9 +97,10 @@ def sterling(m, B=''):
             Zx((.25, .33, .33), (.085, .06, .10), NOIR, .008, (0, 34, 0), rnd=.01, op='cut', skin=0); Zp([(-.085, -.06), (.085, -.06), (.085, .06), (-.085, .06)], .013, sk1, (.40, .42, .38), (0, 78, 6), k=.004, rnd=.006, skin=.2)
             for i, h in enumerate(('#c83232', '#e0b030', '#3a7ac0', '#4aa050')): Zt([(.20 + i * .028, .33, .26), (.235 + i * .036, .37 + .03 * (i % 2), .44), (.28 + i * .04, .25 + .04 * i, .47 + .02 * i)], .013, h, .003, 5, skin=0, wet=.5)
         if B == 'cheek':                                # the cheek hangs open like a little door
-            Zb((-.25, -.05, .33), (.115, .105, .12), NOIR, .008, op='cut', skin=0); Zb((-.235, -.05, .27), (.105, .10, .08), BRASS1, .006, **metal)
-            for x, y, R in ((-.265, -.02, .045), (-.20, -.085, .034)): p = np.array(land((x, y, 0), (0, 0, 1))) + (0, 0, .008); Zr(p, R, .014, '#d8a840', .003, **metal); Zb(p, .018, STEEL, .003, **metal); [Zb(p + (math.cos(j * .785) * (R + .016), math.sin(j * .785) * (R + .016), 0), .012, '#d8a840', .003, **metal) for j in range(8)]
+            Zb((-.258, -.028, .33), (.100, .088, .12), NOIR, .008, op='cut', skin=0); Zb((-.245, -.028, .27), (.095, .085, .08), BRASS1, .006, **metal)
+            for x, y, R in ((-.272, -.005, .040), (-.214, -.062, .029)): p = np.array(land((x, y, 0), (0, 0, 1))) + (0, 0, .008); Zr(p, R, .014, '#d8a840', .003, **metal); Zb(p, .018, STEEL, .003, **metal); [Zb(p + (math.cos(j * .785) * (R + .016), math.sin(j * .785) * (R + .016), 0), .012, '#d8a840', .003, **metal) for j in range(8)]
             Zp([(-.10, -.09), (.0, -.105), (.0, .095), (-.09, .08)], .016, sk1, (-.345, -.05, .33), (0, 42, 4), k=.004, rnd=.008, skin=.2)
+        lips()                                          # last, so that nothing cuts into them
     T = dict(sparks=(-13, 2, 12), cheek=(12, 2, -11), reset=(-9, 25, -15), error=(0, 0, 0)).get(B, (-2 + m.turn, 2, -4 + m.tilt))
     Zin((0, 1.715 + .05 * (B in ('sparks', 'cheek')) + .02 * (B == 'reset'), .06 + .05 * (B == 'reset')), head, turn=T[0], nod=T[1], tilt=T[2], s=1.13)
     if B == 'sparks': sparks((.30, 2.19, .60), 4)
