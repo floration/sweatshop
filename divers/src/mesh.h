@@ -32,6 +32,11 @@ struct Mesh {
     }
     void aabb(vec3 lo, vec3 hi, vec3 col, int mat, float uvScale = 0) { vec3 c = (lo + hi) * 0.5f, h = (hi - lo) * 0.5f; box(c, V(h.x, 0, 0), V(0, h.y, 0), V(0, 0, h.z), col, mat, uvScale); }
     // a stick between two points with a square section
+    // a square rod that really goes from a to b. stick below only covers the middle half of the way: the scenery was tuned by eye with it, so it stays like that
+    void rod(vec3 a, vec3 b, float th, vec3 col, int mat) {
+        vec3 d = b - a; float l = len(d); if (l < 1e-4f) return; vec3 k = d * (1 / l), s = norm(cross(k, fabsf(k.y) > 0.9f ? V(1, 0, 0) : V(0, 1, 0)));
+        box((a + b) * 0.5f, d * 0.5f, s * th, cross(k, s) * th, col, mat);
+    }
     void stick(vec3 a, vec3 b, float th, vec3 col, int mat) {
         vec3 d = b - a; float l = len(d); if (l < 1e-4f) return; vec3 ax = d * (0.5f / l); vec3 s = norm(cross(ax, fabsf(ax.y) > 0.9f ? V(1, 0, 0) : V(0, 1, 0))); vec3 t = cross(ax, s);
         box((a + b) * 0.5f, ax * (l * 0.5f), s * th, t * th, col, mat);

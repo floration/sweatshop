@@ -31,15 +31,15 @@ struct Rock { vec3 p; float r; int find; bool next; };      // a lump of a rock 
 static const Level g_levels[] = {
     { "PATCHWORK VALLEY", "PINES OVER THE FARMS. WIDE PATHS, LIGHT WIND.", T_FARM, 1201,
       V(0.22f, 0.42f, 0.85f), V(0.72f, 0.82f, 0.94f), V(0.70f, 0.78f, 0.88f), 1400, 5600, V(0.45f, 0.8f, 0.35f), V(1.0f, 0.95f, 0.84f), 0.42f, 0,
-      V(1.0f, 0, 0.6f), 8, 3, 0.1f, true, 2350, 0.32f, V(1, 1, 1), true, V(0.25f, 0.45f, 0.55f), 100,
+      V(1.0f, 0, 0.6f), 8, 4, 0.1f, true, 2350, 0.32f, V(1, 1, 1), true, V(0.25f, 0.45f, 0.55f), 100,
       V(1.0f, 0.45f, 0.1f), V(0.1f, 0.2f, 0.4f), V(1.0f, 0.3f, 0.1f), V(1.0f, 0.95f, 0.85f) },
     { "RED WALL", "AN AUTUMN FOREST UNDER RED ROCK. GOLDEN HOUR.", T_MESA, 2154,
       V(0.28f, 0.40f, 0.72f), V(0.98f, 0.72f, 0.48f), V(0.92f, 0.70f, 0.50f), 1600, 7600, V(-0.65f, 0.32f, 0.25f), V(1.0f, 0.74f, 0.48f), 0.36f, 0,
-      V(-1.8f, 0, 1.0f), 8, 3, 0.3f, false, 0, 0, V(1, 1, 1), false, V(0, 0, 0), 145,
+      V(-1.8f, 0, 1.0f), 8, 4, 0.3f, false, 0, 0, V(1, 1, 1), false, V(0, 0, 0), 145,
       V(0.15f, 0.75f, 0.75f), V(0.95f, 0.95f, 0.9f), V(0.1f, 0.6f, 0.9f), V(1.0f, 0.85f, 0.2f), 4300 },
     { "GULL FJORD", "LAND ON THE SHORE. TOO FAR AND YOU SWIM.", T_ISLES, 5150,
       V(0.18f, 0.48f, 0.90f), V(0.76f, 0.88f, 0.96f), V(0.72f, 0.85f, 0.93f), 1700, 8400, V(0.3f, 0.65f, -0.5f), V(1.0f, 0.97f, 0.9f), 0.46f, 0,
-      V(0.0f, 0, -2.0f), 8, 3, 0.5f, true, 5600, 0.5f, V(1, 1, 1), true, V(0.12f, 0.42f, 0.62f), 150,
+      V(0.0f, 0, -2.0f), 8, 4, 0.5f, true, 5600, 0.5f, V(1, 1, 1), true, V(0.12f, 0.42f, 0.62f), 150,
       V(0.95f, 0.85f, 0.1f), V(0.15f, 0.15f, 0.2f), V(0.95f, 0.2f, 0.5f), V(0.2f, 0.9f, 0.8f), 4700 },
     { "WHITE WALL", "SNOW ON THE PINES. NARROW PATHS, STRONG WIND.", T_PEAKS, 3307,
       V(0.42f, 0.54f, 0.72f), V(0.82f, 0.86f, 0.92f), V(0.80f, 0.84f, 0.90f), 1500, 7000, V(0.25f, 0.7f, 0.5f), V(0.92f, 0.94f, 1.0f), 0.5f, 0,
@@ -79,6 +79,8 @@ static const char* findName(int zone, int kind) { return zone == PLUMB ? PLUMB_N
 // how far down things are, in meters below the edge
 static const float WALL = 200, WALL_OUT = 2;        // the sheer part, and how far it leans out over that height
 static float cliffHeight(const Level& l) { return l.height > 0 ? l.height : 1850.0f; }
+static const float LAST_CLIFF = 400;                         // where the paths end the slope breaks off once more: an opening takes 120 to 190 m, and he needs them under him
+static float fullHeight(const Level& l) { return cliffHeight(l) + (l.sheer ? 0 : LAST_CLIFF); }      // from the edge to the valley
 static const float FLOOR = 12, TARGET_OUT = 170;    // the valley floor's height, and how far the target is from the foot of the slope
 static const int PATHS = 5, LINES = 3;              // paths through the trees. The first three go all the way
 
@@ -103,6 +105,7 @@ struct World {
     const std::atomic<bool>* stop = 0; bool off() const { return stop && stop->load(std::memory_order_relaxed); }      // set while it is made in the background: nobody wants it any more, get out quickly. What is there by then is thrown away
     const Level* L; float targetY, topY; std::vector<Building> blds;
     float D_FOOT, D_FLAT, D_LOW;                             // meters below the edge: the valley starts, the slope is 1.5 to 1 from here, the paths stay inside a good track down to here
+    float LAST = 0; bool cut = false;                                  // how high the last cliff is, see addLast
     float times; bool tall;                                  // how many times the usual height this one is
     vec3 out, side; float faceYaw, aFoot, aLow, edgeA;      // which way the wall faces, how far out the slope ends and the paths end. edgeA: the target's a
     std::vector<float> dropAt;                               // meters below the edge, every meter out
@@ -115,9 +118,9 @@ struct World {
     void toAB(float x, float z, float& a, float& b) const { a = x * out.x + z * out.z + edgeA; b = x * side.x + z * side.z; }
     vec3 at(float a, float b) const { vec3 p = out * (a - edgeA) + side * b; p.y = heightAB(a, b); return p; }
     float rim(float b) const { if (sheer) return sheerRim(b); u32 s = L->seed; float k = smooth(16, 130, fabsf(b)); return k * (70 * (fbm(b / 260, 3.5f, s + 41, 3) - 0.5f) + 9 * (vnoise(b / 17, 8.5f, s + 42) - 0.5f)); }
-    float glideAt(float d) const { if (!bands.empty() && d > BAND0 && d < bands.back().end) for (const Band& n : bands) if (d < n.end) return n.glide;
+    float glideAt(float d) const { if (cut) { if (d > lastEdge() + LAST) d -= LAST; else if (d > lastEdge()) return 0.17f; } if (!bands.empty() && d > BAND0 && d < bands.back().end) for (const Band& n : bands) if (d < n.end) return n.glide;
         float g = trackGlide(d) * lerpf(0.76f, 0.79f, L->diff); return lerpf(tmax(g, 0.12f), 1.5f, smooth(D_LOW + 40, D_FLAT, d)); }
-    float drop(float q) const { if (q <= 0) return 0; if (q < WALL_OUT) return WALL * q / WALL_OUT; int i = (int)q; if (i + 1 >= (int)dropAt.size()) return D_FOOT; return lerpf(dropAt[i], dropAt[i + 1], q - i); }
+    float drop(float q) const { if (q <= 0) return 0; if (q < WALL_OUT) return WALL * q / WALL_OUT; int i = (int)q; if (i + 1 >= (int)dropAt.size()) return topY - targetY; return lerpf(dropAt[i], dropAt[i + 1], q - i); }
     float outAt(float d) const { int lo = 0, hi = (int)dropAt.size() - 1; while (hi - lo > 1) { int m = (lo + hi) / 2; if (dropAt[m] < d) lo = m; else hi = m; } return lo + clampf((d - dropAt[lo]) / tmax(dropAt[hi] - dropAt[lo], 1e-3f), 0, 1); }
     // ------------------------------------------------------------------ the tall cliff is a mountain range of its own
     static constexpr float BAND0 = 520;
@@ -259,15 +262,20 @@ struct World {
     }
 
     void init(const Level* lv) {
-        L = lv; if (salt < 0) salt = saltOf((int)(lv - g_levels)); blds.clear(); finds.clear(); feats.clear(); rocks.clear(); D_FOOT = cliffHeight(*L); D_FLAT = D_FOOT - 200; D_LOW = D_FOOT - 500; times = D_FOOT / 1850; tall = times > 1.01f; targetY = FLOOR; topY = FLOOR + D_FOOT;
+        L = lv; if (salt < 0) salt = saltOf((int)(lv - g_levels)); blds.clear(); finds.clear(); feats.clear(); rocks.clear(); D_FOOT = cliffHeight(*L); D_FLAT = D_FOOT - 200; D_LOW = D_FOOT - 500; LAST = L->sheer ? 0 : LAST_CLIFF; times = D_FOOT / 1850; tall = times > 1.01f; targetY = FLOOR; topY = FLOOR + D_FOOT + LAST;
         sheer = L->sheer; faceYaw = yawOf(flat(L->sun)) + (hashf(1, 2, L->seed) < 0.5f ? 0.6f : -0.6f); out = dirFrom(faceYaw, 0); side = V(-out.z, 0, out.x);      // the wall is in the sun
         if (sheer) { initSheer(); return; } gX.clear();
         for (int again = 0; again < 14 && !off(); again++) {   // the tall cliff gets a little steeper until every path can be flown with height to spare
-        gH.clear(); crags.clear(); cragAt.clear(); makeBands(1 - 0.03f * again); dropAt.clear(); float d = 0; for (int q = 0; d < D_FOOT; q++) { d = q <= (int)WALL_OUT ? WALL * q / WALL_OUT : d + 1 / glideAt(d); dropAt.push_back(tmin(d, D_FOOT)); }
+        gH.clear(); crags.clear(); cragAt.clear(); makeBands(1 - 0.03f * again); cut = false; dropAt.clear(); float d = 0; for (int q = 0; d < D_FOOT; q++) { d = q <= (int)WALL_OUT ? WALL * q / WALL_OUT : d + 1 / glideAt(d); dropAt.push_back(tmin(d, D_FOOT)); }
         if (tall) { std::vector<float> S = dropAt; for (int i = 200; i + 5 < (int)S.size(); i++) { float t = 0; for (int j = -4; j <= 4; j++) t += S[i + j]; dropAt[i] = t / 9; } }      // round off the edges of the steps
-        aFoot = (float)dropAt.size() - 1; aLow = outAt(D_LOW); for (Shelf& f : shelves) { f.q0 = outAt(f.d0); f.q1 = outAt(f.d1); } edgeA = aFoot + TARGET_OUT; CX = (int)((aFoot + 1200) / CELL) + 1; makeCrags(); makeGrid(); if (makeFly()) break; }
-        placeFinds();
+        addLast(); aFoot = (float)dropAt.size() - 1; aLow = outAt(D_LOW); for (Shelf& f : shelves) { f.q0 = outAt(f.d0); f.q1 = outAt(f.d1); } edgeA = aFoot + TARGET_OUT; CX = (int)((aFoot + 1200) / CELL) + 1; makeCrags(); makeGrid(); if (makeFly()) break; }
+        placeFinds(); D_FOOT += LAST;
     }
+    // everything down to the end of the paths stays as it was. There it goes straight down for LAST meters, and what is left of the slope is laid out over what is left of the way
+    void addLast() {
+        cut = true; const int n = (int)dropAt.size(), q0 = (int)outAt(lastEdge()); const float w = LAST * 0.17f, d0 = dropAt[q0]; const std::vector<float> S = dropAt;
+        for (int q = q0 + 1; q < n; q++) { const float x = (float)(q - q0); if (x <= w) { dropAt[q] = d0 + LAST * x / w; continue; } const float p = q0 + (x - w) / (n - 1 - q0 - w) * (n - 1 - q0); const int i = tmin((int)p, n - 2); dropAt[q] = LAST + lerpf(S[i], S[i + 1], p - i); } }
+    float lastEdge() const { return D_LOW + 60; }      // meters down: where the last cliff starts
 
     // ------------------------------------------------------------------ colors
     vec3 rockCol() const { static const vec3 C[5] = { { 0.55f, 0.53f, 0.5f }, { 0.70f, 0.34f, 0.21f }, { 0.46f, 0.46f, 0.46f }, { 0.44f, 0.46f, 0.53f }, { 0.36f, 0.31f, 0.42f } }; return C[L->theme]; }
