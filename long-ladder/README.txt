@@ -64,16 +64,18 @@ THE TEST ROOMS (on the title and in the list of jobs)
                      Up to six keys pressed ahead are remembered
     Up / Down        the ladder in his hands: hip (0.5), shoulder (1.0), above the head (1.5)
     Tab              be the other man
-                     with empty hands in front of a lever: move the blocks in its color up or down by 0.5
+                     with empty hands in front of a lever: move its lifts up or down by 0.5
     Z, R, Esc        undo, start again, the list of rooms
     H                watch the room being solved; any key stops it
     V                look straight down / from the side
   The rooms are in a warehouse. Things are as high as they look, and height is only how many are stacked: one is 0.5, two 1.0, three 1.5.
   Pallets are for standing on. What nobody can stand on is different in each set of five rooms: truck tires, open bins, crates of bottles, and
   crates of fruit with another fruit in every room. The ladder swings over them and can lie on them. A gap is a hole in the floor. Around the
-  floor is a drop, and the ladder can hang out over it. Racks and the steel posts in the outer wall stop it at any height. While you hold a ladder, everything too high for it has
-  a red edge. Lifts have a black and yellow edge and open one more X for each step. Their lever has the same color, and its display shows
-  how high they are, 0 to 3. Lever consoles are 1.0 high. Men, ladders and goals behind something shine through it.
+  floor is a drop, and the ladder can hang out over it. High racks stop it at any height, and so do the
+  steel beams that stand in for them in the front row and right in front of a lever, where a rack would hide too much. While you hold a
+  ladder, everything too high for it has a red edge. Lifts are gray with black and red stripes and open one more X for each step. Their
+  lever has a red ball on a gray console, and the display shows how high the lifts are, 0 to 3. Consoles are 1.0 high; one with a beam
+  right behind it stops the ladder at any height. Men, ladders and goals behind something shine through it.
   The ladder passes over every block that isn't higher than itself. Put down, it comes to rest on the highest block under it.
   At 0.5 above his feet he is stuck inside it until somebody lifts it. At 1.0 he ducks and walks out, at 1.5 he just walks out.
   A step goes 0.5 up or down at most. A man can step onto any ladder within that, also one the other
@@ -100,6 +102,7 @@ BUILDING
                  "-5 60 r": change each room in obj\rooms.txt bit by bit for 60 seconds and keep what needs more tricks
                  "-5 60k40 5 f14": 60 seconds each for new rooms of kind 5 and for rooms around trick 14 (src\hunt.h, src\room.h)
                  "-5 q": check every finished room: shortest way, every ladder laid down and lever moved forced, every trick needed
+                 "-5 o": turn and mirror every finished room so that its lever and its high racks hide the least, into src\roomlist.inc
                  "-5 w": cut down the outer walls of the rooms in obj\rooms.txt (map;things:needs:keys:name) as far as the puzzle stays the same
     shots.req    also render a tour of the game into shots\ ("--rooms" in it: only the test rooms, "--concepts": only the looks of the warehouse)
 

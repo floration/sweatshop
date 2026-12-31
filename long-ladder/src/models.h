@@ -12,7 +12,7 @@ enum {
     M_TILE, M_WALL, M_ROOFBOX, M_HOUSE, M_HRIB, M_ROOF, M_WINDOW, M_GATE, M_PIPES, M_HULL, M_RIB, M_CORNER, M_FPOST, M_FARM, M_CRATES,
     M_LAMP, M_BULB, M_CAT, M_BANNER, M_AGAVE, M_ORE, M_ROCK, M_STACK, M_HAULER, M_RIM, M_RIMRIB,
     M_STEP, M_REBAR, M_LOW, M_LOW3 = M_LOW + 2, M_PILLAR, M_RAWWALL, M_CHIMNEY, M_SCAFFOLD, M_CONSOLE, M_STAGE, M_COLUMN, M_BARS,   // the test rooms are a building site
-    M_THEME, M_THEME9 = M_THEME + theme::COUNT * TH_N - 1, M_DISPLAY, M_LEVEL, M_LEVEL3 = M_LEVEL + 3, M_FILLS, M_FILLS9 = M_FILLS + theme::warehouse::NFILL * 3 - 1, M_HOLESIDE, M_HOLE, M_HOLESIGN, M_POST,  // the other looks for them (themes.h); the display on a lever and what it shows; what nobody can stand on in the warehouse; a gap in its floor
+    M_THEME, M_THEME9 = M_THEME + theme::COUNT * TH_N - 1, M_DISPLAY, M_LEVEL, M_LEVEL3 = M_LEVEL + 3, M_FILLS, M_FILLS9 = M_FILLS + theme::warehouse::NFILL * 3 - 1, M_HOLESIDE, M_HOLE, M_HOLESIGN, M_POST, M_STICK, // the other looks for them (themes.h); the display on a lever and what it shows; what nobody can stand on in the warehouse; a gap in its floor
     M_GRASS, M_WATER, M_SKY, M_MARK, M_N
 };
 enum { KMARK = 50, KDOT, KCROSS, KSQUARE, KPUFF, KTILE = 41, KICE = 62, KLAND = 60, KWATER, KSKY = 75 };
@@ -220,7 +220,7 @@ struct Models {
             { M_HULL, make::hull }, { M_RIB, make::rib }, { M_CORNER, make::corner }, { M_FPOST, make::fencePost }, { M_FARM, make::fenceArm }, { M_CRATES, make::crates },{ M_LAMP, make::lamp }, { M_BULB, make::bulb }, { M_CAT, make::cat }, { M_BANNER, make::banner }, { M_AGAVE, make::agave }, { M_ORE, make::ore }, { M_ROCK, make::rock }, { M_STACK, make::stack }, { M_HAULER, make::hauler }, { M_RIM, make::rim }, { M_RIMRIB, make::rimRib },
             { M_STEP, make::step }, { M_REBAR, make::rebar },{ M_LOW, make::low<1> }, { M_LOW + 1, make::low<2> }, { M_LOW3, make::low<3> }, { M_PILLAR, make::pillar }, { M_RAWWALL, make::rawWall }, { M_CHIMNEY, make::chimney }, { M_SCAFFOLD, make::scaffold }, { M_CONSOLE, make::console }, { M_STAGE, make::stage }, { M_COLUMN, make::column }, { M_BARS, make::bars } };
         for (auto& l : L) forge(l.id, l.f);
-        for (int i = M_DISPLAY; i <= M_POST; i++) forge(i, theme::warehouse::PROPS[i - M_DISPLAY]);
+        for (int i = M_DISPLAY; i <= M_STICK; i++) forge(i, theme::warehouse::PROPS[i - M_DISPLAY]);
         for (int t = 0; t < theme::COUNT; t++) for (int k = 0; k < TH_N; k++) forge(M_THEME + t * TH_N + k, theme::MAKE[t][k] ? theme::MAKE[t][k] : theme::MAKE[t][THAT]);
         add(M_GRASS, [](MB& b) { b.mat(1, 0, KLAND); b.quad(V(-.5f, 0, .5f), V(.5f, 0, .5f), V(.5f, 0, -.5f), V(-.5f, 0, -.5f)); });
         add(M_WATER, [](MB& b) { b.mat(.06f, 0, KWATER); b.quad(V(-.5f, 0, .5f), V(.5f, 0, .5f), V(.5f, 0, -.5f), V(-.5f, 0, -.5f)); });
