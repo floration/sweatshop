@@ -161,6 +161,17 @@ their times there. Slides pay no money, only experience: Sliding has ten levels,
 and each pushes a little harder and holds the turns better. Outside, no time
 passes meanwhile.
 
+THE ARCADE MACHINE
+Next to Atlas stands a cardboard cabinet with a paper theater in it: the island
+cut out of cardboard, and a steamboat on a stick. Steer it three laps around the
+island as fast as you can. Nobody races against you, only the clock does. In the
+way are three rocks and a duck that slides from side to side.
+  Gold    41.00 seconds
+  Silver  43.50
+  Bronze  50.00
+The machine keeps your best time, and the medal you have hangs on its front. It is
+free and pays nothing. Outside, no time passes meanwhile.
+
 DAYS, WEATHER AND SEASONS
 A day takes 24 real minutes, a season three days. The time stands still in the
 pause menu. The pill under your bag shows the hour, the weather and the season.
@@ -323,6 +334,12 @@ CONTROLS
   Start over        R                         Y
   Pause             Esc                       Start
 
+  At the arcade machine
+  Steer             A D or arrows             left stick
+  Go, brake         W, S                      left stick forward, back
+  Start over        R                         Y
+  Pause             Esc                       Start
+
   At the telescope
   Look around      drag left mouse           left stick
   Zoom              mouse wheel               LB RB
@@ -395,6 +412,12 @@ compiled again; otherwise the committed ones in src\spv are used.
               the camera never jumps and nothing sticks out of the ground
               guide.inc has Atlas, the travel guide, and the list of places,
               guidetests.h goes to all of them and back
+              arcade.h has the arcade machine: AR_DEF at its top is the course
+              (obstacles, laps, medal times), ARB how the boat moves, and below
+              the paper models, cut from the real coast at the start.
+              arcade.inc has the race, its camera and menus. arcadetests.h
+              has the four drivers the medal times come from: noob,
+              intermediate, pro and the perfect line
               decor.inc hangs up and puts down the decorations of the wings
               in five stages, decortests.h walks between them
               habitat.h makes the tanks, beds, digs and outcrops at the start
@@ -442,7 +465,8 @@ with "village" only those of the cave, the city and the growing village, with
 only the slides, which takes a minute, "guide" only Atlas, "decor" only the
 decorations of the wings in all five stages ("decor 4" only those of wing 4,
 counted from 0 for the bugs), "habitat" only the tanks, beds and rocks the pieces
-live in ("habitat 1" only the sea). "info" draws two posters
+live in ("habitat 1" only the sea), "arcade" only the arcade machine and its four
+drivers ("arcade 5" searches for the perfect line from nothing). "info" draws two posters
 about the game, info_world.png and info_game.png, from its current numbers.
 "all" takes all.
 Pacing test: put any text into bot.req as well. A bot (src\bot.h) then plays

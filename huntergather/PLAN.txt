@@ -101,6 +101,12 @@ RULES THAT DO NOT CHANGE
 [ ] A hole on every island, hidden, some of them only after a few steps to
     uncover them
 
+8. ARCADE MACHINES
+[x] One next to Atlas: a cardboard paper theater, a boat on a stick, three laps
+    around the starter island against the clock, bronze, silver and gold
+[ ] Adjust boat, course and medal times once goochie has raced
+[ ] One on every island, with a course around that island
+
 STILL TO BE DECIDED
 - Whether hunting stays that way (dart rifle and measuring), or becomes photos
   only, or real hunting
