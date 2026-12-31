@@ -84,8 +84,8 @@ int caveDoor() const { return inCave() ? (underVolcano(pos) ? 1 : 0) : isIsle(po
 const Pt& caveIn(int k) const { return P->pt(k ? "mouth5" : "mouth0"); }
 const Pt& caveOut(int k) const { return P->pt("exit9", k); }
 template<class F> void caveOffers(F offer) const { const int pl = isIsle(pos); if (pl != P_TOWN && pl != P_VOLCANO && pl != P_CAVE) return; const int k = caveDoor(); if (pl != P_CAVE && !favorDone(k ? 6 : 1)) return; const Pt& q = pl == P_CAVE ? caveOut(k) : caveIn(k); offer(G_CAVE, k, V(q.x, q.y, q.z), 2.1f, 2.2f, 0.1f, pl == P_CAVE ? "Go back outside" : k ? "Go down into the lava tubes" : "Go into the cave"); }
-void enterCave(int k) { fadeTo = (inCave() ? 310 : 300) + k; play(S_STEP, 0.8f, 0.7f); }
+void enterCave(int k) { if (inCave() && via == RIDE_GUIDE && !favorDone(k ? 6 : 1)) { toast("Rocks block the way from the other side. Atlas can take you out"); play(S_NO); return; } fadeTo = (inCave() ? 310 : 300) + k; play(S_STEP, 0.8f, 0.7f); }
 void caveGo(int w) {      // called by go() while the picture is dark
-    const bool out = w >= 10; const int k = w % 10; const Pt& q = out ? caveIn(k) : caveOut(k); act = A_NONE; at = 0; biking = false; yaw = out ? q.w : PI; const vec3 f = dirOf(yaw); pos = V(q.x, q.y, q.z) + f * (out ? 1.2f : 3.0f); pos.y = footing(pos.x, pos.z, q.y + 0.6f); cy = wrapAngle(yaw + PI); look = pos; cdNow = cd; const int pl = isIsle(pos); if (!out) { firstTime = !(seen >> P_CAVE & 1); seen |= 1 << P_CAVE; arrivedAt = time; }
+    const bool out = w >= 10; const int k = w % 10; const Pt& q = out ? caveIn(k) : caveOut(k); act = A_NONE; at = 0; biking = false; yaw = out ? q.w : PI; const vec3 f = dirOf(yaw); pos = V(q.x, q.y, q.z) + f * (out ? 1.2f : 3.0f); pos.y = footing(pos.x, pos.z, q.y + 0.6f); cy = wrapAngle(yaw + PI); look = pos; cdNow = cd; const int pl = isIsle(pos); if (pl == P_TOWN) via = -1; if (!out) { firstTime = !(seen >> P_CAVE & 1); seen |= 1 << P_CAVE; arrivedAt = time; }
     for (auto& b : bugs) if (!b.fixed) placeBug(b); for (auto& f_ : fish) { f_.gone = true; placeFish(f_, true); } updateAir(0, true); wildArrive(pl); saveWait = tmin(saveWait, 1.0f);
 }

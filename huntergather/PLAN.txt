@@ -73,6 +73,8 @@ RULES THAT DO NOT CHANGE
     town before that
 [x] A flying saucer to find with the telescope. Its pilot Ollo lands, lives on
     the green, and turns the good tools into alien ones for finds
+[x] Atlas, a travel guide next to the museum's door: takes one to every place,
+    the caves and the slides, free and from the start
 
 7. DOWN THE HOLES
 [x] One hole next to the museum, three slides: wood, swamp cave, ice. Time,

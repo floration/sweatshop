@@ -332,6 +332,9 @@ def person(pre, coat, pants, boot, skin, hair, hat, extra):
         if hat == 'bun': ball((0, .1, .30), (.285, .25, .245), C[hair], 26, .02, 9, 1); ball((0, .2, .56), (.14, .14, .13), C[hair], 18); lathe_ring((0, .17, .47), .10, C['scarf']); [ball((s * .15, -.13, .43), (.14, .13, .085), C[hair], 16) for s in (-1, 1)]
         if hat == 'cap': ball((0, .03, .33), (.29, .28, .20), C['capg'], 26); ball((0, -.27, .345), (.17, .16, .022), C['capg'], 18); ball((0, .03, .53), .03, C['white'], 8)
         crown = lambda prof, c, tilt=-6: (st.B.push(T(0, .035, .34) @ R(tilt, 'X')), lathe(prof, C[c], 32), st.B.pop())
+        if hat == 'guide':  # Atlas': a blue cap with a stiff peak, a gold band and a badge
+            crown([(.24, .02), (.291, .005), (.296, .085), (.345, .150), (.352, .175), (.325, .200), (.18, .222), (.005, .226)], 'shirt'); crown([(.290, .012), (.302, .020), (.305, .066), (.294, .074)], 'gold'); ball((0, -.262, .372), (.222, .165, .026), C['camb'], 28)
+            ball((0, -.318, .492), (.048, .022, .048), C['gold'], 18); ball((0, -.336, .492), (.022, .012, .022), C['redb'], 12)
         glass = lambda x: tube([(x + .058 * math.cos(q), -.266, .235 + .058 * math.sin(q)) for q in np.linspace(0, 2 * pi, 19)], .009, C['gold'], 6)
         if hat == 'bowler':
             crown([(.23, .02), (.35, -.005), (.385, .025), (.36, .042), (.283, .046), (.280, .15), (.225, .25), (.11, .305), (.005, .31)], 'tweed'); crown([(.284, .048), (.288, .060), (.286, .095), (.280, .10)], 'wine')
@@ -378,6 +381,9 @@ def person(pre, coat, pants, boot, skin, hair, hat, extra):
             A = np.interp(np.linspace(0, 6, 31), range(7), [p[0] for p in pts]); Z = np.interp(np.linspace(0, 6, 31), range(7), [p[1] for p in pts]); rr = np.interp(Z, [.56, .8, .98, 1.12, 1.2], [.30, .268, .235, .212, .115]) + .006; tube([(r * math.cos(math.radians(a)), r * math.sin(math.radians(a)), z) for a, z, r in zip(A, Z, rr)], .021, C['bag'], 8)
         with at(R(72), T(.345, 0, .56), R(8, 'Y')): box((0, 0, 0), (.13, .32, .26), C['bag']); box((.07, 0, .05), (.03, .33, .17), C['wood2'])      # behind the hip, so the left arm swings past it
     if extra == 'curator': model(pre + '_bag', bag, ground=False, ao=.5)
+    def roll():  # Atlas' map, on its own because it stays behind when diving, too
+        with at(T(0, .285, .90), R(38, 'Y')): tube([(0, 0, -.27), (0, 0, .27)], .062, C['linen'], 20); [tube([(0, 0, z - .018), (0, 0, z + .018)], .068, C['redb'], 20) for z in (-.15, .15)]; [lathe([(.044, s * .270), (.044, s * .276), (.030, s * .276), (.030, s * .270)][::s], C['wood2'], 16) for s in (-1, 1)]
+    if extra == 'guide': model(pre + '_map', roll, ground=False, ao=.5)
     def knot(c, k=1.):  # a knot on the scarf and its two ends, which come out of the knot and lie on the chest. k: how long they are
         ball((-.055, -.166, 1.172), (.042, .036, .040), C[c], 24)
         for x, l, d in ((-.034, .115, 0), (.030, .185, .004)):
@@ -404,6 +410,9 @@ def person(pre, coat, pants, boot, skin, hair, hat, extra):
             lathe([(.290, .60), (.300, .612), (.290, .662), (.280, .668)], C['bag'], 26); box((0, -.294, .637), (.08, .03, .065), C['gold']); lathe([(.13, 1.13), (.178, 1.17), (.172, 1.23), (.11, 1.26)], C[kerch], 20)
             knot(kerch, .72)
             with at(R(58), T(.335, 0, .56)): ball((0, 0, 0), (.075, .125, .110), C['bag'], 20); tube([(.0 + .066 * math.cos(q), .108 * math.sin(q), .078) for q in np.linspace(0, 2 * pi, 21)], .017, C['wood2'], 8); [ball((x, y, .095), (.040, .048, .016), C[c], 14) for x, y, c in ((.018, -.045, 'skips'), (-.012, .035, 'rock'))]
+        if extra == 'guide':  # a jacket with gold buttons, a red scarf, and a rolled up map on a strap over the back
+            lathe([(.335, .44), (.322, .56), (.300, .60)], C[coat], 28); lathe([(.292, .60), (.302, .612), (.292, .662), (.282, .668)], C['bag'], 26); box((0, -.296, .637), (.08, .03, .065), C['gold']); [ball((0, -.262 + .022 * (z > .85), z), .019, C['gold'], 10) for z in (.74, .84, .94)]
+            strap('bag'); lathe([(.13, 1.13), (.178, 1.17), (.172, 1.23), (.11, 1.26)], C['redb'], 20); knot('redb', .72)
         if extra == 'dress': lathe([(.40, .28), (.33, .5), (.262, .8), (.25, .84)], C[coat], 28); lathe([(.262, .78), (.268, .81), (.258, .84)], C['white'], 26)
         if extra == 'shirt': lathe([(.262, .60), (.27, .63), (.262, .66)], C['bag'], 26); tube([(0, -.235, .96), (0, -.27, .64)], .014, C['white'], 6)
     def capsule(z0, r0, z1, r1, c, n=40):  # one skin from the lower ball to the upper one, so nothing shows at the joints
@@ -645,6 +654,7 @@ def main():
     person('tomas', 'capg', 'khaki', 'boot', 'dskin', 'seed', 'pith', 'shirt'); person('inga', 'scarf', 'linen', 'boot', 'skin', 'blond', 'fur', 'dress'); person('rocco', 'linen', 'tweed', 'camb', 'tan', 'seed', 'goggles', 'garden'); person('willa', 'awna', 'pants', 'boot', 'skin', 'silver', 'straw', 'garden')
     person('citya', 'awnb', 'tweed', 'camb', 'tan', 'seed', 'bowler', 'dealer'); person('cityb', 'awn', 'camb', 'boot', 'dskin', 'seed', 'bun', 'dress'); person('cityc', 'khaki', 'pants', 'bag', 'skin', 'blond', 'curls', 'shirt')
     person('ollo', 'alshirt', 'khaki', 'alstrap', 'alskin', 'alskin2', 'none', 'tourist')      # who comes out of the saucer (src\alien.inc)
+    person('atlas', 'shirt', 'khaki', 'bag', 'tan', 'rusty', 'guide', 'guide')      # the travel guide next to the museum (src\guide.inc)
     model('skipstone', I.skipstone, ground=False, ao=0); model('perfectstone', I.perfectstone, ground=False, ao=0)
     flat0()
     for n, (f, cards, ao) in Pl.models().items(): model(n, f, bool(cards), ground=n not in Pl.FREE and not n.startswith('a_'), ao=ao)

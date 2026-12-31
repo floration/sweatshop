@@ -67,8 +67,12 @@ sometimes know about a find from their old home that you do not have yet. The fo
 people who know things come one by one as well, one with each wing you open.
 
 OTHER PLACES
-A rowboat takes you to the island. The rest needs something bigger, from the
-stall. Get in where it is parked and pick a place on the map. Only the swamp is
+Atlas, the travel guide in the blue cap next to the museum's door, takes you to
+every place there is, also the caves and the slides: free, from the start, and
+without the vehicle or the gear it would need. Wherever you arrive that way,
+Atlas stands next to you and takes you home or further on.
+To get there by yourself: a rowboat goes to the island, and the rest needs
+something bigger, from the stall. Get in where it is parked and pick a place on the map. Only the swamp is
 free: a green boat waits at the small pier on the south beach and goes straight
 there and back.
 
@@ -380,6 +384,8 @@ compiled again; otherwise the committed ones in src\spv are used.
               sand, water and lava. slidetests.h has a bot that must get nine
               coins the easy way and all ten the hard way, and checks that
               the camera never jumps and nothing sticks out of the ground
+              guide.inc has Atlas, the travel guide, and the list of places,
+              guidetests.h goes to all of them and back
   shaders\    GLSL. skins.glsl paints the colors and patterns onto the families,
               fx.glsl has the scrolling ripples and the sphere map reflections,
               grass.vert the grass, glint.vert the twinkles, water.frag the water,
@@ -417,7 +423,7 @@ only those of walking and the tools, with "skip" only those of stone skipping,
 with "town" only those of the first island, with "swamp" only those of the swamp,
 with "village" only those of the cave, the city and the growing village, with
 "alien" only those of the saucer, Ollo and his tools. "slide" checks and draws
-only the slides, which takes a minute. "info" draws two posters
+only the slides, which takes a minute, "guide" only Atlas. "info" draws two posters
 about the game, info_world.png and info_game.png, from its current numbers.
 "all" takes all.
 Pacing test: put any text into bot.req as well. A bot (src\bot.h) then plays
