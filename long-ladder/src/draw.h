@@ -11,6 +11,7 @@
     }
     bool wallAt(int x, int y) const { return x >= 0 && y >= 0 && x < b.w && y < b.h && b.t[y * b.w + x] == T_WALL; }
     bool edge(int x, int y) const { return !x || !y || x == b.w - 1 || y == b.h - 1; }
+    static constexpr float FRONT = .38f;   // how much lower the front wall of a test room is, so that it hides nothing
     void town() {
         const u32 OWN = HEX(0x59aefa); static const u32 PLATE[4] = { 0xa2a4a7, 0xaaabac, 0x9b9da2, 0xb0b0ae }; auto dry = [&](int x, int y) { return x < 0 || y < 0 || x >= b.w || y >= b.h || b.t[y * b.w + x] != T_WATER; };
         for (int y = 0; y < b.h; y++) for (int x = 0; x < b.w; x++) {
@@ -21,8 +22,8 @@
             }
             const bool own = st == ST_ROOM ? rr.lever[i] != 0 : x == L->px && y == L->py; if (t == T_FENCE) { fi.put(M_FPOST, T, OWN); for (int d = 0; d < 4; d++) { int j = nextTile(b, i, DX[d], DY[d]); if (j >= 0 && (b.t[j] == T_FENCE || b.t[j] == T_WALL)) fi.put(M_FARM, T * mRY(-d * PI / 2)); } } if (t != T_WALL) continue; const bool open = !wallAt(x, y + 1) && y + 1 < b.h;
             if (y == 0) { fi.put(M_HOUSE, T); fi.put(M_ROOF, T, OWN); if (x % 3 == 0) fi.put(M_HRIB, T, OWN); if (x == b.w - 1) fi.put(M_HRIB, T * mT(1, 0, 0), OWN); if (!own) { fi.put(M_WINDOW, mT((float)x, 1.46f, .5f)); if (open) { if ((x + lv) % 3 == 1) fi.put(M_GATE, mT((float)x, .02f, .5f)); else if (h % 4 == 0) fi.put(M_PIPES, mT((float)x, .06f, .5f)); else fi.put(M_WINDOW, mT((float)x, .62f, .5f)); } } }
-            else if (edge(x, y)) { const bool side = x == 0 || x == b.w - 1; if (side && y == b.h - 1) { fi.put(M_CORNER, T); continue; } M34 Q = side ? T * mRY(PI / 2) : T; fi.put(M_HULL, Q, HEX(PLATE[h & 3])); if (!own && (side ? y : x) % 3 == 2) fi.put(M_RIB, Q); }
-            else { fi.put(M_WALL, T, OWN); if (!own && h % 5 == 0) fi.put(M_ROOFBOX, T); if (open) { if (h % 3 == 0) fi.put(M_GATE, T * mT(0, .02f, .5f)); else if (h % 3 == 1) fi.put(M_PIPES, T * mT(0, 0, .5f)); else fi.put(M_WINDOW, T * mT(0, .52f, .5f)); } }
+            else if (edge(x, y)) { if (st == ST_ROOM && y == b.h - 1) T = T * mS(1, FRONT, 1); const bool side = x == 0 || x == b.w - 1; if (side && y == b.h - 1) { fi.put(M_CORNER, T); continue; } M34 Q = side ? T * mRY(PI / 2) : T; fi.put(M_HULL, Q, HEX(PLATE[h & 3])); if (!own && (side ? y : x) % 3 == 2) fi.put(M_RIB, Q); }
+            else { fi.put(M_WALL, T, st == ST_ROOM ? HEX(0x3a4046) : OWN); if (!own && h % 5 == 0) fi.put(M_ROOFBOX, T); if (open) { if (h % 3 == 0) fi.put(M_GATE, T * mT(0, .02f, .5f)); else if (h % 3 == 1) fi.put(M_PIPES, T * mT(0, 0, .5f)); else fi.put(M_WINDOW, T * mT(0, .52f, .5f)); } }
         }
         // round the yard: sand as far as the rim, and after that nothing at all
         const float X0 = -3.2f, X1 = b.w + 2.2f, Z0 = -3.4f, Z1 = b.h + 1.8f, l = -.5f, r2 = b.w - .5f, u = -.5f, d2 = b.h - .5f; auto land = [&](float xa, float xb, float za, float zb) { fi.put(M_GRASS, mT((xa + xb) / 2, 0, (za + zb) / 2) * mS(xb - xa, 1, zb - za)); }; land(X0, X1, Z0, u); land(X0, X1, d2, Z1); land(X0, l, u, d2); land(r2, X1, u, d2);

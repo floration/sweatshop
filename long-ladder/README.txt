@@ -51,20 +51,27 @@ KEYS
   The last row, Discoveries, has seven jobs that each show one thing which follows from the rules and which no job before needed.
   They aren't meant to be hard. DISCOVERIES.md explains them and gives their solutions away.
 
-THE TEST ROOM (on the title and in the list of jobs)
-  A try-out with rules of its own. The jobs don't know about it and nothing in it is saved.
-  Two men who can do exactly the same, one ladder of four tiles, and blocks that never move: 0.5 (green, one dot), 1.0 (yellow, two)
-  and 1.5 high (pink, three).
+THE TEST ROOMS (on the title and in the list of jobs)
+  A try-out with rules of its own. The jobs don't know about it. Two rooms to play around in, and 18 with a goal: a man on each blue ring,
+  or a ladder on the blue outline. Each of the 18 was found by a search and has one way only: every ladder laid down and every lever
+  moved on that way has to be exactly there, and each needs certain tricks. A trick gets its name when you first do it; the list keeps them.
+  Two men who can do exactly the same, and blocks: 0.5 (green, one dot), 1.0 (yellow, two) and 1.5 high (pink, three).
     W / S            walk forward / back, the way he looks; hold to keep walking
     A / D            turn a quarter circle on the spot, with the ladder if he holds it
     Space            pick the ladder up from inside it / put it down
     Up / Down        the ladder in his hands: hip (0.5), shoulder (1.0), above the head (1.5)
     Tab              be the other man
-    Z, R, Esc        undo, start again, leave
+                     with empty hands in front of a lever: move the blocks in its color up or down by 0.5
+    Z, R, Esc        undo, start again, the list of rooms
+    H                watch the room being solved; any key stops it
   The ladder passes over every block that isn't higher than itself. Put down, it comes to rest on the highest block under it.
   At 0.5 above his feet he is stuck inside it until somebody lifts it. At 1.0 he ducks and walks out, at 1.5 he just walks out.
   A step goes 0.5 up or down at most. A man can step onto a ladder that rests on a block, and is lifted and carried along with it.
   A ladder in hand can't be let down onto the other man, and at hip height he is in its way.
+  Ladders pass over and under each other at different heights, never through each other. None can rest on another.
+  A lever block takes along whatever is on it: a man, a ladder, a man with a ladder. Going down, it leaves behind what rests on something else.
+  A ladder that comes to rest on a saw is cut there, also when a lever brings it. Two whose ends meet on a welder become one, five tiles
+  and more. The saw or welder has to be at the height of the ladder. Nobody can stand in water, but a ladder reaches over it.
 
 BUILDING
   build.bat needs the Visual Studio Build Tools (or g++) and nothing else. With the Vulkan SDK installed it recompiles the shaders,
@@ -78,7 +85,9 @@ BUILDING
                  every stage of the solution. With "* 2" after the goal it tries two crates in every place
                  "-3 0": which jobs need which discovery of src\truth.h. "-3 24 6 18": experiment 24 seconds each with 6 and 18
                  "-4 4 0": the finished jobs under a try-out rule that is not in the game (end of DISCOVERIES.md)
-    shots.req    also render a tour of the game into shots\
+                 "-5 0": check the rules of the test rooms and take apart the rooms in obj\rooms.txt (map;things and goal), "-5 1" step by step
+                 "-5 60k40 5 f14": 60 seconds each for new rooms of kind 5 and for rooms around trick 14 (src\hunt.h, src\room.h)
+    shots.req    also render a tour of the game into shots\ ("--rooms" in it: only the test rooms)
 
 FILES
   src\sim.h      the rules and the solver, shared by the game, the tests and the search
@@ -90,7 +99,8 @@ FILES
   src\lab.h      the experiments: random rooms, explored completely, kept when a discovery can't be avoided there
   src\levels.h   the 121 jobs as text; add new ones at the end, since progress is kept by their place in the list.
                  CH below them says which jobs make up a chapter and in what order they are played
-  src\room.h     the rules of the test room, its map and the checks for it; src\roomview.h is how it looks and plays
+  src\room.h     the rules of the test rooms, their proofs and checks; src\rooms.h the rooms, src\hunt.h the search for them,
+                 src\roomview.h how they look and play, src\roomtour.h their self-test and pictures
   src\game.h draw.h screens.h ui.h audio.h render.h    the game
   src\models.h   every model, built in code at start-up with the shapes in src\mold.h
   assets\        the typefaces, Warroom and Tactician

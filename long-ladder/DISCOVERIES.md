@@ -204,6 +204,27 @@ Repeat it with `gen.req`: `-4 4 0` goes through the finished jobs under version 
 
 *Mistake found on the way:* with two men, the search didn't notice when the other man was already holding the ladder at the goal, and called some ideas necessary that weren't. Fixed, and the four two-man ideas above were searched again. Jobs 115 to 121 weren't affected, since the self-test proves them in a different way, nor were the results "0 of so many rooms", since the mistake could only add hits.
 
+## The test rooms
+
+Other rules (`src/room.h`): two equal men, ladders at three heights, lever blocks, saws and welders. The search (`src/hunt.h`) went through about 1.5 million random and bred rooms, some 10 billion positions, and looked for goals that can't be reached without a certain trick. 18 rooms are in the game (`src/rooms.h`).
+
+What came out, best first:
+
+- **Floor key.** A man locked in a ladder at hip height isn't stuck if there is a lever block under him. It lifts him 0.5 and he stands *on* the ladder that locked him in. He can work the lever himself (**Prison guard**), so one man alone can use his own cage as an elevator.
+- **Trapdoor.** Lower the block under a man on a ladder and he stays up there on the rungs.
+- **Tower.** One man lifts the other while that one holds a ladder himself. Two ladders on two floors, moving separately.
+- **Underpass.** A man walks through under the other one's feet, since the ladder he stands on is a roof.
+- **Crane and Jailbreak.** Whoever stands on the ladder is swung round with it. Whoever is locked in it is let out by the other one picking it up. Laying the ladder down around yourself is often the point and not a mistake.
+- **Booster and Sinker.** A block under the carrier adds to his arms: a ladder gets as high as 3.0, or comes to rest lower than hip height.
+- **Guillotine.** A lever sets a ladder down on a saw while a man stands on the piece he wants to keep.
+- **A split ladder has to be used as two short ones first.** In nearly every room with a welder, the halves are bridges on the way to where they are joined.
+
+Not found: a room where one man's cage *has to be* the other one's bridge (52,887 rooms), or where a lever *has to* bring two ends together (21,924 rooms). Both happen, there was just always another way. "Not found" isn't "impossible".
+
+Proof: each room is searched completely once per trick with that trick forbidden, and once per ladder laid down and lever moved with exactly that forbidden. The self-test repeats it for every room. Walking can still be done in a different order. Whether they are fun or give an aha is for people to say.
+
+*Mistakes found on the way:* a saw and a welder on the same line cut and joined the ladder forever, which is now refused. The search itself sometimes called a trick necessary that wasn't, so only the separate proof counts. That is why Dry dock isn't sold as needing its lever for the weld, although the known way does it so.
+
 ## Adding one
 
 Write the truth as a question about one step in `src/truth.h`. `gen.req` with `-3 0` lists which jobs need which truths, `-3 24 6 18` searches 24 seconds each for numbers 6 and 18, and `-2 1` solves boards written by hand in `obj/draft.txt` and says what they need. Add the job at the end of `src/levels.h` and a line to `SHOWS`, then write it down here, also when it didn't work.
