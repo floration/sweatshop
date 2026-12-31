@@ -31,6 +31,7 @@ vec3 space(vec3 d, float T) {
 void main() {
     View v = views[view]; vec3 E = normalize(v.eye.xyz - wp), n = normalize(wn), S = v.sun.xyz, sc = v.sunC.rgb; if (dot(n, E) < 0.) n = -n; vec3 gn = n; float T = v.misc.x, sk; vec3 c = lin(col.rgb); uint k = mat.z;
     if (k == 75u) { o = vec4(space(-E, T), 1); return; }
+    if (flag == 2u) { float s = fract((gl_FragCoord.x + gl_FragCoord.y) / 7.); o = vec4(mix(c, vec3(1), .12) * 1.5, s < .55 ? .80 : .30); return; }   // hidden behind something: it shines through, hatched
     if (k <= 54u && k != 41u) c *= 1.5;
     if (k == 6u || k == 50u) { o = vec4(c, col.a); return; }   // marks on the ground
     if (k == 30u) { o = vec4(c * 1.8, 1); return; }
@@ -49,7 +50,7 @@ void main() {
         float h0 = noise(P * 2.6); n = normalize(n - (vec3(noise((P + vec3(e, 0, 0)) * 2.6), h0, noise((P + vec3(0, 0, e)) * 2.6)) - h0) * .8); vec3 q = P * 7.3; float g0 = noise(q), g1 = noise(P * 15.7 + 5.); n = normalize(n - (vec3(noise(q + vec3(e2, 0, 0)), g0, noise(q + vec3(0, 0, e2))) - g0) * .55 * f1);
         float t = .15 + (a - .5) * 1.3; vec3 s = mix(LOW, MID, smoothstep(-1.1, .1, t)); s = mix(s, TOP, smoothstep(.35, 1.5, t)); s *= .72 + .36 * b + .20 * d; s = mix(s, mix(CLIFF, MID, .45) * (.8 + .3 * d), smoothstep(.56, .70, b) * .5); s *= 1. + (g0 - .5) * .55 * f1 + (g1 - .5) * .75 * f2;
         if (k == 41u) { vec2 g = abs(fract(wp.xz) - .5), w = fwidth(wp.xz) + 1e-5; vec2 l = 1. - smoothstep(w * .6, w * 1.7 + .004, g); s *= 1.03 * c; s = mix(s, s * .52, max(l.x, l.y) * .75); }   // the building grid
-        else s *= .90;
+        else s *= .90 * c;
         o = vec4(s * lightAt(wp, n, gn, S, sc, .75 + .25 * d, sk), 1); return;
     }
     if (k == 61u) {   // the canal. ix: which of its sides are land
@@ -66,6 +67,10 @@ void main() {
         o = vec4(s * l * .92 + (airGlow(R, S, sc) + .10) * (fr + .06) + sc * pow(max(dot(R, S), 0.), 180.) * 3. * sk, 1); return;
     }
     // everything that was built: 70 paint, 71 bare metal, 72 glass
+    if (k == 74u) {   // concrete: stains, pores, the seams of its boards, and on the floor the joints between the tiles
+        float wide = max(length(dFdx(P)), length(dFdy(P))), near1 = 1. - smoothstep(.03, .11, wide); c *= .78 + .40 * fbm(P * .42 + 3.); c *= 1. - .15 * smoothstep(.70, .86, noise(P * 15.)) * near1; vec2 g = abs(fract(wp.xz) - .5), w = fwidth(wp.xz) + 1e-5, l = 1. - smoothstep(w * .7, w * 1.8 + .006, g); float y = fract(wp.y * 6.), yw = fwidth(wp.y * 6.) + .03;
+        if (n.y > .5) { if (abs(wp.y) < .01) c *= 1. - .55 * max(l.x, l.y); } else c *= 1. - .20 * (1. - smoothstep(yw * .5, yw * 1.5, min(y, 1. - y)));
+    }
     float grain = noise(P * 3.1) * .6 + noise(P * 11.) * .4; if (k != 72u) c *= .88 + .22 * grain; float occ = .55 + .45 * smoothstep(-.4, 1.2, wp.y * SC); vec3 l = lightAt(wp, n, gn, S, sc, occ, sk), R = reflect(-E, n), r; float fr = pow(1. - max(dot(n, E), 0.), 4.), sp = max(dot(n, normalize(S + E)), 0.); if (dot(gn, S) <= 0.) sp = 0.;
     vec3 env = airGlow(R, S, sc) + vec3(.35, .37, .40) * smoothstep(-.3, .6, R.y);
     if (k == 72u) r = c * l * .5 + env * (.35 + .9 * fr) + sc * pow(sp, 220.) * 5. * sk; else if (k == 71u) r = c * l * .62 + c * env * (.9 + fr) + sc * c * pow(sp, 48.) * 1.8 * sk; else r = c * l + env * fr * .10 + sc * pow(sp, 30.) * .10 * sk;

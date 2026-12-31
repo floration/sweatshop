@@ -2,7 +2,7 @@
     // The two men are taller here, so that their hips, shoulders and helmets are where the rules say: 0.5, 1.0 and just under 1.5.
     struct RWas { RoomS s; int steps; uint32_t used; };
     RoomRules rr; RoomS rc, rp; int rIdx = 0, rBest[NROOM] = {}; uint32_t rFound = 0, rUsed = 0; bool rOpen = false, rMenu = false, rList = false, rWon = false, rShown = false; float rWonT = 0; int rSteps = 0, rFrom = ST_TITLE, rm = RM_N, rWho = 0; float rT = 1, rDur = .2f, rBad = 9, rHeld = 0; bool rNo = false; RoomInfo rInfo; std::vector<RWas> rHist; std::vector<int> rQueue; float rWalk[2] = {}, rDuck[2] = {}, rHold[2] = {}, rPull[2] = {}, rWob = 0, rWobV = 0;
-    static constexpr int WAY = 20, QUEUE = 6; bool rTank = false, rStop = false; int rWay = 0;   // WAY + 0 to 3: a key for a way on the screen. rTank: w and s walk, a and d turn. rStop: a key that is still held does nothing more. rWay: the last of them
+    static constexpr int WAY = 20, QUEUE = 6; bool rTank = false, rStop = false, rTop = false;   /* rTop: looking straight down */ int rWay = 0;   // WAY + 0 to 3: a key for a way on the screen. rTank: w and s walk, a and d turn. rStop: a key that is still held does nothing more. rWay: the last of them
     std::string rPlay; size_t rAt = 0; float rWait = 0; struct Toast { int t; bool fresh; }; std::vector<Toast> rToast; float rToastT = 0;   // the way through, playing itself; the tricks to announce
     static constexpr float TALL = 1.22f, LIE = .036f, CARRY = .055f, RUNG = .055f;   // his size; how high the ladder is above what it lies on, or above its height in his hands; his soles above it when he stands on it
     static bool rGood(int t) { return TRICK[t].worth > 1; }   // the tricks that are worth a word
@@ -42,8 +42,8 @@
     float feet(const RoomS& s, int w) const { const int k = rr.ridden(s, w); return k >= 0 ? ladY(s.a[k]) + RUNG : s.f[w] * .5f; }
     vec3 footAt(const RoomS& s, int w) const { return V((float)rr.b.x(s.p[w]), feet(s, w), (float)rr.b.y(s.p[w])); }
     float topAt(const RPose& o, int i) const { return rr.b.t[i] == T_WATER ? 0 : (rr.b.ch[i] ? o.lift[rr.b.ch[i] - 1] : rr.h0[i]) * .5f; }
-    // the lever in the wall i for whoever stands on the side d of it. On the low walls it lies on top like a console, on the back wall it hangs
-    M34 leverM(int i, int d) const { const float x = (float)rr.b.x(i), z = (float)rr.b.y(i); if (!rr.b.y(i)) return mT(x, .95f, z + .5f) * mRY(yawOf(d)) * mS(.8f); return mT(x + DX[d] * .24f, rr.b.y(i) == rr.b.h - 1 ? 1.05f * FRONT : 1.05f, z + DY[d] * .24f) * mRY(yawOf(d)) * mRX(-PI / 2) * mS(.85f); }
+    // the lever on top of the console i, for whoever stands on the side d of it
+    M34 leverM(int i, int d) const { return mT(rr.b.x(i) + DX[d] * .14f, .72f, rr.b.y(i) + DY[d] * .14f) * mRY(yawOf(d)) * mRX(-PI / 2) * mS(.78f); }
     static M34 handleM(const M34& L, float lift) { return L * mT(0, 0, .04f) * mRX(.75f - lift * .5f); }
     RPose rNow() const {
         const bool mvg = rT < rDur; const RoomS &A = mvg ? rp : rc, &B = mvg ? rEnd() : rc; const float t = mvg ? clampf(rT / rDur, 0, 1) : 1; const bool walk = rm < 2, turn = rm == RM_LEFT || rm == RM_RIGHT; const int w = rWho, dy = (int)B.f[w] - (int)A.f[w]; float go = ease(t), up = go; RPose o;
@@ -56,7 +56,7 @@
         }
         if (s && c >= 0) { if (turn) { const float a = (rm == RM_RIGHT ? .13f : -.13f) * s; o.yaw[w] -= a; o.ang[c] += a; } else if (!walk) { const float a = (rm == RM_UP ? .05f : -.02f) * s; o.l[c].y += a; if (rider >= 0) o.p[rider].y += a; } } else if (s && turn) o.yaw[w] -= (rm == RM_RIGHT ? .13f : -.13f) * s;
         if (rider >= 0 && turn) { const float d = rr.grip(B.a[c], B.p[rider]) - o.g[c]; o.p[rider].x = o.l[c].x + cosf(o.ang[c]) * d; o.p[rider].z = o.l[c].z + sinf(o.ang[c]) * d; const int f = o.hand[rider]; if (f >= 0) { o.l[f].x = o.p[rider].x; o.l[f].z = o.p[rider].z; } }
-        for (int k = 0; k < 2; k++) { const int j = nextTile(rr.b, B.p[k], DX[B.d[k]], DY[B.d[k]]); if (rPull[k] > .001f && j >= 0 && rr.lever[j] && rr.b.y(j)) { o.p[k].x += DX[B.d[k]] * .17f * rPull[k]; o.p[k].z += DY[B.d[k]] * .17f * rPull[k]; } }   // he leans over to the console
+        for (int k = 0; k < 2; k++) { const int j = nextTile(rr.b, B.p[k], DX[B.d[k]], DY[B.d[k]]); if (rPull[k] > .001f && j >= 0 && rr.lever[j]) { o.p[k].x += DX[B.d[k]] * .17f * rPull[k]; o.p[k].z += DY[B.d[k]] * .17f * rPull[k]; } }   // he leans over to the console
         return o;
     }
     void roomControl(float dt) {
@@ -70,6 +70,7 @@
     void roomNext() { roomLoad(rIdx + 1 < NROOM ? rIdx + 1 : 0); }
     void roomFrame(float dt, float W, float H) {
         if (in.hit[VK_ESCAPE]) { play(S_CLICK, .4f); if (rList) leaveRoom(); else if (rPlay.size()) rPlay.clear(); else rList = true; rQueue.clear(); in.hit[VK_ESCAPE] = false; }
+        if (st == ST_ROOM && !rList && in.hit['V']) { rTop = !rTop; play(S_CLICK, .3f); in.hit['V'] = false; }
         if (st == ST_ROOM && !rList) { if (rWon && rT >= rDur) { rWonT += dt; if (rWonT - dt <= 0) play(S_WIN, .5f); if (rWonT > .8f && (in.hit[VK_RETURN] || in.hit[VK_SPACE])) { play(S_CLICK, .4f); roomNext(); } else if (in.hit['R']) { play(S_CLICK, .35f, .6f); roomLoad(rIdx); } } else roomControl(dt); } else rT = tmin(rDur, rT + dt);
         rBad += dt; for (size_t i = 0; i < later.size();) { later[i].t -= dt; if (later[i].t <= 0) { play(later[i].id, later[i].g, rn.f(.94f, 1.06f), later[i].pan); later.erase(later.begin() + i); } else i++; }
         { float left = dt; while (left > 0) { const float h = tmin(left, .004f); left -= h; rWobV += (-rWob * 260 - rWobV * 9) * h; rWob += rWobV * h; } } const bool go = rBusy() && !rNo;
@@ -83,7 +84,7 @@
         }
         if (!rToast.empty()) { rToastT += dt; if (rToastT > (rToast.size() > 1 ? 1.5f : 3.2f)) { rToast.erase(rToast.begin()); rToastT = 0; } }
         for (size_t i = 0; i < puff.size();) { Puff& p = puff[i]; p.t += dt; if (p.t > 0) { p.p = p.p + p.v * dt; if (p.wet) p.v.y -= 5 * dt; } if (p.t > .5f) { puff[i] = puff.back(); puff.pop_back(); } else i++; }
-        const Board keep = b; b = rr.b; memset(b.ch, 0, sizeof b.ch); camera(dt, W, H); town(); b = keep; roomDraw(); if (st == ST_ROOM) { if (rList) roomList(); else roomUi(); }
+        const Board keep = b; b = rr.b; memset(b.ch, 0, sizeof b.ch); camera(dt, W, H); b = keep; yard(); roomDraw(); if (st == ST_ROOM) { if (rList) roomList(); else roomUi(); }
     }
     // ---- the two men, the same way as man() in draw.h but as tall as this room needs them and with hands that follow the ladder from the hip to above the head
     void roomMan(int w, vec3 at, float yaw, float ladderY, vec3 lev) {
@@ -99,15 +100,35 @@
     }
     static u32 rColor(int h) { static const u32 C[4] = { 0xb8ad98, 0x4fe08a, 0xffb52e, 0xff4fae }; return HEX(C[h & 3]); }   // the ground, 0.5, 1.0, 1.5
     static u32 rLift(int c) { return c == 1 ? HEX(0x9a7cff) : HEX(0xff5a3c); }   // the lifts a and b, and their levers
-    void roomMark(const RPose& o, int i, int kind, u32 c, float a, float s = 1) { if (rr.wall(i) && rr.b.y(i) == 0) { fi.put(M_MARK, mT((float)rr.b.x(i), .60f, .57f) * mRX(PI / 2) * mS(s, 1, s), withA(c, a), kind); return; } fi.put(M_MARK, mT((float)rr.b.x(i), rr.wall(i) ? (rr.b.y(i) == rr.b.h - 1 ? .45f : 1.12f) : topAt(o, i) + .02f, (float)rr.b.y(i)) * mS(s, 1, s), withA(c, a), kind); }
+    static constexpr float PIT = -1.75f;
+    bool rOut(int x, int y) const { return x < 0 || y < 0 || x >= rr.b.w || y >= rr.b.h || rr.x[y * rr.b.w + x] & RoomRules::X_OUT; }
+    void roomMark(const RPose& o, int i, int kind, u32 c, float a, float s = 1) { const bool out = rr.x[i] & RoomRules::X_OUT; fi.put(M_MARK, mT((float)rr.b.x(i), out ? .03f : rr.wall(i) ? 1.92f : topAt(o, i) + .03f, (float)rr.b.y(i)) * mS(s, 1, s), withA(c, a), kind); }
+    // ---- the yard: a slab of concrete on a building site, with a pit round it. Nothing down there is higher than the slab where a ladder can swing
+    void yard() {
+        const Board& B = rr.b; const float cx = (B.w - 1) * .5f, cz = (B.h - 1) * .5f; fi.put(M_GRASS, mT(cx, PIT, cz) * mS(90, 1, 90), HEX(0xb7a08c)); std::vector<int> grp(B.w * B.h, 0), num(1, 0);
+        for (int s = 0; s < B.w * B.h; s++) if (rr.wall(s) && !(rr.x[s] & RoomRules::X_OUT) && !grp[s]) { const int g = (int)num.size(); num.push_back(0); std::vector<int> z(1, s); grp[s] = g; while (!z.empty()) { const int i = z.back(); z.pop_back(); num[g]++; for (int d = 0; d < 4; d++) { const int j = nextTile(B, i, DX[d], DY[d]); if (j >= 0 && !grp[j] && rr.wall(j) && !(rr.x[j] & RoomRules::X_OUT)) { grp[j] = g; z.push_back(j); } } } }
+        for (int y = 0; y < B.h; y++) for (int x = 0; x < B.w; x++) {
+            if (rOut(x, y)) continue; const int i = y * B.w + x; const M34 T = mT((float)x, 0, (float)y); auto dry = [&](int p, int q) { return rOut(p, q) || B.t[q * B.w + p] != T_WATER; };
+            if (B.t[i] == T_WATER) { int m = 0; for (int d = 0; d < 4; d++) { m |= (int)dry(x + DX[d], y + DY[d]) << d; m |= (int)dry(x + (d & 1 ? 1 : -1), y + (d & 2 ? 1 : -1)) << (4 + d); } fi.put(M_WATER, mT((float)x, -.15f, (float)y), HEX(0xffffff), 0, (float)m); } else fi.put(M_TILE, T, (x + y) & 1 ? HEX(0xd2cdc2) : HEX(0xbfb9ac), K_CAST);
+            if (rr.wall(i)) { const int g = grp[i], n = num[g]; const u32 h = hash3(g, rIdx, 3, 7); fi.put(n > 1 ? (h & 1 ? M_RAWWALL : M_SCAFFOLD) : (h % 3 == 0 ? M_CHIMNEY : h % 3 == 1 ? M_SCAFFOLD : M_PILLAR), T); }
+            else if (rr.lever[i]) fi.put(M_CONSOLE, T, rLift(rr.lever[i])); else if (rr.x[i] & RoomRules::X_BARS) fi.put(M_LOW + rr.h0[i] - 1, T, rColor(rr.h0[i]));
+            for (int d = 0; d < 3; d++) if (rOut(x + DX[d], y + DY[d])) { const int k = d == 1 ? x : y; if ((k / 3 + rIdx + d) % 2) fi.put(M_STAGE, T * mRY(yawOf(d)) * mT(0, 0, .90f)); else if (k % 2 == 0) fi.put(M_COLUMN, T); }
+        }
+        std::vector<vec3> used; Rng q; q.s = 911 + rIdx * 77; for (int k = 0; k < 6; k++) q.f(); const float x0 = rr.mg - 2.2f, x1 = rr.mg + rr.W + 1.2f, z0 = rr.mg - 1.8f, z1 = rr.mg + rr.H + 1.2f;
+        auto place = [&](int m, float x, float z, float yaw, vec3 s, float rad, u32 c = ~0u) { if (x > x0 - rad + .4f && x < x1 + rad - .4f && z > z0 - rad + .4f && z < z1 + rad - .4f) return false; for (vec3 u : used) if ((u.x - x) * (u.x - x) + (u.z - z) * (u.z - z) < (u.y + rad) * (u.y + rad)) return false; used.push_back(V(x, rad, z)); M34 S = mI(); S.x.x = s.x; S.y.y = s.y; S.z.z = s.z; fi.put(m, mT(x, PIT, z) * mRY(yaw) * S, c); return true; };
+        // tall things only where no ladder gets to
+        for (int s = 0; s < 2; s++) for (int k = 0; k < 4; k++) { const float x = s ? B.w + .6f + q.f(0, 2.5f) : -1.6f - q.f(0, 2.5f), z = B.h * (k + .5f) / 4 + q.f(-.8f, .8f); const int w = q.i(3); if (!place(w == 0 ? M_CHIMNEY : w == 1 ? M_PILLAR : M_SCAFFOLD, x, z, 0, V(1, w ? 1.25f : 1.7f, 1), .75f)) continue; if (w == 2) fi.put(M_SCAFFOLD, mT(x, PIT + 2.62f, z)); }
+        place(M_HAULER, x0 - 1.0f, rr.mg + rr.H * q.f(.3f, .7f), q.f(-.5f, .5f), V(1, 1, 1), .8f, HEX(0xf0a020)); place(M_ORE, x1 + 1.1f, rr.mg + rr.H * q.f(.2f, .8f), q.f(0, 6), V(.40f, .40f, .40f), .6f);
+        for (int k = 0; k < 90; k++) { const float x = q.f(-6, B.w + 5.f), z = q.f(-3, B.h + 3.f); const int w = q.i(8); if (w < 2) place(M_BARS, x, z, q.f(0, 3), V(1, 1, 1), 1.0f); else if (w == 2) place(M_LOW + 1, x, z, 0, V(1, 1, 1), .8f, HEX(0x8d8a82)); else if (w < 5) place(M_ROCK, x, z, q.f(0, 6), V(.8f, .8f, .8f), .5f); else place(M_AGAVE, x, z, q.f(0, 6), V(1.1f, 1.1f, 1.1f), .4f); }
+    }
     int rGrab() const { if (st != ST_ROOM || rList || rWon || rBusy() || rPlay.size() || rc.held(rc.who) >= 0) return -1; RoomS o; bool a = false, e = false; return rr.step(rc, rc.who, RM_LADDER, o) ? rr.reach(rc, rc.who, a, e) : -1; }   // the ladder that would be picked up now
     void roomDraw() {
         const RPose o = rNow(); const Board& B = rr.b; const float pul = rWon ? 1 : .5f + .5f * sinf((float)time * 2.4f); vec3 ball[2] = { V(0, 0, 0), V(0, 0, 0) }; const int me = rc.who, use = st == ST_ROOM && !rList && !rWon && rc.held(me) < 0 ? rr.leverAt(rc, me) : 0;
         for (int i = 0; i < B.w * B.h; i++) {
-            const float x = (float)B.x(i), z = (float)B.y(i); const int g = B.ch[i]; const float h = g ? o.lift[g - 1] : (float)rr.h0[i];
-            if (h > .001f) { const int a = (int)h, n = (int)roundf(h); fi.put(M_WALL, mT(x, 0, z) * mS(1, h * .5f, 1), cmix(rColor(a), rColor(tmin(3, a + 1)), h - a)); if (!g) for (int k = 0; k < n; k++) fi.put(M_MARK, mT(x + (k - (n - 1) * .5f) * .24f, h * .5f + .012f, z) * mS(1.3f, 1, 1.3f), HEX(0x10253c), KDOT); }   // as many dots as halves
+            if (rr.x[i] & RoomRules::X_OUT) continue; const float x = (float)B.x(i), z = (float)B.y(i); const int g = B.ch[i]; const bool bars = rr.x[i] & RoomRules::X_BARS; const float h = g ? o.lift[g - 1] : (float)rr.h0[i];
+            if (h > .001f && !bars) { const int a = (int)h, n = (int)roundf(h); fi.put(M_WALL, mT(x, 0, z) * mS(1, h * .5f, 1), cmix(rColor(a), rColor(tmin(3, a + 1)), h - a)); if (!g) for (int k = 0; k < n; k++) fi.put(M_MARK, mT(x + (k - (n - 1) * .5f) * .24f, h * .5f + .012f, z) * mS(1.3f, 1, 1.3f), HEX(0x10253c), KDOT); }   // as many dots as halves
             if (g) { const float y = h * .5f + .012f; const int n = (int)roundf(h); fi.put(M_SLAB, mT(x, y, z), rLift(g)); fi.put(M_MARK, mT(x, y + .010f, z) * mS(.90f, 1, .90f), withA(rLift(g), .42f), KSQUARE); for (int k = 0; k < n; k++) fi.put(M_MARK, mT(x + (k - (n - 1) * .5f) * .24f, y + .014f, z) * mS(1.5f, 1, 1.5f), rColor(n), KDOT); if (use == g) fi.put(M_MARK, mT(x, y + .016f, z) * mS(.98f, 1, .98f), withA(HEX(0xffffff), .12f + .30f * pul), KSQUARE); }
-            if (const int c = rr.lever[i]) for (int d = 0, any = 0; d < 4; d++) { const int j = nextTile(B, i, DX[d], DY[d]); if (j < 0 || rr.wall(j) || (any && !B.y(i))) continue;   /* also over water: he can stand there on a ladder */ any = 1; const M34 L = leverM(i, d), Q = handleM(L, o.lift[c - 1]); fi.put(M_LEVER, L, rLift(c)); fi.put(M_HANDLE, Q, rLift(c)); for (int w = 0; w < 2; w++) if (rc.p[w] == j && ((rc.d[w] + 2) & 3) == d) ball[w] = mpt(Q, V(0, 0, .30f)); }
+            if (const int c = rr.lever[i]) { int side = -1; for (int pass = 0; pass < 2 && side < 0; pass++) for (int d = 0; d < 4; d++) { const int j = nextTile(B, i, DX[d], DY[d]); if (side < 0 && j >= 0 && !rr.wall(j) && !(rr.x[j] & RoomRules::X_OUT) && (pass || (B.t[j] != T_WATER && !(rr.x[j] & RoomRules::X_BARS)))) side = d; }   /* over water and bars he can stand on a ladder */ if (side >= 0) { const M34 L = leverM(i, side), Q = handleM(L, o.lift[c - 1]); fi.put(M_LEVER, L, rLift(c)); fi.put(M_HANDLE, Q, rLift(c)); for (int w = 0; w < 2; w++) if (nextTile(B, rc.p[w], DX[rc.d[w]], DY[rc.d[w]]) == i) ball[w] = mpt(Q, V(0, 0, .30f)); } }
             for (int f = 0; f < 4; f++) if (B.mk[i] >> f & 1) {   // saws and welders, as high as the lower of their two tiles
                 const bool down = f & 1, weld = f > 1; const int j = i + (down ? B.w : 1); const M34 T = mT(x + (down ? 0 : .5f), tmin(topAt(o, i), topAt(o, j)) + (B.t[i] == T_WATER || B.t[j] == T_WATER ? 0 : .004f), z + (down ? .5f : 0)) * mRY(down ? PI / 2 : 0); bool mine = false; for (const RoomJob& q : rInfo.job) mine |= q.i == i && q.down == down && q.weld == weld;
                 if (!weld) { fi.put(M_SAWBED, T); for (int k = 0; k < 2; k++) fi.put(M_BLADE, T * mT(0, -.070f + (mine ? .075f * sawUp : 0), k ? .24f : -.24f) * mRX((mine ? sawTurn : (float)time * .35f) + k)); } else { const float gl = mine ? weldGlow : 0; const u32 c = cmix(HEX(0x7a5cff), HEX(0xf4fbff), tmin(1.0f, gl + .15f + .15f * sinf((float)time * 3))); fi.put(M_WELDBED, T, c); fi.put(M_CLAMP, T, c); if (gl > .05f) fi.put(M_MARK, T * mT(0, .10f, 0) * mS(.9f * gl, 1, 1.5f * gl), HEX(0xbfe4ff, .55f * gl), KPUFF); }
@@ -138,9 +159,9 @@
             ui.text(x + 22, y + 42, s, 14, DIMC, 0, 2); if (ui.btn(x + cw - 344, y + 13, 120, 36, "Again")) roomLoad(rIdx); else if (ui.btn(x + cw - 214, y + 13, 200, 36, "Next room", true)) roomNext(); return;
         }
         if (rPlay.size()) { const char* q = "Watching. Any key stops it"; const float tw = ui.width(q, 14, 2); ui.panel(16, 668, tw + 32, 40); ui.text(32, 683, q, 14, AMB, 0, 2); return; } if (rWon) return;
-        { struct K { const char *k, *w; }; const bool full = rc.held(w) >= 0; const K KS[12] = { { rTank ? "W" : "WASD", rTank ? "" : full ? "walk along it, swing it across" : "walk" }, { rTank ? "S" : "", "walk" }, { rTank ? "A" : "", "" }, { rTank ? "D" : "", "turn" }, { "Space", "pick up, put down" }, { "Up", "" }, { "Down", "ladder or lever" }, { "Tab", "the other one" }, { "Z", "undo" }, { "R", "restart" }, { "Esc", "rooms" }, { "H", "show me" } }; const float y = 676; const bool sm = *ROOMS[rIdx].keys != 0; for (int pass = 0; pass < 2; pass++) { float x = 26; for (const K& k : KS) { if (!*k.k || (*k.k == 'H' && !sm)) continue; if (pass) ui.cap(x, y, k.k, false); x += ui.capW(k.k) + 7; if (*k.w) { if (pass) ui.text(x, y + 7.2f, k.w, 14, INK, 0, 2); x += ui.width(k.w, 14, 2) + 13; } } if (!pass) ui.panel(16, y - 8, x - 16, 40); } }
+        { struct K { const char *k, *w; }; const bool full = rc.held(w) >= 0; const K KS[13] = { { rTank ? "W" : "WASD", rTank ? "" : full ? "walk along it, swing it across" : "walk" }, { rTank ? "S" : "", "walk" }, { rTank ? "A" : "", "" }, { rTank ? "D" : "", "turn" }, { "Space", "take, lay" }, { "Up", "" }, { "Down", "ladder or lever" }, { "Tab", "the other one" }, { "Z", "undo" }, { "R", "restart" }, { "V", "view" }, { "Esc", "rooms" }, { "H", "show me" } }; const float y = 676; const bool sm = *ROOMS[rIdx].keys != 0; for (int pass = 0; pass < 2; pass++) { float x = 26; for (const K& k : KS) { if (!*k.k || (*k.k == 'H' && !sm)) continue; if (pass) ui.cap(x, y, k.k, false); x += ui.capW(k.k) + 7; if (*k.w) { if (pass) ui.text(x, y + 7.2f, k.w, 14, INK, 0, 2); x += ui.width(k.w, 14, 2) + 13; } } if (!pass) ui.panel(16, y - 8, x - 16, 40); } }
         const RPose o = rNow(); { const vec3 q = o.p[1 - w]; float x, y; if (project(V(q.x, q.y + 1.75f, q.z), x, y)) { const float cw = ui.capW("Tab"); ui.cap(clampf(x, 30, W - 30) - cw / 2, clampf(y - 14, 84, 640), "Tab"); } }
-        if (const int g = rr.leverAt(rc, w)) { const int j = nextTile(rr.b, rc.p[w], DX[rc.d[w]], DY[rc.d[w]]); float x, y; if (project(V((float)rr.b.x(j) + DX[rc.d[w]] * .3f, rr.b.y(j) == rr.b.h - 1 ? .75f : 1.35f, (float)rr.b.y(j) + DY[rc.d[w]] * .3f), x, y)) { const float a = ui.capW("Up"), e = ui.capW("Down"); x = clampf(x, 70, W - 70); y = clampf(y - 8, 160, 636); (void)g; ui.cap(x - (a + e + 5) / 2, y, "Up", rc.lift[g - 1] < 3); ui.cap(x - (a + e + 5) / 2 + a + 5, y, "Down", rc.lift[g - 1] > 0); } }
+        if (const int g = rr.leverAt(rc, w)) { const int j = nextTile(rr.b, rc.p[w], DX[rc.d[w]], DY[rc.d[w]]); float x, y; if (project(V((float)rr.b.x(j) + DX[rc.d[w]] * .3f, 1.25f, (float)rr.b.y(j) + DY[rc.d[w]] * .3f), x, y)) { const float a = ui.capW("Up"), e = ui.capW("Down"); x = clampf(x, 70, W - 70); y = clampf(y - 8, 160, 636); (void)g; ui.cap(x - (a + e + 5) / 2, y, "Up", rc.lift[g - 1] < 3); ui.cap(x - (a + e + 5) / 2 + a + 5, y, "Down", rc.lift[g - 1] > 0); } }
     }
     // ---- the list of rooms, and next to it the tricks found so far
     void roomList() {

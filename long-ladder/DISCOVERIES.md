@@ -206,7 +206,7 @@ Repeat it with `gen.req`: `-4 4 0` goes through the finished jobs under version 
 
 ## The test rooms
 
-Other rules (`src/room.h`): two equal men, ladders at three heights, lever blocks, saws and welders. The search (`src/hunt.h`) went through about 1.5 million random and bred rooms, some 10 billion positions, and looked for goals that can't be reached without a certain trick. 19 rooms are in the game (`src/rooms.h`).
+Other rules (`src/room.h`): two equal men, ladders at three heights, lever blocks, saws and welders. The search (`src/hunt.h`) went through about 1.5 million random and bred rooms, some 10 billion positions, and looked for goals that can't be reached without a certain trick. 20 rooms are in the game now (`src/rooms.h`).
 
 What came out, best first:
 
@@ -222,6 +222,10 @@ What came out, best first:
 Not found: a room where one man's cage *has to be* the other one's bridge (52,887 rooms), or where a lever *has to* bring two ends together (21,924 rooms). Both happen, there was just always another way. "Not found" isn't "impossible".
 
 **Rule change after playing.** At first a man could only step onto a held ladder if it also touched a block ("it would tip"). goochie ran into that in One on top of the other: he may stand on it while it is being lifted, but not step onto it. It made no sense and is gone. Stepping onto a ladder that only hands hold up is now a trick of its own (**Good grip**). All 18 rooms still had one way only, but several of the last ones got shorter and needed fewer tricks, so three were bred further (`gen.req` "-5 60 r") and replaced: Dry dock, Everything but the sink, Sixteen tiles of hell. Hold still is new and built around Good grip.
+
+**Walls with a height.** goochie found it "meh" that outer walls looked low and still stopped the ladder at every height. Now a wall blocks as high as it looks: low ones (0.5, 1.0, 1.5) can be swung over and laid on, the ladder may hang out over the pit around the room, and only pillars, chimneys, scaffolding and raw walls go all the way up. With the new rule the rooms had to be bred again or replaced. 20 rooms now, and 18 of them can't be solved without swinging the ladder out over the wall (**Over the wall**; the other two are The floor leaves and Guillotine). A man carried out over the pit on the ladder (**Man overboard**) can happen, but none of about 45,000 rooms needed it.
+
+The numbers of rooms and "not found" results further up are from before this change.
 
 Proof: each room is searched completely once per trick with that trick forbidden, and once per ladder laid down and lever moved with exactly that forbidden. The self-test repeats it for every room. Walking can still be done in a different order. Whether they are fun or give an aha is for people to say.
 

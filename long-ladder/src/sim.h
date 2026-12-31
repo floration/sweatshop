@@ -18,7 +18,7 @@
 #include <string>
 #include <algorithm>
 
-static const int MAXC = 6, MAXT = 128, MAXL = 5, MAXP = 8, MAXLEN = 7, NOBODY = 255;
+static const int MAXC = 6, MAXT = 252, MAXL = 5, MAXP = 8, MAXLEN = 7, NOBODY = 255;
 enum { T_FLOOR, T_WALL, T_WATER, T_FENCE, T_ICE, T_GATE };
 enum { MV_RIGHT, MV_DOWN, MV_LEFT, MV_UP, MV_SLIDE_POS, MV_SLIDE_NEG, MV_CW, MV_CCW, MV_LADDER, MV_N, MV_SWAP = MV_N };   // slide: toward +x or +y, or the other way. MV_SWAP: the other man's turn; costs nothing
 enum { WHY_NONE, WHY_WALL, WHY_CRATE, WHY_LOW, WHY_END, WHY_HANDS, WHY_REST, WHY_FAR, WHY_OVERWATER, WHY_MATE };

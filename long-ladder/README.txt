@@ -52,8 +52,8 @@ KEYS
   They aren't meant to be hard. DISCOVERIES.md explains them and gives their solutions away.
 
 THE TEST ROOMS (on the title and in the list of jobs)
-  A try-out with rules of its own. The jobs don't know about it. Two rooms to play around in, and 19 with a goal: a man on each blue ring,
-  or a ladder on the blue outline. Each of the 19 was found by a search and has one way only: every ladder laid down and every lever
+  A try-out with rules of its own. The jobs don't know about it. Two rooms to play around in, and 20 with a goal: a man on each blue ring,
+  or a ladder on the blue outline. Each of the 20 was found by a search and has one way only: every ladder laid down and every lever
   moved on that way has to be exactly there, and each needs certain tricks. A trick gets its name when you first do it; the list keeps them.
   Two men who can do exactly the same, and blocks: 0.5 (green, one dot), 1.0 (yellow, two) and 1.5 high (pink, three).
     W A S D          go where you press, up, left, down, right on the screen; hold to keep walking
@@ -66,6 +66,11 @@ THE TEST ROOMS (on the title and in the list of jobs)
                      with empty hands in front of a lever: move the blocks in its color up or down by 0.5
     Z, R, Esc        undo, start again, the list of rooms
     H                watch the room being solved; any key stops it
+    V                look straight down / from the side
+  Walls are as high as they look. Low ones are concrete with steel bars sticking out, whose caps have the color of the height:
+  0.5, 1.0 or 1.5. The ladder swings over them and can lie on them, but nobody can stand on the bars. Around the slab is a pit, and the
+  ladder can hang out over it. Pillars, chimneys, scaffolding and raw walls (red and white on top) stop it at any height.
+  Lever consoles are 1.0 high. Men, ladders and goals behind something shine through it.
   The ladder passes over every block that isn't higher than itself. Put down, it comes to rest on the highest block under it.
   At 0.5 above his feet he is stuck inside it until somebody lifts it. At 1.0 he ducks and walks out, at 1.5 he just walks out.
   A step goes 0.5 up or down at most. A man can step onto any ladder within that, also one the other
