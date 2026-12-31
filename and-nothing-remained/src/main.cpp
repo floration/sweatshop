@@ -289,6 +289,7 @@ static void menu() {
 #include "editor.h"
 #include "selftest.h"
 #include "trailer.h"
+#include "reel.h"
 
 // ------------------------------------------------------------------ starting up
 static void readMessages() { MSG m; while (PeekMessageA(&m, 0, 0, 0, PM_REMOVE)) { if (m.message == WM_QUIT) g_quit = true; TranslateMessage(&m); DispatchMessageA(&m); } pumped(); }
@@ -317,7 +318,7 @@ int WINAPI WinMain(HINSTANCE hi, HINSTANCE, LPSTR cmd, int) {
     whileLoading([&] {
     std::thread pics(loadSprites); R.picturesReady = [&] { pics.join(); if (boot) hashSprites(); R.spriteData = g_spr.data(); R.spriteN = g_spr.size() * 4; }; R.init(g_wnd, hi, g_hidden && !boot, g_hidden ? false : cfg.vsync != 0, 270); R.picturesReady = nullptr; std::vector<u32>().swap(g_spr); if (!g_hidden || boot) AU.init(boot ? 0 : cfg.volume / 100.0f); else { AU.ok = false; AU.volume = 0; } setWorldSize(256); G.au = &AU;
     { std::string all; if (g_hidden || !readFile(g_dir + "world.txt", all)) g_world = defaultWorld(); else if (!readWorld(fromUtf8(all), g_world)) { LOG("world.txt can't be read, kept as world_broken.txt"); writeFile(g_dir + "world_broken.txt", all); g_world = defaultWorld(); } }   // self-tests never see or touch the real one
-    if (g_hidden) { bool all = false; for (const char* q : { "play", "check", "sky", "skies", "beasts", "goggles", "burner", "trailer", "rooms", "diver", "caves", "rats", "plans", "solid", "yard" }) all |= !strcmp(word, q); if (!all) onlyMurk(g_world); if (strcmp(word, "play") && strcmp(word, "check") && strcmp(word, "rats")) for (auto& t : g_world.themes) t.rats = t.ratsIn = 0; }
+    if (g_hidden) { bool all = false; for (const char* q : { "play", "check", "sky", "skies", "beasts", "goggles", "burner", "trailer", "reel", "rooms", "diver", "caves", "rats", "plans", "solid", "yard" }) all |= !strcmp(word, q); if (!all) onlyMurk(g_world); if (strcmp(word, "play") && strcmp(word, "check") && strcmp(word, "rats")) for (auto& t : g_world.themes) t.rats = t.ratsIn = 0; }
     G.newGame(g_world); if (AU.ok) AU.encode(GP.kept); g_loadPart += LOAD_REST; });
     const double loadGap = g_pumpGap, ready = nowMs(); double sinceReady = 0; g_pumpGap = 0; if (g_hidden && !boot) { int bad = selftest(word); LOG("TEST %s: %d problems, %d validation errors", word, bad, g_validationErrors); R.shutdown(); if (g_log) fclose(g_log); return 0; }
     LARGE_INTEGER fq, t0, t1; QueryPerformanceFrequency(&fq); QueryPerformanceCounter(&t0);

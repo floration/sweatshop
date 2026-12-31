@@ -174,6 +174,21 @@ for /f "usebackq" %%m in ("obj\autotest") do (
 powershell -NoProfile -ExecutionPolicy Bypass -Command "Add-Type -AssemblyName System.Drawing; Get-ChildItem 'obj\t_*.bmp' | Group-Object { $_.BaseName -replace '_\d+$','' } | ForEach-Object { $f=@($_.Group | Sort-Object { $_.Name.Length }, Name); for($i=0;$i -lt $f.Count;$i+=4){ $s=New-Object Drawing.Bitmap 1920,1080; $g=[Drawing.Graphics]::FromImage($s); $g.InterpolationMode='NearestNeighbor'; for($j=0;$j -lt 4 -and $i+$j -lt $f.Count;$j++){ $b=[Drawing.Image]::FromFile($f[$i+$j].FullName); $g.DrawImage($b,960*($j %% 2),540*[int][Math]::Floor($j/2),960,540); $b.Dispose() }; $g.Dispose(); $s.Save((Join-Path (Get-Location) ('obj\sheet_{0}_{1:d2}.png' -f $_.Name,($i/4))),[Drawing.Imaging.ImageFormat]::Png); $s.Dispose() } }; Remove-Item 'obj\t_*.bmp'"
 rem For changes that must not change the look: pictures from before them in obj\before\ get compared with the new ones
 if exist obj\before\*.png powershell -NoProfile -ExecutionPolicy Bypass -File tools\compare.ps1
+rem The word reel films somebody playing (src\reel.h). It has to stay under 20 MB, so how many bits a second it gets depends on how long it is
+if not exist obj\reel.raw goto noreel
+where ffmpeg >nul 2>nul || (echo note: no ffmpeg, no video & goto noreel)
+if not exist trailer mkdir trailer
+set "REELK=1000"
+if exist obj\reel_rate.cmd call obj\reel_rate.cmd
+set "RI=-y -loglevel error -f rawvideo -pix_fmt rgb24 -s 480x270 -r 60 -i obj\reel.raw -i obj\reel.wav"
+set "RX=-vf scale=960:540:flags=neighbor:out_color_matrix=bt709,setsar=1,format=yuv420p -c:v libx264 -preset slower -b:v %REELK%k -maxrate 6000k -bufsize 9000k -threads 8 -colorspace bt709 -color_primaries bt709 -color_trc bt709 -passlogfile obj\reel-pass"
+start "" /wait /b /low ffmpeg %RI% %RX% -pass 1 -an -f null - || (echo BUILD FAILED: reel & exit /b 1)
+start "" /wait /b /low ffmpeg %RI% %RX% -pass 2 -c:a aac -b:a 96k -movflags +faststart trailer\%N%_gameplay.mp4 || (echo BUILD FAILED: reel & exit /b 1)
+del /q obj\reel.raw obj\sheet_reel*.png 2>nul
+ffmpeg -y -loglevel error -i trailer\%N%_gameplay.mp4 -vf "fps=1.5,scale=480:-1,tile=4x6" -fps_mode vfr obj\sheet_reel_%%02d.png
+ffmpeg -y -loglevel error -i trailer\%N%_gameplay.mp4 -filter_complex "[0:a]showwavespic=s=1600x300" -frames:v 1 obj\sheet_reelsound.png
+ffprobe -v error -show_entries format=duration,size -show_entries stream=codec_name,width,height -of default=nw=1 trailer\%N%_gameplay.mp4
+:noreel
 rem The word trailer films the game (src\trailer.h). ffmpeg puts the GGSoft intro in front of it: 8 s of tape, then 12 s of game
 if not exist obj\trailer.raw goto ok
 where ffmpeg >nul 2>nul || (echo note: no ffmpeg, no trailer & goto ok)

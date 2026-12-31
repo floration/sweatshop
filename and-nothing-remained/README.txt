@@ -306,6 +306,8 @@ build.bat finds the Visual Studio Build Tools, or g++. No libraries needed.
                     bootcold after every change to the shaders or to what gets loaded, the log says what took how long
                     skies (every sky in all directions, in every weather, the land to the horizon, the editor's pages)
                     trailer: films the trailer again (src\trailer.h) into trailer\, needs ffmpeg and ..\logo\intro
+                    reel: films a bot playing through every kind of enemy (src\reel.h), the game's own sound, into
+                    trailer\and-nothing-remained_gameplay.mp4 (always under 20 MB). Needs ffmpeg and 4 GB of space
   obj\before\       pictures (sheet_t_*.png) from before a change that must not change the look: the self-tests' new
                     ones are compared with them (tools\compare.ps1)
 Every number of the game is in src\props.h (enemies, weapons, items, recipes, game). A line in one of its tables
