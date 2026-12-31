@@ -52,7 +52,11 @@ static const CalcIcon CALC_ICONS[10] = {
 static void view98(Pen98& p, int x, int y, int w, int h) {   // a picture: sky, sun, a mountain
     p.rc(x, y, w, h, IC); p.rc(x + w - 5, y + 2, 3, 3, IY); for (int i = 0; i < w; i++) { const int a = std::max(h / 4, h * 3 / 4 - abs(i - w / 3)), b = std::max(0, h / 2 - abs(i - w * 3 / 4)); p.rc(x + i, y + h - a, 1, a, IT); if (a > h * 3 / 4 - 3) p.rc(x + i, y + h - a, 1, 2, IW); p.rc(x + i, y + h - b, 1, b, IE); } p.rc(x, y + h - 2, w, 2, Dye(IG, IE));
 }
+#include "mong_art.h"
 static const struct { const char* n; Draw98 large_, small_; } MORE98[] = {
+    // Mong: the head from the game on a dark screen, and what he has just said
+    { "mong", [](Pen98& p) { p.rc(0, 0, 32, 32, IK); for (int j = 0; j < 30; j++) for (int i = 0; i < MG_FW; i++) if (MG_HEAD[j][i] == '#') p.px(8 + i, 1 + j, IW); for (auto& q : mgFace(MG_HIT)) for (int i = 0; q.s[i]; i++) if (q.s[i] == '#') p.px(8 + q.x + i, 1 + q.y, IK); p.rc(3, 20, 3, 3, IW); for (int i = 0; i < 32; i++) { p.px(i, 0, ID); p.px(0, i, ID); p.px(i, 31, IS); p.px(31, i, IS); } p.flat(); },
+        [](Pen98& p) { p.rc(0, 0, 16, 16, IK); static const char* const A[] = { "..WWWWWW..", ".WWKKKWWW.", "WKKWWWKWW.", "WWWWWWWKW.", "WKKWWKKKWW", "WWKWWKWWKW", "WWWWWWWWWW", "WWWKWWWWW.", ".WWWWWWWW.", ".WKKKKWWW.", ".WWWWWWKW.", "..WWWWKWW.", "...WWKWWW.", ".....WWWW." }; for (int i = 0; i < 14; i++) p.row(5, 1 + i, A[i]); p.rc(2, 10, 2, 2, IW); p.flat(); } },
     { "calc", CALC_ICONS[CALC_ICON - 1].large_, CALC_ICONS[CALC_ICON - 1].small_ },
     { "booby", [](Pen98& p) { bird98(p, 13, 24); p.rc(0, 27, 31, 4, IB); for (int x = 0; x < 31; x += 6) { p.rc(x, 26, 3, 1, IC); p.rc(x + 3, 28, 3, 1, IC); } p.end(IN9, IK); p.rc(8, 25, 5, 2, Dye(IB, IC)); p.rc(14, 25, 5, 2, Dye(IB, IC)); p.flat(); }, [](Pen98& p) { bird16(p, 3, 1); p.row(0, 14, "CCBBCCBBCCBBCCB"); p.flat(); } },
     // Jugo: three hairs, eyes that touch, one eyebrow, the nose and what is under it

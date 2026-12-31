@@ -27,7 +27,8 @@ static struct State {
     int jugo[5] = {}, jugoDone = 0;                          // Jugo: the best score of each game, how often the last one was finished
     std::vector<Down> downs;
     int epBest = 0, epDone = 0, epPlays = 0;                // Epenstein3D: the same
-    int wlWon = 0, wlLost = 0;                               // World Leaders
+    int mongTop = 0, mongWon = 0;                            // Mong: the most answers in one argument, how many were won
+    int wlWon = 0, wlLost = 0;                              // World Leaders
     int wgBest = 0, wgRuns = 0, wgWins = 0; std::vector<WgGrave> wgGraves;   // The Wagon Queen; the last stones that were put up beside the road
     std::vector<int> simp;                                   // SimpCity 2027: the whole town, see ScTown::pack()
     std::vector<int> quarter;                                // After-Life: the day, the weeks, then six numbers for each day, see QuarterWin::keepWeek()
@@ -65,6 +66,7 @@ static void saveState() {
     { str m = num(GS.jugoDone); for (int i : GS.jugo) m += "\t" + num(i); L("jugo", m); }
     for (auto& d : GS.downs) L("down", enc(d.name) + "\t" + enc(d.shot) + "\t" + recStr(d.r));
     L("epen", num(GS.epBest) + "\t" + num(GS.epDone) + "\t" + num(GS.epPlays));
+    L("mong", num(GS.mongTop) + "\t" + num(GS.mongWon));
     L("leaders", num(GS.wlWon) + "\t" + num(GS.wlLost));
     L("wagon", num(GS.wgBest) + "\t" + num(GS.wgRuns) + "\t" + num(GS.wgWins));
     if (!GS.simp.empty()) { str v; for (int i : GS.simp) v += (v.empty() ? "" : "\t") + num(i); L("simp", v); }
@@ -93,7 +95,8 @@ static void loadState() {
         else if (k == "jugo") { GS.jugoDone = std::max(0, N(1)); for (int i = 0; i < 5; i++) GS.jugo[i] = std::max(0, N(2 + i)); }
         else if (k == "down") { Down d; if (f.size() > 3 && recOf(f, 3, d.r)) { d.name = dec(f[1]); d.shot = dec(f[2]); GS.downs.push_back(d); } }
         else if (k == "epen") { GS.epBest = std::max(0, N(1)); GS.epDone = std::max(0, N(2)); GS.epPlays = std::max(0, N(3)); }
-        else if (k == "leaders") { GS.wlWon = std::max(0, N(1)); GS.wlLost = std::max(0, N(2)); }
+        else if (k == "mong") { GS.mongTop = clampv(N(1), 0, 100); GS.mongWon = std::max(0, N(2)); }
+        else if (k == "leaders"){ GS.wlWon = std::max(0, N(1)); GS.wlLost = std::max(0, N(2)); }
         else if (k == "wagon") { GS.wgBest = std::max(0, N(1)); GS.wgRuns = std::max(0, N(2)); GS.wgWins = std::max(0, N(3)); }
         else if (k == "simp") { GS.simp.clear(); for (size_t i = 1; i < f.size(); i++) GS.simp.push_back(N(i)); }
         else if (k == "quarter") { GS.quarter.clear(); for (size_t i = 1; i < f.size() && i < 64; i++) GS.quarter.push_back(std::max(0, N(i))); }

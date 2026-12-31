@@ -7,7 +7,8 @@
 
 static double g_now = 0; static float g_dt = 0; static bool g_online = false, g_exit = false, g_test = false, g_timing = false; static Rng DR(1);
 struct Win { str title; const char* icon = "windowicon"; int x = -1, y = 0, w = 300, h = 200; bool mini = false, dead = false, sizable = false, maxed = false, closeOnly = false; Box old = {}; u32 barA = 0x000080, barB = 0x1084D0; /* the title bar while it is in front */ virtual ~Win() {} virtual void run(Box c, bool act) = 0; virtual float spin() const { return 0; } /* how far the whole window is turned, see spunWin() */ };
-static int g_spunX = 0, g_spunY = 0;                        // a turned window is painted at 0, 0: this is where it really is
+static int g_ptrY = -1;                                     // how low the pointer is, for a window it is not over. -1: nobody knows
+static int g_spunX = 0, g_spunY = 0;                      // a turned window is painted at 0, 0: this is where it really is
 static std::vector<std::unique_ptr<Win>> WINS, NEWW; static Win* g_front = nullptr; static Win* g_wd = nullptr; static int g_wdMode = 0, g_wdx = 0, g_wdy = 0;
 static const int BAR = 30;   // the height of the task bar
 // back onto the screen, and not larger than it. A window that can not be resized keeps its size; modeTick() finds a screen for it
@@ -168,6 +169,7 @@ struct GameWin : Win {
 #include "room.h"
 #include "epen.h"
 #include "leaders.h"
+#include "mong.h"
 #include "wagon.h"
 #include "simp.h"
 #include "booby.h"
@@ -175,7 +177,7 @@ struct GameWin : Win {
 #include "quarter.h"
 static void iconArrives(const char* slug, int x, int y, std::function<void()> then);   // see below
 #include "calc.h"
-static bool playing() { return findW<BoobyWin>() || findW<JugoWin>() || findW<EpWin>() || findW<QuarterWin>() || findW<SimpWin>() || findW<WagonWin>() || findW<LeadersWin>() || findW<BagWin>() || findW<HooverWin>() || findW<RoomWin>() || findW<GameWin>() || findW<AppleWin>() || findW<MineWin>() || findW<SpiderWin>() || findW<PlompWin>() || findW<HaterisWin>(); }
+static bool playing() { return findW<MongWin>() || findW<BoobyWin>() || findW<JugoWin>() || findW<EpWin>() || findW<QuarterWin>() || findW<SimpWin>() || findW<WagonWin>() || findW<LeadersWin>() || findW<BagWin>() || findW<HooverWin>() || findW<RoomWin>() || findW<GameWin>() || findW<AppleWin>() || findW<MineWin>() || findW<SpiderWin>() || findW<PlompWin>() || findW<HaterisWin>(); }
 static void startGame(const Game1& g) {
     helperEvent("game", g.slug); if (g.virus) { static const char* const W[] = { "", "It has turned your screen around so you can see the other side.", "It says your monitor is too warm.", "It brought friends.", "It has some offers for you.", "It frightened your icons." }; infect(g.virus); msg(g.slug, "This was not a game. " + str(W[g.virus]) + "\n\nIt will get bored in a moment.", "bomb"); return; } openW(new GameWin(g));
 }
@@ -239,7 +241,7 @@ static void world() {
 struct Ico { const char *m, *s; std::function<void()> f; };
 static void trash() { if (!GS.binny) { helperEvent("poke", ""); return; } msg("Trash", "Binny remembers:\n\n" + pick("- 3 drafts of a letter to Debbie\n- level 2|- a screensaver of a toaster\n- your first password (it was \"password\")|- the manual\n- the other manual\n- a photo of the manual|- a list called \"people who are Gary\"\n- it is one name", DR), "trashcan"); }
 // every icon there can be, in its order. Navigator and Mail stay in front: the number of new letters is painted on the second
-static const std::vector<Ico>& allIcons() { static const std::vector<Ico> v = { { "globe", "Navigator", [] { if (!findW<Nav>()) browse("www.yeehaw.com"); else showW<Nav>(); } }, { "envelope", "Mail", [] { showW<MailWin>(); } }, { "speechbubble", "Chat", [] { showW<ChatWin>(); if (!g_online) Nav_dial(""); } }, { "paintpalette", "Page Maker", [] { showW<PageWin>(); } }, { "folder", "My Files", [] { showW<FilesWin>(); } }, { "images", "Images", [] { showW<ImagesWin>(); } }, { "music", "Music", [] { showW<MusicWin>(); } }, { "cdplayer", "Music Player", [] { showW<PlayerWin>(); } }, { "guestbook", "STARLA.TXT", [] { showW<NoteWin>(); } }, { "calc", "Calculator", [] { showW<CalcWin>(); } }, { "gear", "Control Panel", [] { showW<SetWin>(); } }, { "trashcan", "Trash", trash }, { "trophy", "Achievements", [] { showW<AchWin>(); } },{ "apple", "Apple Eater", [] { showW<AppleWin>(); } }, { "bomb", "Minefinder", [] { showW<MineWin>(); } }, { "spider", "Spider Solitaire", [] { showW<SpiderWin>(); } }, { "target", "Plomp Season", [] { showW<PlompWin>(); } }, { "baguette", "3D Pinball Face Baguette", [] { showW<BagWin>(); } }, { "hoover", "Hoover!", [] { showW<HooverWin>(); } }, { "room", "Room", [] { showW<RoomWin>(); } }, { "leaders", "World Leaders", [] { showW<LeadersWin>(); } }, { "wagon", "The Wagon Queen", [] { showW<WagonWin>(); } }, { "simp", "SimpCity 2027", [] { showW<SimpWin>(); } }, { "epen", "Epenstein3D", [] { showW<EpWin>(); } }, { "quarter", "After-Life", [] { showW<QuarterWin>(); } }, { "jugo", "Jugo", [] { showW<JugoWin>(); } }, { "booby", "Boobies", [] { showW<BoobyWin>(); } }, { "hateris", "Hateris", [] { showW<HaterisWin>(); } } };
+static const std::vector<Ico>& allIcons() { static const std::vector<Ico> v = { { "globe", "Navigator", [] { if (!findW<Nav>()) browse("www.yeehaw.com"); else showW<Nav>(); } }, { "envelope", "Mail", [] { showW<MailWin>(); } }, { "speechbubble", "Chat", [] { showW<ChatWin>(); if (!g_online) Nav_dial(""); } }, { "paintpalette", "Page Maker", [] { showW<PageWin>(); } }, { "folder", "My Files", [] { showW<FilesWin>(); } }, { "images", "Images", [] { showW<ImagesWin>(); } }, { "music", "Music", [] { showW<MusicWin>(); } }, { "cdplayer", "Music Player", [] { showW<PlayerWin>(); } }, { "guestbook", "STARLA.TXT", [] { showW<NoteWin>(); } }, { "calc", "Calculator", [] { showW<CalcWin>(); } }, { "gear", "Control Panel", [] { showW<SetWin>(); } }, { "trashcan", "Trash", trash }, { "trophy", "Achievements", [] { showW<AchWin>(); } },{ "apple", "Apple Eater", [] { showW<AppleWin>(); } }, { "bomb", "Minefinder", [] { showW<MineWin>(); } }, { "spider", "Spider Solitaire", [] { showW<SpiderWin>(); } }, { "target", "Plomp Season", [] { showW<PlompWin>(); } }, { "baguette", "3D Pinball Face Baguette", [] { showW<BagWin>(); } }, { "hoover", "Hoover!", [] { showW<HooverWin>(); } }, { "room", "Room", [] { showW<RoomWin>(); } }, { "leaders", "World Leaders", [] { showW<LeadersWin>(); } }, { "mong", "Mong", [] { showW<MongWin>(); } },{ "wagon", "The Wagon Queen", [] { showW<WagonWin>(); } }, { "simp", "SimpCity 2027", [] { showW<SimpWin>(); } }, { "epen", "Epenstein3D", [] { showW<EpWin>(); } }, { "quarter", "After-Life", [] { showW<QuarterWin>(); } }, { "jugo", "Jugo", [] { showW<JugoWin>(); } }, { "booby", "Boobies", [] { showW<BoobyWin>(); } }, { "hateris", "Hateris", [] { showW<HaterisWin>(); } } };
     return v;
 }
 // some have to be found first: Binny gives Hateris back, the calculator gives Room and Boobies
@@ -347,7 +349,7 @@ static void desktop(double now) {
     if (byeTick()) return;
     if (!leaving()) { if (!GS.started && !findW<HelloWin>()) openW(new HelloWin); world(); }
     if (g_quiet && !g_test) return;
-    for (auto& w : NEWW) WINS.push_back(std::move(w)); NEWW.clear(); const Inp full = IN_; bool menu = MENU.open && !MENU.fresh; if (!full.down) { g_drag = nullptr; g_wd = nullptr; }
+    for (auto& w : NEWW) WINS.push_back(std::move(w)); NEWW.clear(); const Inp full = IN_; g_ptrY = full.my; bool menu = MENU.open && !MENU.fresh; if (!full.down) { g_drag = nullptr; g_wd = nullptr; }
     auto winAt = [&](int x, int y) -> Win* { if (y >= SH - BAR) return nullptr; for (size_t i = WINS.size(); i-- > 0;) { Win* w = WINS[i].get(); if (!w->mini && !w->dead && Box{ w->x, w->y, w->w, w->h }.in(x, y)) return w; } return nullptr; }; bool hb = !menu && !g_drag && !g_wd && helperHit(full.mx, full.my); Win* over = menu || hb || full.mx < 0 ? nullptr : winAt(full.mx, full.my); if (over && (full.press || full.rpress)) g_front = over;
     if (g_front) { for (size_t i = 0; i < WINS.size(); i++) if (WINS[i].get() == g_front) { std::rotate(WINS.begin() + i, WINS.begin() + i + 1, WINS.end()); break; } g_front = nullptr; } Win* top = nullptr; for (auto& w : WINS) if (!w->mini) top = w.get(); if (g_wd && full.down) { if (g_wdMode) { g_wd->w = clampv(full.mx + g_wdx - g_wd->x, 420, SW); g_wd->h = clampv(full.my + g_wdy - g_wd->y, 300, SH - BAR); } else { g_wd->x = clampv(full.mx - g_wdx, 60 - g_wd->w, SW - 60); g_wd->y = clampv(full.my - g_wdy, 0, SH - BAR - (g_wd->spin() != 0 ? g_wd->h : 24)); } }
     SpiderWin* const web = leaving() ? nullptr : findW<SpiderWin>(); if (web && !web->dead) web->stalk(g_away ? 0 : std::min(g_dt, .05f), full.mx, full.my, over == web && Box{ web->x + 4, web->y + 44, SpiderWin::FW, SpiderWin::FH }.in(full.mx, full.my));

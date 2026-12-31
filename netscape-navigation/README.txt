@@ -86,6 +86,11 @@ CONTROLS
                    up, 60 is a normal velocity. The arrow at the bottom is the wind. The
                    other one misses twice, his third throw nearly always hits and his
                    fourth always does. F2 brings two other leaders
+  Mong             an argument from 1972. You are the small head, it follows the mouse up
+                   and down. Send back everything he says. Every bounce is faster, every
+                   answer costs 1 cool, and with no cool left you have won. Where the ball
+                   hits your head decides where it goes. Click, Space or Enter goes on, P
+                   pauses, F2 starts again. A good player loses about 60 of the 100
   The Wagon Queen  2,000 miles to Gravyland, with Dad. The number keys or the arrows and
                    Enter choose, the mouse works too. Pick a job (less money, more
                    points), type the names, buy gas, snacks, patience and underwear. On
@@ -238,7 +243,7 @@ BUILDING
   the RECORD lines in test_results\test.log), with mouse only the Mouse window and the pointer trails, with achieve only
   the achievements, with calc only the Calculator, Boobies (30 oceans, players with steady
   and shaky hands) and the Images folder, with jugo only Jugo (600 games by bots, then every
-  page of it). The word music writes all .mid files again and plays
+  page of it), with mong only Mong (4800 games by players of different skill). The word music writes all .mid files again and plays
   every song unheard; a few seconds of some are in test_results\*.wav. The word shots takes new pictures for the sites of
   the games into assets\shots; build once more to put them into the exe. The word all
   tests everything.
@@ -394,6 +399,10 @@ WHERE THINGS ARE
   src\leaders.h    World Leaders: the cast, the screens, the sounds
   src\leaders_play.h    its rules: the city as one bit per dot, how a pile flies, how the
                    other leader aims and types. src\test_leaders.h plays it
+  src\mong.h       Mong: the window, the intro, what the two of them say.
+                   src\mong_play.h: the rules, V0 and GROW are how fast it is and gets.
+                   src\mong_art.h: the heads and faces. src\test_mong.h: four kinds of
+                   players try it (test word: mong)
   src\simp.h       SimpCity 2027: the window and its sheets. src\test_simp.h plays it
   src\simp_words.h      the streamers, every newspaper story, what the houses say. A new
                    story is one line

@@ -619,6 +619,7 @@ static Win* openGame(const str& icon); static void closeAll();   // test_shots.h
 #include "test_calc.h"
 #include "test_jugo.h"
 #include "test_shots.h"
+#include "test_mong.h"
 #include "test_cards.h"
 #include "test_mouse.h"
 #include "test_wagon.h"
@@ -650,11 +651,12 @@ static int runTest(HINSTANCE hi) {
         const bool calc = strstr(b, "calc") != nullptr;      // "calc": the Calculator, Boobies and the images
         const bool beak = strstr(b, "beak") != nullptr;      // "beak": only the title of Boobies and the calculator's icons
         const bool jugo_ = strstr(b, "jugo") != nullptr;     // "jugo": his five games
+        const bool mong_ = strstr(b, "mong") != nullptr;     // "mong": the argument
         if (strstr(b, "jugoart")) { jugoArt(); LOGT("%s, only Jugo", g_bad ? "NOT GOOD" : "ALL GOOD"); fclose(g_log); return g_bad ? 1 : 0; }      // "jugoart": pictures of him, of her, and of the packs
-        if (jugo_ || beak || calc || quarter || epen || simp || bios || record_ || mouse || times || bag || hoover || room || leaders || cards || wagon || achieve_ || shots || music) {   // "bag", "hoover", "room" or "leaders" in obj\autotest: only that game. "shots": new pictures for the sites of the games
+        if (mong_ || jugo_ || beak || calc || quarter || epen || simp || bios || record_ || mouse || times || bag || hoover || room || leaders || cards || wagon || achieve_ || shots || music) {   // "bag", "hoover", "room" or "leaders" in obj\autotest: only that game. "shots": new pictures for the sites of the games
             while (!g_bootOk) Sleep(10);
             POOL.start(8); g_boot = -9999; GS.started = true; GS.nick = "usb_wizard"; T_ = 1500; frames(20, .2f); while (!g_bnOk) Sleep(10); frames(40);
-            iconSheets(); if (jugo_) jugoTest(); if (beak) { calcIcons(); boobyTitle(); } if (calc) calcTests(); if (quarter) quarterTest(); if (epen) epenTest(); if (simp) simpTest(); if (bios) { biosTest(); byeTest(hi, true); } if (record_) wagonScores(); if (mouse) mouseWindowTest(); if (bag) bagTest(); if (hoover) hooverTest(); if (times) hooverTimes(); if (room) roomTest(); if (leaders) leadersTest(); if (cards) cardsTest(); if (wagon) wagonTest(); if (achieve_) achieveTest(); if (music) musicTest(); if (shots) { takeShots(); GS.res = NMODE - 1; frames(3); helpLinks(); gameSites(); } shot("game_desk"); POOL.stop();
+            iconSheets(); if (mong_) { mongTest(); helpLinks(); calcIcons(); GS.res = 0; frames(3); IN_.mx = 30; IN_.my = SH - 14; IN_.press = true; frames(1); shot("mong_doors"); MENU.open = false; GS.res = NMODE - 1; frames(3); } if (jugo_) jugoTest(); if (beak) { calcIcons(); boobyTitle(); } if (calc) calcTests(); if (quarter) quarterTest(); if (epen) epenTest(); if (simp) simpTest(); if (bios) { biosTest(); byeTest(hi, true); } if (record_) wagonScores(); if (mouse) mouseWindowTest(); if (bag) bagTest(); if (hoover) hooverTest(); if (times) hooverTimes(); if (room) roomTest(); if (leaders) leadersTest(); if (cards) cardsTest(); if (wagon) wagonTest(); if (achieve_) achieveTest(); if (music) musicTest(); if (shots) { takeShots(); GS.res = NMODE - 1; frames(3); helpLinks(); gameSites(); } shot("game_desk"); POOL.stop();
             LOGT("%s, only games, %.1f s", g_bad ? "NOT GOOD" : "ALL GOOD", (nowMs() - t0) / 1000); fclose(g_log); return g_bad ? 1 : 0;
         }
         const bool sound = strstr(b, "sound") != nullptr; if (sound || strstr(b, "all")) soundTest();
