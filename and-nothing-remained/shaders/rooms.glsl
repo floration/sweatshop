@@ -48,10 +48,11 @@ vec3 plaster(vec2 q, vec3 c, vec3 under, float low, float r, float g) {   // a c
     float w = vnoise(q*0.75 + 70.0, 256, 145)*0.7 + r*0.3, ring = (1.0 - smoothstep(0.0, 0.022, abs(w - 0.50))) + 0.7*(1.0 - smoothstep(0.0, 0.016, abs(w - 0.57))); c *= 0.34 + 1.0*r + 0.35*(low - 0.5); c = mix(c, c*vec3(0.62, 0.46, 0.28), clamp(0.65*ring + 0.8*smoothstep(0.50, 0.60, w), 0.0, 1.0));
     vec3 p = peel(q, 0.11, clamp(0.10 + 1.5*(low - 0.46), 0.02, 0.62), 100); return mix(c, under*(0.5 + g), 0.72*p.x)*(1.0 - 0.45*p.y) + 0.030*p.z; }
 
-vec3 roomSet(int k, vec3 wp, inout vec3 n, out float wet) {   // 1 factory, 2 boiler house, 3 filthy tiles, 4 sewer, 5 storm drain, 6 rusty tunnel
-    bool up = abs(n.y) > 0.5, floor_ = n.y > 0.5; vec2 q = texel(up ? wp.xz : abs(n.x) > 0.5 ? wp.zy : wp.xy); vec3 along = abs(n.x) > 0.5 ? vec3(0.0, 0.0, 1.0) : vec3(1.0, 0.0, 0.0); wet = 0.0; vec3 c; float much = 1.0;
+vec3 roomSet(int k, vec3 wp, inout vec3 n, vec3 c, out float wet) {   // 0 the old concrete (c, the same as ever, only filthy now), 1 factory, 2 boiler house, 3 filthy tiles, 4 sewer, 5 storm drain, 6 rusty tunnel
+    bool up = abs(n.y) > 0.5, floor_ = n.y > 0.5; vec2 q = texel(up ? wp.xz : abs(n.x) > 0.5 ? wp.zy : wp.xy); vec3 along = abs(n.x) > 0.5 ? vec3(0.0, 0.0, 1.0) : vec3(1.0, 0.0, 0.0); wet = 0.0; float much = 1.0;
     float low = vnoise(q*0.40, 256, 91)*0.6 + vnoise(q*1.2, 256, 92)*0.4, r = rough(q*2.1, 93), g = grit(q, 1.0/64.0, 98), g2 = grit(q, 1.0/26.0, 99), y = up ? wp.y : q.y;
-    if (k == 1) {
+    if (k == 0) { vec3 p = peel(q, 0.11, clamp(0.10 + 1.3*(low - 0.50), 0.02, 0.48), 100); c *= 0.26 + 0.40*r; c = mix(c, vec3(0.080, 0.074, 0.064)*(0.40 + 1.1*g), 0.62*p.x)*(1.0 - 0.45*p.y) + 0.022*p.z; much = 0.90; }
+    else if (k == 1) {
         if (floor_) {   // steel plates here and there, the rest bare concrete soaked with oil
             float pl = hash(ivec3(ivec2(floor(q/3.0)) & 1023, 97)); if (pl < 0.42) { vec2 e = 0.75 - abs(mod(q, 1.5) - 0.75); float edge = min(e.x, e.y); vec2 t = q/0.085, f = fract(t) - 0.5; bool odd = mod(floor(t.x) + floor(t.y), 2.0) > 0.5; vec2 b = odd ? f : f.yx; float bump = (1.0 - smoothstep(0.7, 1.0, length(b/vec2(0.42, 0.15))))*seen(0.085);
                 vec3 p = peel(q, 0.30, clamp(0.38 + 1.2*(low - 0.45) + 0.3*(1.0 - smoothstep(0.0, 0.2, edge)), 0.10, 0.85), 100); c = mix(vec3(0.098, 0.096, 0.094)*(0.6 + 0.5*g2), rustCol(q), p.x)*(1.0 - 0.4*p.y); c *= 1.0 + bump*(0.9 - 0.5*p.x); c *= 1.0 - 0.85*(1.0 - smoothstep(0.008, 0.022, edge)); wet = 0.30*(1.0 - 0.7*p.x) + 0.2*bump; }
@@ -98,8 +99,6 @@ vec3 roomSet(int k, vec3 wp, inout vec3 n, out float wet) {   // 1 factory, 2 bo
             float run = up ? 0.5 : vnoise(vec2(q.x*6.4, q.y*0.30), 256, 95)*0.5 + vnoise(vec2(q.x*19.0, q.y*0.55), 256, 96)*0.5; vec3 p = peel(q*vec2(1.0, up ? 1.0 : 0.55), 0.30, clamp(0.34 + 1.3*(low - 0.5) + 1.1*(run - 0.5) + 0.35*(1.0 - smoothstep(0.0, 0.14, jo)) + (up ? 0.0 : 0.4*exp(-y*2.5)), 0.04, 0.94), 100); c = mix(c, rustCol(q), p.x)*(1.0 - 0.45*p.y) + 0.030*p.z;
             c *= mix(1.0, 0.62 + 0.38*w, nr); c *= 1.0 - 0.8*(1.0 - smoothstep(0.008, 0.022, jo)); n = normalize(n - (up ? vec3(1.0, 0.0, 0.0) : along)*cos(a)*0.65*nr); wet = 0.24*(1.0 - p.x) + 0.04; } }
     return grime(c, q, y, up, floor_, much, wet); }
-vec3 aged(vec3 wp, vec3 n, vec3 c, inout float wet) {   // the old concrete: the same as ever, only filthy now
-    bool up = abs(n.y) > 0.5; vec2 q = texel(up ? wp.xz : abs(n.x) > 0.5 ? wp.zy : wp.xy); float low = vnoise(q*0.40, 256, 91)*0.6 + vnoise(q*1.2, 256, 92)*0.4, g = grit(q, 1.0/64.0, 98); vec3 p = peel(q, 0.11, clamp(0.10 + 1.3*(low - 0.50), 0.02, 0.48), 100); c *= 0.26 + 0.40*rough(q*2.1, 93); c = mix(c, vec3(0.080, 0.074, 0.064)*(0.40 + 1.1*g), 0.62*p.x)*(1.0 - 0.45*p.y) + 0.022*p.z; return grime(c, q, up ? wp.y : q.y, up, n.y > 0.5, 0.90, wet); }
 
 // ---- everything that stands around
 float flakes(vec3 p) { return lump(p*3.1)*0.30 + lump(p*7.4 + 9.0)*0.27 + lump(p*17.0 + 31.0)*0.24 + lump(p*39.0 + 5.0)*0.19; }   // rough, in space

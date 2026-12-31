@@ -172,6 +172,8 @@ for /f "usebackq" %%m in ("obj\autotest") do (
   findstr /c:"validation" /c:"TEST" /c:"FATAL" obj\t_%%m.log
 )
 powershell -NoProfile -ExecutionPolicy Bypass -Command "Add-Type -AssemblyName System.Drawing; Get-ChildItem 'obj\t_*.bmp' | Group-Object { $_.BaseName -replace '_\d+$','' } | ForEach-Object { $f=@($_.Group | Sort-Object { $_.Name.Length }, Name); for($i=0;$i -lt $f.Count;$i+=4){ $s=New-Object Drawing.Bitmap 1920,1080; $g=[Drawing.Graphics]::FromImage($s); $g.InterpolationMode='NearestNeighbor'; for($j=0;$j -lt 4 -and $i+$j -lt $f.Count;$j++){ $b=[Drawing.Image]::FromFile($f[$i+$j].FullName); $g.DrawImage($b,960*($j %% 2),540*[int][Math]::Floor($j/2),960,540); $b.Dispose() }; $g.Dispose(); $s.Save((Join-Path (Get-Location) ('obj\sheet_{0}_{1:d2}.png' -f $_.Name,($i/4))),[Drawing.Imaging.ImageFormat]::Png); $s.Dispose() } }; Remove-Item 'obj\t_*.bmp'"
+rem For changes that must not change the look: pictures from before them in obj\before\ get compared with the new ones
+if exist obj\before\*.png powershell -NoProfile -ExecutionPolicy Bypass -File tools\compare.ps1
 rem The word trailer films the game (src\trailer.h). ffmpeg puts the GGSoft intro in front of it: 8 s of tape, then 12 s of game
 if not exist obj\trailer.raw goto ok
 where ffmpeg >nul 2>nul || (echo note: no ffmpeg, no trailer & goto ok)

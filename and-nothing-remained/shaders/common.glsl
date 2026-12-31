@@ -15,23 +15,24 @@ layout(set=0,binding=0) uniform View {
 #define CELL (v.ex.y / 256.0)
 layout(std430,set=0,binding=1) readonly buffer Heights { float H[]; };
 bool thermal() { return v.fwd.w > 0.5; }
-bool hell() { return v.env.x > 3.5 && v.env.x < 4.5; }    // 4: spires - a lava floor, orange-red fog
-bool desert() { return v.env.x > 4.5 && v.env.x < 5.5; }   // 5: freight - sand and ballast sliding past the train, dusty orange haze
+// The maps this game doesn't have say false right here, so the compiler throws everything out that's only for them: it all has to be translated by the driver at startup
+bool hell() { return false; }   // 4: spires - a lava floor, orange-red fog
+bool desert() { return false; }   // 5: freight - sand and ballast sliding past the train, dusty orange haze
 const float TRAIN_SPEED = 22.0, TRAIN_X = 256.0;           // must match game.h
-bool lot() { return v.env.x > 5.5 && v.env.x < 6.5; }      // 6: poplot - an endless parking lot under a pale grey overcast
-bool tox() { return v.env.x > 6.5 && v.env.x < 7.5; }      // 7: punchbowl - an island in a glowing acid pool (surface at y = 0), deep purple fog, deep blue sky
-bool room() { return v.env.x > 7.5 && v.env.x < 8.5; }     // 8: panoptik - a huge white room, white fog (v.lc[0].w: its sudden death, 0..1)
+bool lot() { return false; }      // 6: poplot - an endless parking lot under a pale grey overcast
+bool tox() { return false; }      // 7: punchbowl - an island in a glowing acid pool (surface at y = 0), deep purple fog, deep blue sky
+bool room() { return false; }     // 8: panoptik - a huge white room, white fog (v.lc[0].w: its sudden death, 0..1)
 bool dark() { return v.env.x > 8.5 && v.env.x < 9.5; }     // 9: blackout - a sealed concrete room, no light but the lamps and muzzle flashes in lp/lc (v.lc[0].w: a faint glow for the dead, 0..1)
-bool jungle() { return v.env.x > 9.5 && v.env.x < 10.5; }  // 10: canopy - giant trees over a void (v.lc[0].w: the height of its surface)
-bool space() { return v.env.x > 10.5 && v.env.x < 11.5; }  // 11: moons - deep space. v.men: 0 the ringed giant (xyz where, w its size), 1 the small planet, 2 the ring's axis (w: which colours, 0-2), 3 the galaxy's plane, 4 its core, 5 the sun
+bool jungle() { return false; }  // 10: canopy - giant trees over a void (v.lc[0].w: the height of its surface)
+bool space() { return false; }  // 11: moons - deep space. v.men: 0 the ringed giant (xyz where, w its size), 1 the small planet, 2 the ring's axis (w: which colours, 0-2), 3 the galaxy's plane, 4 its core, 5 the sun
 bool heaven() { return v.env.x > 11.5 && v.env.x < 12.5; } // 12: concrete hanging in the sky - heavy clouds above it and a sea of cloud far below. Everything takes its color from the zone's fog
 vec3 spaceCol(vec3 a, vec3 b, vec3 c) { return v.men[2].w < 0.5 ? a : v.men[2].w < 1.5 ? b : c; }   // the three sets of colours: pink and turquoise, gold and aqua, emerald and pink
 vec3 spaceBase() { return spaceCol(vec3(0.010, 0.026, 0.034), vec3(0.034, 0.014, 0.022), vec3(0.012, 0.022, 0.030)); }
 float gloom = 1.0;  // canopy: how much of what little light there is gets down this far (mesh.frag sets it)
 vec3 roomTint() { return mix(vec3(1.0), vec3(1.0, 0.80, 0.79), v.lc[0].w * (0.45 + 0.35*sin(v.cam.w*5.0))); }   // sudden death: the light throbs red
-bool night() { return v.env.x > 2.5 && v.env.x < 3.5; }   // 3: the title screen's snowfield under black fog
+bool night() { return false; }   // 3: the title screen's snowfield under black fog
 bool frost() { return (v.env.x > 0.5 && v.env.x < 1.5) || night(); }
-bool cube() { return v.env.x > 1.5 && v.env.x < 2.5; }
+bool cube() { return false; }
 
 // The ski run is stored flattened (heights wrap); the picture tilts it back down the hill around the eye.
 vec3 shear(vec3 r) { r.y -= v.env.z * r.z; return r; }
@@ -170,10 +171,10 @@ vec3 planks(vec3 p, vec3 wp, vec3 n, vec3 c) {   // blackout's crates: rough boa
     vec3 b = mix(vec3(0.33, 0.245, 0.165), vec3(0.27, 0.22, 0.17), tone)*(lip ? 0.62 : 0.70 + 0.35*tone)*(0.62 + 0.50*grain)*(0.75 + 0.4*blot);
     if (!lip) { b *= 1.0 - 0.80*(1.0 - smoothstep(0.004, 0.011, min(f, w - f))); vec2 nl = vec2(abs(abs(q.x) - 0.56), abs(f - w*0.5) - 0.045); b *= 1.0 - 0.7*(1.0 - smoothstep(0.007, 0.012, length(nl))); }   // the gaps, and two nails at each end
     return b; }
-vec3 lights(vec3 rel, vec3 n) {
-    if (dark()) { vec3 sp; return darkLights(rel, n, 0.0, sp); }
+vec3 lamps(vec3 rel, vec3 n) {   // outside: no shadows
     vec3 s = vec3(0);
     for (int i = 0; i < 8; i++) { if (v.lp[i].w <= 0.0) break; vec3 d = v.lp[i].xyz - rel; float l = length(d); float a = max(0.0, 1.0 - l/v.lp[i].w); s += v.lc[i].rgb * a*a * cone(i, rel) * (0.35 + 0.65*max(0.0, dot(n, d/max(l,1e-3)))); }
     return s;
 }
+vec3 lights(vec3 rel, vec3 n) { if (dark()) { vec3 sp; return darkLights(rel, n, 0.0, sp); } return lamps(rel, n); }
 float daylight(vec3 n) { if (space()) return 0.56 + 0.80*max(dot(n, v.men[5].xyz), 0.0) + 0.22*max(dot(n, v.men[0].xyz), 0.0); if (dark()) return v.lc[0].w*(0.26 + 0.10*n.y + 0.07*n.x); if (jungle()) return max(0.08, 0.50 + 0.42*n.y + 0.30*dot(n, vec3(-0.52, 0.45, -0.72)))*gloom; return dayl() * (0.66 +0.34*n.y + 0.34*dot(n, vec3(-0.52, 0.45, -0.72))) * (1.0 - 0.30*v.lc[0].w) * (1.0 +v.env.y*(0.8 + 0.8*max(n.y, 0.0))); }

@@ -126,6 +126,9 @@ the dark. To put one on, hold it over the gun with COMBINE on. Right click the g
 rounds. In the first world a glock suppressor lies in the first zone's medium building, an mp5 suppressor in the
 third zone's small one, and thermo scopes in the large ones of the second and the fourth.
 Settings are kept in and-nothing-remained.cfg next to the exe.
+Starting takes a few seconds (there's a bar). The first start after an update takes longest, because the graphics
+driver has to translate the shaders. The result is kept in and-nothing-remained.shaders, which can be deleted any time.
+If something goes wrong, and-nothing-remained.log says how long each step took.
 
 You have weight: getting going and stopping take a moment, sideways and backward are slower than forward, a jump
 is about 40 cm and landing costs you speed. Your head is remi-gaillard's, hung on springs: it moves with every step, and it
@@ -282,7 +285,12 @@ build.bat finds the Visual Studio Build Tools, or g++. No libraries needed.
                     yard (every outdoor prop close up) solid (nothing may stop a shot, a look or a body where there is
                     nothing to see: goes through every prop and the whole world. Run it after adding or changing a prop)
                     feel (weight, jump, head and recoil in numbers) sounds (measures the shots and writes obj\guns.wav)
+                    boot (the real start and the real game loop, hidden: may never leave Windows without an answer)
+                    bootagain (the next start) bootcold (a driver that has never seen the shaders). Run boot and
+                    bootcold after every change to the shaders or to what gets loaded, the log says what took how long
                     trailer: films the trailer again (src\trailer.h) into trailer\, needs ffmpeg and ..\logo\intro
+  obj\before\       pictures (sheet_t_*.png) from before a change that must not change the look: the self-tests' new
+                    ones are compared with them (tools\compare.ps1)
 Every number of the game is in src\props.h (enemies, weapons, items, recipes, game). A line in one of its tables
 puts it into the editor, the world file and the layout.
 

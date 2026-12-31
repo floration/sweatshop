@@ -8,6 +8,7 @@
 #include "vulkan/vulkan_win32.h"
 #include "meshes.h"
 #include "shaders_spv.h"
+#include "loading.h"
 
 struct Inst { float r[12]; float tint[4]; float misc[4]; };
 struct FxV { vec3 p; float u, v, shape; float r, g, b, a; };     // premultiplied, a=0 is additive
@@ -44,7 +45,7 @@ static float g_fogD = FOG_D;
 #define VK_DEV(X) X(vkDestroyDevice) X(vkGetDeviceQueue) X(vkDeviceWaitIdle) X(vkCreateSwapchainKHR) X(vkDestroySwapchainKHR) X(vkGetSwapchainImagesKHR) X(vkAcquireNextImageKHR) X(vkQueuePresentKHR) X(vkQueueSubmit2) \
  X(vkCreateCommandPool) X(vkDestroyCommandPool) X(vkAllocateCommandBuffers) X(vkResetCommandPool) X(vkBeginCommandBuffer) X(vkEndCommandBuffer) X(vkCreateFence) X(vkDestroyFence) X(vkWaitForFences) X(vkResetFences) X(vkCreateSemaphore) X(vkDestroySemaphore) \
  X(vkCreateBuffer) X(vkDestroyBuffer) X(vkGetBufferMemoryRequirements) X(vkBindBufferMemory) X(vkAllocateMemory) X(vkFreeMemory) X(vkMapMemory) X(vkCreateImage) X(vkDestroyImage) X(vkGetImageMemoryRequirements) X(vkBindImageMemory) \
- X(vkCreateImageView) X(vkDestroyImageView) X(vkCreateSampler) X(vkDestroySampler) X(vkCreateShaderModule) X(vkDestroyShaderModule) X(vkCreatePipelineLayout) X(vkDestroyPipelineLayout) X(vkCreateGraphicsPipelines) X(vkDestroyPipeline) \
+ X(vkCreateImageView) X(vkDestroyImageView) X(vkCreateSampler) X(vkDestroySampler) X(vkCreateShaderModule) X(vkDestroyShaderModule) X(vkCreatePipelineLayout) X(vkDestroyPipelineLayout) X(vkCreateGraphicsPipelines) X(vkDestroyPipeline) X(vkCreatePipelineCache) X(vkGetPipelineCacheData) X(vkDestroyPipelineCache)\
  X(vkCreateDescriptorSetLayout) X(vkDestroyDescriptorSetLayout) X(vkCreateDescriptorPool) X(vkDestroyDescriptorPool) X(vkAllocateDescriptorSets) X(vkUpdateDescriptorSets) X(vkCmdBindPipeline) X(vkCmdBindDescriptorSets) X(vkCmdBindVertexBuffers) X(vkCmdBindIndexBuffer) \
  X(vkCmdDraw) X(vkCmdDrawIndexed) X(vkCmdPushConstants) X(vkCmdSetViewport) X(vkCmdSetScissor) X(vkCmdBeginRendering) X(vkCmdEndRendering) X(vkCmdPipelineBarrier2) X(vkCmdBlitImage) X(vkCmdCopyImageToBuffer) X(vkCmdCopyBuffer) \
  X(vkCreateQueryPool) X(vkDestroyQueryPool) X(vkCmdResetQueryPool) X(vkCmdWriteTimestamp2) X(vkGetQueryPoolResults)
@@ -96,7 +97,23 @@ struct Renderer {
     }
     void freeImg(Img& m) { if (m.i) { vkDestroyImageView(dev, m.v, 0); vkDestroyImage(dev, m.i, 0); vkFreeMemory(dev, m.m, 0); } memset(&m, 0, sizeof m); }
 
-    VkPipeline makePipe(const u32* vs, size_t vn, const u32* fs, size_t fn, VkPipelineLayout pl, VkFormat cf, bool depthTest, bool depthWrite, int blend, int layout) {
+    // What the driver made of the shaders is kept in a file next to the game, so only the first start after an update (of the game or the driver) has to translate them. The file can be deleted any time
+    std::string cachePath; VkPipelineCache pcache = VK_NULL_HANDLE; std::vector<u8> cacheWas;
+    static u64 sum64(const u8* p, size_t n) { u64 h = 1469598103934665603ull; for (size_t i = 0; i < n; i++) h = (h ^ p[i]) * 1099511628211ull; return h; }
+    void loadCache() {
+        cacheWas.clear(); if (!cachePath.empty()) if (FILE* f = fopen(cachePath.c_str(), "rb")) { u64 h = 0; std::vector<u8> d; u8 b[16384]; if (fread(&h, 8, 1, f) == 1) for (size_t n; (n = fread(b, 1, sizeof b, f)) > 0;) d.insert(d.end(), b, b + n); fclose(f); if (!d.empty() && sum64(d.data(), d.size()) == h) cacheWas = d; else LOG("shader cache: broken, made again"); }
+        VkPipelineCacheCreateInfo ci = { VK_STRUCTURE_TYPE_PIPELINE_CACHE_CREATE_INFO }; ci.initialDataSize = cacheWas.size(); ci.pInitialData = cacheWas.data();   /* another card's or driver's is ignored by the driver */
+        if (vkCreatePipelineCache(dev, &ci, 0, &pcache) < 0) { ci.initialDataSize = 0; if (vkCreatePipelineCache(dev, &ci, 0, &pcache) < 0) pcache = VK_NULL_HANDLE; } }
+    void saveCache() {
+        if (!pcache) return; size_t n = 0; std::vector<u8> d; if (!cachePath.empty() && vkGetPipelineCacheData(dev, pcache, &n, 0) == VK_SUCCESS && n) { d.resize(n); if (vkGetPipelineCacheData(dev, pcache, &n, d.data()) != VK_SUCCESS) n = 0; d.resize(n); } vkDestroyPipelineCache(dev, pcache, 0); pcache = VK_NULL_HANDLE;
+        if (d.empty() || d == cacheWas) return; const std::string tmp = cachePath + ".new"; const u64 h = sum64(d.data(), d.size()); FILE* f = fopen(tmp.c_str(), "wb"); if (!f) { LOG("shader cache: can't be written here"); return; }
+        const bool ok = fwrite(&h, 8, 1, f) == 1 && fwrite(d.data(), 1, d.size(), f) == d.size(); if (fclose(f) == 0 && ok) MoveFileExA(tmp.c_str(), cachePath.c_str(), MOVEFILE_REPLACE_EXISTING); else DeleteFileA(tmp.c_str()); LOG("shader cache: %u KB written", (u32)(d.size() / 1024)); }
+    bool cold = false; std::function<void()> picturesReady;  // cold: the self-test "bootcold", which wants every shader translated from scratch. picturesReady: waits for spriteData
+    static std::vector<u32> stranger(const u32* s, size_t n) {   // the same shader with a text nobody reads in it, a new one every time, so the driver can't have seen it before
+        std::vector<u32> o(s, s + n / 4); size_t at = 5, end = 5; while (at < o.size() && (o[at] >> 16)) { const u32 op = o[at] & 0xffff; at += o[at] >> 16; if (op == 14 || op == 15 || op == 16 || op == 331) end = at; if (op == 54) break; }
+        const u32 t[4] = { 4u << 16 | 7, o[3]++, (u32)(nowMs() * 977) & 0x3f3f3f3f | 0x40404040, 0 }; o.insert(o.begin() + end, t, t + 4); return o; }
+    VkPipeline makePipe(const char* name, const u32* vs, size_t vn, const u32* fs, size_t fn, VkPipelineLayout pl, VkFormat cf, bool depthTest, bool depthWrite, int blend, int layout) {
+        std::vector<u32> cv, cf_; if (cold) { cv = stranger(vs, vn); cf_ = stranger(fs, fn); vs = cv.data(); vn = cv.size() * 4; fs = cf_.data(); fn = cf_.size() * 4; } const double t0 = nowMs();
         VkShaderModuleCreateInfo mi = { VK_STRUCTURE_TYPE_SHADER_MODULE_CREATE_INFO }; VkShaderModule m[2]; mi.codeSize = vn; mi.pCode = vs; VKC(vkCreateShaderModule(dev, &mi, 0, &m[0])); mi.codeSize = fn; mi.pCode = fs; VKC(vkCreateShaderModule(dev, &mi, 0, &m[1]));
         VkPipelineShaderStageCreateInfo st[2] = {}; for (int i = 0; i < 2; i++) { st[i].sType = VK_STRUCTURE_TYPE_PIPELINE_SHADER_STAGE_CREATE_INFO; st[i].stage = i ? VK_SHADER_STAGE_FRAGMENT_BIT : VK_SHADER_STAGE_VERTEX_BIT; st[i].module = m[i]; st[i].pName = "main"; }
         VkVertexInputBindingDescription bd = { 0, 0, VK_VERTEX_INPUT_RATE_VERTEX }; VkVertexInputAttributeDescription at[3] = {}; int na = 0;
@@ -114,7 +131,7 @@ struct Renderer {
         VkDynamicState dy[2] = { VK_DYNAMIC_STATE_VIEWPORT, VK_DYNAMIC_STATE_SCISSOR }; VkPipelineDynamicStateCreateInfo dn = { VK_STRUCTURE_TYPE_PIPELINE_DYNAMIC_STATE_CREATE_INFO }; dn.dynamicStateCount = 2; dn.pDynamicStates = dy;
         VkPipelineRenderingCreateInfo ri = { VK_STRUCTURE_TYPE_PIPELINE_RENDERING_CREATE_INFO }; ri.colorAttachmentCount = 1; ri.pColorAttachmentFormats = &cf; ri.depthAttachmentFormat = cf == SF ? DF : VK_FORMAT_UNDEFINED;
         VkGraphicsPipelineCreateInfo ci = { VK_STRUCTURE_TYPE_GRAPHICS_PIPELINE_CREATE_INFO }; ci.pNext = &ri; ci.stageCount = 2; ci.pStages = st; ci.pVertexInputState = &vi; ci.pInputAssemblyState = &ia; ci.pViewportState = &vp; ci.pRasterizationState = &rs; ci.pMultisampleState = &ms; ci.pDepthStencilState = &ds; ci.pColorBlendState = &bs; ci.pDynamicState = &dn; ci.layout = pl;
-        VkPipeline p; VKC(vkCreateGraphicsPipelines(dev, VK_NULL_HANDLE, 1, &ci, 0, &p)); vkDestroyShaderModule(dev, m[0], 0); vkDestroyShaderModule(dev, m[1], 0); return p;
+        VkPipeline p; VKC(vkCreateGraphicsPipelines(dev, pcache, 1, &ci, 0, &p)); vkDestroyShaderModule(dev, m[0], 0); vkDestroyShaderModule(dev, m[1], 0); g_loadPart += LOAD_PIPE; LOG("shader %s: %u KB, %d ms", name, (u32)(fn / 1024), (int)(nowMs() - t0)); return p;
     }
 
     void init(HWND w, HINSTANCE hi, bool validate, bool vs, int lines) {
@@ -170,9 +187,11 @@ struct Renderer {
         VkPushConstantRange pr1 = { VK_SHADER_STAGE_FRAGMENT_BIT, 0, 128 }, pr2 = { VK_SHADER_STAGE_VERTEX_BIT, 0, 16 }; li.pSetLayouts = &dslPost; li.pushConstantRangeCount = 1; li.pPushConstantRanges = &pr1; VKC(vkCreatePipelineLayout(dev, &li, 0, &plPost)); li.pSetLayouts = &dslScene; li.pPushConstantRanges = &pr2;   /* the interface reads the sprite buffer too: the items' pictures */ VKC(vkCreatePipelineLayout(dev, &li, 0, &plUi));
         VkSamplerCreateInfo sm = { VK_STRUCTURE_TYPE_SAMPLER_CREATE_INFO }; sm.addressModeU = sm.addressModeV = sm.addressModeW = VK_SAMPLER_ADDRESS_MODE_CLAMP_TO_EDGE; VKC(vkCreateSampler(dev, &sm, 0, &samp));
 #define SPV(n) spv_##n, sizeof spv_##n
-        pSky = makePipe(SPV(sky_vert), SPV(sky_frag), plScene, SF, true, false, 0, 0); pTerrain = makePipe(SPV(terrain_vert), SPV(terrain_frag), plScene, SF, true, true, 0, 0); pMesh = makePipe(SPV(mesh_vert), SPV(mesh_frag), plScene, SF, true, true, 0, 1);
-        pGrass = makePipe(SPV(grass_vert), SPV(grass_frag), plScene, SF, true, true, 0, 0); pFx = makePipe(SPV(fx_vert), SPV(fx_frag), plScene, SF, true, false, 1, 2); pPost = makePipe(SPV(post_vert), SPV(post_frag), plPost, CF, false, false, 0, 0); pUi = makePipe(SPV(ui_vert), SPV(ui_frag), plUi, CF, false, false, 1, 3);
-        pBill = makePipe(SPV(bill_vert), SPV(bill_frag), plScene, SF, true, true, 0, 2); pGun = makePipe(SPV(bill_vert), SPV(bill_frag), plScene, SF, false, false, 0, 2);
+        loadCache(); std::vector<std::thread> pt; const double pt0 = nowMs();  // side by side: a driver that hasn't seen them before takes seconds for the big ones
+        pt.emplace_back([&] { pMesh = makePipe("mesh", SPV(mesh_vert), SPV(mesh_frag), plScene, SF, true, true, 0, 1); }); pt.emplace_back([&] { pTerrain = makePipe("terrain", SPV(terrain_vert), SPV(terrain_frag), plScene, SF, true, true, 0, 0); });
+        pt.emplace_back([&] { pSky = makePipe("sky", SPV(sky_vert), SPV(sky_frag), plScene, SF, true, false, 0, 0); }); pt.emplace_back([&] { pFx = makePipe("fx", SPV(fx_vert), SPV(fx_frag), plScene, SF, true, false, 1, 2); }); pt.emplace_back([&] { pPost = makePipe("post", SPV(post_vert), SPV(post_frag), plPost, CF, false, false, 0, 0); });
+        pt.emplace_back([&] { pBill = makePipe("bill", SPV(bill_vert), SPV(bill_frag), plScene, SF, true, true, 0, 2); pGun = makePipe("gun", SPV(bill_vert), SPV(bill_frag), plScene, SF, false, false, 0, 2); });
+        pt.emplace_back([&] { pGrass = makePipe("grass", SPV(grass_vert), SPV(grass_frag), plScene, SF, true, true, 0, 0); pUi = makePipe("ui", SPV(ui_vert), SPV(ui_frag), plUi, CF, false, false, 1, 3); }); for (auto& t : pt) t.join(); LOG("shaders: all of them in %d ms", (int)(nowMs() - pt0)); saveCache();
 
         VkDeviceSize al = props.limits.minUniformBufferOffsetAlignment; uboStride = (sizeof(ViewUbo) + al - 1) / al * al;
         for (int i = 0; i < FIF; i++) { ubo[i] = makeBuf(uboStride * 2, VK_BUFFER_USAGE_UNIFORM_BUFFER_BIT, true); instb[i] = makeBuf(INST_BYTES, VK_BUFFER_USAGE_STORAGE_BUFFER_BIT, true); dyn[i] = makeBuf(DYN_BYTES, VK_BUFFER_USAGE_VERTEX_BUFFER_BIT, true); }
@@ -181,7 +200,7 @@ struct Renderer {
         std::vector<u32> ix; ix.reserve(HN * HN * 6); ringIndex[0] = 0;
         for (int r = 0; r < HN / 2; r++) { for (int z = -r - 1; z <= r; z++) for (int x = -r - 1; x <= r; x++) { if (x != -r - 1 && x != r && z != -r - 1 && z != r) continue; u32 a = (z + HN / 2) * (HN + 1) + (x + HN / 2); u32 t[6] = { a, a + 1, a + HN + 1, a + 1, a + HN + 2, a + HN + 1 }; ix.insert(ix.end(), t, t + 6); } ringIndex[r + 1] = (u32)ix.size(); }
         upload(index, ix.data(), ix.size() * 4, VK_BUFFER_USAGE_INDEX_BUFFER_BIT);
-        std::vector<float> zero(HN * HN + 4, 0.0f); upload(heights, zero.data(), zero.size() * 4, VK_BUFFER_USAGE_STORAGE_BUFFER_BIT); upload(sprites, spriteData, spriteN, VK_BUFFER_USAGE_STORAGE_BUFFER_BIT); writeSceneSets(); makeSwap();
+        std::vector<float> zero(HN * HN + 4, 0.0f); upload(heights, zero.data(), zero.size() * 4, VK_BUFFER_USAGE_STORAGE_BUFFER_BIT); if (picturesReady) picturesReady(); upload(sprites, spriteData, spriteN, VK_BUFFER_USAGE_STORAGE_BUFFER_BIT); writeSceneSets(); makeSwap();
     }
     void writeSceneSets() {
         for (int i = 0; i < FIF; i++) { VkDescriptorBufferInfo bi[4] = { {ubo[i].b, 0, sizeof(ViewUbo)}, {heights.b, 0, VK_WHOLE_SIZE}, {instb[i].b, 0, VK_WHOLE_SIZE}, {sprites.b, 0, VK_WHOLE_SIZE} }; VkWriteDescriptorSet w[4] = {};

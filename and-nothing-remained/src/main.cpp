@@ -28,7 +28,7 @@ static void holdCapture() {   // hidden cursor: nailed to the middle of the wind
     RECT rc, now, on; GetClientRect(g_wnd, &rc); POINT a = { rc.left, rc.top }, b = { rc.right, rc.bottom }; ClientToScreen(g_wnd, &a); ClientToScreen(g_wnd, &b); if (b.x <= a.x || b.y <= a.y) return;
     const RECT r = { a.x, a.y, b.x, b.y }, desk = { GetSystemMetrics(SM_XVIRTUALSCREEN), GetSystemMetrics(SM_YVIRTUALSCREEN), GetSystemMetrics(SM_XVIRTUALSCREEN) + GetSystemMetrics(SM_CXVIRTUALSCREEN), GetSystemMetrics(SM_YVIRTUALSCREEN) + GetSystemMetrics(SM_CYVIRTUALSCREEN) };
     if (!IntersectRect(&on, &r, &desk)) return; const LONG x = (on.left + on.right) / 2, y = (on.top + on.bottom) / 2; const RECT want = { x, y, x + 2, y + 2 }; if (!GetClipCursor(&now) || !EqualRect(&now, &want)) ClipCursor(&want); POINT p; if (GetCursorPos(&p) && (labs(p.x - x) > 4 || labs(p.y - y) > 4)) SetCursorPos(x, y); }
-static void capture(bool on) { if (on != g_captured) { g_captured = on; g_mx = g_my = 0; if (on) { while (ShowCursor(FALSE) >= 0) {} } else { ClipCursor(0); while (ShowCursor(TRUE) < 0) {} } } if (on) holdCapture(); }
+static void capture(bool on) { if (g_hidden) return; if (on != g_captured) { g_captured = on; g_mx = g_my = 0; if (on) { while (ShowCursor(FALSE) >= 0) {} } else { ClipCursor(0); while (ShowCursor(TRUE) < 0) {} } } if (on) holdCapture(); }
 static void checkFocus() { const HWND f = GetForegroundWindow(); if (!f || (f == g_wnd) == g_focus) return; g_focus = f == g_wnd; if (!g_focus) memset(g_key, 0, sizeof g_key); }
 static LRESULT CALLBACK wndProc(HWND w, UINT m, WPARAM wp, LPARAM lp) {
     auto down = [&](int k) { if (!g_key[k]) g_hit[k] = true; g_key[k] = true; };
@@ -271,19 +271,40 @@ static void menu() {
 #include "selftest.h"
 #include "trailer.h"
 
+// ------------------------------------------------------------------ starting up
+static void readMessages() { MSG m; while (PeekMessageA(&m, 0, 0, 0, PM_REMOVE)) { if (m.message == WM_QUIT) g_quit = true; TranslateMessage(&m); DispatchMessageA(&m); } pumped(); }
+static void drawLoading() {   // before there is any Vulkan to draw with: black, one word and how far it is, with plain Windows
+    RECT r; GetClientRect(g_wnd, &r); const int W = r.right, H = r.bottom, k = tmax(1, (int)(H / 270.0f + .5f)); if (W < 1 || H < 1) return; HDC to = GetDC(g_wnd), dc = CreateCompatibleDC(to); HBITMAP bm = CreateCompatibleBitmap(to, W, H); HGDIOBJ old = SelectObject(dc, bm); HBRUSH on = CreateSolidBrush(RGB(235, 235, 230)), off = CreateSolidBrush(RGB(46, 46, 46));
+    auto box = [&](int x, int y, int w, int h, HBRUSH b) { RECT q = { x, y, x + w, y + h }; FillRect(dc, &q, b); }; box(0, 0, W, H, (HBRUSH)GetStockObject(BLACK_BRUSH)); const char* T = "loading"; int w = 0; if (g_pf.ok) for (const char* c = T; *c; c++) w += g_pf.adv[*c - 32];
+    int x = W / 2 - w * k / 2; const int y = H / 2 - 18 * k; if (g_pf.ok) for (const char* c = T; *c; c++) { for (int j = 0; j < 32; j++) for (int i = 0; i < 32; i++) if (g_pf.rows[*c - 32][j] >> i & 1) box(x + i * k, y + j * k, k, k, on); x += g_pf.adv[*c - 32] * k; }
+    const int bw = 160 * k; box(W / 2 - bw / 2, H / 2 + 4 * k, bw, 4 * k, off); box(W / 2 - bw / 2, H / 2 + 4 * k, (int)(bw * clampf(g_loadPart / (float)tmax(1, g_loadAll), 0, 1)), 4 * k, on); BitBlt(to, 0, 0, W, H, dc, 0, 0, SRCCOPY); SelectObject(dc, old);
+    if (g_hidden && g_loadPart * 2 > g_loadAll) { std::vector<u8> px((size_t)W * H * 4); BITMAPFILEHEADER fh = {}; BITMAPINFO bi = {}; bi.bmiHeader.biSize = sizeof bi.bmiHeader; bi.bmiHeader.biWidth = W; bi.bmiHeader.biHeight = H; bi.bmiHeader.biPlanes = 1; bi.bmiHeader.biBitCount = 32; GetDIBits(dc, bm, 0, H, px.data(), &bi, DIB_RGB_COLORS);   // self-tests: what it looked like
+        fh.bfType = 0x4d42; fh.bfOffBits = sizeof fh + sizeof bi.bmiHeader; fh.bfSize = fh.bfOffBits + (DWORD)px.size(); if (FILE* f = fopen("obj\\t_boot_0.bmp", "wb")) { fwrite(&fh, sizeof fh, 1, f); fwrite(&bi.bmiHeader, sizeof bi.bmiHeader, 1, f); fwrite(px.data(), 1, px.size(), f); fclose(f); } }
+    DeleteObject(bm); DeleteObject(on); DeleteObject(off); DeleteDC(dc); ReleaseDC(g_wnd, to);
+}
+static void whileLoading(const std::function<void()>& work) {   // does the work in the background, and until it's done the window stays alive and can be closed
+    const double t0 = nowMs(); std::atomic<bool> done{ false }; std::thread th([&] { work(); done = true; PostMessageA(g_wnd, WM_NULL, 0, 0); }); if (!g_hidden) SetThreadPriority(GetCurrentThread(), THREAD_PRIORITY_ABOVE_NORMAL); double drawn = 0;
+    while (!done) { readMessages(); if (g_quit) { LOG("closed while loading"); TerminateProcess(GetCurrentProcess(), 0); } if (nowMs() - drawn > 40 && g_loadPart < g_loadAll - LOAD_REST) { drawLoading(); drawn = nowMs(); } MsgWaitForMultipleObjects(0, 0, FALSE, 15, QS_ALLINPUT); }
+    th.join(); pumped(); SetThreadPriority(GetCurrentThread(), THREAD_PRIORITY_NORMAL); LOG("loaded in %d ms, longest without an answer to Windows %d ms", (int)(nowMs() - t0), (int)g_pumpGap);
+}
+
 int WINAPI WinMain(HINSTANCE hi, HINSTANCE, LPSTR cmd, int) {
     char dir[MAX_PATH]; GetModuleFileNameA(0, dir, MAX_PATH); char* s = strrchr(dir, '\\'); if (s) s[1] = 0; char word[64] = "", logn[64] = "and-nothing-remained.log"; const char* t = strstr(cmd, "--test "); if (t) { sscanf(t + 7, "%63s", word); g_hidden = true; } t = strstr(cmd, "--log "); if (t) sscanf(t + 6, "%63s", logn);
     char p[MAX_PATH]; snprintf(p, MAX_PATH, "%s%s", dir, logn); g_log = fopen(p, "w"); snprintf(g_cfg, MAX_PATH, "%sand-nothing-remained.cfg", dir); if (!g_hidden) loadCfg();
     typedef BOOL(WINAPI* DpiFn)(HANDLE); DpiFn dpi = (DpiFn)(void*)GetProcAddress(GetModuleHandleA("user32.dll"), "SetProcessDpiAwarenessContext"); if (dpi) dpi((HANDLE)-4); timeBeginPeriod(1);
     WNDCLASSEXA wc = { sizeof wc }; wc.lpfnWndProc = wndProc; wc.hInstance = hi; wc.hCursor = LoadCursor(0, IDC_ARROW); wc.hIcon = LoadIcon(0, IDI_APPLICATION); wc.lpszClassName = "andnothingremained"; RegisterClassExA(&wc); RECT r = { 0, 0, g_hidden ? 960 : 1280, g_hidden ? 540 : 720 }; AdjustWindowRect(&r, WS_OVERLAPPEDWINDOW, FALSE);
     g_wnd = CreateWindowExA(0, wc.lpszClassName, "and nothing remained", WS_OVERLAPPEDWINDOW, 80, 60, r.right - r.left, r.bottom - r.top, 0, 0, hi, 0); if (!g_wnd) fatal("Could not create a window"); RAWINPUTDEVICE rd = { 1, 2, 0, g_wnd }; if (!g_hidden) { RegisterRawInputDevices(&rd, 1, sizeof rd); ShowWindow(g_wnd, SW_SHOW); if (cfg.fullscreen) setFullscreen(true); }
-    loadPixFont(12); loadSprites(); R.spriteData = g_spr.data(); R.spriteN = g_spr.size() * 4; R.init(g_wnd, hi, g_hidden, g_hidden ? false : cfg.vsync != 0, 270); std::vector<u32>().swap(g_spr); if (!g_hidden) AU.init(cfg.volume / 100.0f); else { AU.ok = false; AU.volume = 0; } setWorldSize(256); G.au = &AU; g_dir = dir;
+    const bool boot = g_hidden && !strncmp(word, "boot", 4); R.cold = !strcmp(word, "bootcold"); loadPixFont(12); g_dir = dir; if (!R.cold) R.cachePath = g_dir + "and-nothing-remained.shaders"; if (!strcmp(word, "boot")) DeleteFileA(R.cachePath.c_str());   /* boot: the first start, bootagain: the next one, bootcold: the driver has never seen the shaders either */  // the self-test "boot" goes through all of this like the real game does, only hidden and muted
+    whileLoading([&] {
+    std::thread pics(loadSprites); R.picturesReady = [&] { pics.join(); if (boot) hashSprites(); R.spriteData = g_spr.data(); R.spriteN = g_spr.size() * 4; }; R.init(g_wnd, hi, g_hidden && !boot, g_hidden ? false : cfg.vsync != 0, 270); R.picturesReady = nullptr; std::vector<u32>().swap(g_spr); if (!g_hidden || boot) AU.init(boot ? 0 : cfg.volume / 100.0f); else { AU.ok = false; AU.volume = 0; } setWorldSize(256); G.au = &AU;
     { std::string all; if (g_hidden || !readFile(g_dir + "world.txt", all)) g_world = defaultWorld(); else if (!readWorld(fromUtf8(all), g_world)) { LOG("world.txt can't be read, kept as world_broken.txt"); writeFile(g_dir + "world_broken.txt", all); g_world = defaultWorld(); } }   // self-tests never see or touch the real one
     if (g_hidden) { bool all = false; for (const char* q : { "play", "check", "sky", "beasts", "goggles", "burner", "trailer", "rooms", "diver", "caves", "rats", "plans", "solid", "yard" }) all |= !strcmp(word, q); if (!all) onlyMurk(g_world); if (strcmp(word, "play") && strcmp(word, "check") && strcmp(word, "rats")) for (auto& t : g_world.themes) t.rats = t.ratsIn = 0; }
-    G.newGame(g_world); if (g_hidden) { int bad = selftest(word); LOG("TEST %s: %d problems, %d validation errors", word, bad, g_validationErrors); R.shutdown(); if (g_log) fclose(g_log); return 0; }
+    G.newGame(g_world); if (AU.ok) AU.encode(GP.kept); g_loadPart += LOAD_REST; });
+    const double loadGap = g_pumpGap, ready = nowMs(); double sinceReady = 0; g_pumpGap = 0; if (g_hidden && !boot) { int bad = selftest(word); LOG("TEST %s: %d problems, %d validation errors", word, bad, g_validationErrors); R.shutdown(); if (g_log) fclose(g_log); return 0; }
     LARGE_INTEGER fq, t0, t1; QueryPerformanceFrequency(&fq); QueryPerformanceCounter(&t0);
     while (!g_quit) {
-        memset(g_hit, 0, sizeof g_hit); g_type.clear(); g_wheel = 0; g_mx = g_my = 0; MSG m; while (PeekMessageA(&m, 0, 0, 0, PM_REMOVE)) { if (m.message == WM_QUIT) g_quit = true; TranslateMessage(&m); DispatchMessageA(&m); } checkFocus();
+        memset(g_hit, 0, sizeof g_hit); g_type.clear(); g_wheel = 0; g_mx = g_my = 0; readMessages(); checkFocus();
+        if (boot) { g_focus = true; sinceReady = nowMs() - ready; if (sinceReady > 1500 && !g_started) { g_started = true; g_menu = false; } if (sinceReady > 5000) break; }   // the menu first, then playing
         if (g_resized) { g_resized = false; R.dirty = true; } QueryPerformanceCounter(&t1); float dt = clampf((float)((double)(t1.QuadPart - t0.QuadPart) / fq.QuadPart), .0001f, .05f); t0 = t1; if (g_hit[VK_F11]) { cfg.fullscreen ^= 1; setFullscreen(cfg.fullscreen != 0); saveCfg(); }
         if (AU.ok) AU.encode(GP.kept); if (ED.on) { capture(false); ED.frame(dt); continue; } if (g_trying && !g_menu && !G.bagOpen && g_hit[VK_ESCAPE]) { openEditor(); continue; }   // Esc goes back to the editor from trying a zone out
         if (!g_menu && G.bagOpen && (g_hit[VK_ESCAPE] || g_hit[VK_TAB] || g_hit['I'])) { G.closeBag(); g_hit[VK_ESCAPE] = g_hit[VK_TAB] = g_hit['I'] = false; }
@@ -296,5 +317,6 @@ int WINAPI WinMain(HINSTANCE hi, HINSTANCE, LPSTR cmd, int) {
         AU.statik = g_menu || G.trans ? 0.0f : G.statik; AU.breath = g_menu || G.trans || G.me.dead ? 0.0f : G.me.sick * 1.2f;
         F.clear(); drawWorld(); drawGun(); if (g_menu) menu(); else if (G.bagOpen) INV.frame(dt); else drawHud(); drawDoor(); R.draw(F);
     }
+    if (boot) { const int bad = (loadGap > 500) + (g_pumpGap > 1000) + (g_started ? 0 : 1); LOG("TEST pictures %016llx", (unsigned long long)g_sprHash); LOG("TEST longest without an answer to Windows: %d ms while loading, %d ms after it. Sound: %s", (int)loadGap, (int)g_pumpGap, AU.ok ? "on" : "no device"); LOG("TEST %s: %d problems, %d validation errors", word, bad, g_validationErrors); }
     if (ED.on) ED.commit(); capture(false); saveCfg(); AU.shutdown(); R.shutdown(); if (g_log) fclose(g_log); return 0;
 }
