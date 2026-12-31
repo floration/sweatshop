@@ -106,6 +106,6 @@ static Pic dosJugo(const Pose& q, float s) { Pic c((int)(440 * s), (int)(565 * s
 static Pic dosHead(const Look& f, float s) { Pic c((int)(330 * s), (int)(300 * s), s, 45, 0); c.dos = true; head(c, f); return c; }
 static Pic titlePicture() {
     Pic p(DW, DH, 1); p.dos = true; beach(p); pine(p); logo(p, 6, 10); shadowOn(p, 236, 231, 74, 7); Pose q; q.elbow = { 380, 362 }; q.hand = { 364, 296 }; stick(p, dosJugo(q, .40f), 138, 15);
-    shadowOn(p, 80, 238, 80, 8); crate(p, -4, 206, 148, 40); shadowOn(p, 34, 211, 29, 3.5f); shadowOn(p, 76, 211, 17, 3); shadowOn(p, 118, 211, 24, 3); vegetic(p, 9, 209); cevapi(p, 1, 214); rakija(p, 53, 213); marlburek(p, 84, 208); return p;
+    shadowOn(p, 80, 238, 80, 8); crate(p, -4, 206, 148, 40); shadowOn(p, 34, 211, 29, 3.5f); shadowOn(p, 76, 211, 17, 3); shadowOn(p, 113, 212, 18, 2.5f); vegetic(p, 9, 209); cevapi(p, 1, 214); rakija(p, 53, 213); marlburek(p, 91, 211); return p;
 }
 }
