@@ -56,9 +56,11 @@ THE TEST ROOMS (on the title and in the list of jobs)
   or a ladder on the blue outline. Each of the 18 was found by a search and has one way only: every ladder laid down and every lever
   moved on that way has to be exactly there, and each needs certain tricks. A trick gets its name when you first do it; the list keeps them.
   Two men who can do exactly the same, and blocks: 0.5 (green, one dot), 1.0 (yellow, two) and 1.5 high (pink, three).
-    W / S            walk forward / back, the way he looks; hold to keep walking
-    A / D            turn a quarter circle on the spot, with the ladder if he holds it
-    Space            pick the ladder up from inside it / put it down
+    W A S D          go where you press, up, left, down, right on the screen; hold to keep walking
+                     with a ladder in hand: along it he walks, forward or back; across it he swings the end in front of him that way
+                     The button in the list of rooms changes this to tank keys: W / S forward and back, A / D a quarter turn
+    Space            pick the ladder up from inside it / put it down. The one he would take has an outline that pulses orange and white
+                     Up to six keys pressed ahead are remembered
     Up / Down        the ladder in his hands: hip (0.5), shoulder (1.0), above the head (1.5)
     Tab              be the other man
                      with empty hands in front of a lever: move the blocks in its color up or down by 0.5

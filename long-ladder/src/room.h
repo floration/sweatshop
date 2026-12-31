@@ -92,6 +92,8 @@ struct RoomRules {
                 mk |= 1u << D_WELD; if (o.a[k].z) mk |= 1u << D_WELDHIGH; if (men(o.a[k]) || men(o.a[m])) mk |= 1u << D_WELDON; if (lever1) mk |= 1u << D_WELDLEVER; if (I) I->job.push_back({ i, o.a[k].ax != 0, true, o.a[k].z }); o.a[k].len = (uint8_t)(o.a[k].len + o.a[m].len); o.a[m] = o.a[--o.n]; o.a[o.n] = YLad(); k = -1; break; }
         }
     }
+    // the ladder he would pick up where he stands, or -1. his: the other one is holding one there. onit: he stands on one that is all the floor he has
+    int reach(const RoomS& s, int w, bool& his, bool& onit) const { int k = -1, bestr = 9; static const int RANK[4] = { 1, 0, 2, 3 }; for (int q = 0; q < s.n; q++) if (on(s.a[q], s.p[w]) >= 0) { const int r = s.a[q].z - s.f[w]; if (s.a[q].held == 1 - w) { his = true; continue; } if (r < 0 || r > 3) continue; if (r == 0 && top(s, s.p[w]) != s.f[w]) { onit = true; continue; } if (RANK[r] < bestr) { bestr = RANK[r]; k = q; } } return k; }
     int leverAt(const RoomS& s, int w) const { const int j = nextTile(b, s.p[w], DX[s.d[w]], DY[s.d[w]]); return j >= 0 && s.held(w) < 0 ? lever[j] : 0; }
 
     bool step(const RoomS& s, int w, int m, RoomS& o, RoomInfo* I = 0, uint32_t* marks = 0) const {
@@ -118,7 +120,7 @@ struct RoomRules {
             for (int k = 0; k < s.n; k++) if (k != c && on(s.a[k], j) >= 0) { const int r = s.a[k].z - best; if (r == 2) mk |= 1u << D_DUCK; if (r == 0 && t != best) { mk |= 1u << D_BRIDGE; if (c >= 0) mk |= 1u << D_ACROSS; if (inside(s, e) == k) mk |= 1u << D_CAGEBRIDGE; int lo = 9, up = -1; for (int q = 0; q < s.a[k].len; q++) if (top(s, tile(s.a[k], q)) == best) { lo = std::min(lo, q); up = q; } const int q = on(s.a[k], j); if (q < lo || q > up) mk |= 1u << D_PLANK; } } return true;
         }
         if (m == RM_LADDER && c < 0) {
-            int k = -1, bestr = 9; static const int RANK[4] = { 1, 0, 2, 3 }; bool his = false, onit = false; for (int q = 0; q < s.n; q++) if (on(s.a[q], s.p[w]) >= 0) { const int r = s.a[q].z - s.f[w]; if (s.a[q].held == e) { his = true; continue; } if (r < 0 || r > 3) continue; if (r == 0 && top(s, s.p[w]) != s.f[w]) { onit = true; continue; } if (RANK[r] < bestr) { bestr = RANK[r]; k = q; } }
+            bool his = false, onit = false; const int k = reach(s, w, his, onit);
             if (k < 0) return fail(onit ? RW_ONIT : his ? RW_HIS : RW_FAR, onit ? s.p[w] : -1); const YLad& L = s.a[k]; const int r = L.z - s.f[w]; const bool rider = rides(s, k, e); if (r > 1) mk |= 1u << D_HIGHPICK; if (inside(s, e) == k) mk |= 1u << D_RESCUE;
             RoomS t = s; o.a[k].held = (int8_t)w; o.a[k].k = (uint8_t)std::max(1, r); if (!r) { if (rider) mk |= 1u << D_ELEVATOR; t.a[k].held = (int8_t)w; shift(t, o, k, 0, 1, mk); } o.in[w] = 0; if (!rider) o.in[e] = s.in[e] || (inside(s, e) == k && !r);
             if ((s.d[w] & 1) != L.ax) { const int g = on(L, s.p[w]); o.d[w] = (uint8_t)((L.ax ? 1 : 0) + (L.len - 1 - g >= g ? 0 : 2)); } return good(s, o, -1, -1, I, why, mk);   // he turns to look along it, toward the longer end
@@ -159,6 +161,10 @@ struct RoomRules {
         read("#############|#123..3.....#|#...........#|#.......2..2#|#...........#|#...........#|#.1..1...13.#|#...........#|#############", "h4 2 4, m 3 5, m 8 5", s); s.d[0] = 3; s.d[1] = 2;
     }
 };
+// a key that means a way on the screen (0 right, 1 down, 2 left, 3 up): which move that is, and which way he looks for it (-1: as he does already).
+// With a ladder in his hands along it is walking, forward or back, and across it swings the end in front of him over there
+struct RoomAim { int m, face; };
+static RoomAim roomAim(const RoomS& s, int w, int d) { if (s.held(w) < 0) return { RM_FWD, d }; static const int M[4] = { RM_FWD, RM_RIGHT, RM_BACK, RM_LEFT }; return { M[(d - s.d[w]) & 3], -1 }; }
 static int roomMove(char c) { const char* q = strchr("wsad^v ", c); return q && c ? (int)(q - "wsad^v ") : -1; }
 
 // ---- going through everything a room allows. A man with empty hands just goes in one of four directions here
@@ -192,6 +198,14 @@ static RoomProof roomProof(const RoomRules& R, const RoomS& s0, size_t cap, Room
 // the same in keys: w s a d ^ v, a space, / for the other man
 static std::string roomKeys(const RoomRules& R, RoomS s, const std::vector<RoomAct>& path) {
     std::string r; RoomS t0 = s, o0; for (RoomAct c : path) { if (s.who != c.w) { r += '/'; s.who = c.w; } RoomS o; int m = c.m; if (c.d < 4) t0.d[c.w] = c.d; else if (m < 2 && t0.d[c.w] != s.d[c.w]) m ^= 1; R.step(t0, c.w, c.m, o0); t0 = o0; if (c.d < 4) {   /* t0 is the way it was found, where nobody ever walked backward and so may look the other way */ int t = (c.d - s.d[c.w]) & 3; if (m == RM_FWD && t == 2) m = RM_BACK; else { if (t == 1 || t == 2) { r += 'd'; R.step(s, c.w, RM_RIGHT, o); s = o; if (t == 2) { r += 'd'; R.step(s, c.w, RM_RIGHT, o); s = o; } } if (t == 3) { r += 'a'; R.step(s, c.w, RM_LEFT, o); s = o; } } } r += "wsad^v "[m]; if (!R.step(s, c.w, m, o)) return "?" + r; s = o; } return r;
+}
+
+// the same way for keys that mean a way on the screen: 0 to 3 instead of w s a d. Turning with empty hands is only left where he has to look at a lever
+static std::string roomPresses(const RoomRules& R, const RoomS& s0, const char* keys) {
+    std::string r; RoomS t = s0, u = s0, o; for (; *keys; keys++) {
+        if (*keys == '/') { t.who ^= 1; u.who ^= 1; r += '/'; continue; } const int w = t.who, m = roomMove(*keys); const bool has = t.held(w) >= 0; int d = -1; if (m == RM_FWD) d = t.d[w]; else if (m == RM_BACK) d = (t.d[w] + 2) & 3; else if (has && m < RM_UP) d = (u.d[w] + (m == RM_RIGHT ? 1 : 3)) & 3; const bool lever = !has && (m == RM_UP || m == RM_DOWN); const int look = t.d[w]; if (!R.step(t, w, m, o)) return "?" + r; t = o; if (!has && (m == RM_LEFT || m == RM_RIGHT)) continue;
+        if (lever && u.d[w] != look) { r += (char)('0' + look); u.d[w] = (uint8_t)look; } if (d < 0) { r += *keys; if (!R.step(u, w, m, o)) return "?" + r; } else { r += (char)('0' + d); const RoomAim a = roomAim(u, w, d); if (a.face >= 0) u.d[w] = (uint8_t)a.face; if (!R.step(u, w, a.m, o)) return "?" + r; } u = o; }
+    return r;
 }
 
 // ---- the proof that it does what was asked for: 0 if all is well
