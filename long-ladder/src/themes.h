@@ -137,15 +137,8 @@ static void pallets(Forge& f, int n) {   // each a little smaller than the one b
     }
 }
 static void s1(Forge& f) { pallets(f, 1); } static void s2(Forge& f) { pallets(f, 2); } static void s3(Forge& f) { pallets(f, 3); }
-static void bottles(Forge& f, int n) {
-    for (int q = 0; q < n; q++) {
-        const bool last = q == n - 1; const float y = q * .5f, w = 1 - q * .06f, e = w * .5f, rim = last ? .30f : .435f; f.paint(CRATE * .55f, SOFT); f.box(V(0, y + .03f, 0), V(w - .02f, .05f, w - .02f), 0); f.paint(CRATE, SOFT); rimBox(f, w, y + .075f, .15f, .05f); rimBox(f, w, y + rim, .13f, .05f);
-        four(f, [&] { f.box(V(e - .045f, y + (rim + .065f) * .5f, e - .045f), V(.09f, rim + .065f, .09f), .012f); f.box(V(0, y + rim * .5f, e - .025f), V(.09f, rim, .045f), .006f); });
-        if (last) { f.paint(CRATE * .8f, SOFT); for (int k = -1; k < 2; k += 2) { f.box(V(k * w * .15f, y + .28f, 0), V(.026f, .10f, w - .08f), 0); f.box(V(0, y + .28f, k * w * .15f), V(w - .08f, .10f, .026f), 0); } }
-        for (int i = -1; i < 2; i++) for (int j = -1; j < 2; j++) { if (!last && !i && !j) continue; const M34 o = f.m; f.m = f.m * mT(i * w * .295f, y, j * w * .295f); f.paint(GLASS, SOFT); f.lathe({ { .122f, .05f }, { .122f, .33f }, { .112f, .365f }, { .085f, .388f }, { .046f, .400f }, { .043f, .46f } }, 14); f.paint(V(.23f, .25f, .24f)); f.lathe({ { .055f, .445f }, { .055f, .492f }, { 0, .498f } }, 10); f.m = o; }   // dark glass with round shoulders: brown ones with a slope looked like traffic cones
-    }
-}
-static void l1(Forge& f) { bottles(f, 1); } static void l2(Forge& f) { bottles(f, 2); } static void l3(Forge& f) { bottles(f, 3); }
+#include "fillers.h"
+static void l1(Forge& f) { tires<1>(f); } static void l2(Forge& f) { tires<2>(f); } static void l3(Forge& f) { tires<3>(f); }
 static void ta(Forge& f) {
     f.paint(SLATE); f.both([&](float x) { f.both([&](float z) { f.box(V(x * .455f, 1.24f, z * .455f), V(.075f, 2.48f, .075f), .008f); }); for (int k = 0; k < 4; k++) { const float y = .15f + k * .55f; f.pipe(V(x * .455f, y, -.44f), V(x * .455f, y + .55f, .44f), .016f, 6); } });
     u32 r = 31; for (int k = 0; k < 4; k++) { const float y = .12f + k * .62f; f.paint(SLATE * 1.9f); f.both([&](float z) { f.box(V(0, y, z * .455f), V(.86f, .10f, .055f), .008f); }); f.paint(V(.20f, .21f, .22f)); f.box(V(0, y + .035f, 0), V(.86f, .03f, .88f), 0); for (int j = 0; j < 4; j++) { const float h = .34f + .10f * rnd01(r); const vec3 c = CARTON * (.85f + .3f * rnd01(r)), p = V(j & 1 ? .205f : -.205f, y + .05f + h * .5f, j & 2 ? .20f : -.20f); f.paint(c); f.box(p, V(.375f, h, .37f), .010f); f.paint(c * .62f); f.box(p, V(.06f, h + .006f, .376f), 0); } }
@@ -168,47 +161,6 @@ template <int N> static void level(Forge& f) {   // what it shows: the number, a
     f.paint(ON, 127); for (int k = 0; k < 7; k++) if (S[N] >> k & 1) f.box(V(P[k][0] - .065f - (N == 1 ? .06f : 0), .022f, P[k][1]), P[k][2] > 0 ? V(.235f, .010f, .048f) : V(.048f, .010f, .180f), 0);
     for (int k = 0; k < 3; k++) { if (k < N) f.paint(ON, 127); else f.paint(OFF); f.box(V(.165f, .022f, .120f - k * .120f), V(.085f, .010f, .080f), 0); }
 }
-// other things nobody would stand on, instead of the bottles: truck tires, open bins, wire cages
-template <int N> static void tires(Forge& f) {
-    for (int q = 0; q < N; q++) { const float y = q * .5f, R = .495f - q * .028f; f.paint(V(.075f, .076f, .080f)); f.lathe({ { .25f, y + .09f }, { .30f, y + .02f }, { R - .07f, y + .005f }, { R - .02f, y + .06f }, { R - .02f, y + .43f }, { R - .07f, y + .495f }, { .30f, y + .48f }, { .25f, y + .41f }, { .29f, y + .25f }, { .25f, y + .09f } }, 28); for (int k = 0; k < 22; k++) f.at(V(0, 0, 0), k * 2 * PI / 22, [&] { f.box(V(0, y + .25f, R - .022f), V(.085f, .34f, .040f), .006f); }); f.paint(V(.30f, .30f, .29f)); f.lathe({ { R - .105f, y + .490f }, { R - .105f, y + .499f }, { R - .145f, y + .497f }, { R - .145f, y + .485f } }, 28); }
-}
-template <int N> static void bins(Forge& f) {
-    const vec3 C = { .10f, .235f, .25f }; for (int q = 0; q < N; q++) {
-        const bool last = q == N - 1; const float y = q * .5f, w = .985f - q * .055f, e = w * .5f; f.paint(C * .85f); if (last) { f.box(V(0, y + .05f, 0), V(w - .10f, .06f, w - .10f), 0); four(f, [&] { f.box(V(0, y + .25f, e - .055f), V(w - .09f, .44f, .030f), 0); }); } else f.box(V(0, y + .24f, 0), V(w - .08f, .46f, w - .08f), .01f);
-        f.paint(C * 1.25f); rimBox(f, w, y + .455f, .085f, last ? .075f : .14f); f.paint(C); four(f, [&] { for (int k = -1; k < 2; k++) f.box(V(k * w * .29f, y + .23f, e - .038f), V(.05f, .38f, .03f), .006f); });
-    }
-}
-// the fruit set: white crates of bars, full of one kind of fruit
-enum { APPLE, ORANGE, BANANA, MELON, GRAPE };
-static void banana(Forge& f, vec3 c, float yaw, float L, float R, vec3 col, bool lies) {   // one smooth skin from tip to tip. lies: on its side, so that its bend is seen from above
-    const M34 o = f.m; f.m = f.m * mT(c.x, c.y, c.z) * mRY(yaw); if (lies) f.m = f.m * mRX(PI / 2); const int n = 14, m = 12; const float bend = L * .24f;
-    auto P = [&](float t) { return V(t * L * .5f, bend * (1 - t * t), 0); }; auto N = [&](float t, int j) { const vec3 T = norm(V(L * .5f, -2 * bend * t, 0)); const float a = 2 * PI * j / m; return V(-T.y, T.x, 0) * cosf(a) + V(0, 0, 1) * sinf(a); }; auto rad = [&](float t) { const float e = fabsf(t); return R * (e < .55f ? 1 : lerpf(1, .30f, (e - .55f) / .45f * (e - .55f) / .45f)); }; f.paint(col, SOFT);
-    for (int k = 0; k < n; k++) for (int j = 0; j < m; j++) { const float t = k * 2.f / n - 1, u = (k + 1) * 2.f / n - 1; const vec3 a = N(t, j), b = N(t, j + 1), d = N(u, j), e = N(u, j + 1), A = P(t) + a * rad(t), B = P(t) + b * rad(t), D = P(u) + d * rad(u), E = P(u) + e * rad(u); f.smoothQuad(A, a, B, b, E, e, D, d); f.smoothQuad(D, d, E, e, B, b, A, a); }
-    f.paint(V(.10f, .065f, .025f)); f.ball(P(-1), V(R * .34f, R * .34f, R * .34f), 8, 5); f.paint(col * .75f); f.pipe(P(1), P(1) + V(.045f, -.050f, 0), R * .30f, 7); f.m = o;
-}
-static void melon(Forge& f, vec3 c, float R, float yaw) {
-    f.at(c, yaw, [&] { const int n = 20, rows = 9; auto N = [&](int a, int b) { const float p = 2 * PI * a / n, q = -PI / 2 + PI * b / rows; return V(sinf(q), cosf(p) * cosf(q), sinf(p) * cosf(q)); }; for (int a = 0; a < n; a++) { f.paint(a % 4 < 2 ? V(.030f, .120f, .030f) : a % 4 == 2 ? V(.19f, .36f, .09f) : V(.13f, .28f, .07f), SOFT); for (int b = 0; b < rows; b++) { const vec3 A = N(a, b), B = N(a + 1, b), C = N(a + 1, b + 1), D = N(a, b + 1); f.smoothQuad(A * R, A, B * R, B, C * R, C, D * R, D); f.smoothQuad(D * R, D, C * R, C, B * R, B, A * R, A); } } f.paint(V(.30f, .25f, .10f)); f.ball(V(R, 0, 0), V(.012f, .022f, .022f), 7, 4); });
-}
-template <int K, int N> static void fruit(Forge& f) {
-    u32 r = 77 + K * 5; for (int q = 0; q < N; q++) {
-        const bool last = q == N - 1; const float y = q * .5f, w = .985f - q * .055f, e = w * .5f - .025f; auto j = [&](float a) { return (rnd01(r) - .5f) * 2 * a; };
-        f.paint(V(.70f, .70f, .67f)); f.box(V(0, y + .035f, 0), V(w - .04f, .03f, w - .04f), 0); f.paint(V(.84f, .84f, .81f)); rimBox(f, w, y + .035f, .07f, .05f); rimBox(f, w, y + .465f, .07f, .05f); four(f, [&] { f.box(V(e, y + .25f, e), V(.06f, .44f, .06f), .008f); for (int k = 0; k < 3; k++) f.box(V(-e + 2 * e * (k + 1) / 4, y + .25f, e), V(.030f, .40f, .025f), .004f); });
-        static const vec3 INNER[5] = { { .10f, .010f, .010f }, { .22f, .070f, .006f }, { .20f, .15f, .020f }, { .015f, .040f, .012f }, { .030f, .008f, .028f } }; const float in = w - .30f; f.paint(INNER[K]); f.box(V(0, y + .15f, 0), V(in, .20f, in), 0);
-        if (K == APPLE || K == ORANGE) {
-            const float R = .146f, s = (w - .125f) / 3; for (int l = 0; l < 2; l++) for (int a = -1; a < 2; a++) for (int b = -1; b < 2; b++) {
-                if (!a && !b && !(last && l)) continue; const vec3 c = V(a * s + j(.008f), y + (l ? .340f : .195f) + j(.006f), b * s + j(.008f)); if (K == APPLE) f.paint(rnd01(r) < .28f ? V(.30f, .43f, .055f) : mixv(V(.27f, .006f, .012f), V(.42f, .014f, .020f), rnd01(r)), SOFT); else f.paint(mixv(V(.80f, .22f, .006f), V(.86f, .33f, .012f), rnd01(r)), SOFT);
-                f.ball(c, V(R, R * (K == APPLE ? .93f : .98f), R), 14, 9); if (!last || !l) continue; const float t = K == APPLE ? .93f : .98f; if (K == APPLE) { f.paint(V(.09f, .045f, .02f)); f.pipe(c + V(0, R * t - .01f, 0), c + V(.018f, R * t + .012f, .006f), .009f, 5); if (rnd01(r) < .45f) { f.paint(V(.12f, .30f, .06f)); f.ball(c + V(.045f, R * t + .001f, .010f), V(.042f, .007f, .021f), 8, 4); } } else { f.paint(V(.13f, .24f, .05f)); f.ball(c + V(j(.05f), R * t - .012f, j(.05f)), V(.017f, .010f, .017f), 6, 4); }
-            }
-        } else if (K == BANANA) {
-            auto col = [&] { return mixv(V(.68f, .50f, .035f), V(.60f, .56f, .085f), rnd01(r)); }; if (last) { f.paint(INNER[K]); f.box(V(0, y + .325f, 0), V(w - .12f, .05f, w - .12f), 0); /* two bunches, each of four that lie in each other's bend */ for (int a = 0; a < 2; a++) for (int b = 0; b < 4; b++) { const float s = a ? -1.f : 1.f; banana(f, V(s * .03f + j(.008f), y + .372f + .018f * (b & 1) + .030f * a, s * (-.345f + b * .104f)), (a ? PI : 0) + (b - 1.5f) * .06f, w * (.66f - b * .035f), .060f, col(), true); } }
-            four(f, [&] { banana(f, V(j(.02f), y + .12f, e - .085f), j(.04f), w * .62f, .062f, col(), false); });
-        } else if (K == MELON) { const float s = w * .232f; for (int a = 0; a < 4; a++) melon(f, V(a & 1 ? s : -s, y + .268f, a & 2 ? s : -s), w * .224f, .5f + a * 1.9f + q); }
-        else {
-            auto ball = [&](vec3 c) { f.paint(mixv(V(.085f, .012f, .050f), V(.17f, .030f, .085f), rnd01(r)), SOFT); f.ball(c, V(.072f, .072f, .072f), 9, 6); }; if (last) { f.paint(INNER[K]); f.box(V(0, y + .24f, 0), V(w - .14f, .26f, w - .14f), 0); const int n = 7; for (int a = 0; a < n; a++) for (int b = 0; b < n; b++) { const float s = (w - .20f) / (n - 1); const vec3 p = V(-(w - .20f) * .5f + (a + (b & 1 ? .25f : -.25f)) * s * .96f, 0, -(w - .20f) * .5f + b * s); ball(p + V(j(.012f), y + .375f + .040f * sinf(p.x * 9 + 1) * cosf(p.z * 8) + j(.008f), j(.012f))); } f.paint(V(.17f, .25f, .06f)); f.path({ V(-.22f, y + .455f, -.12f), V(-.12f, y + .478f, -.15f), V(-.04f, y + .455f, -.22f) }, .013f, 6); f.path({ V(.12f, y + .455f, .22f), V(.20f, y + .478f, .16f), V(.27f, y + .455f, .18f) }, .013f, 6); }
-            four(f, [&] { for (int a = 0; a < 6; a++) for (int l = 0; l < 3; l++) ball(V((a - 2.5f + (l & 1 ? .25f : -.25f)) * w * .142f, y + .13f + l * .125f, e - .085f + j(.008f))); });
-        }
-    }
-}
 // a gap: the floor has broken away. This is one side of it (+z), and the bottom
 static void holeSide(Forge& f) {
     u32 r = 5; f.paint(V(.44f, .45f, .45f)); f.box(V(0, -.035f, .478f), V(1, .070f, .044f), 0); f.paint(V(.21f, .215f, .22f), STONE); f.box(V(0, -.12f, .470f), V(1, .12f, .060f), 0); for (int k = 0; k < 7; k++) { const float x = -.43f + k * .143f, d = .025f + .060f * rnd01(r), y = -.075f - .05f * rnd01(r); f.paint(V(.27f, .275f, .28f) * (.8f + .4f * rnd01(r)), STONE); f.taper(V(x, y, .455f - d * .5f), V(.15f, .10f + .05f * rnd01(r), d + .02f), .85f, .6f, .012f, .014f); }
@@ -220,13 +172,10 @@ static void holeSign(Forge& f) {   // a tiny triangle on a foot, leaning back
     f.paint(DK); f.box(V(0, .008f, 0), V(.13f, .016f, .09f), .004f); const M34 o = f.m; f.m = f.m * mT(0, .012f, .02f) * mRX(-.50f); f.box(V(0, .03f, -.004f), V(.022f, .08f, .012f), 0); f.at(V(0, .055f, 0), PI / 2, [&] { f.paint(V(.02f, .02f, .02f)); f.side({ { -.135f, 0 }, { .135f, 0 }, { 0, .235f } }, -.008f, .006f, .003f); f.paint(V(.92f, .60f, .03f)); f.side({ { -.102f, .019f }, { .102f, .019f }, { 0, .196f } }, -.014f, -.006f, .001f); }); f.m = o;
     f.m = f.m * mT(0, .012f, .02f) * mRX(-.50f) * mT(0, .055f, .015f); f.paint(V(.02f, .02f, .02f)); f.box(V(0, .098f, 0), V(.026f, .072f, .006f), 0); f.box(V(0, .043f, 0), V(.026f, .024f, .006f), 0); f.m = o;
 }
-// what nobody can stand on, by sets of five rooms: tires, open bins, bottles, and a kind of fruit for each room of the fruit set
-static const int NFILL = 8; static const char* const FILL[NFILL] = { "Truck tires", "Open bins", "Bottles", "Apples", "Oranges", "Bananas", "Watermelons", "Grapes" };
-static int fillOf(int room) { if (room < 2) return room; int r = room - 2; if (r < 19) return r < 10 ? r / 5 : r < 14 ? 2 : r - 11; r -= 19; return r < 15 ? r / 5 : 3 + (r - 15) % 5; }   // the 19 first rooms, then the 20 others
 // what is left of a wall that goes all the way up: one steel post, so that it doesn't hide the room behind it
 static void post(Forge& f) { f.paint(DK); f.box(V(0, .025f, 0), V(.46f, .05f, .46f), .01f); f.paint(V(.50f, .51f, .52f)); four(f, [&] { f.cyl(V(.17f, .05f, .17f), V(.17f, .085f, .17f), .030f, .030f, 6, .004f); }); f.paint(SLATE * 1.5f); f.both([&](float s) { f.box(V(s * .105f, 1.47f, 0), V(.040f, 2.84f, .24f), .005f); }); f.box(V(0, 1.47f, 0), V(.18f, 2.84f, .034f), 0); f.paint(DK); f.box(V(0, 2.91f, 0), V(.32f, .05f, .32f), .01f); }
-#define THREE(K) fruit<K, 1>, fruit<K, 2>, fruit<K, 3>
-static void (*const PROPS[5 + NFILL * 3 + 5])(Forge&) = { display, level<0>, level<1>, level<2>, level<3>, tires<1>, tires<2>, tires<3>, bins<1>, bins<2>, bins<3>, l1, l2, l3, THREE(APPLE), THREE(ORANGE), THREE(BANANA), THREE(MELON), THREE(GRAPE), holeSide, holeFloor, holeSign, post, stick };
+static void (*const PROPS[5 + NFILL * 3 + 5])(Forge&) = { display, level<0>, level<1>, level<2>, level<3>, ALL_FILLS, holeSide, holeFloor, holeSign, post, stick };
+#undef ALL_FILLS
 #undef THREE
 static void skirt(Forge& f) { f.paint(V(.36f, .365f, .37f), STONE); f.box(V(0, -.82f, 0), V(1, 1.60f, 1), 0); f.paint(V(.50f, .51f, .51f)); f.box(V(0, -.07f, 0), V(1.05f, .12f, 1.05f), .01f); four(f, [&] { f.paint(DK); f.box(V(0, -.42f, .53f), V(.20f, .44f, .09f), .02f); }); }
 static void d1(Forge& f) {   // a forklift

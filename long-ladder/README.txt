@@ -69,8 +69,8 @@ THE TEST ROOMS (on the title and in the list of jobs)
     H                watch the room being solved; any key stops it
     V                look straight down / from the side
   The rooms are in a warehouse. Things are as high as they look, and height is only how many are stacked: one is 0.5, two 1.0, three 1.5.
-  Pallets are for standing on. What nobody can stand on is different in each set of five rooms: truck tires, open bins, crates of bottles, and
-  crates of fruit with another fruit in every room. The ladder swings over them and can lie on them. A gap is a hole in the floor. Around the
+  Pallets are for standing on. What nobody can stand on is black or gray and never has a flat top. It changes every three rooms or so: truck
+  tires, hollow concrete blocks, cable drums, steel pipes, rolls of plastic wrap, rolled up rubber mats (T shows a room with the next kind). The ladder swings over them and can lie on them. A gap is a hole in the floor. Around the
   floor is a drop, and the ladder can hang out over it. High racks stop it at any height, and so do the
   steel beams that stand in for them in the front row and right in front of a lever, where a rack would hide too much. While you hold a
   ladder, everything too high for it has a red edge. Lifts are gray with black and red stripes and open one more X for each step. Their
