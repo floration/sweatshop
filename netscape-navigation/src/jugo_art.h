@@ -52,20 +52,27 @@ static const C3 INK = rgb(0x1C0E10);
 struct Canvas {
     int w, h; float s, ox, oy, sn = 0; std::vector<C3> c; std::vector<float> a;       // s: dots per unit
     Canvas(int W, int H, float S, float X = 0, float Y = 0) : w(W), h(H), s(S), ox(X), oy(Y), c((size_t)W * H, C3{ 0, 0, 0 }), a((size_t)W * H, 0.f) {}
-    void over(size_t i, C3 q, float k) { if (k <= 0) return; const float o = k + a[i] * (1 - k); c[i] = mix(c[i], q, k / o); a[i] = o; }
+    // dos: as an artist did it in 1996. A dot is there or not, a color has a few steps with a checkerboard between them
+    bool dos = false;
+    static float bayer(int x, int y) { static const float B[] = { .125f, .625f, .875f, .375f }; return B[(y & 1) * 2 + (x & 1)]; }
+    void over(size_t i, C3 q, float k) { if (k <= 0) return; if (dos) { if (k >= .5f) c[i] = q, a[i] = 1; return; } const float o = k + a[i] * (1 - k); c[i] = mix(c[i], q, k / o); a[i] = o; }
     template <class F> void each(const Shape& S, float pad, F f) { const int X0 = std::max(0, (int)((S.x0 - pad - ox) * s) - 1), X1 = std::min(w - 1, (int)((S.x1 + pad - ox) * s) + 1), Y0 = std::max(0, (int)((S.y0 - pad - oy) * s) - 1), Y1 = std::min(h - 1, (int)((S.y1 + pad - oy) * s) + 1); for (int y = Y0; y <= Y1; y++) for (int x = X0; x <= X1; x++) { const float u = (x + .5f) / s + ox, v = (y + .5f) / s + oy; f((size_t)y * w + x, u, v, S.at(u, v)); } }
     float cover(float d) const { return sat(.5f - d * s); }
     static C3 shade(const Dye& q, float nx, float ny) {     // light from the upper left, a little of it comes back from below on the right
         const float m = std::min(1.f, sqrtf(nx * nx + ny * ny)), nz = sqrtf(std::max(0.f, 1 - m * m)), l = -.48f * nx - .62f * ny + .62f * nz, back = sat((.62f * nx + .45f * ny) * 1.6f - .75f) * .35f, v = sat(.34f + .66f * l);
         auto ease = [](float k) { k = sat(k); return k * k * (3 - 2 * k); }; C3 o = v < .55f ? mix(q.dark, q.mid, ease(v / .55f)) : mix(q.mid, q.light, ease((v - .55f) / .40f)); o = mix(o, q.mid, back); return mix(o, q.shine, q.gloss * ease((l - .90f) / .085f));
     }
-    void fill(const Shape& S, const Dye& q, const Shape* clip = nullptr, float k = 1) { each(S, 1, [&](size_t i, float x, float y, const Hit& t) { float m = cover(t.d) * k; if (m <= 0) return; if (clip) m *= cover(clip->at(x, y).d); over(i, shade(q, t.nx, t.ny), m); }); }
+    static C3 steps(const Dye& q, float nx, float ny, int x, int y) {      // five steps and a gleam
+        const float m = std::min(1.f, sqrtf(nx * nx + ny * ny)), nz = sqrtf(std::max(0.f, 1 - m * m)), l = -.50f * nx - .62f * ny + .60f * nz, back = sat((.62f * nx + .45f * ny) * 1.6f - .85f) * .30f; if (q.gloss > .3f && l > .955f) return q.shine;
+        const int i = bb::tone(.30f + .72f * l + back, 5, x, y, .46f); C3 o = i == 0 ? mix(q.dark, INK, .30f) : i < 2 ? mix(q.dark, q.mid, .5f) : mix(q.mid, q.light, (i - 2) * .5f); const float g = o.r * .3f + o.g * .55f + o.b * .15f; auto f = [&](float a) { return sat(g + (a - g) * 1.42f); }; return { f(o.r), f(o.g), f(o.b) };
+    }
+    void fill(const Shape& S, const Dye& q, const Shape* clip = nullptr, float k = 1) { each(S, 1, [&](size_t i, float x, float y, const Hit& t) { float m = cover(t.d) * (dos ? 1 : k); if (m <= 0) return; if (clip) m = dos ? std::min(m, cover(clip->at(x, y).d)) : m * cover(clip->at(x, y).d); over(i, dos ? steps(q, t.nx, t.ny, (int)(i % w), (int)(i / w)) : shade(q, t.nx, t.ny), m); }); }
     void line(const Shape& S, float t = 2.6f, C3 col = INK) { each(S, t * 2, [&](size_t i, float x, float y, const Hit& q) { if (q.d > t * 1.6f) return; const float e = 1.5f; const float side = 1.1f + .28f * clampv((q.d - S.at(x - e, y - e).d) / (e * 1.414f), -1.f, 1.f); over(i, col, cover(q.d - std::max(t * side, .75f / s))); }); }
     void edge(const Shape& S, const Shape& clip, float t) { each(S, t, [&](size_t i, float x, float y, const Hit& q) { over(i, INK, cover(fabsf(q.d) - t) * cover(clip.at(x, y).d)); }); }
     void put(const Shape& S, const Dye& q, float t = 2.6f) { line(S, t); fill(S, q); }
     void group(std::initializer_list<const Shape*> all, const Dye& q, float t = 2.6f) { for (auto* S : all) line(*S, t); for (auto* S : all) fill(*S, q); }      // one thing made of many: no lines between them
     void hair(const Path& p, float r0, float r1, C3 col = INK) { const float least = .42f / s, faint = std::min(1.f, r0 * s / .32f); const Limb l(p, { std::max(r0, least), std::max(r0 * .8f, least), std::max(r1, least * .5f) }, 5); each(l, 1, [&](size_t i, float, float, const Hit& t) { over(i, col, cover(t.d) * faint); }); }
-    void air(float cx, float cy, float rx, float ry, C3 col, float k, const Shape& clip) { const Oval o(cx, cy, rx, ry); each(o, 1, [&](size_t i, float x, float y, const Hit&) { const float u = (x - cx) / rx, v = (y - cy) / ry, e = sat(1 - u * u - v * v); over(i, col, k * e * e * (3 - 2 * e) * cover(clip.at(x, y).d + 1)); }); }      // the airbrush
+    void air(float cx, float cy, float rx, float ry, C3 col, float k, const Shape& clip) { const Oval o(cx, cy, rx, ry); each(o, 1, [&](size_t i, float x, float y, const Hit&) { const float u = (x - cx) / rx, v = (y - cy) / ry, e = sat(1 - u * u - v * v); if (dos) { if (a[i] <= 0 || clip.at(x, y).d > 0) return; const float n = floorf(k * e * e * (3 - 2 * e) * 4 + bayer((int)(i % w), (int)(i / w))) / 4; if (n > 0) c[i] = mix(c[i], col, n); return; } over(i, col, k * e * e * (3 - 2 * e) * cover(clip.at(x, y).d + 1)); }); }      // the airbrush
 };
 
 // ------------------------------------------------------------------ what he does
@@ -107,13 +114,15 @@ static void trunk(Canvas& c) {
 }
 
 // a hand around the bottle. u to the right, v along the bottle, both turned with it
+static int tiny(Canvas& p, int x, int y, const char* s, u32 c);      // jugo_dos.h
 static void bottle(Canvas& c, Pt at, float turn, const Limb* arm) {
     const float ct = cosf(turn), st = sinf(turn); auto P = [&](float u, float v) { return Pt{ at.x + u * ct - v * st, at.y + u * st + v * ct }; }; auto path = [&](Path p) { for (auto& q : p) q = P(q.x, q.y); return p; };
     const Limb thumb(path({ { 18, -8 }, { 2, -22 }, { -20, -27 } }), { 9, 8.5f, 7.5f }); c.put(thumb, SKIN, 2.2f); const Pt n = P(-21.5f, -28.5f); c.fill(Oval(n.x, n.y, 4.4f, 3.3f, turn + .3f), { rgb(0xD88C68), rgb(0xFFD0B0), rgb(0xFFE8D0), rgb(0xFFFFFF), .3f });
     const Pt m = P(22, 1); const Oval palm(m.x, m.y, 15, 25, turn); if (arm) { c.group({ arm, &palm }, SKIN, 2.8f); fur(c, *arm, 80, 10, 12); } else c.put(palm, SKIN);
     const Blob glass(path({ { -6.5f, -84 }, { 6.5f, -84 }, { 6.5f, -58 }, { 10, -42 }, { 17, -30 }, { 18, -16 }, { 18, 50 }, { 15, 56 }, { -15, 56 }, { -18, 50 }, { -18, -16 }, { -17, -30 }, { -10, -42 }, { -6.5f, -58 } }), 15); c.put(glass, GLASS, 2.6f); c.fill(Limb(path({ { -11, -20 }, { -12, 10 }, { -11, 46 } }), { 1.6f, 2.2f, 1.2f }), { rgb(0xF0C080), rgb(0xFFE0A8), rgb(0xFFF8E0), rgb(0xFFFFFF), 1 }, nullptr, .75f); c.put(Limb(path({ { -6, -81 }, { 6, -81 } }), { 3.4f, 3.4f }), GLASS, 1.8f);
     const Blob label(path({ { -17.5f, 27 }, { 0, 28.5f }, { 17.5f, 27 }, { 17.5f, 38 }, { 17.5f, 49 }, { 0, 50.5f }, { -17.5f, 49 }, { -17.5f, 38 } }), 9, false); c.fill(label, LABEL); auto ink = [&](Path p) { c.hair(path(p), 1.15f, 1.1f, rgb(0xA01818)); };      // PIVO
-    ink({ { -13, 45 }, { -13, 33 } }); ink({ { -13, 33 }, { -7.5f, 35.5f }, { -13, 39 } }); ink({ { -4, 33 }, { -4, 45 } }); ink({ { -1, 33 }, { 2, 45 } }); ink({ { 2, 45 }, { 5, 33 } }); ink({ { 11, 33 }, { 8, 36 }, { 8, 42 }, { 11, 45 }, { 14, 42 }, { 14, 36 }, { 11, 33 } });
+    const bool dots = c.dos && fabsf(turn) < .3f; if (dots) { const Pt o = P(0, 38.5f); tiny(c, (int)((o.x - c.ox) * c.s) - 6, (int)((o.y - c.oy) * c.s) - 2, "PIVO", 0xA01818); }
+    if (!dots) ink({ { -13, 45 }, { -13, 33 } }), ink({ { -13, 33 }, { -7.5f, 35.5f }, { -13, 39 } }), ink({ { -4, 33 }, { -4, 45 } }), ink({ { -1, 33 }, { 2, 45 } }), ink({ { 2, 45 }, { 5, 33 } }), ink({ { 11, 33 }, { 8, 36 }, { 8, 42 }, { 11, 45 }, { 14, 42 }, { 14, 36 }, { 11, 33 } });
     const float V[] = { 19, 7, -5.5f, -17 }, E[] = { -13, -17, -18, -16 }; for (int i = 0; i < 4; i++) c.put(Limb(path({ { 25, V[i] - 1 }, { 6, V[i] - 2 }, { E[i], V[i] + 1 } }), { 8.2f, 8, 7 }), SKIN, 2);
     for (int i = 0; i < 4; i++) { const Pt q = P(25, V[i]); c.fill(Oval(q.x + 2 * ct, q.y + 2 * st, 7, 6.4f), SKIN); for (int k = 0; k < 4; k++) c.hair(path({ { 13.f + k * 3, V[i] - 4 + k % 2 * 3 }, { 10.f + k * 3, V[i] - 2 + k % 2 * 3 }, { 7.f + k * 3, V[i] + k % 2 * 3 } }), .6f, .2f, rgb(0x2C1A18)); }
 }
