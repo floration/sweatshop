@@ -37,7 +37,12 @@ static char g_dir[MAX_PATH];
 template <class F> static void fields(F f) {
     Cfg& c = P.cfg;
     f("volume", c.volume, 0, 100), f("music", c.music, 0, 100), f("sens", c.sens, 10, 300), f("fov", c.fov, 65, 115), f("invert", c.invert, 0, 1), f("fullscreen", c.fullscreen, 0, 1), f("vsync", c.vsync, 0, 1);
-    f("warsize", c.size, 0, 4), f("crew", c.crew, 0, CREWS - 1), f("marks", c.marks, 0, 9999999), f("upgrades", c.ups, 0, (1 << UPS) - 1);
+    f("warsize", c.size, 0, 4), f("crew", c.crew, 0, CREWS - 1), f("marks", c.credits, 0, 9999999), f("upgrades", c.ups, 0, (1 << UPS) - 1); // "marks" is what credits were called at first
+    f("xp", c.xp, 0, 99999999), f("parts", c.parts, 0, (1 << PARTS) - 1), f("sight", c.sight, 0, 1), f("barrel", c.barrel, 0, PARTS), f("streak", c.best, 0, 999999), f("minutes", c.minutes, 0, 99999999), f("lessons", c.taught, 0, 5);
+    char n[16];
+    for (int i = 0; i < 8; i++) snprintf(n, sizeof n, "total%d", i), f(n, c.all[i], 0, 99999999);
+    for (int i = 0; i < 3; i++) snprintf(n, sizeof n, "order%d", i), f(n, c.todo[i], 0, 999999);
+    for (int i = 0; i < JOBS; i++) snprintf(n, sizeof n, "weapon%d", i), f(n, c.prim[i], 0, 2);
 }
 static void save() {
     char p[MAX_PATH + 32], q[MAX_PATH + 40];

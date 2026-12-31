@@ -1,5 +1,5 @@
-// world.h - the drained basin: its ground, its thirteen strongholds, what stands about, what blocks a shot, and the walkers' maps that lead
-// from anywhere to every beacon. Angles: yaw 0 looks along +z and grows toward +x; seen from behind, +x is on the LEFT.
+// world.h - the drained basin: its ground, its thirteen bases, what stands about, what blocks a shot, and the walkers' maps that lead
+// from anywhere to every control point. Angles: yaw 0 looks along +z and grows toward +x; seen from behind, +x is on the LEFT.
 #pragma once
 #include "sites.h"
 #include <atomic>
@@ -34,7 +34,7 @@ struct Prop {
     vec3 p;
     float yaw, s;
 };
-enum { P_CORAL0, P_CORAL1, P_CORAL2, P_ROCK0, P_ROCK1, P_KELP, P_RIBS, P_ANCHOR, P_KINDS };
+enum { P_TREE, P_MAST, P_BOULDER, P_ROCK0, P_ROCK1, P_SCRUB, P_WRECK, P_TRAP, P_KINDS };
 
 struct World {
     static const int HN = 512, GRID = 192, NAV = 768;
@@ -363,8 +363,8 @@ struct World {
         return false;
     }
 
-    void plan() { // three homes on the shore, twelve strongholds between them, the plug in the middle: the same distances for everyone
-        static const char* const NAME[SITES] = { "THE PLUG", "HARROW LIGHT", "OLD NIGHTJAR", "WIDOW'S LAMP", "GULLET PUMPS", "TALLOW WORKS", "SUMP NINE", "THE MERRY ANNE", "COLD PROSPECT", "THE STUBBORN", "KILNGATE", "WRACKHOLM", "LANTERN QUAY" };
+    void plan() { // three homes on the rim, nine bases between them, the core in the middle: the same distances for everyone
+        static const char* const NAME[SITES] = { "THE CORE", "HARROW RELAY", "NIGHTJAR RELAY", "WIDOW RELAY", "GULLET REFINERY", "TALLOW REFINERY", "SUMP REFINERY", "MERIDIAN DEPOT", "COLDWATER DEPOT", "STUBBS DEPOT", "FORT HALDEN", "FORT VERDANT", "FORT ACCORD" };
         auto put = [&](int i, int kind, float r, float deg, int home) {
             float a = deg * PI / 180;
             Site& s = site[i];
@@ -405,11 +405,11 @@ struct World {
             for (int i = 0; i <= HN; i++) {
                 float x = i * CELL - HALF, z = j * CELL - HALF, y = h[(size_t)j * (HN + 1) + i];
                 float a = fb(x / 260, z / 260, 101), b = fb(x / 90 + 3, z / 90, 111), g = fb(x / 38, z / 38, 121);
-                vec3 c = mix(V(.86f, .79f, .69f), V(.74f, .55f, .37f), smooth(.42f, .60f, a));
-                c = mix(c, V(.62f, .35f, .30f), smooth(.56f, .70f, b) * .75f);                       // coral rubble
-                c = mix(c, V(.40f, .45f, .27f), smooth(.58f, .70f, fb(x / 130 + 40, z / 130, 131)) * .8f); // crusts of algae
-                c = mix(c, V(.95f, .91f, .84f), smooth(.60f, .72f, g) * .5f);
-                c = mix(c, V(.30f, .25f, .20f), smooth(WATER + 3.5f, WATER + .3f, y) * .8f); // silt by the pools
+                vec3 c = mix(V(.46f, .39f, .30f), V(.38f, .29f, .20f), smooth(.42f, .60f, a));
+                c = mix(c, V(.31f, .29f, .27f), smooth(.54f, .70f, b) * .8f);                       // gravel
+                c = mix(c, V(.24f, .26f, .13f), smooth(.54f, .68f, fb(x / 130 + 40, z / 130, 131)) * .85f); // dry grass
+                c = mix(c, V(.54f, .48f, .39f), smooth(.60f, .72f, g) * .5f);
+                c = mix(c, V(.17f, .14f, .11f), smooth(WATER + 3.5f, WATER + .3f, y) * .8f); // silt by the pools
                 color[(size_t)j * (HN + 1) + i] = c;
             }
         });
@@ -429,7 +429,7 @@ struct World {
             for (vec3 q : g.spawn) s.spawn.push_back(mul(m, q));
         }
         u32 r = 4242;
-        for (int tries = 0; tries < 30000 && prop.size() < 1500; tries++) { // what the sea left behind
+        for (int tries = 0; tries < 30000 && prop.size() < 1500; tries++) { // rocks, dead trees, and what earlier battles left behind
             float x = (rnd01(r) * 2 - 1) * 1430, z = (rnd01(r) * 2 - 1) * 1430;
             vec3 p = V(x, heightAt(x, z), z);
             float grove = fb(x / 150 + 7, z / 150, 141);
@@ -442,19 +442,28 @@ struct World {
             }
             if (!ok) continue;
             float q = rnd01(r);
-            Prop o = { q < .20f ? P_CORAL0 : q < .36f ? P_CORAL1 : q < .50f ? P_CORAL2 : q < .66f ? P_ROCK0 : q < .78f ? P_ROCK1 : q < .96f ? P_KELP : q < .985f ? P_RIBS : P_ANCHOR, p, rnd01(r) * 2 * PI, .7f + .9f * rnd01(r) * rnd01(r) + .3f * rnd01(r) };
-            float apart = o.kind == P_RIBS ? 26.0f : 7.0f;
+            Prop o = { q < .24f ? P_TREE : q < .27f ? P_MAST : q < .44f ? P_BOULDER : q < .62f ? P_ROCK0 : q < .72f ? P_ROCK1 : q < .87f ? P_SCRUB : q < .92f ? P_WRECK : P_TRAP, p, rnd01(r) * 2 * PI, .7f + .9f * rnd01(r) * rnd01(r) + .3f * rnd01(r) };
+            const bool made = o.kind == P_MAST || o.kind == P_WRECK || o.kind == P_TRAP;
+            if (made) o.s = 1;
+            float apart = made ? 12.0f : 7.0f;
             for (const Prop& e : prop)
-                if (flat(e.p - p) < apart + (e.kind == P_RIBS ? 20 : 0)) ok = false;
+                if (flat(e.p - p) < apart || (e.kind == o.kind && made && flat(e.p - p) < 60)) ok = false;
             if (!ok) continue;
             prop.push_back(o);
             auto block = [&](vec3 c, vec3 s, float yaw) { addBox({ p + V(0, c.y * o.s, 0) + V(c.x * cosf(o.yaw) + c.z * sinf(o.yaw), 0, -c.x * sinf(o.yaw) + c.z * cosf(o.yaw)) * o.s, s * (o.s * .5f), o.yaw + yaw, cosf(o.yaw + yaw), sinf(o.yaw + yaw), false }); };
-            if (o.kind == P_CORAL0) block(V(0, 4, 0), V(1.7f, 10, 1.7f), 0);
-            if (o.kind == P_CORAL1) block(V(0, 3, 0), V(1.5f, 8, 1.5f), 0);
-            if (o.kind == P_CORAL2) block(V(0, 1.4f, 0), V(4.4f, 4.4f, 4.4f), 0), block(V(0, 1.4f, 0), V(4.4f, 4.4f, 4.4f), PI / 4);
-            if (o.kind == P_ROCK0) block(V(0, 1.2f, 0), V(5.0f, 4.0f, 3.8f), 0);
-            if (o.kind == P_ROCK1) block(V(0, 2.4f, 0), V(3.6f, 7.2f, 3.6f), .3f);
-            if (o.kind == P_ANCHOR) block(V(0, 3, 0), V(1.0f, 8, 1.0f), 0);
+            if (o.kind == P_TREE) block(V(0, 4, 0), V(.9f, 10, .9f), 0);
+            if (o.kind == P_MAST) block(V(0, 5, 0), V(2.3f, 14, 2.3f), 0);
+            if (o.kind == P_BOULDER) block(V(0, 1.2f, 0), V(4.2f, 4.0f, 4.2f), 0), block(V(0, 1.2f, 0), V(4.2f, 4.0f, 4.2f), PI / 4);
+            if (o.kind == P_ROCK0) block(V(0, 1.0f, 0), V(5.0f, 3.6f, 3.6f), 0);
+            if (o.kind == P_ROCK1) block(V(0, 2.0f, 0), V(3.2f, 6.8f, 3.0f), .3f);
+            if (o.kind == P_WRECK) block(V(0, .3f, 0), V(3.6f, 2.2f, 6.2f), 0), block(V(.35f, 1.6f, -.45f), V(2.2f, 1.5f, 2.8f), .7f);
+            if (o.kind == P_TRAP) block(V(0, .6f, .3f), V(7.2f, 2.4f, 2.4f), 0);
+        }
+        for (int i = 0; i < 1800; i++) { // dry grass; nothing bumps into that
+            float x = (rnd01(r) * 2 - 1) * 1380, z = (rnd01(r) * 2 - 1) * 1380, near_ = 1e9f;
+            vec3 p = V(x, heightAt(x, z), z);
+            for (const Site& s : site) near_ = tmin(near_, flat(p - s.p));
+            if (near_ > 78 && p.y > WATER + .3f && normalAt(x, z).y > .86f && fb(x / 130 + 40, z / 130, 131) > .47f) prop.push_back({ P_SCRUB, p, rnd01(r) * 2 * PI, .6f + .6f * rnd01(r) });
         }
         makeShut(split);
         way.resize(beacon.size());

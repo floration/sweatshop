@@ -8,6 +8,7 @@
 #include "vulkan/vulkan_core.h"
 #include "vulkan/vulkan_win32.h"
 #include "models.h"
+#include "skins.h"
 #include <algorithm>
 #define SPVFILE(n) static const u32 spv_##n[] =
 SPVFILE(mesh_vert)
@@ -234,13 +235,13 @@ struct Renderer {
     VkPipeline pCull, pCrowd, pCrowdShadow;
     MeshRange crowd[CROWD_LODS][KINDS];
     Buf ubo[FIF], instb[FIF], dyn[FIF], mapb[FIF], verts, vindex, index, land, readback;
-    Img color, depth, ldr, final_, shadow, grain, font, icons, maps[2];
+    Img color, depth, ldr, final_, shadow, grain, font, icons, maps[2], skins;
     int W, H;
     VkDescriptorSetLayout dslScene, dslTex;
     VkDescriptorPool dpool;
     VkDescriptorSet dsScene[FIF], dsPost, dsUi;
     VkPipelineLayout plScene, plPost, plUi;
-    VkSampler samp, sampShadow, sampSky;
+    VkSampler samp, sampShadow, sampSky, sampSkin;
     VkPipeline pSky, pLand, pWater, pMesh, pGhost, pFx, pPost, pSmooth, pUi, pShadow, pLandShadow;
     MeshRange range[View::LODS][M_COUNT]; // counted in corners of the index
     u32 nIndex, nLand;
@@ -310,13 +311,13 @@ struct Renderer {
         if (b.b) vkDestroyBuffer(dev, b.b, 0), vkFreeMemory(dev, b.m, 0);
         memset(&b, 0, sizeof b);
     }
-    Img makeImg(int w, int h, VkFormat f, VkImageUsageFlags use, VkImageAspectFlags asp, int mips = 1, int deep = 1) {
+    Img makeImg(int w, int h, VkFormat f, VkImageUsageFlags use, VkImageAspectFlags asp, int mips = 1, int deep = 1, int layers = 1) {
         Img m = {};
         VkImageCreateInfo ci = { VK_STRUCTURE_TYPE_IMAGE_CREATE_INFO };
         ci.imageType = deep > 1 ? VK_IMAGE_TYPE_3D : VK_IMAGE_TYPE_2D;
         ci.format = f;
         ci.extent.width = w, ci.extent.height = h, ci.extent.depth = deep;
-        ci.arrayLayers = 1;
+        ci.arrayLayers = layers;
         ci.mipLevels = mips;
         ci.samples = VK_SAMPLE_COUNT_1_BIT;
         ci.usage = use;
@@ -330,10 +331,10 @@ struct Renderer {
         VKC(vkBindImageMemory(dev, m.i, m.m, 0));
         VkImageViewCreateInfo vi = { VK_STRUCTURE_TYPE_IMAGE_VIEW_CREATE_INFO };
         vi.image = m.i;
-        vi.viewType = deep > 1 ? VK_IMAGE_VIEW_TYPE_3D : VK_IMAGE_VIEW_TYPE_2D;
+        vi.viewType = deep > 1 ? VK_IMAGE_VIEW_TYPE_3D : layers > 1 ? VK_IMAGE_VIEW_TYPE_2D_ARRAY : VK_IMAGE_VIEW_TYPE_2D;
         vi.format = f;
         vi.subresourceRange.aspectMask = asp;
-        vi.subresourceRange.levelCount = vi.subresourceRange.layerCount = 1;
+        vi.subresourceRange.levelCount = 1, vi.subresourceRange.layerCount = layers;
         VKC(vkCreateImageView(dev, &vi, 0, &m.v));
         vi.subresourceRange.levelCount = mips;
         VKC(vkCreateImageView(dev, &vi, 0, &m.all));
@@ -442,7 +443,7 @@ struct Renderer {
         shotPath[0] = 0;
         dirty = haveWorld = false;
         memset(&color, 0, sizeof(Img));
-        depth = ldr = final_ = shadow = grain = font = icons = maps[0] = maps[1] = color;
+        depth = ldr = final_ = shadow = grain = font = icons = maps[0] = maps[1] = skins = color;
         memset(&readback, 0, sizeof readback);
         verts = vindex = index = land = menb = shown = ids = args = args0 = readback;
         nIndex = nLand = 0;
@@ -546,7 +547,9 @@ struct Renderer {
         VkDeviceCreateInfo di = { VK_STRUCTURE_TYPE_DEVICE_CREATE_INFO };
         di.pNext = &f13;
         VkPhysicalDeviceFeatures ef = {};
-        ef.multiDrawIndirect = ef.drawIndirectFirstInstance = VK_TRUE;
+        VkPhysicalDeviceFeatures2 can = { VK_STRUCTURE_TYPE_PHYSICAL_DEVICE_FEATURES_2 };
+        vkGetPhysicalDeviceFeatures2(pd, &can);
+        ef.multiDrawIndirect = ef.drawIndirectFirstInstance = VK_TRUE, ef.samplerAnisotropy = can.features.samplerAnisotropy;
         di.pEnabledFeatures = &ef;
         di.queueCreateInfoCount = 1;
         di.pQueueCreateInfos = &qi;
@@ -575,9 +578,9 @@ struct Renderer {
         }
         const VkShaderStageFlags VS = VK_SHADER_STAGE_VERTEX_BIT, FS = VK_SHADER_STAGE_FRAGMENT_BIT, CS = VK_SHADER_STAGE_COMPUTE_BIT;
         const VkDescriptorType SB = VK_DESCRIPTOR_TYPE_STORAGE_BUFFER;
-        VkDescriptorSetLayoutBinding b[8] = { { 0, VK_DESCRIPTOR_TYPE_UNIFORM_BUFFER_DYNAMIC, 1, VS | FS | CS, 0 }, { 1, SB, 1, VS, 0 }, { 2, VK_DESCRIPTOR_TYPE_COMBINED_IMAGE_SAMPLER, 1, FS, 0 }, { 3, VK_DESCRIPTOR_TYPE_COMBINED_IMAGE_SAMPLER, 1, FS, 0 }, { 4, VK_DESCRIPTOR_TYPE_STORAGE_BUFFER_DYNAMIC, 1, CS, 0 }, { 5, SB, 1, CS | VS, 0 }, { 6, SB, 1, CS | VS, 0 }, { 7, SB, 1, CS, 0 } };
+        VkDescriptorSetLayoutBinding b[9] = { { 8, VK_DESCRIPTOR_TYPE_COMBINED_IMAGE_SAMPLER, 1, FS, 0 }, { 0, VK_DESCRIPTOR_TYPE_UNIFORM_BUFFER_DYNAMIC, 1, VS | FS | CS, 0 }, { 1, SB, 1, VS, 0 }, { 2, VK_DESCRIPTOR_TYPE_COMBINED_IMAGE_SAMPLER, 1, FS, 0 }, { 3, VK_DESCRIPTOR_TYPE_COMBINED_IMAGE_SAMPLER, 1, FS, 0 }, { 4, VK_DESCRIPTOR_TYPE_STORAGE_BUFFER_DYNAMIC, 1, CS, 0 }, { 5, SB, 1, CS | VS, 0 }, { 6, SB, 1, CS | VS, 0 }, { 7, SB, 1, CS, 0 } };
         VkDescriptorSetLayoutCreateInfo dl = { VK_STRUCTURE_TYPE_DESCRIPTOR_SET_LAYOUT_CREATE_INFO };
-        dl.bindingCount = 8;
+        dl.bindingCount = 9;
         dl.pBindings = b;
         VKC(vkCreateDescriptorSetLayout(dev, &dl, 0, &dslScene));
         dl.bindingCount = 4;
@@ -585,7 +588,7 @@ struct Renderer {
         for (u32 i = 0; i < 4; i++) tb[i] = { i, VK_DESCRIPTOR_TYPE_COMBINED_IMAGE_SAMPLER, 1, FS, 0 };
         dl.pBindings = tb;
         VKC(vkCreateDescriptorSetLayout(dev, &dl, 0, &dslTex));
-        VkDescriptorPoolSize ps[4] = { { VK_DESCRIPTOR_TYPE_UNIFORM_BUFFER_DYNAMIC, FIF }, { VK_DESCRIPTOR_TYPE_STORAGE_BUFFER, FIF * 4 }, { VK_DESCRIPTOR_TYPE_COMBINED_IMAGE_SAMPLER, FIF * 2 + 8 }, { VK_DESCRIPTOR_TYPE_STORAGE_BUFFER_DYNAMIC, FIF } };
+        VkDescriptorPoolSize ps[4] = { { VK_DESCRIPTOR_TYPE_UNIFORM_BUFFER_DYNAMIC, FIF }, { VK_DESCRIPTOR_TYPE_STORAGE_BUFFER, FIF * 4 }, { VK_DESCRIPTOR_TYPE_COMBINED_IMAGE_SAMPLER, FIF * 3 + 8 }, { VK_DESCRIPTOR_TYPE_STORAGE_BUFFER_DYNAMIC, FIF } };
         VkDescriptorPoolCreateInfo dp = { VK_STRUCTURE_TYPE_DESCRIPTOR_POOL_CREATE_INFO };
         dp.maxSets = FIF + 2;
         dp.poolSizeCount = 4;
@@ -624,6 +627,8 @@ struct Renderer {
         sm.addressModeU = sm.addressModeV = sm.addressModeW = VK_SAMPLER_ADDRESS_MODE_REPEAT;
         sm.maxLod = 0;
         VKC(vkCreateSampler(dev, &sm, 0, &sampSky));
+        sm.maxLod = 16, sm.anisotropyEnable = ef.samplerAnisotropy, sm.maxAnisotropy = tmin(4.0f, props.limits.maxSamplerAnisotropy);
+        VKC(vkCreateSampler(dev, &sm, 0, &sampSkin));
         shadow = makeImg(SHADOW * 2, SHADOW, DF, VK_IMAGE_USAGE_DEPTH_STENCIL_ATTACHMENT_BIT | VK_IMAGE_USAGE_SAMPLED_BIT, VK_IMAGE_ASPECT_DEPTH_BIT);
 #define SPV(n) spv_##n, sizeof spv_##n
         pShadow = makePipe(SPV(shadow_vert), 0, 0, plScene, VK_FORMAT_UNDEFINED, true, true, 0, 6);
@@ -669,6 +674,7 @@ struct Renderer {
             for (size_t i = 0; i + 4 <= t.size(); i += 4) rnd32(r), memcpy(&t[i], &r, 4);
             setTex(grain, N, N, VK_FORMAT_R8_UNORM, t.data(), 1, N);
         }
+        setSkins();
         std::vector<u32> black(MAPW * MAPH, 0xff000000u);
         setTex(maps[0], MAPW, MAPH, CF, black.data(), 4);
         setTex(maps[1], MAPW, MAPH, CF, black.data(), 4);
@@ -741,6 +747,34 @@ struct Renderer {
         freeBuf(a.s);
         writeSets();
     }
+    void setSkins() { // the textures of skins.h, every layer in every size
+        static Skins k;
+        const double t0 = clockMs();
+        k.make();
+        LOG("textures: %d of %d x %d in %.0f ms", Skins::LAYERS, Skins::N, Skins::N, clockMs() - t0);
+        skins = makeImg(Skins::N, Skins::N, CF, VK_IMAGE_USAGE_SAMPLED_BIT | VK_IMAGE_USAGE_TRANSFER_DST_BIT, VK_IMAGE_ASPECT_COLOR_BIT, Skins::MIPS, 1, Skins::LAYERS);
+        struct A {
+            Buf s;
+            VkImage i;
+        } a;
+        a.s = makeBuf(k.px.size(), VK_BUFFER_USAGE_TRANSFER_SRC_BIT, true), a.i = skins.i;
+        memcpy(a.s.p, k.px.data(), k.px.size());
+        once([](Renderer&, VkCommandBuffer c, void* p) {
+            A& a = *(A*)p;
+            const VkPipelineStageFlags2 T = VK_PIPELINE_STAGE_2_TRANSFER_BIT, F = VK_PIPELINE_STAGE_2_FRAGMENT_SHADER_BIT;
+            bar(c, a.i, VK_IMAGE_LAYOUT_UNDEFINED, VK_IMAGE_LAYOUT_TRANSFER_DST_OPTIMAL, F, 0, T, VK_ACCESS_2_TRANSFER_WRITE_BIT, VK_IMAGE_ASPECT_COLOR_BIT, 0, Skins::MIPS);
+            VkBufferImageCopy r[Skins::MIPS] = {};
+            for (int m = 0; m < Skins::MIPS; m++) {
+                r[m].bufferOffset = k.at[m];
+                r[m].imageSubresource = { VK_IMAGE_ASPECT_COLOR_BIT, (u32)m, 0, (u32)Skins::LAYERS };
+                r[m].imageExtent = { (u32)(Skins::N >> m), (u32)(Skins::N >> m), 1 };
+            }
+            vkCmdCopyBufferToImage(c, a.s.b, a.i, VK_IMAGE_LAYOUT_TRANSFER_DST_OPTIMAL, Skins::MIPS, r);
+            bar(c, a.i, VK_IMAGE_LAYOUT_TRANSFER_DST_OPTIMAL, VK_IMAGE_LAYOUT_SHADER_READ_ONLY_OPTIMAL, T, VK_ACCESS_2_TRANSFER_WRITE_BIT, F, VK_ACCESS_2_SHADER_SAMPLED_READ_BIT, VK_IMAGE_ASPECT_COLOR_BIT, 0, Skins::MIPS);
+        }, &a);
+        freeBuf(a.s);
+        k.px = std::vector<u8>();
+    }
     void writeTex(VkDescriptorSet s, u32 bind, VkSampler sm, VkImageView v) {
         if (!v) return;
         VkDescriptorImageInfo ii = { sm, v, VK_IMAGE_LAYOUT_SHADER_READ_ONLY_OPTIMAL };
@@ -764,6 +798,7 @@ struct Renderer {
             vkUpdateDescriptorSets(dev, 6, w, 0, 0);
             writeTex(dsScene[i], 2, sampShadow, shadow.v);
             writeTex(dsScene[i], 3, sampSky, grain.v);
+            writeTex(dsScene[i], 8, sampSkin, skins.all);
         }
         writeTex(dsPost, 0, samp, color.all), writeTex(dsPost, 1, samp, depth.v), writeTex(dsPost, 2, samp, ldr.v);
         writeTex(dsPost, 3, samp, color.all);
@@ -800,9 +835,9 @@ struct Renderer {
         for (int m = 0; m < M_COUNT; m++) {
             const MeshRange& a = range[0][m];
             const bool man = m <= M_SOLDIER2, place = m >= M_SITE0; // a stronghold is only made coarser by what no longer fills a pixel where it is used
-            coarse(mb.v, a, place ? a.reach / .35f : man ? 13.0f : 16.0f, v, range[1][m]);
+            coarse(mb.v, a, place ? a.reach / .35f : man ? 28.0f : 24.0f, v, range[1][m]);
             if (range[1][m].count < 60 || range[1][m].count > a.count * 3 / 4) range[1][m] = a;
-            coarse(mb.v, a, place ? a.reach / .7f : man ? 8.0f : 7.0f, v, range[2][m]);
+            coarse(mb.v, a, place ? a.reach / .7f : man ? 14.0f : 11.0f, v, range[2][m]);
             if (range[2][m].count < 60 || range[2][m].count > range[1][m].count * 3 / 4) range[2][m] = range[1][m];
         }
         // the same corner is worked out once: an index into the different ones
@@ -938,7 +973,7 @@ struct Renderer {
         m.image = i;
         m.subresourceRange.aspectMask = asp;
         m.subresourceRange.baseMipLevel = mip, m.subresourceRange.levelCount = mips;
-        m.subresourceRange.layerCount = 1;
+        m.subresourceRange.layerCount = VK_REMAINING_ARRAY_LAYERS;
         VkDependencyInfo d = { VK_STRUCTURE_TYPE_DEPENDENCY_INFO };
         d.imageMemoryBarrierCount = 1;
         d.pImageMemoryBarriers = &m;

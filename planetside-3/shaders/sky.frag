@@ -24,14 +24,13 @@ void main() {
         return;
     }
     vec3 c = skyBase(vec3(d.x, max(d.y, 0.), d.z));
-    moon(c, d, normalize(vec3(-.62, .30, .72)), .115, vec3(.92, .84, .74));
-    moon(c, d, normalize(vec3(-.36, .47, .80)), .038, vec3(.72, .86, .88));
+    moon(c, d, normalize(vec3(-.62, .30, .72)), .085, vec3(.78, .78, .76));
     if (d.y > .015) { // long torn streaks of cloud, high up
         vec2 p = d.xz / (d.y + .08) * 1.15 + g.cam.w * .0022;
         float s = fbm(vec3(p.x * .9 + p.y * .35, p.y * 2.6 - p.x * .5, 1.)) * .65 + fbm(vec3(p * vec2(2.4, 6.) + 11., 4.)) * .35;
         float k = smoothstep(.50, .74, s) * smoothstep(.015, .16, d.y);
         float sun = pow(max(dot(d, g.sun.xyz), 0.), 5.);
-        c = mix(c, mix(vec3(.95, .86, .77), g.sunCol.rgb * 1.1, sun), k * .62);
+        c = mix(c, mix(vec3(.80, .80, .80), g.sunCol.rgb * 1.05, sun), k * .66);
     }
     float s = dot(d, g.sun.xyz);
     c += g.sunCol.rgb * smoothstep(.99955, .99985, s) * 14.;

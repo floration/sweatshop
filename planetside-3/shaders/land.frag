@@ -6,7 +6,8 @@ layout(location = 0) in vec3 P;
 layout(location = 1) in vec3 iN;
 layout(location = 2) in vec4 C;
 layout(location = 0) out vec4 o;
-// the edges of dried salt: distance to the border between the two nearest seeds
+layout(set = 0, binding = 8) uniform sampler2DArray skins;
+// cracked mud: distance to the border between the two nearest seeds
 vec2 plates(vec2 p) {
     vec2 i = floor(p), f = p - i;
     float a = 9., b = 9.;
@@ -25,31 +26,36 @@ void main() {
     float dist = length(P - g.cam.xyz), slope = 1. - n.y, wide = max(length(dFdx(P)), length(dFdy(P)));
     float a = fbm(P * .021), b = noise(P * .37 + 9.);
     vec3 c = C.rgb * C.rgb; // stored as a square root
-    float flat_ = 1. - smoothstep(.02, .07, slope);
-    // salt plates with raised rims, only as fine as a pixel can still show
-    float f1 = (1. - smoothstep(.10, .50, wide)) * flat_ * (1. - C.a);
+    float flat_ = 1. - smoothstep(.02, .07, slope), mud = smoothstep(.50, .62, noise(P * .045 + 31.));
+    float f1 = (1. - smoothstep(.10, .50, wide)) * flat_ * (1. - C.a) * mud;
     if (f1 > .01) {
-        vec2 w = plates(P.xz * .42 + vec2(noise(P * .8), noise(P * .8 + 5.)) * .35);
-        float rim = 1. - smoothstep(.02, .13, w.x);
-        c *= 1. + f1 * ((w.y - .5) * .13 + rim * .16 - (1. - smoothstep(.0, .025, w.x)) * .30);
+        vec2 w = plates(P.xz * .62 + vec2(noise(P * .8), noise(P * .8 + 5.)) * .35);
+        c *= 1. + f1 * ((w.y - .5) * .16 - (1. - smoothstep(.0, .05, w.x)) * .42);
     }
     float f2 = 1. - smoothstep(.02, .12, wide);
     if (f2 > .01) {
         vec3 q = P * 6.1;
         const float e = .3;
-        float g0 = noise(q), g1 = noise(P * 19.);
-        n = normalize(n - (vec3(noise(q + vec3(e, 0, 0)), noise(q + vec3(0, e, 0)), noise(q + vec3(0, 0, e))) - g0) * .5 * f2);
-        c *= 1. + ((g0 - .5) * .22 + (g1 - .5) * .28) * f2;
+        float g0 = noise(q), g1 = noise(P * 23.), st = smoothstep(.70, .76, noise(P * 11.)) * (1. - mud); // grit, and pebbles where it is not mud
+        n = normalize(n - (vec3(noise(q + vec3(e, 0, 0)), noise(q + vec3(0, e, 0)), noise(q + vec3(0, 0, e))) - g0) * .7 * f2);
+        c *= 1. + ((g0 - .5) * .30 + (g1 - .5) * .40) * f2;
+        c = mix(c, vec3(.34, .32, .30) * (.6 + .7 * g1), st * f2 * .8);
     }
-    // ripples the last tide left in the sand
-    float f3 = (1. - smoothstep(.15, .6, wide)) * smoothstep(.35, .6, b) * flat_;
-    float rp = sin(P.x * 3.1 + P.z * 1.7 + noise(P * .35) * 9.);
-    n = normalize(n + vec3(.85, 0, .47) * cos(P.x * 3.1 + P.z * 1.7 + noise(P * .35) * 9.) * .11 * f3);
-    c *= 1. + rp * .045 * f3;
-    // rock where it is steep, in bands as the sea laid it down
-    float bands = noise(vec3(P.y * .55 + a * 5., a * 3., 2.));
-    vec3 rock = mix(vec3(.20, .13, .115), vec3(.47, .30, .21), bands) * (.7 + .5 * noise(P * .9)) * (.85 + .3 * noise(P * vec3(3., 6., 3.)));
-    c = mix(c, rock, smoothstep(.13, .30, slope + (b - .5) * .08));
+    // tufts and patches of dry growth, seen from further off as a change of tone
+    c *= .78 + .44 * noise(P * .16 + 4.);
+    // rock where it is steep
+    vec3 w3 = abs(n);
+    vec2 uv = w3.x > w3.z ? P.zy : P.xy;
+    float far_ = smoothstep(.06, .5, wide); // two sizes, one of them turned, change places so that no pattern shows; far away only the layers are left
+    vec4 t = mix(texture(skins, vec3(uv / 9., 14.)), texture(skins, vec3(vec2(uv.x * .8 - uv.y * .6, uv.x * .6 + uv.y * .8) / 25. + .31, 14.)), clamp(smoothstep(.38, .62, noise(P * .06 + 17.)) + far_ * .5, 0., 1.));
+    t.xyz = mix(t.xyz, vec3(.5, .5, .46), far_ * .75);
+    vec3 rock = mix(vec3(.20, .17, .15), vec3(.40, .34, .28), noise(vec3(P.y * .35 + a * 4., a * 3., 2.))) * t.z * 2.;
+    float ro = smoothstep(.13, .28, slope + (b - .5) * .10);
+    c = mix(c, rock, ro);
+    if (ro > .01) {
+        vec2 s = t.xy * 2. - 1.;
+        n = normalize(n + (w3.x > w3.z ? vec3(0, s.y, s.x) : vec3(s.x, s.y, 0)) * .8 * ro);
+    }
     c *= .80 + .40 * a;
     float wet = C.a;
     c *= 1. - .45 * wet;
@@ -58,6 +64,6 @@ void main() {
     vec3 r = c * lightAt(P, n, .85, sk);
     float fr = pow(1. - max(dot(n, v), 0.), 5.);
     r += skyBase(reflect(-v, n)) * wet * (.04 + .5 * fr);
-    r += g.sunCol.rgb * pow(max(dot(n, normalize(v + g.sun.xyz)), 0.), 60.) * (wet * .5 + .06 * flat_) * sk;
+    r += g.sunCol.rgb * pow(max(dot(n, normalize(v + g.sun.xyz)), 0.), 60.) * (wet * .5) * sk;
     o = vec4(haze(r, P), 1);
 }

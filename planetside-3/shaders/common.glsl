@@ -30,8 +30,8 @@ bool studio() { return g.fwd.w > 2.5; }
 // the sky without its clouds; haze and reflections use it too
 vec3 skyBase(vec3 d) {
     float h = clamp(d.y, 0., 1.), s = max(dot(d, g.sun.xyz), 0.);
-    vec3 c = mix(vec3(.93, .74, .55), vec3(.42, .66, .68), smoothstep(.0, .28, h));
-    c = mix(c, vec3(.10, .27, .42), smoothstep(.18, .95, h));
+    vec3 c = mix(vec3(.74, .68, .60), vec3(.44, .56, .66), smoothstep(.0, .26, h));
+    c = mix(c, vec3(.12, .24, .42), smoothstep(.16, .95, h));
     c += g.sunCol.rgb * (pow(s, 6.) * .10 + pow(s, 48.) * .22);
     return c;
 }

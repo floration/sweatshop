@@ -53,7 +53,7 @@ struct Letters {
     }
     void make(float scale) {
         made = scale;
-        static const struct { int face; float px; } ST[T_STYLES] = { { 0, 170 }, { 1, 56 }, { 1, 31 }, { 2, 24 }, { 2, 19 } };
+        static const struct { int face; float px; } ST[T_STYLES] = { { 1, 165 }, { 1, 56 }, { 1, 31 }, { 2, 24 }, { 2, 19 } };
         pix.assign(SW * SH, 0);
         HDC dc = CreateCompatibleDC(0);
         int x = 1, y = 1, row = 0;

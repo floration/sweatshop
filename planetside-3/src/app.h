@@ -10,9 +10,11 @@ struct Keys {
     void next() { memset(hit, 0, sizeof hit), memset(mbHit, 0, sizeof mbHit), mx = my = 0, wheel = 0; }
 };
 struct Cfg {
-    int volume = 80, music = 50, sens = 100, fov = 90, invert = 0, fullscreen = 0, vsync = 1, crew = 1, marks = 0, ups = 0, rounds = 0, size = 4;
+    int volume = 80, music = 50, sens = 100, fov = 90, invert = 0, fullscreen = 0, vsync = 1, crew = 1, credits = 0, ups = 0, size = 4;
+    int xp = 0, parts = 0, sight = 0, barrel = 0, best = 0, minutes = 0, taught = 0; // parts: which are bought. taught: how far the first lessons got
+    int all[8] = {}, todo[3] = {}, prim[JOBS] = {};                                  // all: as Game::tally, but for ever. todo: kind, need and have in one number
 };
-enum { PG_TITLE, PG_PLAY, PG_SETTINGS, PG_UPGRADES };
+enum { PG_TITLE, PG_PLAY, PG_SETTINGS, PG_UPGRADES, PG_RECORD };
 static const int PERS[5] = { 100, 500, 1000, 2000, 3000 }; // fighters in every crew
 
 struct App {
@@ -26,7 +28,8 @@ struct App {
     Pen u;
     Hold1 held;
     std::vector<u32> base, map; // the bare map, and the one with the crews' colors
-    int owners[SITES], page = PG_TITLE, from = PG_TITLE, job = J_KITE, prim[JOBS] = {}, pick = -1, ride = -1, lives = 0;
+    int owners[SITES], page = PG_TITLE, from = PG_TITLE, job = J_MEDIC, pick = -1, ride = -1, lives = 0, seen[8] = {};
+    float played = 0;
     bool quit = false, save = false, cfgDirty = false, paused = false, mapOpen = false, watch = true, newMap = true, mapSent = false, playing = false, tapFire = false, tapJump = false, hush = false;
     double cost[3] = {}; // milliseconds spent on the war, on posing it and on the interface: for the speed test
     int ticks = 0;
@@ -158,16 +161,25 @@ struct App {
         cfg.crew = crew, save = true;
         g.start(*w, (u32)(time * 1000) * 2654435761u + 17, PERS[cfg.size], crew);
         for (int i = 0; i < UPS; i++) g.ups[i] = cfg.ups >> i & 1;
-        g.marks = 0;
+        g.credits = 0, g.xp = cfg.xp, g.sight = cfg.sight, g.barrel = cfg.barrel;
+        for (int i = 0; i < 3; i++) {
+            const int t = cfg.todo[i];
+            g.todo[i] = { t / 10000 % O_KINDS, t / 100 % 100, t % 100 };
+            if (!g.todo[i].need) g.newOrder(i);
+        }
+        for (int& s : seen) s = 0;
         page = PG_PLAY, paused = false, mapOpen = false, playing = true, watch = false, newMap = true, lives = 0;
         pick = -1, ride = -1, yaw = 0, pitch = 0, my = Ctl();
     }
     bool alive() const { return g.me >= 0 && g.f[g.me].alive; }
     bool deploying() const { return page == PG_PLAY && !alive(); }
     bool captured() const { return page == PG_PLAY && !paused && alive() && !mapOpen; }
-    void bank() { // marks go into the box at once, so nothing is lost by quitting
-        int n = (int)g.marks;
-        if (n > 0) cfg.marks += n, g.marks -= n;
+    void bank() { // everything earned goes into the box at once, so nothing is lost by quitting
+        int n = (int)g.credits;
+        if (n > 0) cfg.credits += n, g.credits -= n;
+        cfg.xp = g.xp, cfg.best = tmax(cfg.best, g.bestStreak);
+        for (int i = 0; i < 8; i++) cfg.all[i] += tmax(0, g.tally[i] - seen[i]), seen[i] = g.tally[i];
+        for (int i = 0; i < 3; i++) cfg.todo[i] = g.todo[i].kind * 10000 + g.todo[i].need * 100 + g.todo[i].have;
     }
 
     // ---- your wishes
@@ -176,8 +188,8 @@ struct App {
         const bool in = q.ride >= 0;
         const int kind = in ? g.m[q.ride].kind : -1;
         const float zoom = tanf(fovNow * PI / 360) / tanf(cfg.fov * PI / 360), s = .0021f * cfg.sens / 100 * zoom;
-        yaw = wrapAngle(yaw - k.mx * s), pitch = clampf(pitch - k.my * s * (cfg.invert ? -1 : 1), kind == C_RAY ? -1.25f : -1.5f, kind == C_RAY ? 1.15f : 1.5f);
-        if (in && kind != C_RAY) pitch = clampf(pitch, -.6f, .85f);
+        yaw = wrapAngle(yaw - k.mx * s), pitch = clampf(pitch - k.my * s * (cfg.invert ? -1 : 1), kind == C_SHIP ? -1.25f : -1.5f, kind == C_SHIP ? 1.15f : 1.5f);
+        if (in && kind != C_SHIP) pitch = clampf(pitch, -.6f, .85f);
         float e = 1 - expf(-dt * 24); // what the shots did to your aim
         pitch = clampf(pitch + g.kickP * e, -1.5f, 1.5f), yaw += g.kickY * e, g.kickP *= 1 - e, g.kickY *= 1 - e;
         my.fwd = (float)k.down['W'] - (float)k.down['S'], my.side = (float)k.down['D'] - (float)k.down['A'];
@@ -186,7 +198,10 @@ struct App {
         if (!k.mb[0]) hush = false; // the click that sent you here is not a shot
         tapFire = tapFire || (k.mbHit[0] && !hush), tapJump = tapJump || k.hit[VK_SPACE]; // a tap shorter than a tick still counts
         my.fire = (k.mb[0] && !hush) || tapFire, my.jump = k.down[VK_SPACE] || tapJump, my.sprint = k.down[VK_SHIFT], my.crouch = k.down[VK_CONTROL] || k.down['C'];
-        my.reload = my.reload || k.hit['R'], my.power = my.power || k.hit['F'], my.nade = my.nade || k.hit['G'];
+        my.reload = my.reload || k.hit['R'], my.power = my.power || k.hit['F'], my.nade = my.nade || k.hit['G'], my.knife = my.knife || k.hit['V'];
+        if (k.hit['Q']) g.point();
+        for (int i = 0; i < CALLS; i++)
+            if (k.hit['4' + i]) g.call(i);
         for (int i = 0; i < 3; i++)
             if (k.hit['1' + i]) my.slot = i;
         if (k.wheel && !in) {
@@ -222,12 +237,13 @@ struct App {
         int o = -1;
         if (ride >= 0 && site >= 0) {
             float c = g.costOf(ride, q.crew, true);
-            if (g.brine < c) { g.tell(S_NO, .6f); return; }
-            o = g.buildAt(ride, q.crew, site, p);
-            if (o < 0) { g.announce(q.crew, "ALL DOCKS ARE FULL HERE"), g.tell(S_NO, .6f); return; }
-            g.brine -= c;
+            if (g.supply < c) { g.tell(S_NO, .6f); return; }
+            o = g.buildAt(ride, q.crew, site, p, true);
+            if (o < 0) { g.announce(q.crew, "ALL PADS ARE FULL HERE"), g.tell(S_NO, .6f); return; }
+            g.supply -= c;
         }
-        q.primary = prim[job];
+        q.primary = rankOf(g.xp) >= PRIMRANK[job][cfg.prim[job]] ? cfg.prim[job] : 0;
+        g.sight = cfg.sight, g.barrel = cfg.barrel;
         g.rise(g.me, p, y, job);
         yaw = y, pitch = 0, camD = 0;
         if (o >= 0) g.board(g.me, o), yaw = g.m[o].yaw;
@@ -251,18 +267,18 @@ struct App {
             const Fighter& q = g.f[g.me];
             if (q.alive && q.ride >= 0) {
                 const Machine& m = g.m[q.ride];
-                static const float BACK[CRAFTS] = { 11, 8, 12, 13 }, UPW[CRAFTS] = { 5.6f, 3.4f, 2.6f, 6.4f };
+                static const float BACK[CRAFTS] = { 9.5f, 8, 13, 11 }, UPW[CRAFTS] = { 4.4f, 3.3f, 2.8f, 4.9f };
                 vec3 c = mix(m.old, m.p, a) + V(0, UPW[m.kind], 0);
                 d = aimDir(yaw, pitch);
                 float t = w->cast(c, d * -BACK[m.kind]) * BACK[m.kind] - .4f;
                 camD = camD <= 0 ? t : tmin(t, damp(camD, t, 6, dt));
                 p = c - d * tmax(.5f, camD);
                 p.y = tmax(p.y, w->heightAt(p.x, p.z) + .4f);
-                want = my.alt && m.kind != C_RAY ? want * .7f : want + len(m.v) * .16f;
+                want = my.alt && m.kind != C_SHIP ? want * .7f : want + len(m.v) * .16f;
             } else if (q.alive) {
                 p = mix(q.old, q.p, a) + V(0, 1.62f - q.crouch * .55f, 0);
                 d = aimDir(yaw, pitch);
-                float z = GUN[g.gunOf(q, q.slot)].zoom;
+                float z = g.zoomOf(q);
                 want = lerpf(want, 2 * atanf(tanf(cfg.fov * PI / 360) / z) * 180 / PI, held.aim);
                 if (q.c.sprint && q.pace > 6) want += 4;
             } else { // over your own body
@@ -308,7 +324,7 @@ struct App {
         if (k == K_HOME) u.tri(x - s * .8f, y + s * .6f, x + s * .8f, y + s * .6f, x, y - s * .9f, c);
         else if (k == K_PLUG) u.disc(x, y, s * .95f, c), u.disc(x, y, s * .45f, { .03f, .06f, .07f, 1 });
         else if (k == K_LIGHT) u.rect(x - s * .28f, y - s * .8f, s * .56f, s * 1.6f, c), u.rect(x - s * .7f, y + s * .45f, s * 1.4f, s * .35f, c);
-        else if (k == K_WRECK) u.tri(x - s * .95f, y - s * .2f, x + s * .95f, y - s * .2f, x, y + s * .85f, c), u.rect(x - s * .12f, y - s * .85f, s * .24f, s * .7f, c);
+        else if (k == K_WRECK) u.rect(x - s * .75f, y - s * .65f, s * 1.5f, s * .52f, c), u.rect(x - s * .75f, y + s * .13f, s * 1.5f, s * .52f, c); // a depot's two halls
         else u.rect(x - s * .65f, y - s * .65f, s * 1.3f, s * 1.3f, c);
         for (int e = 0; e < CREWS; e++)
             if (h.timer[e] > 0) u.arc(x, y, s * 1.3f, s * .3f, 0, h.timer[e] * 2 * PI, rgba(CREWCOL[e]));
@@ -335,7 +351,7 @@ struct App {
             if (!m.alive || m.crew != crew) continue;
             float px = X(m.p.x), py = Y(m.p.z);
             u.rect(px - 4, py - 4, 8, 8, { .03f, .05f, .06f, 1 }), u.rect(px - 3, py - 3, 6, 6, rgba(CREWCOL[crew]));
-            if (big && m.kind == C_SHELL && m.parked) {
+            if (big && m.kind == C_APC && m.parked) {
                 bool sel = pick == (int)i + SITES, hot = u.in(px - 13, py - 13, 26, 26);
                 u.over = u.over || hot;
                 u.disc(px, py, 11, sel ? GOLD : hot ? INK : rgba(CREWCOL[crew])), u.arc(px, py, 3, 3, .8f, 6.6f, { .03f, .05f, .06f, 1 });
@@ -368,7 +384,7 @@ struct App {
         Fighter& q = g.f[g.me];
         const float S = 900, x = 60, y = 110, rx = x + S + 50, rw = tmin(700.0f, u.W - rx - 50);
         u.rect(0, 0, u.W, u.H, { .02f, .05f, .06f, .55f });
-        u.text(T_TITLE, x, 34, "CHOOSE WHERE TO COME ASHORE", INK);
+        u.text(T_TITLE, x, 34, "CHOOSE WHERE TO DEPLOY", INK);
         if (pick < 0 || (pick < SITES ? g.hold[pick].owner != q.crew : !g.m[pick - SITES].alive || !g.m[pick - SITES].parked || g.m[pick - SITES].crew != q.crew)) { // the closest one to the fighting
             float b = 1e9f;
             vec3 to = w->site[g.aim_[q.crew][0]].p;
@@ -377,7 +393,7 @@ struct App {
         }
         drawMap(x, y, S, true);
         float yy = y;
-        u.text(T_HEAD, rx, yy, "TRADE", GOLD), yy += 42;
+        u.text(T_HEAD, rx, yy, "CLASS", GOLD), yy += 38;
         const float bw = (rw - 4 * 8) / 5;
         for (int i = 0; i < JOBS; i++) {
             float bx = rx + i * (bw + 8);
@@ -387,30 +403,59 @@ struct App {
             u.over = u.over || hot;
             if (hot && u.click) job = i, u.click = false, u.heard = true;
         }
-        yy += 74, yy += u.wrap(T_TEXT, rx, yy, rw, JOBTEXT[job], INK) + 16;
+        yy += 70, yy += u.wrap(T_TEXT, rx, yy, rw, JOBTEXT[job], INK) + 10;
         Fighter t = q;
-        t.job = job;
-        u.text(T_HEAD, rx, yy, "GUN", GOLD), yy += 42;
-        for (int i = 0; i < 2; i++) {
+        t.job = job, t.slot = 0;
+        char b[128];
+        const int rank = rankOf(g.xp);
+        const Rgba hue = rgba(CREWCOL[q.crew]);
+        u.text(T_HEAD, rx, yy, "WEAPON", GOLD), yy += 38;
+        const char* tip = 0;
+        static char tips[128];
+        for (int i = 0; i < 3; i++) {
             t.primary = i;
             const Gun& G = GUN[g.gunOf(t, 0)];
-            bool two = job == J_SKIMMER || job == J_RIGGER || job == J_BREAKER;
-            if (i && !two) break;
-            if (u.button(rx + i * (rw / 2 + 4), yy, rw / 2 - 4, 54, G.name, true, rgba(CREWCOL[q.crew]), !two || prim[job] == i)) prim[job] = i;
+            const bool may = rank >= PRIMRANK[job][i];
+            const float bx = rx + i * (rw + 8) / 3, bw2 = (rw - 16) / 3;
+            if (may) snprintf(b, sizeof b, "%s", G.name);
+            else snprintf(b, sizeof b, "RANK %d", PRIMRANK[job][i]);
+            if (u.button(bx, yy, bw2, 50, b, may, hue, may && cfg.prim[job] == i)) cfg.prim[job] = i, save = true;
+            if (u.in(bx, yy, bw2, 50)) snprintf(tips, sizeof tips, "%s: %g damage%s, %g shots a second, %d in the magazine", G.name, G.dmg, G.pellets > 1 ? " x9" : "", G.rate, (int)G.mag), tip = tips;
         }
-        yy += 76;
-        char b[96];
-        snprintf(b, sizeof b, "MACHINE    BRINE %d", (int)g.brine);
-        u.text(T_HEAD, rx, yy, b, GOLD), yy += 42;
+        yy += 58;
+        t.primary = cfg.prim[job];
+        const int now = g.gunOf(t, 0);
+        const bool fits = Game::takesParts(now), tubes = fits || now == G_LONG;
+        auto part = [&](float bx, float bw2, const char* n, int k, bool on, bool can, auto set) { // k: which part it takes, -1 for none
+            const bool have = k < 0 || (cfg.parts >> k & 1);
+            const bool open = can && (have || cfg.credits >= PART[k].cost), hit = u.button(bx, yy, bw2, 48, "", open, hue, on && can);
+            const Rgba ink = on && can ? Rgba{ .05f, .07f, .08f, 1 } : open ? INK : DIM * .7f;
+            u.fit(T_SMALL, bx + bw2 / 2, yy + (have ? 12 : 3), n, ink, .5f, bw2 - 12, !(on && can));
+            if (!have) snprintf(b, sizeof b, "%d", PART[k].cost), u.text(T_SMALL, bx + bw2 / 2, yy + 22, b, open ? GOLD : ink, .5f);
+            if (hit) {
+                if (!have) cfg.credits -= PART[k].cost, cfg.parts |= 1 << k, g.tell(S_BUY, .8f);
+                set(), save = true;
+            }
+            if (k >= 0 && u.in(bx, yy, bw2, 42)) tip = PART[k].text;
+        };
+        const float cell = (rw - 40) / 6;
+        part(rx, cell, "RED DOT", -1, cfg.sight == 0, fits, [&] { cfg.sight = 0; }), part(rx + cell + 8, cell, "SCOPE", A_SCOPE, cfg.sight == 1, fits, [&] { cfg.sight = 1; });
+        static const char* const BAR[4] = { "STANDARD", "SUPPRESS", "COMPENS", "LONG" };
+        for (int i = 0; i < 4; i++) part(rx + (i + 2) * (cell + 8), cell, BAR[i], i - 1 + (i > 0), cfg.barrel == (i ? i + 1 : 0), tubes, [&] { cfg.barrel = i ? i + 1 : 0; });
+        yy += 53;
+        if (!tip) snprintf(tips, sizeof tips, "Sight and barrel. Numbers are prices: you have %d credits.", cfg.credits), tip = tips;
+        u.fit(T_SMALL, rx, yy, tip, DIM, 0, rw), yy += 32;
+        snprintf(b, sizeof b, "VEHICLE    SUPPLY %d", (int)g.supply);
+        u.text(T_HEAD, rx, yy, b, GOLD), yy += 38;
         int about = ride;
         for (int i = 0; i < CRAFTS; i++) {
             float bx = rx + (i & 1) * (rw / 2 + 4), by = yy + (i / 2) * 62, bw2 = rw / 2 - 4;
             float c = g.costOf(i, q.crew, true);
-            bool can = g.brine >= c && pick < SITES, hot = u.in(bx, by, bw2, 54);
+            bool can = g.supply >= c && pick < SITES, hot = u.in(bx, by, bw2, 54);
             if (hot) about = i;
             u.panel(bx, by, bw2, 54,ride == i ? rgba(CREWCOL[q.crew], .9f) : hot && can ? Rgba{ .16f, .26f, .28f, .95f } : SEA);
             Rgba ink = ride == i ? Rgba{ .04f, .06f, .07f, 1 } : can ? INK : DIM * .55f;
-            u.text(T_HEAD, bx + 16, by + 9, CRAFT[i].name, ink, 0, ride != i);
+            u.fit(T_HEAD, bx + 16, by + 9, CRAFT[i].name, ink, 0, bw2 - 135, ride != i);
             snprintf(b, sizeof b, "%d", (int)c);
             u.text(T_HEAD, bx + bw2 - 16, by + 9, b, ink, 1, ride != i);
             u.over = u.over || (hot && can);
@@ -420,11 +465,11 @@ struct App {
                 else g.tell(S_NO, .5f);
             }
         }
-        if (ride >= 0 && (pick >= SITES || g.brine < g.costOf(ride, q.crew, true))) ride = -1;
+        if (ride >= 0 && (pick >= SITES || g.supply < g.costOf(ride, q.crew, true))) ride = -1;
         yy += 124;
         u.fit(T_TEXT, rx, yy, about >= 0 ? CRAFT[about].text : "Pick one to arrive in it, or go on foot.", about >= 0 ? INK : DIM, 0, rw);
         yy += 50;
-        const char* at = pick >= SITES ? "NAUTILUS" : pick >= 0 ? w->site[pick].name : "";
+        const char* at = pick >= SITES ? "CARAVAN APC" : pick >= 0 ? w->site[pick].name : "";
         if (g.respawn > 0) snprintf(b, sizeof b, "READY IN %d", (int)ceilf(g.respawn));
         else snprintf(b, sizeof b, "GO: %s", at);
         if (u.button(rx, yy, rw, 78, b, g.respawn <= 0, GOLD, g.respawn <= 0)) deploy();
@@ -432,8 +477,85 @@ struct App {
         if (q.killer >= 0 && lives && q.killer != g.me) {
             snprintf(b, sizeof b, "%s of the %s got you", g.nameOf(q.killer), CREW[g.f[q.killer].crew]);
             u.text(T_TEXT, rx, yy, b, rgba(CREWCOL[g.f[q.killer].crew])), yy += 30;
-            if (q.body > 1) u.text(T_SMALL, rx, yy, "A mender nearby can still get you up.", DIM);
-        } else if (!lives) u.wrap(T_SMALL, rx, yy, rw, "Stand by the beacons to turn them. Hold most of a stronghold's beacons and it falls. Only ground next to yours can be taken. Seven strongholds win the tide.", DIM);
+            if (q.body > 1) u.text(T_SMALL, rx, yy, "A medic nearby can still get you up.", DIM);
+            yy += 34;
+        } else if (!lives) yy += u.wrap(T_SMALL, rx, yy, rw, "Stand by control points to turn them. Hold more than half of a base's points and it falls. Only bases next to yours can be taken. 7 bases win the campaign.", DIM) + 12;
+        u.text(T_TEXT, rx, yy, "YOUR ORDERS", GOLD), yy += 32;
+        orders(rx, yy, rw);
+    }
+    float orders(float x, float y, float w_) { // the three things asked of you
+        char b[96];
+        for (const Order& o : g.todo) {
+            if (o.need <= 0) continue;
+            snprintf(b, sizeof b, ORDER[o.kind].text, o.need);
+            if (o.need == 1 && b[0] && b[strlen(b) - 1] == 's') b[strlen(b) - 1] = 0;
+            u.text(T_SMALL, x, y, b, INK);
+            snprintf(b, sizeof b, "%d / %d", o.have, o.need);
+            u.text(T_SMALL, x + w_, y, b, o.have ? GOLD : DIM, 1);
+            u.bar(x, y + 25, w_, 5, (float)o.have / o.need, GOLD), y += 38;
+        }
+        return y;
+    }
+    void rankBar(float x, float y, float w_) {
+        const int r = rankOf(cfg.xp), a = xpFor(r), b_ = xpFor(r + 1);
+        char b[64];
+        snprintf(b, sizeof b, "%d  %s", r, rankName(r));
+        u.text(T_TEXT, x, y, b, INK);
+        if (r < RANKS) snprintf(b, sizeof b, "%d to go", b_ - cfg.xp);
+        else snprintf(b, sizeof b, "highest rank");
+        u.text(T_SMALL, x + w_, y + 4, b, DIM, 1);
+        u.bar(x, y + 32, w_, 7, r < RANKS ? (float)(cfg.xp - a) / (b_ - a) : 1, GOLD);
+    }
+    void campaignEnd() { // over the last picture of the campaign, until the next one begins
+        const Fighter& q = g.f[g.me];
+        const float pw = 1000, x = u.W / 2 - pw / 2, y = 150;
+        char b[96];
+        u.panel(x, y, pw, 640, { .03f, .06f, .07f, .93f });
+        u.text(T_TITLE, u.W / 2, y + 22, g.winner == q.crew ? "CAMPAIGN WON" : "CAMPAIGN LOST", g.winner == q.crew ? GOLD : INK, .5f);
+        snprintf(b, sizeof b, "%s holds the basin", CREW[g.winner]);
+        u.text(T_HEAD, u.W / 2, y + 96, b, rgba(CREWCOL[g.winner]), .5f);
+        for (int c = 0; c < CREWS; c++) {
+            const float bx = x + 40 + c * 310;
+            u.rect(bx, y + 152, 300, 4, rgba(CREWCOL[c]));
+            u.fit(T_TEXT, bx, y + 166, CREW[c], rgba(CREWCOL[c]), 0, 172);
+            snprintf(b, sizeof b, "%d bases", g.owned(c));
+            u.text(T_TEXT, bx + 300, y + 166, b, INK, 1);
+        }
+        static const char* const N[7] = { "Kills", "Deaths", "Head shots", "Points turned", "Bases taken", "Revives", "Vehicles destroyed" };
+        u.text(T_HEAD, x + 40, y + 224, "YOU", GOLD), u.text(T_HEAD, x + 540, y + 224, "BEST IN THE BASIN", GOLD);
+        for (int i = 0; i < 7; i++) {
+            const float yy = y + 272 + i * 38;
+            snprintf(b, sizeof b, "%d", g.tally[i]);
+            u.text(T_TEXT, x + 40, yy, N[i], INK), u.text(T_TEXT, x + 420, yy, b, INK, 1);
+        }
+        int top[7], n = 0;
+        for (size_t i = 0; i < g.f.size(); i++) {
+            int k = n < 7 ? n++ : 6;
+            if (k == 6 && n == 7 && i >= 7 && g.f[i].score <= g.f[top[6]].score) continue;
+            for (top[k] = (int)i; k > 0 && g.f[top[k]].score > g.f[top[k - 1]].score; k--) std::swap(top[k], top[k - 1]);
+        }
+        for (int i = 0; i < n; i++) {
+            const float yy = y + 272 + i * 38;
+            const Fighter& e = g.f[top[i]];
+            snprintf(b, sizeof b, "%d", (int)e.score);
+            u.fit(T_TEXT, x + 540, yy, g.nameOf(top[i]), rgba(CREWCOL[e.crew]), 0, 300), u.text(T_TEXT, x + pw - 40, yy, b, INK, 1);
+        }
+        snprintf(b, sizeof b, "The next campaign begins in %d", (int)ceilf(tmax(0.0f, g.over)));
+        u.text(T_TEXT, u.W / 2, y + 584, b, DIM, .5f);
+    }
+    void lessons(float mid, float y) { // one thing at a time, once ever
+        static const char* const L[5] = { "WASD  move     SHIFT  run     SPACE  jump     CTRL  crouch", "Follow the gold mark. Stand within 10 m of a control point to turn it", "Q  sends your fireteam where you look. Q again calls them back", "4  artillery     5  scan     6  supply pod.  They cost supply", "F  ability     G  grenade     V  rifle butt     E  vehicles     M  map" };
+        static vec3 from;
+        static int at = -1;
+        static float t = 0;
+        if (cfg.taught >= 5) return;
+        const Fighter& q = g.f[g.me];
+        if (at != cfg.taught) at = cfg.taught, t = 0, from = q.p;
+        t += 1 / 60.0f;
+        const bool done = at == 0 ? flat(q.p - from) > 25 : at == 1 ? g.tally[3] > 0 || t > 240 : at == 2 ? g.order != 0 || t > 60 : at == 3 ? g.callWait > 0 || t > 60 : t > 14;
+        if (done && t > 3) { cfg.taught++, save = true; return; }
+        const float w_ = u.width(T_TEXT, L[at]) + 60;
+        u.panel(mid - w_ / 2, y, w_, 48, SEA), u.text(T_TEXT, mid, y + 10, L[at], INK, .5f);
     }
     void hud() {
         const Fighter& q = g.f[g.me];
@@ -442,7 +564,7 @@ struct App {
         const Rgba mine = rgba(CREWCOL[q.crew]);
         char b[96];
         const int gun = g.gunOf(q, q.slot);
-        if (!m && gun == G_LONG && held.aim > .75f) { // through the scope
+        if (!m && (gun == G_LONG || g.scoped(q)) && held.aim > .75f) { // through the scope
             const float r = H * .43f, sx = W / 2, sy = H / 2;
             u.arc(sx, sy, r, W, 0, 2 * PI, { 0, 0, 0, 1 });
             u.arc(sx, sy, r - 4, 5, 0, 2 * PI, { .05f, .05f, .05f, 1 });
@@ -451,7 +573,31 @@ struct App {
             u.disc(sx, sy, 2.4f, { 1, .25f, .15f, 1 });
             for (int i = 1; i < 5; i++) u.rect(sx - 7, sy + i * 34, 14, 2, k);
         }
-        // marks in the world: where to go, and the beacons once you are there
+        // marks in the world: people first
+        {
+            float x, y;
+            for (int k = 1; k <= MATES; k++) {
+                const Fighter& e = g.f[g.me + k];
+                const float d = len(e.p - q.p);
+                if (g.winner >= 0 || (!m && (gun == G_LONG || g.scoped(q)) && held.aim > .75f)) break; // nothing on the black around a scope
+                if (!e.alive || e.ride >= 0 || d > 140 || !onGlass(e.p + V(0, 2.15f, 0), x, y)) continue;
+                const float s = d < 40 ? 7.0f : 5.0f;
+                if (fabsf(x - W / 2) < 60 && fabsf(y - H / 2) < 60) continue; // never over what you aim at
+                u.tri(x - s - 2, y - s - 1, x + s + 2, y - s - 1, x, y + s + 1, { 0, 0, 0, .6f }), u.tri(x - s, y - s, x + s, y - s, x, y + s - 1, GOLD);
+                if (d < 14) u.text(T_SMALL, x, y - 34, g.nameOf(g.me + k), INK, .5f);
+            }
+            if (g.order && onGlass(g.orderAt + V(0, .6f, 0), x, y)) u.ring(x, y, 14, GOLD), u.disc(x, y, 4, GOLD), u.text(T_SMALL, x, y + 18, "FIRETEAM", GOLD, .5f);
+            if (g.scan > 0)
+                for (const Fighter& e : g.f)
+                    if (e.alive && e.ride < 0 && e.crew != q.crew && flat(e.p - q.p) < 130 && onGlass(e.p + V(0, 1, 0), x, y)) u.rect(x - 4, y - 4, 8, 8, { 0, 0, 0, .55f }), u.rect(x - 3, y - 3, 6, 6, rgba(CREWCOL[e.crew]));
+            if (q.job == J_MEDIC && !m)
+                g.eachOf(q.crew, q.p, 40, [&](const Game::Body& z) {
+                    const Fighter& e = g.f[z.k];
+                    if (e.alive || e.body < 1 || flat(e.p - q.p) > 40 || !onGlass(e.p + V(0, .8f, 0), x, y)) return;
+                    u.rect(x - 9, y - 3, 18, 6, BAD), u.rect(x - 3, y - 9, 6, 18, BAD), u.arc(x, y, 15, 3, 0, 2 * PI * clampf(e.body / 14, 0, 1), INK);
+                });
+        }
+        // where to go, and the control points once you are there
         const int to = g.aim_[q.crew][0];
         int here = -1;
         for (int i = 0; i < SITES; i++)
@@ -500,7 +646,45 @@ struct App {
                 for (int c = 0; c < CREWS; c++) snprintf(b, sizeof b, "%d", h.count[c]), u.rect(tx, py + 54, 10, 10, rgba(CREWCOL[c])), tx += 18 + u.text(T_SMALL, tx + 15, py + 48, b, INK) + 14;
             }
         }
-        // the tide: strongholds held by each crew
+        // your rank and orders top left, your fireteam above the small map, support above what you hold
+        u.panel(28, 14, 354, 184, SEA * .55f), rankBar(40, 24, 330), orders(40, 82, 330);
+        {
+            float yy = H - 128 - 264 - 34 - MATES * 25;
+            u.panel(28, yy - 12, 354, MATES * 25 + 40, SEA * .55f);
+            u.text(T_SMALL, 40, yy - 4, g.order ? "FIRETEAM: AT THE MARK" : "FIRETEAM: ON YOU", GOLD), yy += 26;
+            for (int k = 1; k <= MATES; k++, yy += 25) {
+                const Fighter& e = g.f[g.me + k];
+                u.bar(40, yy + 8, 46, 8, e.alive ? e.hp / 100 : 0, e.hp < 35 ? BAD : FOAM);
+                snprintf(b, sizeof b, "%s", g.nameOf(g.me + k));
+                u.fit(T_SMALL, 96, yy, b, e.alive ? INK : DIM * .6f, 0, 162);
+                if (e.alive) u.text(T_SMALL, 372, yy, JOB[e.job], DIM, 1);
+                else u.text(T_SMALL, 372, yy, e.body > 0 ? "DOWN" : m ? "WAITING" : "COMING", e.body > 0 ? BAD : DIM * .6f, 1);
+            }
+        }
+        {
+            const float yy = H - 128 - 84;
+            snprintf(b, sizeof b, "SUPPLY %d", (int)g.supply);
+            u.text(T_SMALL, W - 40, yy - 28, b, INK, 1);
+            for (int k = 0; k < CALLS; k++) {
+                const float bx = W - 440 + k * 136;
+                const bool rank = rankOf(g.xp) >= CALL[k].rank, can = g.called(k);
+                u.panel(bx, yy, 128, 70, SEA);
+                snprintf(b, sizeof b, "%d", 4 + k);
+                u.text(T_TEXT, bx + 14, yy + 4, b, can ? GOLD : DIM);
+                if (rank) snprintf(b, sizeof b, "%d", CALL[k].cost);
+                else snprintf(b, sizeof b, "RANK %d", CALL[k].rank);
+                u.text(T_SMALL, bx + 114, yy + 8, b, can ? INK : DIM, 1);
+                u.fit(T_SMALL, bx + 14, yy + 38, CALL[k].name, can ? INK : DIM * .7f, 0, 100);
+            }
+            if (g.scan > 0) snprintf(b, sizeof b, "SCAN %d", (int)ceilf(g.scan)), u.text(T_SMALL, W - 440, yy - 28, b, FOAM);
+        }
+        if (g.alert >= 0) {
+            const int t = tmax(0, (int)g.alertT);
+            snprintf(b, sizeof b, "ALERT: %s  x2 points  %d:%02d", w->site[g.alert].name, t / 60, t % 60);
+            u.text(T_SMALL, W / 2 + 256, 26, b, GOLD);
+        }
+        if (g.streak > 2) snprintf(b, sizeof b, "%d in a row", g.streak), u.text(T_SMALL, W / 2 - 256, 26, b, GOLD, 1);
+        // the campaign: bases held by each side
         {
             float cx = W / 2 - 150;
             u.panel(W / 2 - 240, 14, 480, 48, SEA);
@@ -552,7 +736,7 @@ struct App {
         u.panel(40, by, 400, 92, SEA);
         if (m) {
             const Craft& K = CRAFT[m->kind];
-            u.text(T_HEAD, 58, by + 4, K.name, mine);
+            u.fit(T_HEAD, 58, by + 4, K.name, mine, 0, 262);
             snprintf(b, sizeof b, "%d", (int)ceilf(m->hp));
             u.text(T_HEAD, 422, by + 4, b, INK, 1);
             u.bar(58, by + 48, 364, 22, m->hp / K.hp, m->hp < K.hp * .3f ? BAD : INK);
@@ -567,9 +751,9 @@ struct App {
             float k = clampf(1 - m->cool * GUN[CRAFT[m->kind].gun].rate, 0, 1);
             u.text(T_HEAD, W - 422, by + 4, GUN[CRAFT[m->kind].gun].name, INK);
             u.bar(W - 422, by + 50, 364, 10, k, GOLD);
-            if (m->kind == C_SKIFF) u.bar(W - 422, by + 66, 364, 10, m->boost, FOAM);
-            if (m->kind == C_SHELL) u.text(T_SMALL, W - 422, by + 62, m->parked ? "Open: your crew spawns here" : "Stand still to open it", m->parked ? FOAM : DIM);
-            if (m->kind == C_RAY) snprintf(b, sizeof b, "%d m above the salt", (int)(m->p.y - w->heightAt(m->p.x, m->p.z))), u.text(T_SMALL, W - 422, by + 62, b, DIM);
+            if (m->kind == C_BUGGY) u.bar(W - 422, by + 66, 364, 10, m->boost, FOAM);
+            if (m->kind == C_APC) u.text(T_SMALL, W - 422, by + 62, m->parked ? "Ramp down: your side can deploy here" : "Stand still to lower the ramp", m->parked ? FOAM : DIM);
+            if (m->kind == C_SHIP) snprintf(b, sizeof b, "%d m above the ground", (int)(m->p.y - w->heightAt(m->p.x, m->p.z))), u.text(T_SMALL, W - 422, by + 62, b, DIM);
         } else {
             u.text(T_TEXT, W - 422, by + 10, GUN[gun].name, INK);
             if (gun != G_TOOL) {
@@ -582,7 +766,7 @@ struct App {
             u.text(T_SMALL, W - 422, by + 58, "F", k >= 1 ? FOAM : DIM), u.bar(W - 402, by + 66, 120, 9, k, k >= 1 ? FOAM : DIM);
             u.text(T_SMALL, W - 262, by + 58, "G", q.nades ? INK : DIM);
             for (int i = 0; i < q.nades; i++) u.disc(W - 234 + i * 18, by + 70, 6, mine);
-            if (q.job == J_KITE && q.fuel < 1) u.bar(mid - 60, mh + 90, 120, 6, q.fuel, FOAM);
+            if (q.job == J_JUMP && q.fuel < 1) u.bar(mid - 60, mh + 90, 120, 6, q.fuel, FOAM);
         }
         // the ground around you
         {
@@ -604,7 +788,8 @@ struct App {
             for (size_t i = 0; i < w->beacon.size(); i++) dot_(w->beacon[i], 7, rgba(crewCol(g.post[i].owner)), true, false);
             for (size_t i = 0; i < g.f.size(); i++) {
                 const Fighter& e = g.f[i];
-                if ((int)i == g.me || !e.alive || e.ride >= 0 || (e.crew != q.crew && e.loud <= 0)) continue;
+                if ((int)i == g.me || !e.alive || e.ride >= 0 || (e.crew != q.crew && e.loud <= 0 && !(g.scan > 0 && flat(e.p - q.p) < 130))) continue;
+                if (e.mate) { dot_(e.p, 4, GOLD, false, false); continue; }
                 if (g.per <= 400) { dot_(e.p, 3.2f, rgba(CREWCOL[e.crew]), false, false); continue; }
                 const float px = (mapU(e.p.x) - cu) / z * s, py = (mapV(e.p.z) - cv) / z * s; // hundreds around you: plain small squares
                 if (fabsf(px) < s / 2 - 2 && fabsf(py) < s / 2 - 2) u.rect(ox + s / 2 + px - 1.5f, oy + s / 2 + py - 1.5f, 3, 3, rgba(CREWCOL[e.crew]));
@@ -642,16 +827,13 @@ struct App {
             u.text(T_HEAD, mid, fy, e.s, (e.crew >= 0 ? rgba(CREWCOL[e.crew]) : INK) * a, .5f), fy += 38;
         }
         if (m) {
-            static const char* const TIP[CRAFTS] = { "E  climb out", "SHIFT  boost    SPACE  hop    E  climb out", "SPACE / CTRL  up and down    RIGHT MOUSE  rockets    E  jump out", "Stand still and it opens    E  climb out" };
+            static const char* const TIP[CRAFTS] = { "WASD  drive    MOUSE  turret    E  climb out", "WASD  drive    SHIFT  boost    E  climb out", "SPACE / CTRL  up and down    RIGHT MOUSE  rockets    E  jump out", "Stand still to lower the ramp    E  climb out" };
             if (m->age < 14) u.text(T_TEXT, mid, H - 90, TIP[m->kind], INK, .5f);
         } else {
             int k = g.within(g.me);
             if (k >= 0) snprintf(b, sizeof b, "E  climb into the %s", CRAFT[g.m[k].kind].name), u.text(T_TEXT, mid, H * .64f, b, INK, .5f);
         }
-        if (lives == 1 && warm < 22 && !m) {
-            static const char* const HELP[4] = { "WASD  move    SHIFT  run    SPACE  jump    CTRL  crouch", "RIGHT MOUSE  aim    R  reload    1 2 3  weapons", "F  ability    G  sea urchin    E  machines", "M  map    TAB  scores    ESC  menu" };
-            for (int i = 0; i < 4; i++) u.text(T_TEXT, mid, H - 190 + i * 30, HELP[i], INK * clampf(22 - warm, 0, 1), .5f);
-        }
+        if (!m) lessons(mid, H - 100);
     }
     void scores() {
         const float pw = 1140, x = u.W / 2 - pw / 2, y = 180;
@@ -665,7 +847,7 @@ struct App {
             u.panel(cx, y, cw, 640, SEA);
             u.text(T_HEAD, cx + 18, y + 10, CREW[c], rgba(CREWCOL[c]));
             char b[64];
-            snprintf(b, sizeof b, "%d strongholds, %d tides won", g.owned(c), g.wins[c]);
+            snprintf(b, sizeof b, "%d bases, %d campaigns won", g.owned(c), g.wins[c]);
             u.text(T_SMALL, cx + 18, y + 48, b, DIM);
             bool shown = false;
             for (int k = 0; k < 16; k++) {
@@ -686,26 +868,28 @@ struct App {
         const float W = u.W, H = u.H;
         u.rect(0, 0, W, H, { .02f, .05f, .07f, .30f });
         u.text(T_LOGO, W / 2, 60, "LOW WATER", INK, .5f);
-        u.text(T_HEAD, W / 2, 262, "One night the sea went down a hole. Three crews want the plug.", INK, .5f);
+        u.text(T_HEAD, W / 2, 262, "The water is gone. Three armies want what was under it.", INK, .5f);
         const float cw = 420, gap = 30, x0 = W / 2 - (cw * 3 + gap * 2) / 2, y = 380;
         for (int c = 0; c < CREWS; c++) {
             float x = x0 + c * (cw + gap);
             bool hot = u.in(x, y, cw, 330);
             u.panel(x, y, cw, 330, hot ? Rgba{ .11f, .19f, .21f, .94f } : SEA);
             u.rect(x + 14, y, cw - 14, 7, rgba(CREWCOL[c]));
-            u.text(T_TITLE, x + 26, y + 36, CREW[c], rgba(CREWCOL[c]), 0, true, (cw - 52) / u.width(T_TITLE, CREW[2]));
+            u.text(T_TITLE, x + 26, y + 36, CREW[c], rgba(CREWCOL[c]), 0, true, tmin(1.0f, (cw - 52) / tmax(u.width(T_TITLE, CREW[0]), tmax(u.width(T_TITLE, CREW[1]), u.width(T_TITLE, CREW[2])))));
             u.wrap(T_TEXT, x + 26, y + 98, cw - 52, CREWTEXT[c], INK);
             char b[64];
-            snprintf(b, sizeof b, "Carries the %s", GUN[G_BRICK + c].name);
-            u.text(T_SMALL, x + 26, y + 202, b, DIM);
+            snprintf(b, sizeof b, "Carries the %s", GUN[G_RIFLE0 + c].name);
+            u.text(T_SMALL, x + 26, y + 224, b, DIM);
             u.over = u.over || hot;
-            if (u.button(x + 26, y + 250, cw - 52, 56, "JOIN", true, rgba(CREWCOL[c]), hot)) { play(c); return; }
+            if (u.button(x + 26, y + 258, cw - 52, 54, "JOIN", true, rgba(CREWCOL[c]), hot)) { play(c); return; }
         }
         char b[64];
-        snprintf(b, sizeof b, "UPGRADES  %d MARKS", cfg.marks);
-        if (u.button(W / 2 - 380, 770, 370, 62, b)) from = PG_TITLE, page = PG_UPGRADES;
-        if (u.button(W / 2 + 10, 770, 180, 62, "SETTINGS")) from = PG_TITLE, page = PG_SETTINGS;
-        if (u.button(W / 2 + 200, 770, 180, 62, "QUIT")) quit = true;
+        snprintf(b, sizeof b, "UPGRADES  %d CREDITS", cfg.credits);
+        if (u.button(W / 2 - 500, 770, 390, 62, b)) from = PG_TITLE, page = PG_UPGRADES;
+        snprintf(b, sizeof b, "RECORD  RANK %d", rankOf(cfg.xp));
+        if (u.button(W / 2 - 100, 770, 250, 62, b)) from = PG_TITLE, page = PG_RECORD;
+        if (u.button(W / 2 + 160, 770, 180, 62, "SETTINGS")) from = PG_TITLE, page = PG_SETTINGS;
+        if (u.button(W / 2 + 350, 770, 150, 62, "QUIT")) quit = true;
         snprintf(b, sizeof b, "%d fighters in one basin. Everyone but you is a bot.", PERS[cfg.size] * CREWS);
         u.text(T_TEXT, W / 2, 870, b, DIM, .5f);
     }
@@ -746,35 +930,80 @@ struct App {
                 if (!playing) title(), page = PG_SETTINGS; // the war behind the menu changes at once, yours with the next one
             }
         }
-        u.text(T_SMALL, x + 330, y + 58, playing ? "Fighters in each crew. Counts from your next war." : "Fighters in each crew. Fewer is easier on the PC.", DIM), y += 84;
+        u.text(T_SMALL, x + 330, y + 58, playing ? "Fighters on each side. Counts from your next war." : "Fighters on each side. Fewer is easier on the PC.", DIM), y += 84;
         if (u.button(x, y + 20, 260, 62, "BACK")) page = from;
     }
     void upgrades() {
         u.rect(0, 0, u.W, u.H, { .02f, .05f, .06f, .72f });
         const float x = u.W / 2 - 610;
         char b[64];
-        snprintf(b, sizeof b, "%d MARKS", cfg.marks);
-        u.text(T_TITLE, x, 110, "UPGRADES", INK), u.text(T_TITLE, x + 1220, 110, b, GOLD, 1);
-        u.fit(T_TEXT, x, 182, "Kills, revives, repairs and beacons earn marks. What you buy stays yours.", DIM, 0, 1220);
-        for (int i = 0; i < UPS; i++) {
-            float bx = x + (i & 1) * 620, by = 240 + (i / 2) * 140;
-            bool have = cfg.ups >> i & 1, can = !have && cfg.marks >= UP[i].cost;
-            u.panel(bx, by, 600, 124, SEA);
-            u.text(T_HEAD, bx + 24, by + 18, UP[i].name, have ? FOAM : INK), u.text(T_TEXT, bx + 24, by + 64, UP[i].text, DIM);
-            snprintf(b, sizeof b, "%d", UP[i].cost);
-            if (have) u.text(T_HEAD, bx + 576, by + 18, "YOURS", FOAM, 1);
-            else if (u.button(bx + 440, by + 14, 136, 50, b, can)) cfg.marks -= UP[i].cost, cfg.ups |= 1 << i, g.ups[i] = true, save = true, g.tell(S_BUY, .8f);
+        snprintf(b, sizeof b, "%d CREDITS", cfg.credits);
+        u.text(T_TITLE, x, 70, "UPGRADES", INK), u.text(T_TITLE, x + 1220, 70, b, GOLD, 1);
+        u.fit(T_TEXT, x, 146, "1 credit for every 10 points, plus 25 for an order and 100 for a rank. What you buy stays yours.", DIM, 0, 1220);
+        for (int i = 0; i < UPS + PARTS; i++) {
+            const bool gear = i >= UPS;
+            const int k = gear ? i - UPS : i;
+            const Up& U = gear ? PART[k] : UP[k];
+            int& own = gear ? cfg.parts : cfg.ups;
+            float bx = x + (i & 1) * 620, by = 200 + (i / 2) * 108 + (gear ? 34 : 0);
+            if (i == UPS) u.text(T_TEXT, x, by - 32, "WEAPON PARTS: put them on where you deploy", GOLD);
+            bool have = own >> k & 1, can = !have && cfg.credits >= U.cost;
+            u.panel(bx, by, 600, 98, SEA);
+            u.text(T_HEAD, bx + 24, by + 10, U.name, have ? FOAM : INK), u.fit(T_TEXT, bx + 24, by + 54, U.text, DIM, 0, 552);
+            snprintf(b, sizeof b, "%d", U.cost);
+            if (have) u.text(T_HEAD, bx + 576, by + 10, "YOURS", FOAM, 1);
+            else if (u.button(bx + 456, by + 8, 120, 44, b, can)) {
+                cfg.credits -= U.cost, own |= 1 << k, save = true, g.tell(S_BUY, .8f);
+                if (!gear) g.ups[k] = true;
+            }
         }
-        if (u.button(x, 830, 260, 62, "BACK")) page = from;
+        if (u.button(x, 900, 260, 62, "BACK")) page = from;
+    }
+    void record() { // everything you ever did
+        u.rect(0, 0, u.W, u.H, { .02f, .05f, .06f, .72f });
+        const float x = u.W / 2 - 610;
+        char b[96];
+        u.text(T_TITLE, x, 90, "SERVICE RECORD", INK);
+        rankBar(x, 190, 1220);
+        static const char* const N[8] = { "Kills", "Deaths", "Head shots", "Points turned", "Bases taken", "Revives", "Vehicles destroyed", "Campaigns won" };
+        u.panel(x, 256, 600, 480, SEA), u.panel(x + 620, 256, 600, 480, SEA);
+        for (int i = 0; i < 8; i++) {
+            snprintf(b, sizeof b, "%d", cfg.all[i]);
+            u.text(T_TEXT, x + 28, 276 + i * 44, N[i], INK), u.text(T_TEXT, x + 572, 276 + i * 44, b, GOLD, 1);
+        }
+        snprintf(b, sizeof b, "%d", cfg.best);
+        u.text(T_TEXT, x + 28, 628, "Most kills without dying", INK), u.text(T_TEXT, x + 572, 628, b, GOLD, 1);
+        snprintf(b, sizeof b, "%d h %02d min", cfg.minutes / 60, cfg.minutes % 60);
+        u.text(T_TEXT, x + 28, 672, "Time in the basin", INK), u.text(T_TEXT, x + 572, 672, b, GOLD, 1);
+        u.text(T_HEAD, x + 648, 272, "UNLOCKED BY RANK", GOLD);
+        float y = 326;
+        const int r = rankOf(cfg.xp);
+        for (int want = 2; want <= 8; want++) {
+            for (int j = 0; j < JOBS; j++)
+                for (int i = 0; i < 3; i++)
+                    if (PRIMRANK[j][i] == want) {
+                        const int gun = PRIM[j][i];
+                        snprintf(b, sizeof b, "%s for %s", GUN[gun].name, JOB[j]);
+                        u.text(T_TEXT, x + 700, y, b, r >= want ? INK : DIM), snprintf(b, sizeof b, "%d", want), u.text(T_TEXT, x + 648, y, b, r >= want ? FOAM : DIM), y += 38;
+                    }
+            for (int k = 0; k < CALLS; k++)
+                if (CALL[k].rank == want) snprintf(b, sizeof b, "%s", CALL[k].name), u.text(T_TEXT, x + 700, y, b, r >= want ? INK : DIM), snprintf(b, sizeof b, "%d", want), u.text(T_TEXT, x + 648, y, b, r >= want ? FOAM : DIM), y += 38;
+        }
+        if (u.button(x, 780, 260, 62, "BACK")) page = from;
     }
     void pauseScreen() {
         u.rect(0, 0, u.W, u.H, { .02f, .05f, .06f, .62f });
-        const float x = u.W / 2 - 210;
+        const float x = u.W / 2 - 500;
         float y = 270;
-        u.text(T_TITLE, u.W / 2, y - 110, "LOW WATER", INK, .5f);
+        u.text(T_TITLE, x, y - 110, "LOW WATER", INK);
+        static const char* const KEY[16][2] = { { "WASD", "move or drive" }, { "SHIFT", "run, boost" }, { "SPACE / CTRL", "jump / crouch" }, { "MOUSE", "fire, aim" }, { "R", "reload" }, { "1 2 3", "weapons" }, { "F", "class ability" }, { "G", "grenade" }, { "V", "rifle butt" }, { "E", "get in or out" }, { "Q", "send the fireteam" }, { "4", "artillery" }, { "5", "scan" }, { "6", "supply pod" }, { "M / TAB", "map / scores" }, { "F11 / F12", "fullscreen / picture" } };
+        u.panel(x + 470, y, 530, 558, SEA);
+        for (int i = 0; i < 16; i++) u.text(T_TEXT, x + 498, y + 16 + i * 33, KEY[i][0], GOLD), u.text(T_TEXT, x + 700, y + 16 + i * 33, KEY[i][1], INK);
         if (u.button(x, y, 420, 66, "BACK TO THE WAR")) paused = false;
         y += 82;
-        if (alive() && u.button(x, y, 420, 66, "CHANGE TRADE")) paused = false, g.die(g.me, -1, -1, false), g.respawn = 3;
+        if (alive() && u.button(x, y, 420, 66, "REDEPLOY")) paused = false, g.die(g.me, -1, -1, false), g.respawn = 3;
+        y += 82;
+        if (u.button(x, y, 420, 66, "SERVICE RECORD")) from = PG_PLAY, page = PG_RECORD;
         y += 82;
         if (u.button(x, y, 420, 66, "UPGRADES")) from = PG_PLAY, page = PG_UPGRADES;
         y += 82;
@@ -804,7 +1033,7 @@ struct App {
         if (fabsf(letters.made - u.s) > .001f) letters.make(u.s), R->setTex(R->font, Letters::SW, Letters::SH, VK_FORMAT_R8_UNORM, letters.pix.data(), 1);
         u.mx = k.cx / u.s, u.my = k.cy / u.s, u.click = k.mbHit[0], u.heard = u.over = false;
         if (k.hit[VK_ESCAPE]) {
-            if (page == PG_SETTINGS || page == PG_UPGRADES) page = from;
+            if (page == PG_SETTINGS || page == PG_UPGRADES || page == PG_RECORD) page = from;
             else if (page == PG_PLAY && mapOpen) mapOpen = false;
             else if (page == PG_PLAY) paused = !paused;
         }
@@ -823,12 +1052,13 @@ struct App {
             acc = tmin(acc + dt, .10f);
             while (acc >= DT) {
                 g.step(my), acc -= DT, ticks++;
-                my.reload = my.power = my.nade = tapFire = tapJump = false, my.slot = -1;
+                my.reload = my.power = my.nade = my.knife = tapFire = tapJump = false, my.slot = -1;
             }
         }
         if (playing) {
             bank();
-            if (g.winner >= 0 && g.over > 15.9f) save = true;
+            if (g.winner >= 0 && g.over > 19.9f) save = true;
+            if (!still && (played += dt) > 60) played -= 60, cfg.minutes++, save = true;
         }
         const double c1 = clockMs();
         const float a = still ? 1 : clampf(acc / DT, 0, 1);
@@ -841,12 +1071,13 @@ struct App {
         crowd(a, first ? g.me : -1);
         st.war(g, a, first ? g.me : -1);
         if (first) held.draw(st, g, g.f[g.me], dt, wrapAngle(yaw - y0), pitch - p0);
-        f.view.hurt = playing && alive() ? tmin(1.0f, g.hurt + (g.f[g.me].hp < 35 && g.f[g.me].ride < 0 ? .35f : 0)) : 0;
+        f.view.hurt = playing && alive() ? .7f * tmin(1.0f, g.hurt + (g.f[g.me].hp < 35 && g.f[g.me].ride < 0 ? .35f : 0)) : 0;
         const double c2 = clockMs();
         tintMap();
         if (page == PG_TITLE) titleScreen();
         else if (page == PG_SETTINGS) settings(k);
         else if (page == PG_UPGRADES) upgrades();
+        else if (page == PG_RECORD) record();
         else if (paused) pauseScreen();
         else if (deploying()) deployScreen();
         else if (mapOpen) {
@@ -854,8 +1085,9 @@ struct App {
             int keep = pick;
             drawMap(u.W / 2 - 470, 70, 940, true), pick = keep;
         } else {
-            hud();
+            if (g.winner < 0) hud();
             if (k.down[VK_TAB]) scores();
+            else if (g.winner >= 0) campaignEnd();
         }
         if (page == PG_PLAY && deploying() && k.hit[VK_RETURN] && !paused) deploy();
         if (u.heard) g.tell(S_CLICK, .5f);

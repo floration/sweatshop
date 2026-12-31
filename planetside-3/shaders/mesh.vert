@@ -12,7 +12,7 @@ layout(location = 2) in vec4 col;
 layout(location = 0) out vec3 oP;
 layout(location = 1) out vec3 oN;
 layout(location = 2) out vec4 oC; // w: material
-layout(location = 3) out vec2 oM;
+layout(location = 3) out vec3 oM;
 layout(location = 4) out vec3 oL;
 void main() {
     Inst i = inst[gl_InstanceIndex];
@@ -22,6 +22,6 @@ void main() {
     oP = p;
     oL = pos;
     oC = vec4(col.a > .5 ? col.rgb : col.rgb * unpackUnorm4x8(i.tint).rgb, nrm.w);
-    oM = unpackUnorm2x16(i.misc);
+    oM = vec3(unpackUnorm2x16(i.misc), abs(col.a - .5) < .35 ? 1. : 0.);
     gl_Position = g.vp * vec4(p, 1);
 }

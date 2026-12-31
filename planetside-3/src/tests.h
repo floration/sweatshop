@@ -137,24 +137,49 @@ static int testModels() {
             }
         });
     }
-    for (int k = 0; k < CRAFTS; k++) {
+    for (int k = 0; k < CRAFTS; k++)
+        for (int side = 0; side < 2; side++) {
+            char n[32];
+            snprintf(n, sizeof n, "vehicle%d_%d", k, side);
+            studio(n, V(0, k == C_SHIP ? 0 : 1.4f, 0), k == C_BUGGY ? 8.5f : 13, side ? .65f : PI + .7f, -.24f, [&](Stage& s) {
+                Machine m;
+                m.kind = k, m.crew = k % 3, m.alive = true, m.tyaw = side ? 0 : .3f, m.steer = side ? 0 : .3f, m.ramp = (float)side, m.age = 1;
+                s.machine(m, V(0, 0, 0), 0);
+            });
+        }
+    for (int v = 0; v < 2; v++) studio(v ? "guns1" : "guns0", V(0, 0, .15f), 2.0f, v ? PI / 2 - .3f : -PI / 2 + .3f, -.12f, [&](Stage& s) {
+        for (int k = M_G_RIFLE0; k <= M_G_TOOL; k++) {
+            const int i = k - M_G_RIFLE0;
+            const Xf x = aimXf(V(0, .38f - (i / 3) * .25f, (i % 3 - 1) * 1.0f * (v ? -1 : 1)), 0);
+            s.put(k, x, paintCol(i % 3));
+            if (railed(k)) s.put(k == M_G_DMR ? M_A_SCOPE : M_A_DOT, mul(x, aimXf(V(0, RAIL, .040f), 0)), paintCol(i % 3));
+        }
+    });
+    for (int v = 0; v < 4; v++) { // the gloves on a weapon as you see them, from both sides, from your eye and from below
+        static const float YAW[4] = { PI / 2, -PI / 2, .25f, PI - .5f }, PIT[4] = { -.1f, -.1f, -.55f, .5f };
         char n[32];
-        snprintf(n, sizeof n, "machine%d", k);
-        studio(n, V(0, k == C_RAY ? 0 : 1.7f, 0), 15, PI + .7f, -.28f, [&](Stage& s) {
-            Machine m;
-            m.kind = k, m.crew = k % 3, m.alive = true, m.tyaw = .3f;
-            s.machine(m, V(0, 0, 0), 0);
+        snprintf(n, sizeof n, "hands%d", v);
+        studio(n, V(0, 0, .12f), .66f, YAW[v], PIT[v], [&](Stage& s) {
+            Xf x = aimXf(V(0, 0, 0), 0);
+            s.put(M_G_RIFLE1, x, paintCol(1)), s.put(M_HANDR, x, paintCol(1)), s.put(M_HANDL, aimXf(FOREGRIP + V(0, .010f, 0), 0), paintCol(1)), s.put(M_A_DOT, aimXf(V(0, RAIL, .040f), 0), paintCol(1));
         });
     }
-    studio("guns", V(0, 0, 0), 1.45f, -PI / 2 + .25f, -.15f, [&](Stage& s) {
-        for (int k = M_G_RIFLE; k <= M_G_TOOL; k++) s.put(k, aimXf(V(0, .42f - ((k - M_G_RIFLE) / 2) * .27f, ((k - M_G_RIFLE) & 1 ? .1f : -.75f)), 0), paintCol(k % 3));
-    });
-    for (int v = 0; v < 2; v++) studio(v ? "hands1" : "hands0", V(0, 0, .12f), .62f, v ? -PI / 2 : PI / 2, -.1f, [&](Stage& s) {
-        Xf x = aimXf(V(0, 0, 0), 0);
-        s.put(M_G_RIFLE, x, paintCol(1)), s.put(M_HANDR, x, paintCol(1)), s.put(M_HANDL, aimXf(FOREGRIP + V(0, .010f, 0), 0), paintCol(1));
-    });
+    for (int v = 0; v < 6; v++) { // a soldier's upper half close by, each with another weapon, seen from left and right
+        char n[32];
+        snprintf(n, sizeof n, "grip%d", v);
+        studio(n, V(0, 1.42f, .2f), 1.75f, (v & 1 ? 1 : -1) * (PI / 2 + .35f), -.05f, [&](Stage& s) {
+            static Game g;
+            Fighter q;
+            q.crew = v / 2, q.job = v / 2 == 0 ? J_HEAVY : v / 2 == 1 ? J_MEDIC : J_JUMP, q.alive = true, q.slot = v / 2 == 1 ? 1 : 0, q.primary = v / 2 == 2 ? 1 : 0;
+            s.fighter(q, V(0, 0, 0), 0, GUN[g.gunOf(q, q.slot)].mesh, 0);
+        });
+    }
     studio("props", V(0, 3, 0), 42, PI + .3f, -.15f, [&](Stage& s) {
-        for (int k = 0; k < P_KINDS; k++) s.put(M_PROP0 + k, aimXf(V((k - 3.5f) * 5.2f, 0, k == P_RIBS ? -8 : 0), k == P_RIBS ? .6f : 0), NOBODY, k == P_CORAL0 ? .6f : 1);
+        for (int k = 0; k < P_KINDS; k++) s.put(M_PROP0 + k, aimXf(V((k - 3.5f) * 5.2f, 0, 0), .4f), NOBODY, 1);
+    });
+    studio("small", V(0, 1.4f, 0), 13, PI + .3f, -.15f, [&](Stage& s) {
+        s.put(M_POINT, aimXf(V(-3.5f, 0, 0), 0), paintCol(0)), s.put(M_POD, aimXf(V(0, 0, 0), .4f), paintCol(1));
+        s.put(M_SENTRY, aimXf(V(3, 0, 0), 0), paintCol(2)), s.put(M_SENTRYGUN, aimXf(V(3, .75f, 0), .3f), paintCol(2));
     });
     LOG("models done, %d validation errors", g_validationErrors);
     return g_validationErrors ? 4 : 0;
@@ -173,8 +198,10 @@ static int testShots(int part) {
         run(2, nop), L.snap("title");
         a.page = PG_UPGRADES, run(.1f, nop), L.snap("upgrades");
         a.page = PG_SETTINGS, run(.1f, nop), L.snap("settings");
+        a.cfg.xp = 5200, a.page = PG_RECORD, run(.1f, nop), L.snap("record");
         a.play(1), run(1.5f, nop), L.snap("deploy");
-        a.deploy(), run(1, nop);
+        a.deploy(), run(4, nop);
+        a.g.winner = 1, a.g.over = 14, run(.1f, nop), L.snap("end"), a.g.winner = -1;
         a.paused = true, run(.1f, nop), L.snap("pause"), a.paused = false;
         a.mapOpen = true, run(.1f, nop), L.snap("map"), a.mapOpen = false;
         k.down[VK_TAB] = true, run(.1f, nop), L.snap("scores");
@@ -207,21 +234,39 @@ static int testShots(int part) {
             L.snap(n);
             k.mb[0] = k.mb[1] = false;
         }
+        // your fireteam on the march, a scan, a supply pod and a shelling; then the sights and barrels
+        a.cfg.taught = 5, a.job = J_MEDIC, a.g.xp = 30000, a.g.supply = 750;
+        a.g.die(a.g.me, -1, -1, false), a.g.respawn = 0, a.pick = -1, run(.1f, nop), a.deploy();
+        Fighter& q = a.g.f[a.g.me];
+        a.yaw = aimYaw(a.w->site[a.g.aim_[q.crew][0]].p - q.p), k.down['W'] = true;
+        const vec3 from = q.p;
+        run(9, [&](int i) { q.hp = 100, k.down[VK_SPACE] = i % 40 < 3; if (i % 12 == 0) a.yaw = aimYaw(a.w->toward(q.p, a.w->site[a.g.aim_[q.crew][0]].beacon0) - q.p); });
+        k.down['W'] = false, L.snap("team0");
+        a.yaw += PI, run(.4f, nop), L.snap("team1"), a.yaw -= PI;
+        int with = 0;
+        for (int i = 1; i <= MATES; i++) with += a.g.f[a.g.me + i].alive && flat(a.g.f[a.g.me + i].p - q.p) < 40;
+        LOG("fireteam: %d of %d still with you after 9 s and %.0f m", with, MATES, flat(q.p - from));
+        a.pitch = -.12f, a.g.call(B_POD), a.g.callWait = 0, run(3, [&](int) { q.hp = 100; }), L.snap("pod");
+        a.g.scan = 20, a.pitch = 0, a.g.point(), run(3, [&](int) { q.hp = 100; }), L.snap("order");
+        for (int j = 0; j < 4; j++) {
+            a.g.sight = j == 1, a.g.barrel = j ? j + 1 : 0, k.mb[1] = j == 1, run(.6f, [&](int) { q.hp = 100; });
+            char n[32];
+            snprintf(n, sizeof n, "parts%d", j);
+            L.snap(n), k.mb[1] = false;
+        }
     } else if (part == 2) { // machines
         a.play(0);
         run(15, nop);
         for (int j = 0; j < CRAFTS; j++) {
-            a.g.brine = 750, a.g.respawn = 0;
+            a.g.supply = 750, a.g.respawn = 0;
             if (a.alive()) a.g.die(a.g.me, -1, -1, false), a.g.respawn = 0;
-            for (Machine& m : a.g.m)
-                if (m.alive && m.driver < 0) m.alive = false;
             a.pick = -1, run(.1f, nop), a.ride = j, a.deploy();
             Fighter& q = a.g.f[a.g.me];
             if (q.ride < 0) { LOG("machine %d: NOT BUILT", j); continue; }
             vec3 from = q.p;
             a.yaw = aimYaw(a.w->site[a.g.aim_[0][0]].p - q.p);
-            k.down['W'] = true, k.down[VK_SPACE] = j == C_RAY;
-            run(4, [&](int i) { if (q.ride >= 0) a.g.m[q.ride].hp = CRAFT[j].hp; if (i > 100) k.down[VK_SPACE] = false; if (j == C_RAY) a.pitch = -.08f; });
+            k.down['W'] = true, k.down[VK_SPACE] = j == C_SHIP;
+            run(4, [&](int i) { if (q.ride >= 0) a.g.m[q.ride].hp = CRAFT[j].hp; if (i > 100) k.down[VK_SPACE] = false; if (j == C_SHIP) a.pitch = -.08f; });
             LOG("machine %d went %.0f m in 4 s", j, flat(q.p - from));
             k.mb[0] = true, run(.3f, nop);
             char n[32];

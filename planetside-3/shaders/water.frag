@@ -17,7 +17,7 @@ void main() {
     vec3 rf = reflect(-v, n);
     rf.y = abs(rf.y);
     float deep = smoothstep(.0, .75, C.a);
-    vec3 body = mix(vec3(.16, .60, .55), vec3(.01, .16, .23), deep) * (.55 + .55 * sk);
+    vec3 body = mix(vec3(.12, .26, .24), vec3(.015, .075, .10), deep) * (.55 + .55 * sk);
     vec3 c = mix(body, skyBase(rf), fr) + g.sunCol.rgb * pow(max(dot(n, normalize(v + g.sun.xyz)), 0.), 400.) * 6. * sk;
     float al = mix(.35, .94, deep);
     al = max(al, fr);
