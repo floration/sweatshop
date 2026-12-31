@@ -256,6 +256,7 @@ How well each predicted the feeling (1 perfect, 0 useless, below 0 backward): st
 
 - **Everything is too easy for this player.** Nothing got more than 3, and the job rated hardest of all 102 got 0. This matters more than the order.
 - **The player never spent more than 100 steps in total on a level**, wrong tries included, even with a mechanic they had never seen. For *In two trips* our stand-in went through 21,237 set-ups. It doesn't play anything like a person.
+- **The player's proposal for a better measure: total steps taken divided by the fewest possible.** That takes the walking out of it, so long and short jobs can be compared. Two weak spots: on very short jobs one wrong try already looks big, and someone who thinks first and moves later looks as if it was easy. Not tried yet.
 - **The rating pointed the wrong way.** Steps didn't predict anything either.
 - **All five saw and welder jobs got 0 or 1**, the others 2 or 3. Possibly the machine on the board gives the answer away. **[ours]**
 - **The test had a flaw:** those five came last, so practice could explain the low numbers just as well.
