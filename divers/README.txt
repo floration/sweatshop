@@ -7,23 +7,23 @@ dithered 15-bit colour, 240 lines blown up with big square pixels.
 Step off a cliff. The rock drops 200 m straight down, then the mountain slopes out, flatter and flatter, until it
 glides 1.5 to 1. Track away from the wall, fly down one of the paths cut through the forest or go looking for hidden rings, get
 clear of the trees, pull, fly your canopy through the gates and flare onto the target. The first mountain is a
-short one of 1850 m, the other eight are 4300 to 7000 m high. Each has eight hidden rings:
+short one of 2250 m, the other eight are 4700 to 7000 m high. All but the last end with a 400 m cliff: that is the room to open the canopy in. Each has eight hidden rings:
 
-  1 PATCHWORK VALLEY   1850 m, pines over the farms, wide paths, light wind
-  2 RED WALL           4300 m, an autumn forest under red rock at golden hour
-  3 GULL FJORD         4700 m, land on the shore; too far and you swim
-  4 WHITE WALL         5100 m, snow on the pines, narrow paths, strong wind
-  5 NEON DUSK          5600 m, lanterns in the trees, the city below
-  6 BASE CLIFF         6000 m, no gates, a whole mountain range: snow and dwarf pines, green spruce and
+  1 PATCHWORK VALLEY   2250 m, pines over the farms, wide paths, light wind
+  2 RED WALL           4700 m, an autumn forest under red rock at golden hour
+  3 GULL FJORD         5100 m, land on the shore; too far and you swim
+  4 WHITE WALL         5500 m, snow on the pines, narrow paths, strong wind
+  5 NEON DUSK          6000 m, lanterns in the trees, the city below
+  6 BASE CLIFF         6400 m, no gates, a whole mountain range: snow and dwarf pines, green spruce and
                        golden larch, red autumn with birches, then broad trees over the valley. Rocks and peaks stick
                        into the paths, cliff bands drop away under you, and some plateaus are flatter than you can
                        glide, so save height before them (the guide does). In the open woods the trees stand far enough
                        apart to fly between them. About 100 seconds of freefall, points for staying close to the ground
-  7 LONG SHELF         6500 m, no gates, and much flatter. Over and over: a cliff drops away, then a shelf that is
+  7 LONG SHELF         6900 m, no gates, and much flatter. Over and over: a cliff drops away, then a shelf that is
                        flatter than you can glide closes in under you and you have to make it over its edge, then a long
                        run almost exactly as steep as your best track. Ravines beside the paths are the other way
                        through a shelf. About 130 seconds of freefall
-  8 WHITEOUT           6200 m in deep winter, no gates. Snow is falling and streaks past you as you get fast, and the fog gets
+  8 WHITEOUT           6600 m in deep winter, no gates. Snow is falling and streaks past you as you get fast, and the fog gets
                        thicker the deeper you go, all the way down into the valley. About 110 seconds of freefall
   9 PLUMB LINE         7000 m of sheer granite straight down into a fjord, no gates, made for tricks: over two minutes of
                        freefall. A waterfall comes down on the left. Below the edge is a small meadow with the target; a
@@ -141,36 +141,60 @@ THE BALANCING ACT
   PATH STYLE in the options: NORMAL keeps a margin, AGGRESSIVE takes you lower over the ground and along the cliffs.
   Under 32 m over the ground every second is worth points. Trees and ground end the jump.
   A full track glides about 1.1 at best in the slick, less than the 1.5 the slope ends on: you can't stay ahead of it forever.
-  Near the end of the path fly flat to get clear, then pull (Space), so that it opens ideally 55 to 140 m over the ground. Above 62 m/s
-  (223 km/h) the canopy slams open: line twists, no steering for a few seconds, and a penalty.
+  Near the end of the path fly flat to get clear, then pull (Space). The canopy takes 4 to 6.5 seconds and 120 to 190 m to open, so pull between 230 and 450 m over
+  the ground: past the edge of the last cliff there is room for it. Above 62 m/s (223 km/h) it slams open: line twists, no steering for a few seconds, and a penalty.
   GETTING THE HANDLE: Space doesn't open the canopy right away, he has to reach back and find the handle. Three lines cross the circle one after
   the other, from any side and at any angle. Stop each one while it touches the green target (Space or a click). Miss one and he lets go and
   reaches again with three new lines. Out of a full track the lines are faster and the target is smaller. Every miss and every second makes him
   shakier, until he tumbles, and a canopy that opens then has line twists. A good one takes a good second and 40 to 75 m, so start early.
-  Under canopy, fly through the pink gates, then land on the target. Hold Space to flare about
-  5 m off the ground: too early and you balloon and drop, too late and you hit hard. Full brakes
-  (S) is a safe but slower landing.
+  Under canopy, fly through the pink gates, then land on the target. They zigzag down, so you have to turn back between them. Hold Space
+  to flare 3 to 4 m off the ground (higher with a small canopy): too early and it stalls and drops you, too late and you hit hard.
+  SKIP THE LANDING: under the open canopy press Enter, or pick it in the pause menu, and he stands on the target. LANDING in the options (F1) set to
+  AUTOMATIC always does it. It pays nothing for gates you haven't flown, the landing, the accuracy or the time, and doesn't count for landing goals.
   The smoke and the windsock at the target show the wind. Coming in under par time earns a bonus.
   Medals: BRONZE, SILVER, GOLD and ACE. Best scores are saved.
+
+
+THE CANOPY
+----------
+  Nine sizes, 97 to 260 square feet, picked on the edge with Q / E or the wheel (or in the options, F1). The same man hangs under each, 85 kg with
+  his gear, so a big one is slow and lazy and a small one is fast and snappy:
+                                    260        170        97
+    opens in                        6.4 s      5.1 s      4.0 s
+    and loses                       187 m      173 m      157 m
+    hands off, m/s                  11         14         18
+    glide, hands off                3.2        3.0        2.6
+    all the way around, one toggle  10 s       7.5 s      4.9 s
+  A / D               pulls that toggle all the way down: a deep, banked turn that costs height
+  Shift + A / D       pulls it carefully: a wide, flat turn
+  W                   both front risers a little, with Shift all the way: a dive, faster and steeper
+  Shift + W + A / D   one front riser: a quick turn straight into a dive. Let go and it swoops out by itself. The faster it goes the less he can hold
+  S                   brakes: slower. With A / D he turns from there
+  Shift + S (+ A / D) the rear risers (or one): flatter turns that keep the height
+  Space               both toggles all the way: the flare. Held for about six seconds the wing falls behind him and stalls; let go and it flies again
+  F3 shows what the wing is doing. Nothing sets its speed or how fast it turns (src\canopy.h): eight panels across the span each meet the air on their own, with
+  the toggle and risers they hang on, and a man swings on lines under them. The opening is the slider: the cloth fills by the meters of air it goes
+  through, slowly at first and all at once at the end. It is drawn with plain boxes until it flies the way it should.
 
 
 CONTROLS
 --------
   Left click               on the edge: jump, then once for each line. In freefall: from the box into the track, and back
   Mouse                    on the edge: the camera, all around him. While tracking or diving: up / down pitches, left / right turns the heading
-  Q / E                    roll (freefall): tap to carve, hold to go over and tumble, let go to recover
-  A / D or Left / Right    turn him (on the edge) / spin (freefall) / steer (canopy)
-  W or Up                  dive (freefall) / front risers: dive the wing (canopy). With the track: a steep 45 degree track
-  S or Down                spread out and slow down (freefall) / brakes (canopy)
+  Q / E                    on the edge: canopy size (or the wheel). Roll (freefall): tap to carve, hold to go over and tumble, let go to recover
+  A / D or Left / Right    turn him (on the edge) / spin (freefall) / that toggle down deep, with Shift carefully (canopy)
+  W or Up                  dive (freefall) / front risers, with Shift all the way (canopy). With the track: a steep 45 degree track
+  S or Down                spread out and slow down (freefall) / brakes, with Shift the rear risers (canopy)
   Right mouse or Shift     hold to tuck. With W / S a flip, with A / D or Q / E a roll. Let go to open up and stop
   F or wheel button        over onto his back, and back again. A click also takes him home, into the track
   Z / C or side buttons    dodge left / right
   1 / 2                    on the edge: slick / tracking suit
   Space                    reach for the handle, stop each line, and (hold) flare for landing. On the edge the same as a click. After a jump: again
   F1                       options, also in the middle of a jump (it pauses): flight path indicator on / off, path style normal /
-                           aggressive, 1 to 3 paths shown, drone cam, physics display, mouse speed, volume, key hints. F1 again goes back
-  F3                       show the physics: speeds, forces, body angles, wind
+                           aggressive, 1 to 3 paths shown, canopy size, landing by hand or automatic, drone cam, physics display, mouse speed, volume, key hints. F1 again goes back
+  F3                       show the physics: speeds, forces, body angles, wind, and what the canopy is doing
   Esc or P                 pause menu (resume, restart jump, settings, level overview)
+  Enter                    under the open canopy: skip the landing
   R                        retry the zone, after landing or on the results screen
   F11 or Alt+Enter         fullscreen
   Gamepad (XInput)         left stick spin / dive / slow, RT the same as a click, LT slow down, right stick pitch and heading,
@@ -304,4 +328,4 @@ diver with Blender (not needed to build).
 The next build.bat packs obj\pack.raw into src\sprites.bin (tools\sprpack.cpp, format in src\sprcodec.h), and that goes into the exe.
 
 Source: src\main.cpp (window, input, loop), game.h (the jump, scoring, HUD, menus, bot, sprite viewer), physics.h (freefall numbers), body.h (the falling body), poses.h (his positions and the ways between them),
-sprites.h (picks and draws the clay diver's views), sprites_box.inc and sprites.bin (the views themselves), aerotests.h (the self test of the aerials), splat.h (hitting the ground: the crater and what flies), splattests.h (its self test), tumble.h (bouncing down the mountain), tumbletests.h (its self test: the word tumble in obj\autotest), turntests.h (self test of the camera's swing after the jump: put the word turn in obj\autotest), dronetests.h (the drone and the helmet camera: drone, fish), ringtests.h (the rings and the gates: ring, ringpick24, ringseed2, gate), pull.inc (getting the handle), stunttests.h (trick goals, bad exits, dodge, handle: stunt, stuntk picks a RED WALL where both trick goal parts can be done), world.h (the nine mountains, their paths and forests, and nightOf, what night does to them), sheer.inc (PLUMB LINE), sheertests.h (the words sheer and night), route.h (finds the flight paths the indicator shows), render.h (Vulkan), mesh.h, ui.h, font.h, type.h and fonts.inc (the fonts), fonttests.h (their self test: the word font in obj\autotest), career.h (the goals), careertests.h (their self test and the sound's: the word career, and load for the loading in the background), audio.h (keeps 70 ms of sound ready, more if that ever gets tight; divers.log says at the end if it ran dry).
+sprites.h (picks and draws the clay diver's views), sprites_box.inc and sprites.bin (the views themselves), aerotests.h (the self test of the aerials), splat.h (hitting the ground: the crater and what flies), splattests.h (its self test), tumble.h (bouncing down the mountain), tumbletests.h (its self test: the word tumble in obj\autotest), turntests.h (self test of the camera's swing after the jump: put the word turn in obj\autotest), dronetests.h (the drone and the helmet camera: drone, fish), ringtests.h (the rings and the gates: ring, ringpick24, ringseed2, gate), pull.inc (getting the handle), canopy.h (how the canopy flies), fly.inc (his hands, the gates, the landing and the bot under it), canopytests.h (the words canopyb for the numbers, canopyn for flights in every zone and size, canopyp for pictures), stunttests.h (trick goals, bad exits, dodge, handle: stunt, stuntk picks a RED WALL where both trick goal parts can be done), world.h (the nine mountains, their paths and forests, and nightOf, what night does to them), sheer.inc (PLUMB LINE), sheertests.h (the words sheer and night), route.h (finds the flight paths the indicator shows), render.h (Vulkan), mesh.h, ui.h, font.h, type.h and fonts.inc (the fonts), fonttests.h (their self test: the word font in obj\autotest), career.h (the goals), careertests.h (their self test and the sound's: the word career, and load for the loading in the background), audio.h (keeps 70 ms of sound ready, more if that ever gets tight; divers.log says at the end if it ran dry).
