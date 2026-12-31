@@ -27,9 +27,9 @@
     // ------------------------------------------------------------------ on display
     int shownIn(int w) const { int n = 0; for (int i : HALL[w]) n += onShow(i); return n; }
     int displayed() const { int n = 0; for (int w = 0; w < WINGS; w++) n += shownIn(w); return n; }
-    int newFor(int w) const { int n = 0; for (size_t k = 0; k < bag.size(); k++) n += wingOf(bag[k]) == w && !onShow(bag[k]) && std::find(bag.begin(), bag.begin() + k, bag[k]) == bag.begin() + k; return n; }      // things in the bag this wing does not have yet
+    int newFor(int w) const { int n = 0; for (size_t k = 0; k < bag.size(); k++) n += bag[k] != CRUST && wingOf(bag[k]) == w && !onShow(bag[k]) && std::find(bag.begin(), bag.begin() + k, bag[k]) == bag.begin() + k; return n; }      // things in the bag this wing does not have yet
     int putIn(int w) {      // all of them at once. The first piece of an empty wing gets the pedestal
-        if (w < 0 || w >= WINGS || !isOpen[w]) return 0; int n = 0; for (size_t k = 0; k < bag.size();) { const int it = bag[k]; if (wingOf(it) != w || onShow(it)) { k++; continue; } bag.erase(bag.begin() + k); if (piece[w] < 0) piece[w] = it; else inCase[it] = 1; n++; } if (!n) return 0; play(S_PLACE); if (n > 1) play(S_FOUND, 0.5f); char b[90]; const int all = shownIn(w); snprintf(b, sizeof b, n == 1 ? "On display. %s: %d of %d" : "All on display. %s: %d of %d", WING[w].name, all, (int)HALL[w].size()); toast(b, IC_MUSEUM);
+        if (w < 0 || w >= WINGS || !isOpen[w]) return 0; int n = 0; for (size_t k = 0; k < bag.size();) { const int it = bag[k]; if (wingOf(it) != w || onShow(it) || it == CRUST) { k++; continue; } bag.erase(bag.begin() + k); if (piece[w] < 0) piece[w] = it; else inCase[it] = 1; n++; } if (!n) return 0; play(S_PLACE); if (n > 1) play(S_FOUND, 0.5f); char b[90]; const int all = shownIn(w); snprintf(b, sizeof b, n == 1 ? "On display. %s: %d of %d" : "All on display. %s: %d of %d", WING[w].name, all, (int)HALL[w].size()); toast(b, IC_MUSEUM);
         if (shownCount() == WINGS && !done) { done = true; menu = M_DONE; play(S_NEW); } rate(); save(); return n;
     }
     bool takeOut(int it) { if (!inCase[it]) return false; if (full()) { toast("Your bag is full. Sell or display something"); play(S_NO); return false; } inCase[it] = 0; bag.push_back(it); play(S_PICK); return true; }

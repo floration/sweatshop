@@ -7,11 +7,11 @@ static constexpr float PAL_JUMP = 0.75f; static constexpr int PALS = 4 /* so man
 void palsReset() { pals.clear(); palGone.assign(track().perches.size(), 0); if (slFish[0] < 0) { static const char* const F[4] = { "shark", "jellyfish", "turtle", "reeffish" }; for (int k = 0; k < 4; k++) for (int i = ITEMS; i < KN; i++) if (isIt(i, F[k])) { slFish[k] = i; break; } } }
 static int actorOf(int slide, int n) { static const int A[SLIDES] = { AC_BEAVER, AC_FROG, AC_PENGUIN, AC_MUMMY, AC_IMP, AC_CRAB, AC_MONKEY }; return slide == SL_JUNGLE && n % 3 == 1 ? AC_TOUCAN : A[slide]; }
 // from s on, how much plain course there is: no hole, no loop and wide enough for two
-float plainAhead(float s) const { const SlideTrack& T = track(); float a = s; for (; a < s + 60 && a < T.goal - 12; a += 2) { const SlPoint& q = T.at(0, (int)(a / SL_STEP)); if (q.gap || q.rail || q.hw < 1.75f) break; } return a - s; }
+float plainAhead(float s) const { const SlideTrack& T = track(); float a = s; for (; a < s + 60 && a < T.goal - 12; a += 2) { const SlPoint& q = T.at(0, (int)(a / SL_STEP)); if (q.gap || q.rail || q.hw < 1.75f) break; bool hole = false; for (auto& E : T.events) hole = hole || (E.kind == TRAP_BREAK && a > E.s - 1 && a < E.s1 + 1); if (hole) break; } return a - s; }
 void updatePals(float dt) {
     const SlideTrack& T = track(); if (palGone.size() != T.perches.size()) palsReset(); const int kind = actorOf(slAt, 0); const bool jumps = kind == AC_PENGUIN || kind == AC_FROG; const float sp = len(sl.v);
     if (jumps && slWait <= 0 && !sl.done && !slOut) for (int i = 0; i < (int)T.perches.size() && (int)pals.size() < PALS; i++) {
-        const SlPerch& h = T.perches[i]; if (palGone[i] || !h.side) continue; const float d = h.s - sl.s; if (d < 9 || d > 12 + sp * 1.0f || (kind == AC_FROG && h.n % 2) || h.p.y < T.point(h.s).c.y - 1.5f || plainAhead(h.s) < 34) continue;
+        const SlPerch& h = T.perches[i]; if (palGone[i] || !h.side || throwsFrom(i) >= 0) continue; const float d = h.s - sl.s; if (d < 9 || d > 12 + sp * 1.0f || (kind == AC_FROG && h.n % 2) || h.p.y < T.point(h.s).c.y - 1.5f || plainAhead(h.s) < 34) continue;
         palGone[i] = 1; SlPal q; q.perch = i; q.s = h.s; q.u = h.side; q.phase = h.n * 1.7f; q.p = h.p; q.v = tmax(9.0f, sp); pals.push_back(q); if (kind == AC_PENGUIN) play(S_SWING, 0.25f, 1.7f); }
     for (size_t i = 0; i < pals.size();) {
         SlPal& q = pals[i]; q.t += dt; const SlPerch& h = T.perches[q.perch]; const vec3 was = q.p; if (q.leaves) {      // over the rim and away
@@ -45,6 +45,7 @@ void drawPals(FrameDesc& f) const {
             case AC_MONKEY: a = lerpf(a, 2.35f + 0.35f * beat, wave); b = lerpf(b, 2.35f - 0.35f * beat, wave * smooth(0.3f, 0.6f, sinf(t * 0.5f + ph * 3))); fb = 0.6f * (1 - wave); hop = 0.10f * wave * fabsf(beat); break;
             case AC_TOUCAN: a = b = near_ * smooth(0.5f, 0.9f, sinf(t * 1.3f + ph)) * (1.1f + 0.5f * sinf(t * 17)); break;
             case AC_CRAB: a = lerpf(0.4f, 1.75f + 0.30f * beat, near_); b = lerpf(0.4f, 1.75f - 0.30f * beat, near_); hop = 0; B = B * mT(0.10f * sinf(t * 1.1f + ph), 0, 0); break; }
+        if (const int e = pick ? -1 : throwsFrom(i); e >= 0) { const float tt = trapT(e); if (tt < 0) { a = b = 0.10f; fa = fb = 2.80f; hop = 0.05f * fabsf(sinf(t * 4)); } else if (tt < 1.2f) { a = b = 0.10f; fa = fb = lerpf(2.80f, 0.70f, smooth(0, 0.16f, tt)); hop = 0.20f * sinf(clampf(tt / 0.3f, 0, 1) * PI); } }      // with something over its head, and then it flies
         B.t = B.t + V(0, hop, 0); drawActor(d, k, B, lk, nod, a, b, fa, fb); }
     if (!pick) for (auto& q : pals) {      // who goes ahead
         const int k = actorOf(slAt, 0); const float fly = clampf(q.t / PAL_JUMP, 0, 1), beat = sinf(t * 13 + q.phase); const SlPoint c = T.point(q.s), e = T.point(q.s + 1.0f); vec3 z = e.c - c.c, up = norm(V(0, 1, 0) + c.r * (-c.bank * 0.9f)); if (q.leaves) { z = V(q.off.x, q.vy, q.off.z); up = V(0, 1, 0); if (fabsf(norm(z).y) > 0.95f) z = z + dirOf(1); }

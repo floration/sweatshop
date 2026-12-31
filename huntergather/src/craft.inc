@@ -90,7 +90,7 @@ void startWork(int item) {
         static const float T[7][2] = { { 0, 0 }, { 0.47f, -0.20f }, { -0.30f, 0.27f }, { 0.43f, 0.20f }, { -0.45f, -0.22f }, { 0.14f, 0.29f }, { -0.50f, 0.10f } };
         for (int i = 0; i < 7; i++) { shards[i].c = mPt(B, area[i] > 0 ? mid[i] * (1 / area[i]) : V(S[i][0] * L * ax, (m.lo[1] + m.hi[1]) / 2 + S[i][1] * L * ay, 0)); shards[i].c.y = mPt(B,V(0, 0, (m.lo[2] + m.hi[2]) / 2)).y; shards[i].stuck = i == 0; shards[i].turn = 0; shards[i].off = V(0, 0, 0); if (i) { const vec3 at_ = V(roomX(1 + WINGS + R_OFFICE) + T[i][0], shards[i].c.y, -0.9f + T[i][1]); shards[i].off = at_ - shards[i].c; shards[i].turn = (0.8f + 1.5f * rnd01(r)) * (i & 1 ? 1 : -1); } }
     }
-    if (o == O_POLISH) spotsOn(item, M);
+    if (o == O_POLISH) { tableY = 0.970f; spotsOn(item, M); }
 }
 void workDone() {
     cleaned = true; cleanT = 0; const int q = workBad == 0 ? 3 : workBad <= 2 ? 2 : 0; if (q > qual[cleaning]) qual[cleaning] = q; play(q ? S_FOUND : S_NO); if (q == 3) play(S_NEW, 0.6f); rate(); save();
@@ -107,8 +107,8 @@ void letGo() {      // the shard in the hand touches the others, or not
     if (shardAt < 0) return; Shard& s = shards[shardAt]; float D, A_; glueFine(office[O_GLUE], D, A_); const float d = hypotf(s.off.x, s.off.z), a = fabsf(wrapAngle(s.turn)); shardAt = -1; if (d < D && a < A_) { s.off = V(0, 0, 0); s.turn = 0; s.stuck = 1; play(S_PLACE, 0.8f, 1.1f); } else if (d < D * 2.2f && a < A_ * 2.2f) { s.stuck = 2; workBad++; play(S_CLINK, 0.6f); toast("It dried crooked", cleaning); } else { play(S_MOVE, 0.5f); return; } for (const Shard& q : shards) if (!q.stuck) return; workDone();
 }
 void rubOver(float x, float y, float way, float speed_, float dt) {      // speed_: units a second
-    float lo, hi; rubBand(office[O_POLISH], lo, hi); if (cleaned) return; bool hit_ = false; if (speed_ > lo) for (auto& q : dirt) if (q.s > 0) { const float d = hypotf(q.x - x, q.y - y); if (d < 48) { q.s = tmax(0.0f, q.s - tmin(way, 60.0f) * 0.0090f * (1.2f - d / 48)); if (q.s < 0.05f) q.s = 0; hit_ = true; } } if (hit_ && (scrub -= way) < 0) { scrub = 110; play(S_SAND, 0.35f, rnd(1.5f, 1.9f)); }
-    (void)dt; if (dirtLeft() < 0.04f) workDone();
+    float lo, hi; rubBand(office[O_POLISH], lo, hi); if (cleaned) return; bool hit_ = false; if (speed_ > lo) for (auto& q : dirt) if (q.s > 0) { const float d = hypotf(q.x - x, q.y - y); if (d < 48) { q.s = tmax(0.0f, q.s - tmin(way, 60.0f) * 0.0090f * (1.2f - d / 48)); q.hit = 0.6f; if (q.s < 0.05f) breakOff(q); hit_ = true; } } if (hit_ && (scrub -= way) < 0) { scrub = 110; play(S_SAND, 0.35f, rnd(1.5f, 1.9f)); }
+    (void)dt; if (dirtLeft() < 0.04f) { for (auto& q : dirt) if (q.s > 0) breakOff(q); workDone(); }
 }
 void hand(const In& in) {      // the pointer, or the keys and the left stick
     const float cx = scrW / 2; if (workT < 0.15f && !in.pad && in.px >= 0) { handX = in.px - cx; handY = in.py - 360; } if (fabsf(in.mx) + fabsf(in.my) > 0.1f) { handX += in.mx * 560 * frameT; handY -= in.my * 560 * frameT; } else if (in.px >= 0 && (in.moved || in.click)) { handX = in.px - cx; handY = in.py - 360; } handX = clampf(handX, 20 - cx, cx - 20); handY = clampf(handY, -340, 340);
@@ -135,7 +135,7 @@ void gluing(const In& in) {
 }
 float grabX = 0, grabZ = 0;
 void polishing(const In& in) {
-    workT += frameT; const float cx = scrW / 2; for (auto& q : dirt) if (q.s > 0) { const float r_ = q.r * 1.8f; ui.box(cx + q.x - r_, 360 + q.y - r_, 2 * r_, 2 * r_, r_, col(0x3a4a34, 0.55f * tmin(1.0f, q.s * 1.4f)), 3); } workBar(ITEM[cleaning].name, cleaned ? 1 : clampf((1 - dirtLeft()) / 0.96f, 0, 1)); if (cleaned) { workEnd(); return; } if (workLeave()) return;
+    workT += frameT; const float cx = scrW / 2; updateFlakes(frameT); workBar(ITEM[cleaning].name, cleaned ? 1 : clampf((1 - dirtLeft()) / 0.96f, 0, 1)); if (cleaned) { workEnd(); return; } if (workLeave()) return;
     const float ox = handX, oy = handY; hand(in); if (!in.hold) armed = true; const bool down_ = in.hold && armed; const float way = hypotf(handX - ox, handY - oy); rub = damp(rub, down_ && workT > 0.2f ? way / tmax(frameT, 0.001f) : 0, 9, frameT); float lo, hi; rubBand(office[O_POLISH], lo, hi); if (down_ && way > 0.5f && workT > 0.2f) { const int n = 1 + (int)(way / 12); for (int i = 1; i <= n && !cleaned; i++) rubOver(lerpf(ox, handX, i / (float)n), lerpf(oy, handY, i / (float)n), way / n, rub, frameT); } if (cleaned) return; heat = clampf(heat + (rub > hi ? (rub / hi - 0.75f) * 1.3f : -0.55f) * frameT, 0, 1); if (heat >= 1) { heat = 0; workBad++; toast("Too fast. That is a scratch", cleaning); play(S_CRACK, 0.7f, 1.4f); }
     const float s = 120; ui.icon(IC_POLISH, cx + handX - s / 2, 360 + handY - s / 2, s); { const float bw = 420, bx = cx - bw / 2, by = 596, M_ = hi * 1.6f; ui.pill(bx - 22, by - 14, bw + 44, 52); ui.box(bx, by, bw, 24, 12, col(SOFT)); ui.box(bx + bw * lo / M_, by, bw * (hi - lo) / M_, 24, 12, col(GREENB)); const float nx_ = bx + bw * clampf(rub / M_, 0, 1); if (heat > 0.05f) ui.box(bx + bw * hi / M_, by, bw * (1 - hi / M_), 24, 12, col(REDB, heat)); ui.line(nx_, by - 5, nx_, by + 29, 5, col(INK)); } ui.over(in.pad ? "Hold A and rub with the left stick. Steady, not fast" : "Hold the left button and rub. Steady, not fast", cx, 686, 19);
 }
@@ -147,6 +147,6 @@ void officeMenu() {
     if (p >= 0) { if (canWork(p)) startWork(p); else { play(S_NO); toast(!qual[p] ? "Clean it at the workbench first" : qual[p] == 3 ? "It is perfect already" : "You need the tool for it", p); } }
 }
 void workScene(std::vector<DrawCmd>& d) const {
-    const Mat M = onTable(cleaning); const float shine = cleaned ? 0.10f * smooth(1.2f, 0.0f, cleanT) : 0.0f; if (menu != M_GLUE) { d.push_back({ rModel[cleaning], M, shine, 0, 0, 0 }); const float R = longest(mRock) / 2; for (int i = 0; i < (int)chunks.size() && menu == M_CHISEL; i++) { const Chunk& c = chunks[i]; d.push_back({ mRock, mT(c.p) * mY(c.turn) * mX(c.turn * 0.7f) * mS(c.r / R) * mT(-P->models[mRock].c[0], -P->models[mRock].c[1], -P->models[mRock].c[2]), i == chunkAt ? 0.10f : 0, 0, 0, 0 }); } return; }
+    const Mat M = onTable(cleaning); const float shine = cleaned ? 0.10f * smooth(1.2f, 0.0f, cleanT) : 0.0f; if (menu == M_POLISH) drawCrust(d); if (menu != M_GLUE) { d.push_back({ rModel[cleaning], M, shine, 0, 0, 0 }); const float R = longest(mRock) / 2; for (int i = 0; i < (int)chunks.size() && menu == M_CHISEL; i++) { const Chunk& c = chunks[i]; d.push_back({ mRock, mT(c.p) * mY(c.turn) * mX(c.turn * 0.7f) * mS(c.r / R) * mT(-P->models[mRock].c[0], -P->models[mRock].c[1], -P->models[mRock].c[2]), i == chunkAt ? 0.10f : 0, 0, 0, 0 }); } return; }
     const Model& m = P->models[iModel[cleaning]]; const float L = longest(iModel[cleaning]), mid = (m.lo[1] + m.hi[1]) / 2 / L, seam = cleaned ? smooth(1.0f, 0.2f, cleanT) * 1.0f : 1.0f; float ax, ay; shardShape(cleaning, ax, ay); if (cleaned && !workBad && cleanT > 1) { d.push_back({ rModel[cleaning], M, 0, 0, 0, 0 }); return; } const Mat B = stretched(M, cleaning); for (int i = 0; i < 7; i++) { const Shard& s = shards[i]; d.push_back({ rModel[cleaning], mT(s.off + V(0, i == shardAt ? 0.02f : 0.0f, 0)) * mT(s.c) * mY(s.turn) * mT(s.c * -1) * B, seam, floorf(ax * 100 + 0.5f) + ay, mid, 100.0f + i }); }
 }

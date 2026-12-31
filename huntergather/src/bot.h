@@ -77,8 +77,11 @@ struct Bot {
     int sellable() const { int s = 0; for (int i = 0; i < (int)G.bag.size(); i++) if (!keeps(i)) s += (int)(ITEM[G.bag[i]].value * G.paysFor(G.bag[i])); return s; }
     int newKinds() const { int n = 0; for (int i = 0; i < (int)G.bag.size(); i++) n += useful(i); return n; }
     int wanted() const { if (noBuy) return -1; for (int w : plan.order) if (w >= 0 && G.wareState(w) == 1) return w; return -1; }
+    // Encrusted finds go over the workbench first: the way there, then the brushing
+    void brushCrusts(float way) { if (!G.crusts()) return; idle(way); extra += way; while (G.crusts()) { const float s = G.brush ? 12.0f : 20.0f; idle(s); extra += s; G.revealCrust(); crustsDone++; } }
+    int crustsDone = 0;
     bool stall() {
-        const Pt& s = G.P->pt("stall"); if (!walk(V(s.x, 0, s.z), 1.7f)) return false; G.yaw = angOf(V(s.x, 0, s.z) - G.pos); tick(); In a; a.act = true; tick(a); if (G.menu != Game::M_SHOP) { wrong++; if (G.act != Game::A_NONE) finish(); idle(0.5f); G.menu = Game::M_SHOP; } trips++;
+        brushCrusts(15); const Pt& s = G.P->pt("stall"); if (!walk(V(s.x, 0, s.z), 1.7f)) return false; G.yaw = angOf(V(s.x, 0, s.z) - G.pos); tick(); In a; a.act = true; tick(a); if (G.menu != Game::M_SHOP) { wrong++; if (G.act != Game::A_NONE) finish(); idle(0.5f); G.menu = Game::M_SHOP; } trips++;
         idle(3); menus += 3;
         for (int i = (int)G.bag.size() - 1; i >= 0; i--) if (!keeps(i) || (!useful(i) && G.bag.size() > 11)) { const int it = G.bag[i], had = G.money; G.sell(i); earned[ITEM[it].how] += G.money - had; }
         for (int w; (w = wanted()) >= 0 && G.money >= WARE[w].price;) { idle(1.5f); menus += 1.5f; G.buy(w); spentAt[w] = t; }
@@ -91,7 +94,7 @@ struct Bot {
     void photo(int it) { if (!plan.museum || !G.lvl[T_CAM]) return; const int n = G.lvl[T_CAM] > 1 ? 3 : 2; const int l = G.goodLight(it); if (Game::photoPoints(n, l) <= Game::photoPoints(G.photo[it], G.light[it])) return; idle(7); extra += 7; G.photo[it] = n; G.light[it] = l; G.rate(); G.menu = Game::M_NONE; }
     bool museum() {
         const Pt& d = G.P->pt("door"); if (!walk(V(d.x, 0, d.z + 1.2f), 0.7f)) return false; for (int n = 0; n < 200 && !G.inside; n++) tick(toward(V(d.x - G.pos.x, 0, -1.5f), false)); if (!G.inside) { stuck++; return false; } idle(1);
-        const float t0 = t; for (int n = 0; n < 24; n++) { int i = 0; while (i < (int)G.bag.size() && !useful(i)) i++; if (i >= (int)G.bag.size()) break; const int w = wingOf(G.bag[i]); if (!G.isOpen[w]) { idle(2); G.openWing(w); } idle(13.0f); if (G.piece[w] < 0) { if (!G.place(w, i)) { wrong++; break; } } else i = -1; const int more = G.shownIn(w); G.putIn(w); idle(2.0f * (G.shownIn(w) - more)); if (i < 0 && G.shownIn(w) == more) { wrong++; break; } G.menu = Game::M_NONE; if (!G.qual[G.piece[w]]) { const float s = G.brush ? 8.0f : 14.0f; idle(s); extra += s; G.qual[G.piece[w]] = 1; G.rate(); G.menu = Game::M_NONE; } if (G.gateReady()) { idle(6); G.openGate(); } }      // 13 s: to the door, in, the piece, and out; then the brushing
+        const float t0 = t; brushCrusts(4); for (int n = 0; n < 24; n++) { int i = 0; while (i < (int)G.bag.size() && !useful(i)) i++; if (i >= (int)G.bag.size()) break; const int w = wingOf(G.bag[i]); if (!G.isOpen[w]) { idle(2); G.openWing(w); } idle(13.0f); if (G.piece[w] < 0) { if (!G.place(w, i)) { wrong++; break; } } else i = -1; const int more = G.shownIn(w); G.putIn(w); idle(2.0f * (G.shownIn(w) - more)); if (i < 0 && G.shownIn(w) == more) { wrong++; break; } G.menu = Game::M_NONE; if (!G.qual[G.piece[w]]) { const float s = G.brush ? 8.0f : 14.0f; idle(s); extra += s; G.qual[G.piece[w]] = 1; G.rate(); G.menu = Game::M_NONE; } if (G.gateReady()) { idle(6); G.openGate(); } }      // 13 s: to the door, in, the piece, and out; then the brushing
         idle(2); menus += t - t0; G.go(2); G.fadeTo = 0; idle(0.4f); return true;
     }
     bool row() {
@@ -161,7 +164,7 @@ struct Bot {
 
 static void botFresh(Game& G) { G.clear(); G.populate(); G.leanStart(); G.started = true; G.menu = Game::M_NONE; G.side = 0; G.fade = 0; G.fadeTo = 0; G.fi = -1; }
 static void botRuns(Game& G) {
-    const DWORD real = timeGetTime(); G.breaks = false;
+    const DWORD real = timeGetTime(); G.breaks = false; G.crustK = 1;
     // The bot stays in town and on the island, so it buys the detector, the rifle and the bicycle without using them, and none of the things
     // that go further. What the far places pay is in placetests.h.
     static const Plan PLANS[] = {

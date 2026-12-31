@@ -6,6 +6,7 @@
 
 static const int MAXK = 2560;                 // room for this many finds
 static int KN = ITEMS;                         // how many there are, once the lists are read
+static int CRUST = -1;                         // the find nobody can recognize before it was cleaned: KN, one behind the last of them. What it really is stands in Game::under
 static ItemDef ITEM[MAXK];
 enum Way { Y_OPEN, Y_PINES, Y_BEACH, Y_POND, Y_QUARRY, Y_STORM, Y_DIG, Y_ROCK, Y_NET, Y_SEA, Y_POOL, Y_DETECT, Y_FLEA, WAYS }; static const char WAY_LETTER[] = "hwbpqtdrnfomk", PLACE_LETTER[] = "TIDJSVCRMK";
 enum Move { MV_NONE, MV_CRAWL, MV_FLUTTER, MV_DART, MV_HOP, MV_FLOAT };
@@ -76,7 +77,8 @@ static void loadKinds() {
     static const float FAR_[PLACES] = { 1, 2, 3.5f, 3.5f, 3.5f, 3.2f, 3, 3.2f, 1.5f /* the boat there is free */, 1.5f }, RARE[6] = { 0, 15, 30, 55, 100, 190 };
     for (size_t n = 0; n < SP.size(); n++) { Kind& k = SP[n]; k.where = whereOf(k, false); k.tip = whereOf(k, true); float far_ = 9; for (int p = 0; p < PLACES; p++) if (k.ways[p]) far_ = tmin(far_, FAR_[p]); int v = (int)(RARE[k.rarity] * far_ * (0.85f + 0.3f * (k.code % 97) / 96.0f)); v = v > 100 ? (v + 5) / 10 * 10 : v;
         ITEM[ITEMS + n] = { k.fam, k.name.c_str(), k.line.c_str(), k.where.c_str(), v, (How)howOf(k), k.f->size, k.f->turn, k.f->tilt }; }
-    KN = ITEMS + (int)SP.size(); LOG("kinds: %d finds in families, %d all in all, %d lines with something wrong", (int)SP.size(), KN, kindTrouble);
+    KN = ITEMS + (int)SP.size(); { Kind k = {}; k.wing = W_ODD; k.rarity = 1; k.name = "Encrusted Find"; k.line = "Something is in there. The brush at the museum's workbench gets it out."; k.where = "In the ground, and sometimes inside a rock"; k.tip = "Dig, and look at what comes out."; snprintf(k.fam, sizeof k.fam, "crust"); k.f = famOf(k.fam); for (float& s : k.st) s = 1; k.when = { 0, 24, ALL_YEAR, ANY_SKY, LOW_SUN }; k.code = 1500000000; SP.push_back(k); if (KN + 1 >= MAXK) fatal("No room for the encrusted find"); const Kind& q = SP.back(); CRUST = KN; ITEM[CRUST] = { q.fam, q.name.c_str(), q.line.c_str(), q.where.c_str(), 5, H_SHOVEL, 0.42f, 0, 0 }; }      // behind all the others, so no list, no case and no book ever shows it
+    LOG("kinds: %d finds in families, %d all in all, %d lines with something wrong", KN - ITEMS, KN, kindTrouble);
 }
 static inline bool isIt(int i, const char* fam) { return species(i) && !strcmp(kind(i).fam, fam); }
 static inline int moveOf(int i) { return species(i) ? kind(i).f->move : i == SEAHORSE ? MV_FLOAT : i == DARTFROG ? MV_HOP : i == DRAGONFLY ? MV_DART : i == MORPHO || i == BRIMSTONE || i == LUNAMOTH || i == WINTERMOTH ? MV_FLUTTER : MV_CRAWL; }
