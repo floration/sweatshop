@@ -452,7 +452,10 @@ WHERE THINGS ARE
   src\jugo_play.h  the rules. How hard each game is stands at the top of it, NEED is how
                    many points open the last one
   src\jugo_stage.h      what the games look like. src\jugo_cast.h, src\jugo_crowd.h:
-                   everybody and everything in them. src\jugo_words.h: all he says
+                   everybody in them. src\jugo_words.h: all he says
+  src\jugo_props.h      the things in them: rocks, crates, cartons, houses, washing
+  src\jugo_paint.h      how things and grounds are painted, dot by dot: wood grain,
+                   cracked stone, grass, dirt, asphalt, and their colors
   src\jugo_sarma.h      the record sarma: its leaves, rope and tape, the judge, the pot
   src\jugo_art.h   how he is drawn. Poses and faces are in Pose and Look (test word:
                    jugoart)
