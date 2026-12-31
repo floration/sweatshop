@@ -65,6 +65,12 @@ struct Pack {
         for (u32 i = 0; i < nModels; i++) { float b[10]; memcpy(b, box + i * 40, 40); const Model& m = models[i]; for (u32 k = m.vo; k < m.vo + m.vn; k++) { const u16* s = &q[(size_t)k * 5]; Vtx& o = all[k]; o.x = b[0] + s[0] * b[3]; o.y = b[1] + s[1] * b[4]; o.z = b[2] + s[2] * b[5]; o.u = b[6] + s[3] * b[8]; o.v = b[7] + s[4] * b[9]; } }
         allIdx.resize(ni); steps(ni, [&](u32 k, u16 a) { allIdx[k] = a; }); v = all.data(); idx = allIdx.data();
     }
+    // a model the game makes by itself at the start (the slides, see slide.h), before anything is sent to the graphics card
+    std::vector<Model> made; std::vector<vec3> holes; /* where no grass may grow: the holes in the ground */
+    int add(const char* name, const std::vector<Vtx>& vs, const std::vector<u16>& ix) {
+        if (made.empty()) made.assign(models, models + nModels); Model m = {}; snprintf(m.name, sizeof m.name, "%s", name); m.vo = nv; m.vn = (u32)vs.size(); m.io = ni; m.in = (u32)ix.size(); for (int k = 0; k < 3; k++) { m.lo[k] = 1e9f; m.hi[k] = -1e9f; } for (const Vtx& q : vs) { const float p[3] = { q.x, q.y, q.z }; for (int k = 0; k < 3; k++) { m.lo[k] = tmin(m.lo[k], p[k]); m.hi[k] = tmax(m.hi[k], p[k]); } }
+        for (int k = 0; k < 3; k++) m.c[k] = (m.lo[k] + m.hi[k]) / 2; for (const Vtx& q : vs) m.r = tmax(m.r, len(V(q.x - m.c[0], q.y - m.c[1], q.z - m.c[2]))); all.insert(all.end(), vs.begin(), vs.end()); allIdx.insert(allIdx.end(), ix.begin(), ix.end()); made.push_back(m); shell.push_back(0); models = made.data(); nModels = (u32)made.size(); v = all.data(); idx = allIdx.data(); nv = (u32)all.size(); ni = (u32)allIdx.size(); return (int)nModels - 1;
+    }
     int model(const char* n) const { for (u32 i = 0; i < nModels; i++) if (!strncmp(models[i].name, n, 16)) return (int)i; fatal("No model called %s", n); return 0; }
     const Pt& pt(const char* n, int k = 0) const { for (u32 i = 0; i < nPts; i++) if (!strncmp(pts[i].name, n, 16) && k-- == 0) return pts[i]; fatal("No place called %s", n); return pts[0]; }
     const Pt* ptOf(const char* n, int place) const { char b[24]; snprintf(b, sizeof b, "%s%d", n, place); for (u32 i = 0; i < nPts; i++) if (!strncmp(pts[i].name, b, 16)) return pts + i; return 0; }      // "truck2" and so on, 0 when there is none

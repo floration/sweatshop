@@ -74,6 +74,13 @@ RULES THAT DO NOT CHANGE
 [x] A flying saucer to find with the telescope. Its pilot Ollo lands, lives on
     the green, and turns the good tools into alien ones for finds
 
+7. DOWN THE HOLES
+[x] One hole next to the museum, three slides: wood, swamp cave, ice. Time,
+    ten coins, best values, a board and a skill with ten levels
+[ ] Adjust how they feel once goochie has tried them
+[ ] A hole on every island, hidden, some of them only after a few steps to
+    uncover them
+
 STILL TO BE DECIDED
 - Whether hunting stays that way (dart rifle and measuring), or becomes photos
   only, or real hunting

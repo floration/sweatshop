@@ -123,6 +123,23 @@ experience.
 Skills, in the pause menu, shows the level and who is still to beat. There are
 ten levels, up to 17 circles and 60 to 88 skips.
 
+THE SLIDES
+There is a hole with a ring of stones around it next to the museum. Hop in and
+pick one of three courses:
+  Lumber Run      easy     polished boards on stilts, with a rail almost all the way
+  The Bog Gut     tricky   a swamp cave: narrow, with stumps and mud in the way
+  Cold Shoulder   mean     bare ice, hardly a rim and three gaps to jump
+Steer, push to go faster, pull back to brake. There is no jump button, that is
+what the striped ramps are for. The clock starts with the slide. Fall off and you
+go on from the last string of flags: the clock keeps running, and coins taken
+since then are gone.
+Ten gold coins hang in places that are hard to get to, and all ten fit into one
+run. They start over with every run. Your most coins and your best time are kept,
+each for itself, and the board is sorted by time. Five people from town have left
+their times there. Slides pay no money, only experience: Sliding has ten levels,
+and each pushes a little harder and holds the turns better. Outside, no time
+passes meanwhile.
+
 DAYS, WEATHER AND SEASONS
 A day takes 24 real minutes, a season three days. The time stands still in the
 pause menu. The pill under your bag shows the hour, the weather and the season.
@@ -268,8 +285,14 @@ CONTROLS
   Put it away       Esc                       B
   Speed up a throw  left click or E           A
 
+  On the slides
+  Steer             A D or arrows             left stick
+  Push, brake       W, S                      left stick forward, back
+  Start over        R                         Y
+  Pause             Esc                       Start
+
   At the telescope
-  Look around       drag left mouse           left stick
+  Look around      drag left mouse           left stick
   Zoom              mouse wheel               LB RB
   Focus             Q R, or drag the slider   right stick
   Take the picture  Enter                     A
@@ -325,6 +348,12 @@ compiled again; otherwise the committed ones in src\spv are used.
               villagetests.h checks all of it
               alien.inc has the saucer, Ollo, his tools and the beam
               (tools\alien.py the models), alientests.h checks them
+              slide.h has the slides: how they feel is in SL at its top, the
+              three courses are lists of pieces, ramps, coins and times in
+              slideDef below, and the models are made from those lists at the
+              start. slide.inc has the hole, a run, its camera, light and
+              menus. slidetests.h has a bot that must get all ten coins of
+              every course in one run
   shaders\    GLSL. skins.glsl paints the colors and patterns onto the families,
               fx.glsl has the scrolling ripples and the sphere map reflections,
               grass.vert the grass, glint.vert the twinkles, water.frag the water,
@@ -361,7 +390,8 @@ with "fx" only those of swaying plants, water and shiny things. With "walk"
 only those of walking and the tools, with "skip" only those of stone skipping,
 with "town" only those of the first island, with "swamp" only those of the swamp,
 with "village" only those of the cave, the city and the growing village, with
-"alien" only those of the saucer, Ollo and his tools. "info" draws two posters
+"alien" only those of the saucer, Ollo and his tools. "slide" checks and draws
+only the slides, which takes a minute. "info" draws two posters
 about the game, info_world.png and info_game.png, from its current numbers.
 "all" takes all.
 Pacing test: put any text into bot.req as well. A bot (src\bot.h) then plays
