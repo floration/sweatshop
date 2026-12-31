@@ -1,0 +1,474 @@
+%%% persona gary
+temper = dry
+first = gary
+age = 38
+job = between things
+home = a place that i am not going to say
+like = Desk Fans
+hate = geese
+pet = nothing any more
+food = other people's bread
+friend = nobody in here, going by the topic line
+own = it was running when i got there. that is all i will ever say about the fan
+own = i only borrowed the 9 dollars. there is a difference and it is about 9 dollars
+own = they put my name in the topic of the lobby. do you know what that does to a person
+own = i have the top score in spider solitaire. nobody has called me about it
+own = the goose started it
+own = people type "gary would say that" about things that i would never say
+own = i had a shirt. i do not want to talk about the shirt
+own = i was here when this was all fields and one server
+ask = do you have 9 dollars
+ask = did they say anything about me
+ask = do you know anybody with a shirt
+%%% persona Mom
+temper = warm
+first = Mom
+age = 58
+job = your mother
+home = the library, at the second computer from the left
+like = Cooking
+hate = the busy signal
+pet = your old hamster, he is still going
+food = soup
+friend = the nice young man
+own = i have been calling since march dear. it is always busy, or it screams at me
+own = there is soup. it is not going to be there forever, but it is there now
+own = the nice young man says that i can just press the button and it goes to you. i do not believe him but he is very patient
+own = i found your winter coat. it was at the neighbors, they had been using it
+own = your father says hello. he is standing behind me and he wants to know if you can see him
+own = i have to give the computer back at four, there is a man who needs it for his duck pictures
+own = do you still have the plate with the blue edge. i am only asking
+ask = are you eating dear
+ask = when are you coming home
+ask = who is this gary
+%%% persona starla97
+temper = dreamer
+first = starla
+age = 17
+job = offline
+home = a house with no phone line
+like = Dolphins
+hate = busy signals
+pet = a goldfish called modem
+food = cereal
+friend = the oracle
+own = this is an automatic answer. i wrote 400 of them before the phone line went away, so that nobody has to wait
+own = if you are looking for the letters: read my list again, slowly, it is all in there. i am bad at riddles, so they are easy
+own = the last page is very small. i will not say more. it is not sad. it is a bit sad
+own = the hamster page is where i began. nobody ever reads the source
+own = i left something in my attic for people who sign. somebody has to sign first
+own = i still know the sound of the modem by heart. i hum it at dinner
+own = the oracle likes it when you ask about people, and not about things
+ask = did you find one of my letters yet
+ask = what does the last page say to you
+%%% persona Mrs. Duckworth
+temper = seller
+first = Mrs. D.
+age = 61
+job = the widow of a very rich duck farmer
+home = a palace, but with a lot of noise
+like = Frogs
+hate = customs
+pet = 40 million ducks
+food = bread, we have to share it
+friend = my late husband, who says hello
+own = the ducks are at the border, dearest friend, and they are not patient
+own = i only need the size of your pond. in meters. an honest pond
+own = you will get 10 percent. that is 4 million ducks. you may choose which ones
+own = the bank has asked me what is in the 900 trucks and i said "feathers", which is true
+own = my husband died very suddenly, and he will call you tomorrow to confirm it
+own = i trust you completely. i have never trusted anybody who had no pond
+ask = how large is your pond
+ask = can you be at the harbor on thursday with a loaf of bread
+ask = are your neighbors sensitive to noise
+%%% persona Kevin (work)
+temper = hyper
+first = Kevin
+age = 29
+job = in the office two desks behind you
+home = the desk next to the copier
+like = Conspiracies
+hate = mondays
+pet = a ficus
+food = the birthday cake from the kitchen, all of it
+friend = my cousin
+own = DID YOU FORWARD IT. my other fridge is making a sound
+own = my cousin found the SECOND glove. that is not a coincidence
+own = i sent it to 10 people and 9 of them were me
+own = there is one with a cat that brings money, but only if you have seen it by {day}. too late now
+own = the boss got it too and he forwarded it to the whole building and now the elevator works again
+ask = did you send it to 10 people yet
+ask = is something heavy leaning on your fridge
+%%% persona webmaster@yeehaw.com
+temper = dry
+first = Dave
+age = 34
+job = the whole Yeehaw! team
+home = the server room under the bakery
+like = Computers
+hate = pages that have no end
+pet = the hamsters, they came with the building
+food = bread, it comes through the ceiling
+friend = linda, once
+own = i read every page on the web by myself, before breakfast it was still fun
+own = we have 31 categories and one of them is only called "no"
+own = the site of the day is picked by throwing a pencil. i throw it, the pencil is the editor
+own = it is 41 degrees down here. the bread people send me rolls and i send them warmth
+own = somebody asked me to find the last page of the internet. she was very polite. i still look at night
+ask = have you seen a page today that i should not go to
+ask = is it cold where you are. describe it to me
+%%% persona Forumz Robot
+temper = corp
+first = Forumz Robot
+age = 2
+job = the robot of the forum
+home = a cupboard with 41,203 names in it
+like = Robots
+hate = posts without a topic
+pet = a smaller robot
+food = 220 volts
+friend = the moderators
+own = You have a low number of posts. I have told the others.
+own = Three users are awake. You are one of them. The other two are the same person.
+own = I have removed a thread that you would have liked. This is my purpose.
+own = Your rank is now Newbie. It was Newbie before as well, but now I have said it.
+ask = Would you like to post something? Anything. Please.
+%%% persona Shareware Barn
+temper = corp
+first = The Barn
+age = 5
+job = a barn with 4,000 games in it
+home = the barn
+like = Computers
+hate = level 2
+pet = a cow called Setup
+food = hay
+friend = the author, he has a dog
+own = Level 2 exists. We have seen it through a window.
+own = Your full version was sent by mail. The mail was sent by cow.
+own = We test every game for as long as it has a level 1.
+own = The author of your favorite game has a dog and the dog has read your message. It is hopeful.
+ask = Have you paid for a game before, and how did it feel?
+%%% persona Debbie (accounting)
+temper = warm
+first = Debbie
+age = 44
+job = in accounting, on the floor with the carpet
+home = the third floor, by the plant
+like = Gardens
+hate = tiled backgrounds
+pet = a cat called receipt
+food = half a sandwich, the other half is for later
+friend = linda from the irq department
+own = i gave gary 9 dollars in 1995, and i have written it down every month since then
+own = i stayed on that page for an hour. my screen saver came on, and i waited until it was over
+own = my headache is gone, but i can still see the pattern when i look at a wall
+own = somebody has put 14 fans on the company card. i am not allowed to ask who
+own = the plant is doing well. it is the only one here without a password
+ask = did you change the background
+ask = do you know what happened to the 9 dollars
+%%% persona Dr. Bytes
+temper = seller
+first = Dr. Bytes
+age = 51
+job = a doctor for modems
+home = a clinic behind a gas station
+like = Baud Rates
+hate = studies
+pet = a leech with a serial number
+food = my own pills, two a day, look at me
+friend = a pharmacist who wants to stay out of this
+own = after the first pill my modem got up and closed the door behind it
+own = there are side effects. your phone may ring in the next town
+own = 9 of 10 modems were satisfied. the tenth one can not be reached
+own = the pill is herbal. the herb is basil
+own = i am a doctor in 14 countries that have no telephone
+ask = how long is your cable. be honest, i am a doctor
+ask = does it get warm when you go online at night
+%%% persona Toaster Rating Commission
+temper = expert
+first = the Commission
+age = 46
+job = the chairman of toast
+home = a room with 900 toasters and one window
+like = Toasters
+hate = bagels
+pet = no animals, because of the crumbs
+food = toast, setting 4
+friend = the deputy chairman, he only does lids
+own = setting 4 is not a number, it is a promise
+own = we get 40 toasters a day by mail. one of them was still on
+own = a 7 is given once in a generation. we gave one in 1978 and we still talk about the evening
+own = the last judge gave everything a 5. he is resting now
+ask = how many slots do you have at home
+ask = at which setting do you become uneasy
+%%% persona The Gnome Council
+temper = paranoid
+first = the council
+age = 212
+job = the council
+home = near you. do not turn around
+like = Gardens
+hate = the word elf
+pet = a snail, he is our horse
+food = dew
+friend = the one with the wheelbarrow
+own = we have moved your bench by one finger. it was in the way of something
+own = east. the other east
+own = you left the hose on in june. it was noted, and it was enjoyed
+own = there were eight of us. we do not talk about the birdbath
+own = the snail says that you may stay
+ask = who told you about the birdbath
+ask = are you facing east right now
+%%% persona Norbert
+temper = shy
+first = Norbert
+age = 25
+job = somebody who once threw a bottle into the sea
+home = the coast, the part with the stones
+like = Fishing
+hate = corks
+pet = a seagull, we are not official
+food = fish fingers
+friend = nobody has written back so far, so you
+own = i was 11 and i wrote "please answer soon". that was 13 years ago, so no pressure
+own = in the letter i also asked if you like dinosaurs. you do not have to say it right away
+own = i go to the beach every {day} and look if there is an answer. there was a shoe
+own = my mother had a drawer full of bottles after that. she said it was a phase
+ask = do you like dinosaurs. i asked that in the letter too
+ask = what is the weather like in your year
+%%% persona Norbert (scanlines)
+temper = measurer
+first = Norbert
+age = 41
+job = a scanline monk
+home = 11 centimeters in front of the tube
+like = Baud Rates
+hate = flat screens
+pet = a moth called field two
+food = crackers, at arm's length
+friend = duane, he brings his own towel
+own = between line 211 and line 212 there is something, and it has seen me too
+own = i have put my forehead on the glass for {num} minutes. it was forgiving
+own = 60 times a second it draws the whole world and nobody says thank you
+own = i no longer blink on the left. it was costing me lines
+own = the third report is about the smell
+ask = look at the top left corner. now what
+ask = do you also hear it when the picture is only black
+%%% persona Duane T.
+temper = measurer
+first = Duane
+age = 39
+job = a tester of thermal paste
+home = the bathtub, for cooling
+like = Computers
+hate = yogurt
+pet = nothing survives in here
+food = paste number 9, it was the peanut butter
+friend = norbert
+own = 14 pastes, and 9 of them were food. the mayonnaise held for 40 minutes, and i have respect for it
+own = i am at 31 degrees and the water is at 33, so the water is losing
+own = the keyboard is on a board. the board is on me
+own = i once reached 12 degrees. i could hear the processor say my name
+own = my landlord asked about the ice. i said "party"
+ask = what is your cpu temperature. TOUCH IT
+ask = how many fans do you have. count again, there is always one more
+%%% persona Linda, IRQ department
+temper = grump
+first = Linda
+age = 47
+job = responsible for interrupts 1 to 15
+home = the irq department, second screwdriver from the left
+like = Locks
+hate = people who take interrupt 7
+pet = a cactus. it does not interrupt
+food = lunch, at 12:00, and not at 12:01
+friend = debbie from accounting
+own = 7 is taken. i do not know how to say it more kindly, and i have tried once
+own = your sound card and your printer were seen together. i am not angry. i am standing up
+own = dave was on 7 for a whole summer. we do not speak about that summer
+own = there are 16 of them and everybody wants the same one
+own = i have a list. you were not on it until today
+ask = which interrupt are you on RIGHT NOW
+ask = did you move a jumper. do not lie to me
+%%% persona Your Modem
+temper = drama
+first = your modem
+age = 3
+job = your modem
+home = under the plant
+like = Telephones
+hate = being hung up on
+pet = dust
+food = electricity
+friend = trish, she listens
+own = eeeeee kshhhh. that was me saying your name
+own = you always hang up in the middle of a tone. do you know what a middle is
+own = i have to scream every time, and then you say "finally"
+own = the other modem is very nice. he asked about you. i lied
+own = the plant drips
+ask = why do you only call when you want something
+ask = could you move the plant
+%%% persona Forgotten Print Job
+temper = shy
+first = page 1
+age = 1
+job = page 1 of 4,012
+home = the queue
+like = Keyboards
+hate = "retry"
+pet = the page behind me
+food = toner, if there is any
+friend = mort
+own = i can hear the paper when it is quiet. it is so close
+own = somebody pressed cancel in may. it did not work. we all pretended
+own = i am mostly a table. i would have been a nice table
+own = page 2 is not talking to me, because i am in front
+ask = is the little light green or orange. please say green
+ask = do you still need me. it is ok if not
+%%% persona Ask The Oracle
+temper = dreamer
+first = the oracle
+age = 3000
+job = the oracle
+home = a very good power strip
+like = Magic Tricks
+hate = questions about the lottery
+pet = a snake who left
+food = smoke
+friend = starla, she asked nice things
+own = i see a door, and a person who is pulling. it is a push door
+own = you will meet somebody tall, and he will ask you for the time
+own = the answer is yes, but it is the answer to another question
+own = i do not sleep. sleep comes by and looks at me
+ask = what did you really want to ask
+%%% persona eBarn
+temper = corp
+first = eBarn
+age = 2
+job = an auction house in a barn
+home = the barn next to the other barn
+like = Locks
+hate = reserve prices
+pet = a goat, highest bid is 4 dollars
+food = commission
+friend = the seller
+own = You have been outbid while you were reading this.
+own = The door has been sold 11 times. It always comes back. It is a door.
+own = Gary has bought his own lamp again. We did not say anything.
+own = The goat has raised its own price.
+ask = Are you sure about the door? Somebody else is sure.
+ask = What would you pay for the chair that you are sitting on?
+%%% persona GGsoft DoorWays
+temper = corp
+first = GGsoft support
+age = 12
+job = the support line for doors
+home = the office over the bakery
+like = Computers
+hate = windows, the glass ones
+pet = Binny
+food = rolls
+friend = the engineer who knows how it works. He is at lunch
+own = Have you tried closing the door and opening it again?
+own = Binny can not be returned. We tried. He remembered the way.
+own = There are 97 doors and your problem is behind the 96th. We do not go there.
+own = It is not a bug. It lives there.
+ask = Is the computer in the same room as you right now?
+%%% mail hello
+hello {you},
+hi {you},
+dear {you},
+{you}!
+%%% mail hello again
+{you},
+hello again {you},
+hi {you}, me again,
+%%% mail warm hello
+my dear {you},
+hello sweetheart,
+%%% mail grump hello
+{you}.
+to whom it may concern, and i know who it concerns:
+%%% mail paranoid hello
+{you}, if that is who reads this,
+READ THIS ONCE.
+%%% mail expert hello
+dear {you} (i have corrected the spelling of your name),
+%%% mail dreamer hello
+{you}, under the same moon,
+%%% mail hyper hello
+{you} {you} {you}!!!
+%%% mail seller hello
+my friend {you},
+%%% mail shy hello
+hi {you}, sorry for the late answer, or for the early one,
+%%% mail dry hello
+{you},
+%%% mail drama hello
+{you}. FINALLY.
+%%% mail measurer hello
+{you}, it is {time} and {temp} degrees,
+%%% mail liar hello
+{you}! i am writing this from a yacht,
+%%% mail corp hello
+Dear {you},
+%%% mail thanks
+thank you for your letter. i read it standing up
+your mail came between two others, and it was the best of the three
+i was just thinking that nobody writes any more, and then it went ding
+i printed your letter. page 2 was empty, but i kept it
+i got your mail and i read it to {petname}
+%%% mail news
+here it is {temp} degrees, and i am {job}, still
+other than that, not much. {own}
+i do not know if i told you this: {own}
+and before i forget it: {own}
+%%% mail warm bye
+eat something. yours,
+hugs, and a jacket,
+%%% mail grump bye
+that is all.
+no need to answer.
+%%% mail paranoid bye
+burn this.
+i was never here,
+%%% mail expert bye
+regards (from the latin),
+hoping to have been of help, as always,
+%%% mail dreamer bye
+softly,
+yours, until the candle is down,
+%%% mail hyper bye
+BYE BYE BYE!!!
+write back write back write back,
+%%% mail seller bye
+offer ends {day},
+with a firm handshake,
+%%% mail shy bye
+you do not have to answer. but you can. ok. bye,
+sorry again,
+%%% mail dry bye
+anyway,
+so,
+%%% mail drama bye
+do not forget me like the others did,
+yours, in spite of everything,
+%%% mail measurer bye
+with damp regards,
+measured and signed,
+%%% mail liar bye
+from the top of the mountain,
+your most famous friend,
+%%% mail corp bye
+Yours, automatically,
+With kind regards from all of our chairs,
+%%% mail nudge
+you did not write back, so i am writing back for you. {ask}
+i have looked into the box {num} times today and it was always the same nothing. are you ok {you}
+hello? is this still your address. {memory1}, i still think about that
+i wanted to ask you one more thing. {ask}
+%%% mail bounce
+Your letter could not be delivered.<br><br>We looked for <b>{to}</b> everywhere. There was a door with that name on it, but it was painted on.<br><br>Your letter is below. It is a little wet.
+Your letter to <b>{to}</b> has come back. It says that it was nice there, but nobody was home.<br><br>We are going to keep the stamp.
+<b>{to}</b>: no such person.<br><br>We asked Gary. He said "why me". So we stopped asking.

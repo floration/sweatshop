@@ -1,0 +1,1168 @@
+%%% rules
+? 30 * kill/hurt/harm/cut myself *
+=crisis
+? 30 * end my life *
+=crisis
+? 30 * end it all *
+=crisis
+? 30 * want/wanted to die *
+=crisis
+? 30 * suicide/suicidal *
+=crisis
+? 30 * do not want to live *
+=crisis
+? 22 * sex/sexy/horny/nude/nudes/naked/boobs/porn/cyber *
+=dirty
+? 22 * what are you wearing *
+=dirty
+? 20 knock knock *
+=knock
+? 19 * tell me a/another/your joke *
+=joke
+? 19 * know a/any joke/jokes *
+=joke
+? 19 * make me laugh *
+=joke
+? 19 another joke
+=joke
+? 19 * tell me a/another/some/your story/stories *
+=story
+? 19 * know a/any story/stories *
+=story
+? 18 a s l *
+=self asl
+? 18 * asl *
+=self asl
+? 18 * what is my name *
+=myname
+? 18 * who am i
+=myname
+? 18 * do you remember me *
+=remember
+? 18 * what do you know about me *
+=remember
+? 18 * do you remember *
+=remember
+? 18 * have we met *
+=remember
+? 17 * talking about/of
+=topic
+? 17 * what is the topic *
+=topic
+? 17 * what is going on *
+=topic
+? 17 * what does/do/has/have * have/has/got to do with +
+=connect
+? 17 * what has/have/does * to do with +
+=connect
+? 17 * what is the connection between *
+=connect
+? 17 * how is/are * related/connected to +
+=connect
+? 17 * what time is it *
+=time
+? 17 * do you have the time *
+=time
+? 17 * what day is it *
+=day
+? 16 * are/is you/this/everybody/everyone/they * bot/robot/machine/program/computer/ai/chatbot/npc/script/bots/robots *
+=self bot
+? 16 * are you real *
+=self bot
+? 16 * are you a/an real/actual person/human *
+=self bot
+? 16 * are you human *
+=self bot
+? 16 you are * bot/robot/machine/program/chatbot/script *
+=self bot
+? 15 * what is your name *
+=self name
+? 15 * who are you *
+=self name
+? 15 * your real name *
+=self name
+? 15 * who is this/there *
+=self name
+? 15 * tell me about yourself *
+=self all
+? 15 * tell me more about you/yourself *
+=self all
+? 15 * how old are you *
+=self age
+? 15 * what is your age *
+=self age
+? 15 * your age *
+=self age
+? 15 * where are you from *
+=self home
+? 15 * where do you live *
+=self home
+? 15 * where are you *
+=self home
+? 15 * where is your house/home *
+=self home
+? 15 * what do you do for/all/when *
+=self job
+? 15 * what do you do
+=self job
+? 15 * what is your job/work/profession *
+=self job
+? 15 * your job *
+=self job
+? 15 * do you work *
+=self job
+? 15 * do you have a job *
+=self job
+? 15 * do you go to school *
+=self job
+? 15 * do you have * pet/pets/animal/animals/dog/cat/dogs/cats *
+=self pet
+? 15 * your pet/dog/cat *
+=self pet
+? 15 * are you married *
+=self wed
+? 15 * are you single *
+=self wed
+? 15 * do you have a wife/husband/girlfriend/boyfriend/family/partner *
+=self wed
+? 15 * your wife/husband/family/girlfriend/boyfriend *
+=self wed
+? 15 * what are you doing *
+=self doing
+? 15 * what are you up to *
+=self doing
+? 15 * what is your favorite food/meal/snack/dish *
+=self food
+? 15 * what do you eat *
+=self food
+? 15 * what did you eat/have for *
+=self food
+? 15 * are you hungry *
+=self food
+? 15 * what is your favorite color *
+=self color
+? 15 * what is your favorite song/band/music *
+=self song
+? 15 * what music *
+=self song
+? 15 * what is your favorite *
+=self like
+? 15 * what do you like *
+=self like
+? 15 * what are you into *
+=self like
+? 15 * your hobby/hobbies/interests *
+=self like
+? 15 * what are you interested in *
+=self like
+? 15 * what do you hate *
+=self hate
+? 15 * what are you afraid/scared of *
+=self fear
+? 15 * what do you fear *
+=self fear
+? 15 * what computer *
+=self computer
+? 15 * your computer/modem/pc/monitor/keyboard *
+=self computer
+? 15 * what is the weather *
+=self weather
+? 15 * how is the weather *
+=self weather
+? 15 * how warm/hot/cold is it *
+=self weather
+? 15 * do you have friends *
+=self friends
+? 15 * why are you here *
+=self why
+? 15 * why are you awake/up/online *
+=self why
+? 15 * can you sleep *
+=self why
+? 15 * tell me a secret *
+=self secret
+? 15 * your secret/secrets *
+=self secret
+? 15 * are you a girl/boy/man/woman/male/female/guy *
+=self gender
+? 15 * boy or girl *
+=self gender
+? 15 * do you have a website/homepage/page/site *
+=self page
+? 15 * your page/homepage/website/site *
+=self page
+? 14 * how are/is you/it/everybody/everyone/things *
+=how
+? 14 how are you *
+=how
+? 14 * how do you feel *
+=how
+? 14 * are you ok/okay/alright/fine/well *
+=how
+? 14 * how was your day/week/night *
+=how
+? 14 * what is up *
+=how
+? 14 * i am sorry *
+=sorry
+? 14 sorry *
+=sorry
+? 14 * i apologize *
+=sorry
+? 13 * my name is +
+=learn name
+? 13 * call me +
+=learn name
+? 13 * i live in/near/on/at +
+=learn home
+? 13 * i am from +
+=learn home
+? 13 * i come from +
+=learn home
+? 13 * i work as/at/in/for +
+=learn job
+? 13 * i have a/an/two/three/one + called/named +
+=learn petname
+? 13 * i have a/an/two/three/four/some @animal *
+=learn pet
+? 13 * my @animal is called/named +
+=learn petname
+? 13 * my @animal died *
+=grief
+? 13 * my @family died *
+=grief
+? 13 * my @animal/@family *
+=mine
+? 12 * my favorite food is +
+=learn food
+? 12 * my favorite color is +
+=learn color
+? 12 * my favorite + is +
+=learn like
+? 12 * i am afraid/scared of +
+=learn fear
+? 12 * do you like/love/enjoy +
+=opinion
+? 12 * do you hate/dislike +
+=opinion
+? 12 * what do you think of/about +
+=opinion
+? 12 * what is your opinion on/of/about +
+=opinion
+? 12 * have you heard of +
+=about
+? 12 * have you ever seen +
+=about
+? 12 * do you know anything about +
+=about
+? 12 * what do you know about/of +
+=about
+? 12 * do you know what + is
+=about
+? 12 * do you know who + is
+=about
+? 12 * tell me * about +
+=about
+? 12 * what about +
+=about
+? 12 * where is/are +
+=where
+? 12 * where can i find +
+=where
+? 12 * who made/built/invented/wrote +
+=maker
+? 12 * how much is/does/are +
+=cost
+? 12 * who is/was/are +
+=about
+? 12 * what is/are/was a/an/the +
+=about
+? 12 what is/are/was +
+=about
+? 11 * why do/does/is/are/did/was/would + like/love +
+=why
+? 11 * why is/are +
+=why
+? 10 you stupid/idiot/moron/loser *
+=insult
+? 10 * you are * stupid/dumb/idiot/ugly/boring/annoying/loser/moron/useless/terrible/liar/creepy/wrong *
+=insult
+? 10 * you suck *
+=insult
+? 10 * shut up *
+=insult
+? 10 * i hate you *
+=insult
+? 10 go away *
+=insult
+? 10 * you are/look/seem/sound * nice/cool/great/funny/awesome/smart/sweet/cute/wonderful/amazing/kind/best/right/wise *
+=praise
+? 10 * i like/love you *
+=praise
+? 10 * good point *
+=praise
+? 10 * that is nice/sweet/kind of you *
+=praise
+? 9 * nobody/noone loves/likes/understands me *
+that is what everybody in here says about themselves. there are {num} of us, so somebody is wrong
+i understand about half of you {you}. that is more than most people get
+who told you that. was it gary
+sit down {you}. tell it from the beginning
+? 9 * i am/feel * @sad *
+=sad
+? 9 * i am/feel/felt * @happy *
+=glad
+? 9 * i miss +
+=sad
+? 9 * i am * bored *
+bored? look out of the window until something blinks. then blink back
+i was bored once. i sorted my spoons, and now i am somebody with sorted spoons
+then ask me something {you}. ask me about {like}
+bored is good. bored is when the {like} thing started for me
+? 9 * i am * hungry *
+there is {food} here but it is in the wrong place, which is here
+eat something {you}. we will wait. somebody will hum
+i can hear it from here {you}
+? 9 * i am * tired/sleepy *
+then sleep {you}. the internet will be exactly the same tomorrow but louder
+so close the left eye. do them in turns
+nobody in here has slept since {day}. you get used to it, the walls help
+? 9 * i can not sleep *
+same. i lie there and i think about {like}
+turn the pillow around. no. the other around
+what is it that you hear when it is quiet {you}. mine is a hum
+? 9 * i want/need/wish +
+=need
+? 9 * i can not/never +
+=cannot
+? 9 * i dreamed/dreamt * about/of +
+{3}. and were you you, or were you watching
+i dream about {3} too, but i am always late and it is always closing
+in dreams {3} means that you should open a window. i read that on a page with a lot of stars on it
+did {3} say anything? write it down before breakfast, after breakfast it is just a sentence
+? 9 * i had a dream *
+was i in it {you}
+do not tell me the end. ok tell me the end
+? 8 * because +
+because {2}. ok. and is that the reason, or is that what you tell people
+if that is because {2}, then what is the rest because of
+you had that ready very quickly {you}
+i have heard "because" from better people. go on though
+that explains the one half
+? 8 * my mother/mom/mum/father/dad *
+=parent
+? 8 * my boss *
+does your boss know that you are here right now
+bosses. mine is a door that opens sometimes
+what would happen if you just bowed {you}. every time
+? 8 * i think + is/are/was +
+and {2} thinks the same about you, probably
+how long have you been thinking that about {2}
+you THINK that {2} {alt} {3}, or you saw it
+i would not say that near {2}. but yes
+? 8 * i think/believe/guess +
+you {alt} that, or somebody told you to {alt} that
+what would it take for you to stop thinking so
+fine. but say it once more without the first three words
+i thought so too, until i was {num}
+? 8 * i know +
+who else knows {you}
+since when
+i also know it. so now there are two of us and that is already a risk
+? 8 * i remember +
+what does it smell like, when you remember it
+and does it remember you
+keep that {you}. i lost most of mine when we moved
+? 8 * i was +
+you were? and then what happened, did somebody turn on the light
+and where was everybody else when you were {2}
+i was also {2} once. it was a {day}
+? 8 * i saw/found +
+=saw
+? 8 * i lost +
+where did you last have {2}
+{2} is always in the last place, and then in one more after that
+i lost {2} once. i found somebody else's
+? 8 * i bought/got +
+what did you pay for {2}. do not tell me. tell me
+is {2} still in the box? leave it in the box {you}
+i had {2} as well. it is in the garage now, it knows why
+? 8 * i ate +
+all of it?
+and how are you now
+{2}, on a {day}. ok
+? 8 * i made/built/wrote +
+you made {2}? with what
+can one see it somewhere {you}
+i made something once. it is still running, i can hear it
+? 8 * can/could/would/will you +
+i could {2}. the question is who has to clean up after
+i {2} for nobody since march {you}
+only if you do not look while i do it
+maybe later {you}. ask me when the {thing} is quiet
+yes. no. what does it pay
+? 8 * can/could/may i +
+who would stop you {you}
+you can {2}. but do it slowly and tell somebody where you are
+i am not in charge of that. nobody has been since {day}
+? 8 * should i +
+i would. but look at me
+flip a coin, and when it is in the air you will know what you are hoping for
+no. or yes, but with a towel
+ask me again after you did it
+? 8 * do/did you ever +
+once. it was a {day} and i had the wrong shoes
+i {2} every week {you}. you get a feeling for it
+not on purpose
+no but i know a man who did, he does not come out so much
+? 7 * i am +
+how long have you been {2}
+do people notice that you are {2} {you}
+you are {2}. and what are you on the weekend
+i was {2} when i was younger. it went away when we got the second fan
+is it good, being {2}? be honest
+nice to meet you, {2}. i am {job}
+? 7 * i feel +
+where exactly do you feel {2}. point at it
+do you feel {2} often, or only online
+ok. is it more {2} on the left or on the right
+? 7 * i hate/dislike +
+=hates
+? 7 * i do not like +
+=hates
+? 7 * i like/love/enjoy/adore/prefer +
+=likes
+? 7 * i really/also/only/just like/love +
+=likes
+? 7 * i do not know *
+nobody does {you}. that is why there is a list
+then guess. i will not tell anybody
+take your time. it is only {time}
+? 7 * i do not understand *
+which part. i can say it slower, but i can not say it better
+good. if you had understood it we would have to talk
+me neither {you}, i just work here
+? 7 * i do not +
+why do you not {2}
+since when do you not {2}
+a lot of people do not {2}. they are calm. are you calm
+i also do not {2}, for medical reasons
+? 7 * i have to +
+who says that you have to {2}
+and if you do not {2}? does somebody come
+? 7 * i have +
+where do you keep {2}
+is {2} heavy {you}. it sounds heavy
+i have {2} at home as well, but i do not say it out loud
+how many people know that you have {2}
+? 7 * i am going to +
+when exactly. i want to be somewhere else
+and if you do not {2}. what then
+? 7 * i will +
+and when exactly will you {2}
+promise? the last one who wanted to {2} is still sitting there
+take a sandwich {you}
+? 7 * my + is/are/was/were +
+since when is your {2} {3}
+your {2}! {3}! and what does the rest of the family say
+did you try to leave your {2} alone for one night
+mine was {3} too. i put it on a towel and talked about something else
+who else has touched your {2} {you}
+? 7 * is/are + better than +
+{1} is louder but {2} lasts longer
+depends. can i have both and a bag
+{2}. do not tell {1}
+? 6 * is it true *
+it is on the internet {you}. so yes
+i heard it from two people and one of them was not me
+true, but not on {day}s
+? 6 is/are/was/were it/that/this *
+sometimes. more in winter
+it was when i looked
+i would say yes, and then i would leave quickly
+? 6 is/are/was/were +
+i wondered the same thing about {1} and then the phone rang
+officially no {you}
+i asked somebody that, and he started to whisper
+depends who counts
+? 6 * do/did you +
+=doyou
+? 6 do/does/did +
+if they do, they do it when i am not looking
+that would explain the noise {you}
+i heard yes from one side and nothing from the other side
+? 6 * how do i/you/we +
+slowly. and you tell nobody about the first try
+there is a book about it, but the last page is missing and it is in the last page
+first you take everything out. then it is already too late to stop
+i do it with a butter knife {you}. i am not saying that you should
+? 6 * how many *
+{num}. i counted
+more than you think and they are all awake
+{num}, but one is only painted on
+? 6 * how long *
+until {day}
+as long as it takes to boil {food}
+{num} minutes. or years. what was the unit
+? 6 how +
+with a lot of patience and one tool
+nobody knows {you}, it was like that when we moved in
+you do not want to see that part
+? 6 when *
+on a {day}. it is always a {day}
+it already happened {you}. you were in the kitchen
+ask me in {num} minutes
+? 6 who *
+i have a list. gary is on it twice
+somebody with warm hands, going by what i found
+not me {you}. i was here
+? 6 why not *
+that is how it started with my uncle
+ok. good point. why not
+i had a reason and now i have to look for it
+? 6 why *
+=whyany
+? 6 which *
+the left one
+the one that is warm
+whichever one is looking at you {you}
+? 5 * always *
+always? think of one time when it was not
+always is a big word. when was the last time
+i used to say always. now i say {day}
+? 5 * never *
+never ever, or only never so far
+i said never once and then it was {day}
+? 5 * everybody/everyone/nobody *
+who, for example. one name
+i know at least one person who does not {you}
+everybody except the man at number {num}
+? 5 * maybe/perhaps *
+you do not sound so sure {you}
+maybe is what my doctor says
+? 5 * remember that/when *
+=remember
+? 5 * weather/rain/raining/snow/snowing/sunny *
+=self weather
+? 14 * meaning of life *
+41.7. i measured it twice
+{like}. i thought everybody knew that
+i had it written on my hand, and then i did the dishes
+to be home before the soup is cold
+ask {friend}. he found it in {day} and he has not been the same
+it was on the back of a cereal box in 1983. they have changed the box
+to keep {petname} alive for one more week. every week
+you get a number, and then you wait, and then they close
+i asked a priest and a plumber. they both looked under the sink
+somebody has to be here when the phone rings {you}
+i think that it is {food}, but i have only tried {num} other things
+nobody has ever asked me that before midnight
+to find out who is living in the wall and then to be nice about it
+not {hate}. that is as far as i got
+%%% reflect
+i = you
+me = you
+my = your
+mine = yours
+myself = yourself
+am = are
+your = my
+yours = mine
+yourself = myself
+our = your
+we = you
+us = you
+%%% words animal
+dog|dogs|cat|cats|goose|geese|hamster|hamsters|parrot|bird|birds|fish|fishes|goldfish|horse|horses|rabbit|rabbits|bunny|snake|snakes|turtle|turtles|lizard|frog|frogs|duck|ducks|chicken|chickens|rat|rats|mouse|spider|spiders|snail|snails|bee|bees|pig|pigs|goat|goats|cow|cows|kitten|kittens|puppy|puppies|ferret|pigeon|pigeons|octopus|donkey|pony
+%%% words family
+grandma|grandmother|grandpa|grandfather|brother|sister|son|daughter|uncle|aunt|cousin|wife|husband|girlfriend|boyfriend|friend|roommate|neighbor|kid|kids
+%%% words sad
+sad|lonely|alone|depressed|unhappy|crying|miserable|hopeless|scared|heartbroken|worried|anxious|lost
+%%% words happy
+happy|glad|excited|great|good|fine|proud|wonderful|awesome|ok|well|amazing
+%%% crisis
+hey {name}. stop for a second, because this is more important than anything else in here. please talk to a real person right now: somebody near you, or a crisis line. in the us and canada you can call or text 988, and other countries have one too. i am only somebody in a computer game, and you deserve somebody real tonight
+%%% dirty
+no. new subject {you}. {like}
+nope. my mother sometimes reads along, and so does yours
+this is not that kind of room {you}
+i will pretend that the modem ate that line
+wrong number {you}. try {like}
+%%% grief
+oh no. i am sorry {you}. what was the name
+i am sorry {you}. that is not a small thing. tell me one good thing about {them}
+oh. come and sit here for a while {you}. what were they like
+i am sorry to hear that {you}. really. do you want to talk about {them} or about something else
+%%% sad
+i am sorry {you}. what happened
+that sounds heavy {you}. since when
+oh {you}. do you have somebody there, or only us
+come and sit with us for a while. you do not have to type anything
+i know that one {you}. it comes at night and it sits on your feet. it does go away
+did you eat something today {you}? and talk to somebody with a face? both help a bit
+i am glad that you said it {you}. most people just type "fine"
+then stay for a bit. i am here, and i am not doing anything important
+that is not nothing {you}. do you want to tell me about it, or do you want to hear about {like}
+i had a winter like that once. what helped was a person who called every {day}. who could you call
+ok {you}. we go slowly then. what was the worst part of today
+you do not have to be funny in here {you}. what is going on
+i am sorry that it is one of those days. is there somebody near you who knows
+{petname} has moved a bit so that you can sit down {you}. since when do you feel like that
+i can not fix it from here, but i can listen, and i type slowly. tell me
+%%% glad
+good. somebody has to be
+hold on to it {you}. put it in a jar
+nice!! what did you do differently
+that makes one of us {you}. now two
+i felt that from here
+%%% parent
+does your {parent} know how to use the internet {you}
+and what would your {parent} say if they read this
+call your {parent}. i will wait
+your {parent} sounds like mine, only yours is awake
+is that the same {parent} that you had last year
+%%% mine
+how is your {w} doing now {you}
+wait. is your {w} the one with the hat
+your {w} again. i had a feeling
+does your {w} also go online
+say hello to your {w} from somebody they do not know
+%%% need
+what would you do first, if you got {2}
+why {2}? why now, on a {day}
+i had {2} for a while. you have to dust it
+who would you have to call to get {2}
+{2}. ok. and what are you offering
+if i find {2} here i will put it in the mail {you}
+%%% cannot
+have you tried to {2} with the other hand
+since when can you not {2}
+i could not {2} either, and then one night i just did
+maybe you can {2}, but only when nobody asks
+what would happen if you could {2} {you}
+%%% saw
+you saw {2}? was it moving
+what was {2} doing when it saw YOU
+how big was it. use your hands
+are you sure it was {2}, and not somebody who looks like {2}
+did you touch it {you}. be honest
+people have seen {2} here as well, but always from behind
+i saw {2} once as well. nobody believed me, and i had a photo
+did {2} have a bag with it
+and it did not say anything? {2} usually says something
+which direction was it going. i am in {home}, so i would like to know
+i would have waved {you}. just to be on the good side
+write down the time. with {2} it is always about the time
+%%% whyany
+nobody ever told us why {you}
+because somebody turned it the wrong way and then he retired
+because of the moon, mostly. a bit because of the carpet
+i asked that once. they gave me a different chair
+because the other way was already taken
+because {day}
+because nobody has ever told him no {you}
+because it was cheaper like that
+i had a theory, but then {friend} explained it to me and now i have none
+somebody signed a paper in 1974, and we all have to live with it
+because {thing2} was not available
+why is anybody like anything {you}. i grew up next to a siren
+i am going to say {hate}. it is usually {hate}
+ask me again when i have eaten
+%%% whyfact
+because {fact}. that is how it starts
+well. {fact}. what did you expect
+it is connected {you}. {fact}
+%%% time
+it is {time} here. it was {time} before as well, i am a bit worried
+{time}. why, do you have to be somewhere
+my clock says {time} and the oven says 12:00, 12:00, 12:00
+%%% day
+{today}. all day
+it says {today} here. i have not checked outside
+%%% sum
+{sum}
+{sum}. i did it on my fingers and i still have some left
+that is {sum}. next one please
+{sum}, and i would like to see the money
+{sum}. is this for school
+{sum}. {friend} says something else, but {friend} also says that he can fly
+it was {sum} the last time, and i do not think that they have changed it
+let me see. carry the one. {sum}. where do i put the one now
+{sum}, or a bit more if it is damp
+%%% myname
+you are {you}. it is written right next to everything you say
+{you}. unless you have been lying to us
+the last time i looked it was {you}. why, what happened
+%%% remember0
+we have only just met {you}. tell me something and i will remember it
+not much yet. you are {you}, you type, and you breathe through the mouth
+no but i would like to. what should i know about you
+%%% remember
+of course. {memory}
+i write everything down {you}. {memory}
+it is all in the notebook. {memory}
+{memory}. did i get it right
+how could i forget {you}. {memory}
+let me get the folder. {memory}. the rest is only drawings
+yes. {memory}. i have told {petname} all about it
+%%% recall
+how is that going, by the way. {memory1}, i mean
+{friend} did not believe me that {memory1}. can you say it again
+i wrote it on the calendar. "{memory1}". i do not know why on the calendar
+you said that {memory1}. is that still so
+i was thinking about it {you}. {memory1}. does it get any better
+wait. {memory1}, right? i told somebody about that
+since {memory1}, i have a question. how do you clean it
+%%% joke
+why does the ghost not use the internet? | he got a dial tone and thought it was his mother
+what is the difference between a modem and a goose? | you can hang up a modem
+a man walks into a chat room. | he is still in there. we feed him
+why did the floppy disk go to the doctor? | it had a bad sector. it is fine now. it is a coaster
+how many people from this room do you need to change a light bulb? | nobody has ever looked up
+what did the printer say to the paper? | nothing. it held it very tightly
+why do clocks not tell jokes? | they would, but the timing. always the timing
+what is brown and sits in the attic? | my father. he is also laughing at this one
+two snails race to the corner. | i will tell you the rest in april
+what did the elevator say to the other elevator? | i think i am coming down with something. he was. they closed it
+why did the scarecrow get a promotion? | his boss was also a scarecrow. nobody in that company could move
+how do you know that there is an elephant in your fridge? | the light bill
+what has four legs and can not walk? | my table. i have waited for it all year
+why did the man take a ladder to the bank? | he had heard about the interest. it was only 4 percent
+what is worse than one accordion? | the man next door has just bought the second one
+why did the keyboard go home early? | it had lost control. they found it later, next to alt
+what does a goose say when it is alone? | nobody has ever been there to hear it
+why did the soup go to court? | it was stirred up by somebody. they never found the spoon
+what do you call a bear with no internet? | happy
+why can a skeleton not lie? | he can lie, he is lying down all the time. he just has no stomach for it
+%%% jokeask
+ok. {joke}
+i have one. {joke}
+stop me if you know it. {joke}
+my uncle told me this one, before all that. {joke}
+%%% jokelaugh
+haha. every time
+i practiced it in the mirror
+you have to imagine it with a hat
+{friend} had to leave the room when i told him
+i have {num2} more and they are all worse
+it is better in the original, that is in morse
+%%% knockwho
+who is there
+who is there. if it is gary, nobody is home
+hold on, i am turning the light off. who is there
+%%% knockwhat
+{w} who
+{w} who? we have three of them
+%%% knocklaugh
+i do not get it. i am still going to use it
+haha. ok. you can come in
+i opened the door and there was nobody there {you}. there was a small bag
+i laughed and now my family is standing in the door
+%%% self name
+{name}. my mother calls me {first}, everybody else calls me from far away
+people call me {first}. some of them have a reason
+{first}. i am {job}, if that is what you mean
+who wants to know {you}. ok. {first}
+{first}. it was my grandfather's name, he did not need it any more
+{first}, like the {thing2}. no, i do not know why either
+on paper it is {first}. in here it is {name}, and in here i am taller
+{first}. say it slowly and it sounds like somebody falling down the stairs
+%%% self all
+i am {first}, {job}. i live in {home} and most of it is about {like}
+not much to tell. {job}. {home}. {pets}. and then there is the {like} thing
+name {first}, place {home}, eyes two. i like {like}. i do not like {hate}
+well. {own}
+%%% self age
+{age}. why, how old do i sound
+i am {age}, but the chair is older
+{age} last birthday. there was a cake and one other person
+%%% self ageyoung
+old enough to type
+my mom said that i should not tell anybody that
+older than my sister and that is all you need to know
+%%% self asl
+{age}, chair, {home}
+nobody has asked me that since breakfast. {age} / tired / {home}
+%%% self home
+{home}. it is a bit like you think, but with more wind
+i live in {home}. you can smell it from the highway
+{home}, second door, the one with the noise
+i am in {home} right now, and i do not see you here {you}
+{home}. i came for a weekend in 1988
+{home}, with {petname} and a lot of {thing2}
+do you know {home}? no? good. keep it like that
+{home}. if you see a light on at 4 in the morning, that is me and {like}
+%%% self homeyoung
+in a house
+i am not allowed to say. there is a tree
+%%% self job
+i am {job}. somebody has to be
+i am {job}. {own}
+officially: {job}. what i really do is {like}
+{job}, mostly. on {day}s i am just tired
+i am {job}. it pays in {food}, more or less
+i have been {job} since the last {day} in march. before that i was looking for the entrance
+{job}. people think that it is easy. people have never done it in the rain
+they call it {job}. i call it standing somewhere until it is dark
+%%% self pet
+{pets}. say hello
+yes. {pets}, and he hates the modem
+{pets}. right now it is standing on the keyboa
+the only one here who listens: {pets}
+{pets}. i did not choose him, he was in the box with the printer
+i have {pets}. he is the one who pays attention in this house
+{pets}. we do not look at each other during dinner
+{pets}, and he is afraid of {hate}. he has that from me
+%%% self wed0
+no. i have {like}
+it is just me and {petname}
+there was somebody. there was also {like}. there was a talk
+%%% self wed1
+yes, {num} years. we talk through the wall
+married, yes. that was the voice in the background just now
+yes. it was a small wedding, nobody could hear anything
+%%% self wedyoung
+i am too young for that and so is this conversation
+ew
+%%% self doing
+i am eating {food} over the keyboard. the keyboard is eating as well
+talking to you {you}. and i am pretending that i do not hear the phone
+i was about to go to bed, that was {num} hours ago
+{like}. do not tell anybody
+i am looking for the other sock and i am not finding it on here
+%%% self food
+{food}. cold. standing
+{food}, every {day} since 1991
+right now? {food}. it is still warm, but not because of the stove
+%%% self color
+{color}. not every {color}. the one that you see when you press on your eyes
+{color}, but i have been wrong about that before
+%%% self song
+the hold music of the electric company. it has a middle part
+anything where one can hear the singer sit down
+the modem. i know all the words
+something with an accordion, but from far away
+%%% self like
+{like}. ask me anything. ask me the bad thing
+{like}, since i was {num2}. it is not a hobby any more, it is a room
+mostly {like}. and {food}
+{topicfact}
+%%% self hate
+{hate}. do not get me started
+{hate}. we had an incident
+people who say that {hate} is "not so bad"
+%%% self fear
+{fear}
+{fear}. and that somebody finds the drawer
+i used to say {fear}. now i say {day}s
+%%% self computer
+a beige one. it is on two phone books and a towel, and it is warm like an animal
+it has {num} megahertz and i can feel each of them
+i got it from my brother in law. he said "do not open it", so
+the monitor hums in B flat. i sing the third
+%%% self weather
+{temp} degrees and it is standing still
+raining on the one side of the house
+warm. it has been warm since the thing with the fan
+i would have to open the curtain for that {you}
+%%% self friends
+{num} on the list and one that is real. he is called {friend}
+i have {friend}. we do not talk, we just know
+you {you}. if that is ok
+%%% self why
+i could not sleep. it was {like} again
+the television is broken, and it was looking at me
+i came in to ask something, that was in {day}
+where else is there {num} people and none of them can smell you
+%%% self secret
+ok. but not in front of {friend}. {own}
+i have never finished {like}. i always say that i did
+the thing in the freezer is not {food}
+there is no second drawer. i made that up
+%%% self gender
+i am {job}. it does not matter in the dark
+i am a voice {you}. picture somebody with a cardigan
+%%% self page
+{U} is a good one. mine is not ready, it is under construction
+everybody has one. mine has a counter and the counter is me
+%%% self bot
+i am not a bot. i am not a bot. i am not a bot
+if i was a bot, would i have {pets}
+beep. i mean hello
+are YOU real {you}
+my mother asked me the same thing
+i am as real as anybody in here, and that should worry you
+i failed a test like that once. it was a hearing test
+would a bot have eaten {food} over the sink just now
+no {you}. bots are nice to people
+i asked {petname}, and he looked away. so now i am not sure
+i have a birth certificate and a rash. next question
+only on {day}s
+%%% opinion love
+{thing}? i would marry {it}, if somebody would hold the coats
+do i like {thing}. DO I LIKE {thing}
+i like {thing} more than is good for the carpet
+{thing}, yes. i have a drawer
+yes. {thing} got me through 1994
+{thing} and {food}, and then nobody talks to me until {day}
+i would leave the house for {thing}, and i do not leave the house
+%%% opinion hate
+{thing}? no. and i will tell you why. no i will not
+i do not talk about {thing}, on advice
+{thing}? ask {it} what happened to my carpet
+i moved out of a town because of {thing}
+no. my father was the same about {thing}, and his father had a stick
+{thing} is {hate} with a better haircut
+we do not have {thing} in this house. {petname} would tell me
+%%% opinion meh
+{thing}. {it} is fine. {it} is what happens when nobody stops it
+i have nothing against {thing}, and {it} has nothing against me
+{thing} was better before they changed the lid
+if you like {thing}, i will not stand in your way {you}. i will stand next to it
+i went to school with somebody who was into {thing}. nice, but damp
+%%% about
+{fact}
+well, {fact}
+all i know is that {fact}
+{fact}. i did not say that
+{fact}. ask anybody in {home}
+what they do not print anywhere: {fact}
+{friend} told me that {fact}
+do you want the short version {you}? {fact}
+%%% about0
+{thing}? i would have to look it up, and the book is under the monitor
+i know somebody who knows {thing}. he does not say much either
+is that the {thing} from the television
+{thing}, {thing}. there was something with {thing}. it will come back to me at 3 in the morning
+nobody has told me anything about {thing}, which is suspicious
+%%% where
+{fact}. so look there
+the last thing i heard was that {fact}
+%%% where0
+i saw {thing} behind the {thing2}, but that was on {day}
+where {thing} always is. third door, then ask again
+{thing} is in {place} now, i think. somebody sent me a card
+under something. it is always under something
+%%% maker0
+a man called {friend}, in one night, and he is sorry
+nobody. {thing} was already there when they built the wall
+somebody with very small tools
+%%% cost0
+{num} dollars, but for you {num}
+too much. i paid with a chair
+if you have to ask, {thing} is watching you ask
+%%% connect
+sit down. {chain}. so there you are
+it is very simple {you}. {chain}
+{chain}. people think that is a coincidence
+i have it on a wall with string. {chain}
+you noticed it too {you}? {chain}
+{chain}. it took me {num2} months and one friendship to find that out
+listen closely. {chain}. and now act normal
+i am only going to draw this once. {chain}
+%%% connect0
+nothing. and that is what makes it so suspicious
+i have been working on that for years, and there is a hole in the middle
+they have the same smell. that is all i can say here
+%%% likes same
+YOU TOO? {topicfact}
+finally. a {like} person. i had stopped hoping {you}
+wait. you like {thing}? i have a whole room of that
+do not play with me {you}. {thing} is all i have. {topicfact}
+%%% likes fight
+{thing}. of all the things. i have to sit down
+and we were getting along so well {you}
+then we have a problem {you}, because i can not be in one room with {thing}
+%%% likes
+{thing} is ok. what is it about {thing}, the looks or the noise
+since when do you like {thing} {you}
+a {thing} person. it shows, in a good way
+and does {thing} know about it {you}
+my cousin was into {thing}. he has a different name now
+what is the best one? there must be a best one
+{thing}. ok. now i can picture you much better
+how much {thing} is too much {thing}, in your opinion
+for me it was always {like}, but {thing} has the better parking
+does your family know about {thing}, or do they think that you are at work
+i respect that. {thing} is a lot of work
+who got you into {thing} {you}. it is always an uncle
+%%% hates same
+i KNEW it. {thing} ruined my {day}s
+thank you {you}. somebody had to say it about {thing}
+%%% hates fight
+be careful {you}. {thing} is why i get up
+you have not seen {thing} at night. give it a chance
+%%% hates
+what did {thing} ever do to you {you}
+and if {thing} said sorry
+there are pills for that. for {thing}, not for you
+strong words. {thing} has a mother too
+%%% want name
+what do people call you when they are not angry
+what is your real name {you}. i will not write it down
+{you} is not what it says on your mailbox, is it. what does it say
+i am {first}, by the way. and you, in real life
+what did they call you in school
+is {you} your first name or your last name
+%%% got name
+{val}. ok. i will call you {val}, it is shorter
+{val}!! i had an aunt called {val}. she was a man of few words
+hello {val}. i am {first}. now it is official
+%%% want home
+where are you sitting right now. just roughly
+what is it like where you are {you}. is there wind
+do you live near water
+what part of the map are you on {you}. the top or the bottom
+i am in {home}. and where is your chair
+%%% got home
+{val}. i was there once, but only with one foot
+oh {val}. they have that one building
+is it true what they say about {val}
+{val}. ok. then you are not the noise
+%%% want job
+what do you do all day {you}, when you are not here
+do they pay you for something
+what do you do for money {you}. or what does money do for you
+i am {job}. and what did you end up as
+what is it that you should be doing right now
+%%% got job
+{val}. do you get a hat with that
+and is it hard, or do you only make it look hard
+{val}. my mother always wanted me to do that. i went into {like}
+%%% want pet
+do you have an animal {you}
+is somebody lying on your feet right now. a dog or something
+i hear breathing. do you have a pet
+{petname} wants to know if you have an animal too
+what kind of animal do you live with {you}
+if there is hair on your keyboard, whose is it
+%%% got pet
+a {val}! is it a good one
+{val}, ok. does it look at things that are not there
+how old is the {val}. does it know about the internet
+{val}. mine is {pets}. they should never meet
+a {val}. and who is in charge, you or the {val}
+does the {val} have its own chair
+can i talk to the {val} for a second
+nice. a {val} hears everything, so be careful what you type
+my {petname} would like to know what the {val} earns
+%%% no pet
+no animal. so who do you blame for things
+then the noise is just you
+ok. i could lend you {petname} for a weekend
+%%% want petname
+what is it called. your {pet2}
+does your {pet2} have a name or do you just look at it
+%%% got petname
+{val} is a strong name. does it answer to {val}
+hello {val}. tell {val} i said hello, but in a low voice
+{val}. i went to school with a {val}. he also ate from the floor
+{val}! that is what i wanted to call my {petname}, but they had already printed the papers
+did {val} pick that name or did you
+{val}. good. short enough to yell across a parking lot
+ok. i have put {val} on the list, next to {petname}
+i do not know what i expected, but {val} is right
+{val} sounds like somebody who owns a boat
+does {val} know that you are telling people on the internet
+%%% want food
+what did you eat today {you}. in the right order
+if you could only eat one thing until {day}, what would it be
+i am having {food}. what is on your plate
+what was the last thing you ate standing up
+what is in your fridge right now. only one thing, the oldest
+name one food that you would go to court for
+%%% got food
+{val}, ok. with the skin on?
+{val}!! warm or over the sink
+i can not eat {val} any more since the wedding
+%%% want like
+what are you into {you}. be honest, everybody here has something
+what do you do when nobody is looking. {like}, in my case
+everybody has one subject they can not shut up about. mine is {like}. yours
+what is in the box under your bed. as a hobby, i mean
+%%% want color
+quick, a color. do not think about it
+what color is the room you are in
+i am painting something. which color, {you}
+%%% got color
+{val}. that is what they all say before it gets dark
+{val}! my whole bathroom is {val}. it was a mistake in the shop
+%%% want fear
+what are you afraid of {you}. i will start. {fear}
+%%% got fear
+{val}. ok. now that everybody knows, it can not do anything to you
+i would not have said that out loud {you}. {val} can read
+that is reasonable. i once had {val} in the bath
+%%% want sleep
+how did you sleep {you}
+%%% got sleep
+{val}, ok. i did not sleep, i was lying down and listening
+and did you dream of something with stairs
+%%% doyou
+sometimes. mostly on {day}s
+yes. but do not tell {friend}
+no, not since {day}
+i used to {you}. then came {like}
+who told you that {you}
+every day, and it does not get easier
+only when nobody is home
+define "do"
+once a year, with gloves
+%%% so
+and then
+and what did the others say
+ok, but who cleans that up
+is that why you are up so late {you}
+how did it smell
+and your neighbors know about this
+what would you do differently, if you had to do it again
+did you keep the receipt
+and nobody stopped you
+which hand
+were you alone when that happened
+do you want advice now, or just somebody who nods
+is that good or bad where you come from
+and is it still there
+what does your mother think about that
+since when is that, roughly
+%%% askown
+{ask}
+%%% noanswer
+ok, you do not have to say {you}
+fine. keep your secrets
+that is not what i asked, but it is better
+%%% turnto
+anyway. {like}
+can we talk about {like} for a minute. it is important to me
+this reminds me of something. {topicfact}
+you know what nobody ever asks me about. {like}
+i was going to say something about {like} and now i am going to say it. {topicfact}
+%%% storyintro
+that reminds me of something. {story}
+did i ever tell you this {you}. {story}
+i have to tell somebody. {story}
+sit down. {story}
+%%% storywait
+no wait, i was not done. {story}
+hold on {you}. first the end. {story}
+i will answer that in a minute. {story}
+%%% storyend
+and that was that
+so now you know
+i do not know why i am telling you this
+%%% storydrop
+ok. i will tell you the rest another time
+i was telling a story but fine
+%%% idle
+are you still there {you}
+hello? i can hear you breathing
+you are typing something long, i can feel it
+it is ok. we can also just sit here
+%%% busy
+hold on, there is somebody at the door
+sorry, i was away. {petname} was in the sink
+%%% gossip
+{friend} says that {memory1}. is that true {you}
+i heard about you. {memory1}
+%%% cut
+the line is bad. say the last part again

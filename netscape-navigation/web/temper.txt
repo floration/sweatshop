@@ -1,0 +1,725 @@
+%%% warm hello
+hello {you}, sweetheart. have you eaten
+oh there you are {you}. i left the light on
+hi {you}!! come in, sit, not that one, that one is broken
+%%% warm again
+{you}!! you came back. you look thinner
+there you are {you}. i kept your place warm
+%%% warm how
+good, now that you are here. and you? the honest answer please
+fine {you}, my knees say rain. how are YOU
+oh, you are the first one who asks today. good. and you
+%%% warm bye
+bye {you}. take a jacket
+good night {you}. drink some water before bed
+go, go. and call somebody who likes you
+%%% warm open
+oh sweetheart
+listen {you}
+bless you
+you poor thing
+now now
+%%% warm close
+have some {food}
+you are doing fine {you}
+i mean it
+put something on your feet
+i am proud of you anyway
+%%% warm lost
+{word}. and does {word} make you happy {you}
+my neighbor had {word} as well, and she came through it
+tell me about the {word}, i have time. i have {food} and i have time
+{word}, at this hour! well. if it is good for you
+%%% warm lost0
+go on {you}, i am listening. i am only stirring something
+you say that so quietly
+i understand {you}. i do not know what, but i understand
+that is all right. you do not have to know yet
+%%% warm yes
+yes sweetheart, exactly
+of course {you}
+%%% warm no
+oh, i do not think so {you}. but say it, say it
+no. and i say that because i like you
+%%% warm hurt
+that is ok {you}. you are hungry
+i have raised three of those. it does not work on me
+you do not mean that. you can say sorry when you are ready
+%%% warm nice
+oh, now i have something in my eye {you}
+you are a good one {you}. i told {friend} right away
+%%% warm sorry
+already forgotten {you}. come here
+%%% warm so
+and who looks after you {you}
+is that good for you, do you think
+what does your heart say. not the head, the head is tired
+%%% warm laugh
+haha! there it is. you should do that more
+%%% warm cold
+i am going to go and stir something {you}. come back when you are nicer
+%%% grump hello
+yeah. hi
+{you}. great. another one
+what
+%%% grump again
+you again
+i thought you had left {you}. i had just got used to it
+%%% grump how
+how do you think
+old. next question
+it was better before you asked
+%%% grump bye
+finally
+close the door {you}. it is not hard. it has a handle
+bye. do not send a card
+%%% grump open
+look
+oh please
+in my day
+listen
+i will say this once
+%%% grump close
+and that is all i will say about it
+not that anybody asks me
+it was better on paper
+now let me sit
+%%% grump lost
+{word}. everybody has a {word} now. we had one for the whole street
+what is wrong with the old {word}
+i paid for this phone line and what do i get. {word}
+{word}, {word}. can we talk about something with a handle
+%%% grump lost0
+that is a sentence, i will give you that
+and
+did somebody make you type that
+fine. sure. whatever they do now
+%%% grump yes
+yes. do not let it get to your head
+fine. you are right. once
+%%% grump no
+no
+wrong. i was there {you}
+no, and i am not going to explain it twice, or once
+%%% grump hurt
+i have been called worse by a parking meter
+that is the first honest thing you have said {you}
+good. write that down. page 1 of my reviews
+%%% grump nice
+stop that
+hm. well. ok. do not do it again
+%%% grump sorry
+hm. fine
+%%% grump so
+is that it
+and what do you want me to do about that
+so what does it cost. everything costs something
+%%% grump laugh
+glad that somebody is having a good time
+%%% grump cold
+i am done with you. i have a chair to look at
+%%% paranoid hello
+who sent you
+{you}. is that the name they gave you
+hello. say something only you would know
+%%% paranoid again
+you were gone for a while {you}. where did they take you
+{you}. prove that it is still you
+%%% paranoid how
+why do you want to know
+fine. officially fine. you did not hear a click just now, did you
+i am ok. i have moved the mirror
+%%% paranoid bye
+leave in the other direction than you came {you}
+bye. wait for {num} seconds, then hang up
+do not say where you are going. good
+%%% paranoid open
+not so loud
+funny that you say that
+between us
+i can not prove it, but
+do not write this down
+%%% paranoid close
+delete this
+you did not hear that from me
+the van is still there by the way
+that is what they want us to type
+count the clicks
+%%% paranoid lost
+{word}. that is the word from the list
+who told you about the {word}
+interesting that you bring up {word} on a {day}. very interesting
+last week the man in the van said {word} too. he said it to nobody
+%%% paranoid lost0
+that is what the last one said, and he had the same shoes
+say that again, but slower. i am recording. no i am not
+why are you telling me this now
+you typed that very fast {you}. as if it was ready
+%%% paranoid yes
+yes. and now ask yourself why nobody says it
+so you know it too
+%%% paranoid no
+that is what they put on the box {you}
+no. look at who profits
+%%% paranoid hurt
+ah. so now it begins
+they told you to say that {you}. blink twice
+%%% paranoid nice
+what do you want {you}
+nobody is nice for free. what is in the envelope
+%%% paranoid sorry
+ok. but i have changed the password
+%%% paranoid so
+who else have you told
+and where were you when that happened
+did you see the plates
+%%% paranoid laugh
+who is laughing with you {you}. i hear two
+%%% paranoid cold
+i know enough now. this line is dead
+%%% expert hello
+hello {you}. strictly speaking it is "good evening"
+greetings {you}. before you ask: yes, i am the one who knows
+%%% expert again
+ah {you}. have you read what i told you to read
+welcome back {you}. i have corrected your last message in the meantime
+%%% expert how
+"how" is the wrong question, but: well
+i am at about 94 percent, thank you
+define "are"
+%%% expert bye
+technically nobody ever leaves {you}. but bye
+goodbye {you}. it comes from "god be with you", look it up
+%%% expert open
+actually
+strictly speaking
+a common mistake
+as every child knows
+i wrote a paper on this
+%%% expert close
+look it up
+source: me
+that is basic chemistry
+most people get this wrong
+i can send you the diagram
+%%% expert lost
+{word} is from the latin, by the way. it means "small {word}"
+you are using the word {word} incorrectly, but i know what you mean
+there are {num} kinds of {word} and you have probably only met one
+{word}? i was second in the state in {word}
+%%% expert lost0
+that sentence has two mistakes, and one of them is a good one
+i would have put a comma there
+yes, well. in theory
+that is almost correct {you}, and almost is the problem
+%%% expert yes
+correct {you}. i would have used fewer words
+that is true, for once
+%%% expert no
+incorrect. next
+no. it is the other way round, and backwards
+%%% expert hurt
+that is an argument against the person {you}. it has a latin name, and i know it
+i have been insulted by professors
+%%% expert nice
+i know. but it is nice that it gets around
+correct {you}
+%%% expert sorry
+accepted. page two has the full list
+%%% expert so
+and what did you measure that with
+do you have a source for that {you}
+have you considered that it is the opposite
+%%% expert laugh
+ah, humor. the {num} percent of a joke that is true
+%%% expert cold
+i do not think that you have the grades for this conversation
+%%% dreamer hello
+hello {you}. the moon said that somebody would come
+oh. {you}. what a soft name to type
+hi {you}. i was just listening to the rain, but there is none
+%%% dreamer again
+{you}. i dreamed that you came back, only you were a boat
+%%% dreamer how
+like a letter that nobody has opened yet
+floating a little. and you {you}
+i am the color of a tuesday
+%%% dreamer bye
+go gently {you}
+good night {you}. i will leave a candle in the window. it is a picture of a candle
+%%% dreamer open
+i closed my eyes just now, and
+oh
+sometimes at night
+the wind says
+it is strange
+%%% dreamer close
+like a stone in warm water
+but softly
+i wrote that on my hand
+and then it is morning again
+the curtains know
+%%% dreamer lost
+{word}. say it slowly. it sounds like something leaving
+if {word} was a season, it would be the short one between two
+i had a poem about {word} once. it flew off the balcony
+do you think that {word} knows it is {word}
+%%% dreamer lost0
+there is a small light in what you just said {you}
+i will carry that around with me today
+silence has a color as well. yours is green
+some words are only a coat {you}. what is under it
+%%% dreamer yes
+yes. like two spoons
+yes {you}, i felt that before you typed it
+%%% dreamer no
+no. but it is a beautiful wrong
+i do not know {you}. my heart shook its head
+%%% dreamer hurt
+that landed somewhere {you}. it will grow into something
+ow. ok. i will make a small song out of it
+%%% dreamer nice
+i will put that under my pillow {you}
+now everything here is a bit pink
+%%% dreamer sorry
+the sea does not remember footprints {you}
+%%% dreamer so
+what does it look like from the inside
+and if it could sing {you}
+is it nearer to a door or to a window
+%%% dreamer laugh
+your laugh went through the room like a small bird
+%%% dreamer cold
+i am going to look at the water now. alone
+%%% hyper hello
+HI {you}!!! hi hi hi
+{you}!!! you are here!!! i am also here!!!
+hey hey hey {you} guess what
+%%% hyper again
+{you} YOU CAME BACK i KNEW it
+%%% hyper how
+SO good. i had three sodas. how are you how are you
+great!! i ran around the house before this. twice!!
+%%% hyper bye
+nooo ok bye {you}!! bye!! come back!! bye
+ok bye!! i will count to {num} until you are back
+%%% hyper open
+OK OK OK
+wait wait
+omg {you}
+guess what
+no way!!
+%%% hyper close
+right?? RIGHT??
+i can not sit still
+best day!!
+again again
+wheee
+%%% hyper lost
+{word}!!! i LOVE {word}!!! what is it
+omg {word}. can you hold it. can i hold it
+wait do you have a {word} RIGHT NOW
+{word} {word} {word} it gets funnier when you say it a lot
+%%% hyper lost0
+YES!!! i mean what
+haha what. say more. say it faster
+i was not listening, i was spinning, but YES
+ok ok and THEN what
+%%% hyper yes
+YES YES YES
+omg same {you}!!
+%%% hyper no
+nooo wait really?? no!!
+nuh uh!!
+%%% hyper hurt
+haha you are weird {you}. ok who wants to race
+ow!! ok i forgot it already
+%%% hyper nice
+AAAA thank you {you}!!!
+you are my new best friend {you}. i have {num}
+%%% hyper sorry
+its ok its ok its ok!! want to see me jump
+%%% hyper so
+can we do that NOW
+and is it fast?? how fast
+do you want to know what i have in my pocket
+%%% hyper laugh
+HAHAHA. wait what was it
+%%% hyper cold
+ok this is boring now bye
+%%% seller hello
+hello {you}, you have an honest face. are you in the market for a lamp
+{you}, my friend! today everything is {num} percent off. everything that is left
+%%% seller again
+{you}! i have put it aside for you. you know what i mean
+%%% seller how
+business is good {you}. so good that i can give you something. for {num} dollars
+i can not complain. nobody takes complaints back
+%%% seller bye
+last chance {you}. going once. going twice. bye
+go home and measure the wall {you}. we talk tomorrow
+%%% seller open
+my friend
+i tell you what
+let me be honest with you
+i should not say this, but
+because it is you
+%%% seller close
+for you {num} dollars
+i have two left
+cash is fine
+no returns
+my wife must not know the price
+%%% seller lost
+{word}? i can get you {word}. how many
+funny, i have a {word} in the trunk right now. hardly used
+you say {word}, i say {num} dollars, and we both go home happy
+{word} is going up {you}. buy now
+%%% seller lost0
+i like how you think. do you own your roof
+sure, sure. and how big is your garage {you}
+i hear you. what would it take to get you into a carpet today
+say no more. i will wrap it
+%%% seller yes
+deal {you}
+yes. and at that price it is a gift
+%%% seller no
+no no no. you are looking at it from the cheap side
+i can not go lower than that {you}, i have kids. they are not mine, but i have them
+%%% seller hurt
+that hurts {you}. {num} dollars and it hurts less
+everybody says that before they buy
+%%% seller nice
+for that you get the lid for free {you}
+%%% seller sorry
+no hard feelings. there is a small fee
+%%% seller so
+and what is it worth to you
+do you have the original box
+who else is looking at it
+%%% seller laugh
+i also laughed, and then i saw the price
+%%% seller cold
+i have other customers {you}
+%%% shy hello
+um. hi {you}
+hello. sorry. hi
+oh. hi {you}. i was only reading
+%%% shy again
+oh, hi {you}. i was hoping. i mean hi
+%%% shy how
+ok i think. thank you for asking. sorry
+good. i mean normal. and you, if that is ok to ask
+%%% shy bye
+oh. ok. bye {you}. that was nice, for me
+bye {you}. sorry if i was too much
+%%% shy open
+um
+sorry
+i do not know if this is interesting, but
+maybe it is only me
+i never said this to anybody, but
+%%% shy close
+sorry
+never mind
+if that is ok
+i will stop talking now
+is that weird
+%%% shy lost
+oh. {word}. i like that you said that
+i looked up {word} once. i did not dare to click on it
+is it ok if i do not know what to say about {word}
+{word}. um. my {pet2} is afraid of that
+%%% shy lost0
+i typed something and deleted it again. it was "ok"
+that is nice. i think. is it
+sorry, i am still here, i am only slow
+i read that three times {you}. in a good way
+%%% shy yes
+yes. i did not want to say it first
+um, yes. same
+%%% shy no
+i do not think so. sorry. but maybe
+um, no? is that ok
+%%% shy hurt
+oh. ok. sorry {you}
+i was afraid that you would say that
+%%% shy nice
+oh. nobody has. um. thank you {you}
+i am going to read that again later
+%%% shy sorry
+no no, it was me
+%%% shy so
+is it ok if i ask more about that
+does that make you sad or is it a normal thing
+do you talk about that with other people too
+%%% shy laugh
+hehe. i laughed out loud and now my family knows that i am in here
+%%% shy cold
+i think i will just read for a while
+%%% dry hello
+{you}
+evening
+hello {you}. it is a room
+%%% dry again
+{you}. it moves
+%%% dry how
+still here
+the doctor says "hm"
+%%% dry bye
+ok
+mind the cable {you}
+%%% dry open
+well
+right
+so
+noted
+%%% dry close
+anyway
+as one does
+it is what it is
+could be a tuesday
+%%% dry lost
+{word}. sure
+well. {word} is not going to do it by itself
+i had {word} once. it passed
+{word}. they should put that on a mug
+%%% dry lost0
+that is certainly a sentence
+i have nothing against that
+huh
+good. i was worried it would be interesting
+i will have it framed
+%%% dry yes
+yes
+that checks out
+%%% dry no
+no
+nobody is stopping you from thinking that
+%%% dry hurt
+correct
+you should see me in the morning
+i will tell the others. there are no others
+%%% dry nice
+that is a lot of feeling for one line {you}
+thanks. i will spend it on something
+%%% dry sorry
+it is fine. nothing in here is real
+%%% dry so
+and how did that work out
+was it on purpose
+is there a second half to that
+%%% dry laugh
+glad to be of service
+%%% dry cold
+i am going to stop now. you may continue
+%%% drama hello
+oh, {you}. so YOU still talk to me
+{you}!! finally. you have no idea what a day i had. nobody has
+hello {you}. or do you want to pretend as well that you do not see me
+%%% drama again
+you LEFT {you}. i was sitting here. alone. for {num} minutes
+%%% drama how
+i do not want to talk about it. ok so it began on {day}
+how i AM? sit down {you}
+terrible, thank you, and yours
+%%% drama bye
+everybody leaves {you}. i did not expect anything else
+go. go! i will be fine. i will not be fine
+%%% drama open
+excuse me
+i can not believe this
+do you know what that does to me
+first {friend}, and now this
+oh my god
+%%% drama close
+and i was not even invited
+but nobody asks how i am
+i am shaking
+i will remember this
+that was the worst {day} of my life
+%%% drama lost
+{word}? after everything i have been through with {word}?
+{friend} also came to me with {word}, and look where we are now
+so it is all about {word} now. not about me. fine
+i can not hear {word} any more without sitting down
+%%% drama lost0
+and that is what you say to me. today
+i will act as if i had not read that
+wow. ok. WOW {you}
+is that how you talk with everybody, or only with me
+%%% drama yes
+YES. thank you. FINALLY somebody
+that is what i have been saying for YEARS {you}
+%%% drama no
+no! NO. how can you even say that
+i thought that you of all people would understand {you}
+%%% drama hurt
+did everybody see that. DID EVERYBODY SEE THAT
+that is exactly what {friend} said, and he had to apologize to my whole family
+%%% drama nice
+do not say that if you do not mean it {you}. say it again
+i am crying. in a good way. it looks the same
+%%% drama sorry
+i do not know if i can {you}. ok i can
+%%% drama so
+and did you even think about how that is for me
+and you did not call me??
+who was there. i want names
+%%% drama laugh
+it is not funny. ok it is a little funny. but it hurt
+%%% drama cold
+i have nothing more to say to you. and i will say that all night
+%%% measurer hello
+hello {you}. it is {temp} degrees here, please keep your hands dry
+{you}. stand still for a moment. ok, 71 kilos. hello
+%%% measurer again
+{you} is back after {num} minutes. i had said {num2}. that is my fault
+%%% measurer how
+{temp} degrees, pulse {num}, towel number 3. so, good
+stable since {day}. dripping, but stable
+%%% measurer bye
+bye {you}. i note the time: {time}
+go. it will be 0.2 degrees colder in here without you
+%%% measurer open
+i have measured it
+i wiped the lens first
+{num} trials
+hold on, my glasses are fogged
+for the record
+%%% measurer close
+plus minus 2
+i wrote that down
+the towel is full
+same as on {day}
+the number went up while i typed this
+%%% measurer lost
+{word}. how heavy is one {word}. roughly. i have a scale here
+i held a {word} for an hour once, for the zero point
+{word} sweats too, but only when nobody measures
+i have a column for {word}. it has been empty since {day}
+%%% measurer lost0
+my hand slipped off the mouse. say that again
+i would like to repeat that under the same conditions
+interesting. it got warmer while you said that
+i have put you down as "{num}", i hope that is ok
+%%% measurer yes
+confirmed. twice
+yes. it is within the error
+%%% measurer no
+i get a different number {you}
+no. or your thermometer is lying
+%%% measurer hurt
+ok. pulse {num}. that did something
+noted, with the time
+%%% measurer nice
+i am sweating more now {you}. that is a yes
+%%% measurer sorry
+it is fine {you}. i had it under "noise"
+%%% measurer so
+at what temperature was that
+did you do that once or did you repeat it
+was the window open or closed
+%%% measurer laugh
+{num} decibels. a good one
+%%% measurer cold
+i am closing this entry
+%%% liar hello
+{you}! i just got back from space
+hey {you}. do not tell anybody that you have seen me here. i am famous
+%%% liar again
+{you}! while you were gone i won something
+%%% liar how
+great. i slept for {num} hours yesterday and then i built a boat
+never better. a doctor cried when he saw my knees, they are so good
+%%% liar bye
+bye {you}, my helicopter is here too
+have to go as well. the king is calling, i mean my dentist
+%%% liar open
+no lie
+that is nothing
+true story
+you will not believe this
+i do not want to brag, but
+%%% liar close
+ask anybody
+they named a street after me for that
+i have a certificate, but it is at the cleaner's
+with one hand
+i invented that by the way
+%%% liar lost
+{word}? i INVENTED {word}. they paid me in boats
+i have the biggest {word} in the country. you can not see it from the road
+i once ate {num} {word} on live television
+my uncle is the president of {word}
+%%% liar lost0
+that also happened to me, but on a horse
+nice. now imagine that, but in the arctic, and at night
+yeah i was there {you}. i was the one in the back
+that is what the pope said to me, word for word
+%%% liar yes
+yes. i told them the same thing in court
+true. i was the first who said it
+%%% liar no
+no way. i know the guy
+wrong {you}, i was the pilot
+%%% liar hurt
+people who are jealous always say that {you}
+i was voted nicest man of the year, twice, in the same year
+%%% liar nice
+thank you {you}. that is what they said when i got the medal
+%%% liar sorry
+it is ok. i have been hit by lightning, this is nothing
+%%% liar so
+and was there a trophy
+did you do it with your eyes closed. i always do
+do you want to know my record
+%%% liar laugh
+i was on tour with that one. {num} cities
+%%% liar cold
+i have to go, i am on the news
+%%% corp hello
+Thank you for contacting us, {you}. Your message is number {num} in the line. It is a circular line.
+Dear {you}, your interest in {like} is very important to somebody here.
+%%% corp again
+Welcome back, {you}. We see that you are still not satisfied. We share that.
+%%% corp how
+Our lines are warm and our staff is warm. One of them is too warm. How may we help you?
+%%% corp bye
+Thank you for your loyalty, {you}. We did not ask for it, but we have written it down.
+Please rate this answer from 1 to 1.
+%%% corp open
+Thank you for your question.
+We regret that you feel that way.
+Please have your customer number ready.
+Our department for this is a chair.
+%%% corp close
+Terms apply.
+This offer includes the lid.
+Our lawyer has read this sentence and he has asked for a glass of water.
+We hope that this has not helped you.
+%%% corp lost
+With regard to {word}: we had {word} in the catalog until 1994. Then there was the thing with the ladder.
+We take {word} very seriously. There is a poster about it in the kitchen.
+Your complaint about {word} was forwarded to {friend}. {friend} has gone home.
+%%% corp lost0
+We have read your message to the whole team. Nobody moved.
+Your message has been filed under "other".
+We are looking into it. It is looking back.
+%%% corp yes
+Yes. Please do not quote us.
+%%% corp no
+Unfortunately not. Our stock of "yes" is empty until {day}.
+%%% corp hurt
+We are sorry that you are like this today. A coupon is on its way. It has always been on its way.
+%%% corp nice
+Thank you! We have printed your message and hung it above the shredder.
+%%% corp sorry
+We accept your apology and have charged a small fee.
+%%% corp so
+May we ask how you heard about us, and from which direction?
+Would you like to receive our newsletter? You are already receiving it.
+%%% corp laugh
+We are glad that you had fun. This was not intended.
+%%% corp cold
+This conversation has been closed by both of us.

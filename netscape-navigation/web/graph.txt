@@ -1,0 +1,183 @@
+%%% graph
+gary = garry, not_gary | owes | the whole lobby 9 dollars
+gary | was here before | the internet
+gary | is afraid of | geese
+gary | left the fan running in | the server room
+gary | is not allowed in | the lobby
+gary | sold a door on | ebarn
+gary | says that | it was running when he got there
+gary | has the top score in | spider solitaire, and nobody knows how
+gary | still has a tab at | the bakery
+geese = goose | are in charge of | the parking lot
+geese | hate | modems, because of the second tone
+geese | live at | the lake
+geese | do not forget | a face
+the lake = lake, pond | is behind | the mall
+the lake | is where they found | the post office
+the lake | is warm because | the server room drains into it
+the mall = mall | has a fountain with | 4,000 pennies and one tooth in it
+the mall | is closed because of | the geese
+the mall | is next to | the bakery
+the fountain = fountain | is in | the mall
+the bakery = bakery, bakers, baker | belongs to | a man who has not said a word since 1983
+the bakery | is over | the server room
+the bakery | sells | one bread that nobody has ever bought
+the server room = server, servers | is under | the bakery
+the server room | is | 41 degrees and it smells of pennies
+the server room | belongs to | dave from yeehaw
+dave = yeehaw | is | the whole yeehaw team
+dave | reads | every page himself, that is why he looks like that
+dave | is afraid of | the hamsters
+dave | once dated | linda from the irq department
+the hamsters = hamster, hamsters, running hamster | never stop because | somebody told them that level 2 is at the end
+the hamsters | power | the server room
+the hamsters | are afraid of | binny
+binny = trash can, helper | is | a trash can and he remembers what you threw away
+binny | came with | the computer and can not be returned
+binny | gets sick if | you click on him too fast
+binny | ate | a whole hateris
+binny | is in love with | clipart
+starla = starla97 | was looking for | the last page of the internet
+starla | has been offline since | her parents cancelled the phone line
+starla | left letters in | seven places
+starla | taught | the oracle to say maybe
+the last page = last page, end of the internet, the end | is | a door, and it needs a word with seven letters
+the last page | is guarded by | nobody, that is the worst part
+the oracle = oracle | is on | a very good power strip
+the oracle | was made by | a man who wanted to know where his keys are
+the oracle | lies about | the lottery, but only the lottery
+modem = modems, modem noise, dial up | makes that noise because | the two computers are telling each other what they did
+modem | is afraid of | geese
+modem | costs | 140 dollars and one marriage
+modem | is louder when | gary is online
+modem | hurts when | you put a plant on it
+internet = the internet, web, world wide web, www, online | is | about as big as ohio, but deeper
+internet | was made by | two men who did not want to call each other
+internet | ends at | the last page
+internet | is heavier at | night
+internet | runs through | the server room
+doorways = doorways 97, windows, operating system | was made by | ggsoft
+doorways | has 97 doors, and | one of them opens inward
+doorways | crashes because | somebody closed it too hard in 1995
+ggsoft | makes | software for doors
+ggsoft | has an office over | the bakery
+ggsoft | does not talk about | doorways 96
+minefinder | is | based on ggsoft's front yard
+minefinder | was made by | a man with seven fingers
+spider solitaire = solitaire | is | what the spiders do when you are gone
+spider solitaire | was found in | a drawer at ggsoft
+hateris = tetris | is | tetris, but it does not like you
+hateris | lives in | binny
+hateris | has a piece that | does not fit anywhere, and that one is you
+pinball = face baguette | was made by | a baker with a grudge
+pinball | is stuck in | the wall of the bakery
+hoover = vacuum | is | a race, but with crumbs
+minesweeper | is | what the english call minefinder
+wagon queen = the wagon queen, oregon | ends in | dysentery, for most of us
+simpcity = sim city, simcity | is | a town that you can love too much
+mong = pong | is | from 1972 and it still wins every argument
+jugo | is running from | the record sarma
+glizzy = glizzy's world, minigolf | is | nine holes and a lot of confidence
+after-life = half life, half-life, afterlife | is about | an old man on his way to the office
+plomp season = plomp | is | hunting, but everybody is round
+room game = doom | is | one room, and that is already enough
+shareware | has only | one level, and the other ones come by mail
+shareware | takes | 6 to 8 weeks
+the barn = shareware barn, barn | has | 60 new games every week and all of them are level 1
+ebarn | is where | gary buys back his own things
+ebarn | sells | one used door, over and over
+the door = used door | was | the front door of the bakery
+forumz = forum, forums | has | 41,203 users and three of them are awake
+forumz | was | a bee page before that
+norbert | threw | a letter into the sea in 1984
+norbert | studies | what is between the lines on the monitor
+norbert | knows | that the hum is a B flat
+norbert | has lunch with | duane, but they both bring towels
+duane | tested | 14 thermal pastes and 9 of them were food
+duane | writes from | the bathtub, for cooling
+thermal paste = paste, yogurt | tastes like | the third one from the left
+linda = irq, interrupt | guards | interrupt 7 with a screwdriver
+linda | has not forgiven | dave
+debbie | works in | accounting and she stayed on a page for an hour once
+debbie | gave gary | the 9 dollars
+debbie | gets headaches from | tiled backgrounds
+mom = mother, mum | is at | the library, and a nice young man is helping her type
+mom | made | soup
+mom | has been calling since | march, but the line is busy
+soup | is | still on the stove
+soup | was invented by | somebody who dropped something
+soup | is what | mom says instead of i love you
+the library = library, librarian | has one book that is out since | 1961
+the library | is where | mom writes her mail
+mrs. duckworth = duckworth, duck farmer, nigerian prince | has | 40 million ducks and nowhere to put them
+mrs. duckworth | is not | a widow, he is in the pond
+ducks = duck | are | geese that gave up
+ducks | belong to | mrs. duckworth
+dr. bytes = bytes | makes | a herbal pill for modems
+dr. bytes | is not | a doctor. he is not even two bytes
+the gnomes = gnome, gnomes, gnome council, council | face | east
+the gnomes | know | who moved the bench
+the gnomes | meet at | the lake, on thursdays
+the gnomes | do not like it when | somebody says elf
+trish | understands | the second tone of the modem
+mort | talks to | printers, and they talk to him
+printer = printers, print job, paper jam | can smell | fear and also toner
+printer | only prints when | mort is in the building
+the hum = hum, humming | is | a B flat and it comes from below
+the hum | comes from | the server room
+the hum | stops when | you write down that it hums
+norbert's bottle = bottle | is still in | the sea, at the bottom, and it is fine
+the moon = moon | is | on a timer
+the moon | is responsible for | about a third of it
+aliens = alien | come here for | the parking
+aliens | only take | people who look up first
+bigfoot | is not blurry in the photos, he is | blurry in real life
+bigfoot | shops at | the mall, at night
+y2k = millennium, 2000, year 2000 | is | in three years and nobody has moved the clocks
+y2k | will be fine, says | ggsoft, and that is why i bought beans
+beans = canned beans | are | under the bed, all of them
+the government = government, cops, police, fbi, cia | reads | the guestbooks, but only the nice ones
+the government | does not know about | the hole behind the bakery
+the moths = moth | are | attracted to the monitor and i understand them
+death | is | on the list, right after gary
+love | is | what it says on the button, but the link is broken
+love | costs | one phone line and about {num} dollars
+money = dollars, dollar, cash | goes to | gary, in the end
+9 dollars = nine dollars | belong to | debbie
+sleep | is | for people without a modem
+the fan = fan | has been running since | gary left it on
+the fan | is in | the server room
+weekend | is | two days where the phone line is busy
+music = song, songs, midi | starts by itself when | you open a page, nobody can stop it
+america = usa, united states | is | where the good parking is
+europe = germany, england, france, austria | is | where the outlets have the wrong holes
+canada | is | very nice about all of this
+school = teacher, homework | is | from 8 to 3 and then again in your dreams
+work = office | is | where the good internet is
+the floppy = floppy, floppy disk, disk, diskette | holds | 1.4 megabytes, or one photo of a car
+the floppy | must not lie next to | a magnet, or next to gary
+the cursor = cursor, mouse pointer | goes | home when you leave the room
+virus = viruses | is | a program that wants to go outside
+password = passwords | is | "password", everybody knows that, please do not change it
+spam | comes from | dr. bytes, mostly
+the future = future | is | on a truck somewhere near nebraska
+the meaning of life = meaning of life | is | 41.7, i measured it twice
+time | is | what the modem costs
+the phone = phone, telephone, phone line | rings when | nobody wants it to
+the counter = page counter, hit counter | goes up at | night
+guestbook = guestbooks | is | the only place where strangers are nice
+webring | is | how the web holds hands
+clipart | is | art that came with something
+france | has | a good door
+crumbs = crumb | are under | the space bar, it is a whole town
+the basement = basement | goes | one floor further than the stairs do
+%%% reasons
+gary | the 9 dollars were never about the money
+geese | somebody was rude to one of them in 1974
+modem | two machines have to agree on something, and that hurts
+sky | they had a lot of it left
+i am here | the phone line works, for once
+you like | it was the first thing that liked me back
+we die | otherwise the guestbooks would get full
+life | somebody pressed ok without reading
+internet so slow | the pictures have to walk

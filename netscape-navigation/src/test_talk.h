@@ -125,8 +125,20 @@ static void chatTest() {                                   // twenty minutes in 
     check(answers > mine / 3, "people talk to you by name");
     LOGT("chat: %d lines in %d rooms; you said %d things and were called by name %d times", lines, NROOM, mine, answers);
 }
-static void talkTest() { talkTexts(); forumTest(); hearTest(); chatTest(); }
-static void talkShots() {                                  // a page of the forum where you wrote something, and the chat with you in it
+#include "test_brain.h"
+static void talkTest() { talkTexts(); forumTest(); hearTest(); brainTest(); chatTest(); }
+static void brainShots() {                                 // talking in a room, alone with somebody, and by mail
+    const auto shut = [] { for (auto& w : WINS) w->dead = true; frames(2); }; g_online = true; GS.folk.clear(); CHATTERS.clear();
+    ChatWin* c = showW<ChatWin>(); frames(60, .2f); for (auto* s : { "hi everybody", "do you like cheese?", "what has gary to do with the bakery?", "my toaster is broken" }) { chatSay(0, s); frames(60, .2f); } shot("brain_chat");
+    const str who = CR[0].who[0]; whisper(who); frames(2); auto* i = findW<ImWin>(); check(i && i->who == who, "a private message to " + who); for (auto* s : { "hi", "i have a dog", "his name is biscuit", "tell me a story", "and then?", "do you remember me?" }) { i->say(s); frames(70, .2f); } i->x = 300; i->y = 160; i->w = 420; i->h = 380; frames(2); shot("brain_im"); c->dead = true; shut();
+    GS.mail.clear(); GS.sent.clear(); GS.letters.clear(); for (int k : { 10, 5, 18 }) GS.mail.push_back({ MAILS[k].from, MAILS[k].subj, fillIn(MAILS[k].body, DR), true });
+    writeTo("Mom", "Re: Is this the e mail"); frames(1); if (auto* w = findW<WriteWin>()) { w->body = "Hi Mom! The phone line is busy because of the internet. What kind of soup is it?\n\nI also have a cat now."; frames(2); shot("brain_write"); postLetter(w->to, w->subj, w->body); w->dead = true; }
+    writeTo("nobody at all", "hello"); postLetter("nobody at all", "hello", "is there anybody"); check(GS.sent.size() == 2 && GS.letters.size() == 2, "two letters are on their way"); shut();
+    const auto from = [](const char* w) { for (auto& l : GS.mail) if (l.from == w && has(l.subj, "Re:")) return true; return false; };
+    for (int k = 0; k < 900 && !(from("Mom") && from("nobody at all")); k++) frames(1, .2f); check(from("Mom") && from("nobody at all"), "both came back"); shut(); MailWin* m = showW<MailWin>(); frames(2); for (int k = 0; k < (int)GS.mail.size(); k++) if (GS.mail[k].from == "Mom" && has(GS.mail[k].subj, "Re:")) { m->show(k); break; } frames(3); shot("brain_mail"); shut();
+    browse(lowUrl(5, 0)); frames(3); if (Nav* n = findW<Nav>()) n->act_("mail"); frames(2); auto* w = findW<WriteWin>(); check(w && !addressee(w->to).empty(), "one can write to the owner of a page"); shut();
+}
+static void talkShots() {                                 // a page of the forum where you wrote something, and the chat with you in it
     const auto had = GS.posts; const str u = FORUM_T + str("300112"), said = "i had one of these in my garden once"; Rng g(5);
     GS.posts[u] = { "ME\t" + said }; for (auto& a : forumAnswers(u, said, true, g)) GS.posts[u].push_back(a);
     pageShot("thread_you", pageUrl(u, threadPages(u)), 3000); GS.posts = had;

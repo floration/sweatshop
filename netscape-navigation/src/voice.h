@@ -139,7 +139,7 @@ static str speak(const Voice& v, const str& said, bool goesOn_ = false) {   // g
         Tok &a = t[i], &b = t[i + 1]; if (!a.word || !b.word || !a.post.empty() || !b.pre.empty() || a.gap != " ") continue;
         const str second = lower(b.core), key = lower(a.core) + " " + second; const Tok* c = i + 2 < t.size() ? &t[i + 2] : nullptr;
         const bool goesOn = b.post.empty() && c && c->word && c->pre.empty() && islower((u8)c->core[0]);
-        const std::vector<str>* w = nullptr;
+        const std::vector<str>* w = nullptr; if (second == "will" && c && lower(c->core) == "not") continue;   // "i won't", not "i'll not"
         if (auto q = own.find(key); q != own.end() && g.ch(v.slang * 1.5f)) w = &q->second;
         else if (q = brief.find(key); q != brief.end() && (goesOn || second == "not") && g.ch(v.brief)) w = &q->second;
         else if (q = sloppy.find(key); q != sloppy.end() && goesOn && always(key, v.lazy, 1) && (second != "to" || !oneOf(lower(c->core), "the|a|an|my|his|her|our|your|their|this|that|bed|work|school|it|sleep|church|and|me|you"))) w = &q->second;

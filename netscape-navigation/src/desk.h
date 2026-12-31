@@ -47,6 +47,7 @@ static void sidePane(Box b, const char* icon, const str& title, const str& what)
 static struct { str s; double until = 0; } TOAST;
 static void toast(const str& s) { TOAST.s = s; TOAST.until = g_now + 5000; }
 
+static void writeTo(const str& to, const str& subj); static str ownerOf(const Site& s);   // mailer.h
 static void browse(const str& u); static void startGame(const Game1& g); static void openDownload(const str& slug);
 // text with addresses in it that can be clicked; returns the height
 static bool isUrl(const str& t) { return t.size() > 8 && (t.compare(0, 4, "www.") == 0 || t.compare(0, 5, "home.") == 0 || t.compare(0, 8, "members.") == 0); }
@@ -134,7 +135,7 @@ void Nav::act_(const str& a) {
     else if (a.compare(0, 5, "ring:") == 0) go(lowUrl(clampv(atoi(a.c_str() + 5), 0, NTOPIC - 1), DR.i(RINGN))); else if (a.compare(0, 6, "piece:") == 0) letter(clampv(atoi(a.c_str() + 6), 0, 6));
     else if (a == "search") { if (!F().empty()) go("www.yeehaw.com/search?q=" + plus(F())); } else if (a == "ask") { if (!F().empty()) go("www.ask-the-oracle.com/?q=" + plus(F())); }
     else if (a.compare(0, 6, "smile:") == 0) { if (v.d && !v.d->fields.empty()) { str& t = v.d->fields[0]; t += str(t.empty() || t.back() == ' ' ? "" : " ") + MOODS[clampv(atoi(a.c_str() + 6), 0, NMOOD - 1)].code + " "; v.focus = 0; } }
-    else if (a == "mail") msg("Mail", pick("Your letter was sent. It came back. It says hi.|This mailbox is full. It has been full since 1996.|The webmaster read your letter and moved to another town.|Mail sent! Please allow 6 to 8 weeks for the electricity.", DR), "envelope");
+    else if (a == "mail") { const Site s = siteOf(url()); writeTo(ownerOf(s), "your page " + s.title); }
     else if (a == "order") msg("Order received", pick("Thank you! Your order will arrive in 6 to 8 weeks, or it will not.|Your card was declined. You did not enter a card. It was declined anyway.|Thank you! Please stand near your door until Thursday.|We are out of these. We will send you something that weighs the same.", DR), "gift");
     else if (a.compare(0, 5, "play:") == 0) playGame(a.substr(5));
     else if (a == "bid") msg("eBarn", pick("You are the highest bidder! For 4 seconds. You were.|Congratulations, you own it now. There is no way to give it back.|Gary has outbid you. Gary always does.|The seller wants to know what you plan to do with it.", DR), "pricetag");
@@ -202,16 +203,10 @@ struct FilesWin : Win {
 
 #include "player.h"
 
-// ------------------------------------------------------------------ chat
+// ------------------------------------------------------------------ people: who they are, the chat, the mail
+#include "brain.h"
 #include "chat.h"
-
-// ------------------------------------------------------------------ mail
-struct MailWin : Win {
-    int sel = -1, sc = 0; View v; size_t n = 0; MailWin() { title = "DoorWays Mail"; icon = "envelope"; w = 700; h = 500; sizable = true; } void show(int i) { sel = i; Mail& m = GS.mail[i]; m.read = true; auto d = std::make_shared<Doc>(); d->bg = 0xFFFFFF; d->fam = TF_ARIAL; d->px = 14; Pg p(d); p.t("<b>From:</b> " + m.from + "<br><b>To:</b> " + GS.nick + "<br><b>Subject:</b> " + m.subj); p.hr(); p.t(m.body); v.set(d); } void run(Box c, bool act) override {
-        if (GS.mail.size() != n) { if (sel >= 0) sel += (int)(GS.mail.size() - n); n = GS.mail.size(); if (sel >= (int)n) sel = -1; } Box a = { c.x + 4, c.y + 4, c.w - 8, 164 }; bevel(a.x, a.y, a.w, a.h, true, U_PAPER); if (hot(a)) sc -= IN_.wheel * 40; scrollbar({ a.x + a.w - 18, a.y + 2, 16, a.h - 4 }, (int)n * 19 + 4, sc, this); { ClipTo k({ a.x + 2, a.y + 2, a.w - 20, a.h - 4 }); for (int i = 0; i < (int)n; i++) { int y = a.y + 4 + i * 19 - sc; const Mail m = GS.mail[i]; if (i == sel) fillB(a.x + 2, y - 1, a.w - 20, 19, U_SEL); u32 co = i == sel ? 0xFFFFFF : U_INK; if (!m.read) fillB(a.x + 7, y + 6, 6, 6, 0xD03020); ut(a.x + 20, y + 3, fitText(UIB(), m.from, 180), co, !m.read); ut(a.x + 220, y + 3, fitText(UIB(), m.subj, a.w - 250), co, !m.read); if (IN_.press && hot({ a.x + 2, y, a.w - 20, 19 })) { show(i); sClick(); } } }
-        Box b = { c.x + 6, c.y + 176, c.w - 12, c.h - 212 }; bevel(b.x - 2, b.y - 2, b.w + 4, b.h + 4, true, U_PAPER); if (sel >= 0) { str g = v.run(b, act, g_now, true); if (!g.empty()) browse(g); } else ut(b.x + 14, b.y + 14, n ? "Click a letter to read it." : "No mail. Not even from Mom."); if (button(c.x + 6, c.y + c.h - 28, 110, 24, "Throw away", sel >= 0)) { helperEvent("trash", GS.mail[sel].subj); GS.mail.erase(GS.mail.begin() + sel); sel = -1; n = GS.mail.size(); saveState(); }
-    }
-};
+#include "mailer.h"
 
 // ------------------------------------------------------------------ your own page
 struct PageWin : Win {
@@ -239,6 +234,7 @@ static void world() {
     if (GS.started && GS.mailNo < NMAIL && g_now > CLK.mail) { const MailT& m = MAILS[GS.mailNo]; if (GS.mailNo < 2 || g_online) { deliver(m.from, m.subj, fillIn(swapAll(m.body, "NEW USER", GS.nick), DR)); GS.mailNo++; } CLK.mail = g_now + (GS.mailNo < 2 ? 14000 : 80000 + DR.i(100000)); }
     int up = 0; for (u8 b : GS.onPage) up += b; if (up) { GS.hits += g_dt * (.02 + .012 * std::min(up, 40)); if (!CLK.guest) CLK.guest = g_now + 30000; if (g_now > CLK.guest) { CLK.guest = g_now + 50000 + DR.i(90000); std::vector<int> on; for (size_t i = 0; i < GS.gifs.size(); i++) if (GS.onPage[i]) on.push_back((int)i); str s = pick(BUILDER_GUEST, DR); size_t p; while ((p = s.find("{M}")) != str::npos) { const Recipe& r = GS.gifs[on[DR.i((int)on.size())]]; s.replace(p, 3, *extOf(r) && extOf(r)[1] == 'j' ? KD_NAMES[r[R_KIND]] : MOTIFS[r[R_MOTIF]].name); } GS.guests.push_back(handle(DR) + "\t" + swapAll(fillIn(s, DR), "{TITLE}", GS.pageTitle)); if (GS.guests.size() > 100) GS.guests.erase(GS.guests.begin()); toast("Somebody signed your guestbook"); } }
     for (size_t i = 0; i < LATER.size();) if (g_now > LATER[i].t) { Later l = LATER[i]; LATER.erase(LATER.begin() + i); GS.posts[l.url].push_back(l.line); Nav* n = findW<Nav>(); if (n && noQuery(n->url()) == l.url) { n->refresh(); sChat(); const int tot = threadPages(l.url); if (pageNo(n->url(), tot) < tot) toast("Somebody answered you on page " + num(tot)); } else toast("Somebody answered you on Forumz"); } else i++;
+    mailTick();
     { ChatWin* c = findW<ChatWin>(); chatWatch(c && g_online ? c->room : -1); }
     if (g_online) { if (!CLK.im) CLK.im = g_now + 70000; if (g_now > CLK.im) { CLK.im = g_now + 90000 + DR.i(150000); if (countW<ImWin>() < 2 && !playing()) { Win* f = WINS.empty() ? nullptr : WINS.back().get(); openW(new ImWin); g_front = f; sChat(); } } if (!CLK.drop) CLK.drop = g_now + 1000. * (900 + DR.i(900)); if (!CLK.dropped && g_now > CLK.drop && !playing()) { CLK.dropped = true; g_online = false; helperEvent("offline", ""); msg("Connection lost", "Somebody in your house picked up the phone.\n\n\"Hello? Hello? It is making the noise again.\"", "phone", { { "Dial again", [] { Nav* n = findW<Nav>(); Nav_dial(n ? n->url() : ""); } }, { "Fine", nullptr } }); } }
     if (VIR.kind == 4 && g_now > VIR.next && g_now < VIR.until - 6000) { VIR.next = g_now + 800; if (countW<AdWin>() < 12) openW(new AdWin); } if (VIR.kind && g_now > VIR.until) { VIR.kind = 0; toast("It got bored and left."); } if (g_now > CLK.save) { if (CLK.save) saveState(); CLK.save = g_now + 30000; }

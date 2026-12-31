@@ -661,6 +661,10 @@ static int runTest(HINSTANCE hi) {
             while (!g_bootOk) Sleep(10); str only = trim(swapAll(swapAll(str(b + 4), "\n", ""), "\r", "")); POOL.start(8); g_boot = -9999; GS.started = true; GS.nick = "usb_wizard"; T_ = 1500; frames(20, .2f); while (!g_bnOk) Sleep(10); frames(20); bnQuiet();
             zoneTest(); zoneShots(only); if (only.empty()) demoTest(); POOL.stop(); LOGT("%s, only the streets, %.1f s", g_bad ? "NOT GOOD" : "ALL GOOD", (nowMs() - t0) / 1000); fclose(g_log); return g_bad ? 1 : 0;
         }
+        if (strstr(b, "brain")) {                            // "brain": everybody you can talk with, and the windows for it
+            while (!g_bootOk) Sleep(10); POOL.start(8); g_boot = -9999; GS.started = true; GS.nick = "usb_wizard"; T_ = 1500; frames(20, .2f); while (!g_bnOk) Sleep(10); frames(20); bnQuiet();
+            hearTest(); brainTest(); chatTest(); brainShots(); POOL.stop(); LOGT("%s, only the people, %.1f s", g_bad ? "NOT GOOD" : "ALL GOOD", (nowMs() - t0) / 1000); fclose(g_log); return g_bad ? 1 : 0;
+        }
         if (strstr(b, "jugoart")) { jugoArt(); LOGT("%s, only Jugo", g_bad ? "NOT GOOD" : "ALL GOOD"); fclose(g_log); return g_bad ? 1 : 0; }      // "jugoart": pictures of him, of her, and of the packs
         if (glizzy_ || mong_ || jugo_ || beak || calc || quarter || epen || simp || bios || record_ || mouse || times || bag || hoover || room || leaders || cards || wagon || achieve_ || shots || music) {   // "bag", "hoover", "room" or "leaders" in obj\autotest: only that game. "shots": new pictures for the sites of the games
             while (!g_bootOk) Sleep(10);

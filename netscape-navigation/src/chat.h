@@ -17,7 +17,7 @@ struct ChatRoom {
     double next = 0, nudge = 0, asked = -1e9;
     struct Due { double t; str who, s; };
     std::vector<Due> due;                                  // answers to you
-    str said;                                              // the last thing you said
+    str said, mate; double mateAt = -1e9;                  // the last thing you said; who you are talking with, and when it was
     bool here = false, been = false;
 };
 static ChatRoom CR[NROOM];
@@ -141,7 +141,7 @@ static void chatTick(int r) {
     for (size_t i = 0; i < q.due.size();) {
         if (g_now < q.due[i].t) { i++; continue; }
         const auto d = q.due[i]; q.due.erase(q.due.begin() + i);
-        q.log.push_back({ d.who, speakAs(d.who, d.s) }); sChat();
+        q.log.push_back({ d.who, inVoiceOf(d.who, d.s) }); sChat();
         if (d.who == "starla97" && has(d.s, "Y") && r == 0) letter(5);
     }
     if (g_now > q.next) {
@@ -154,9 +154,15 @@ static void chatTick(int r) {
     }
     if (g_now > q.nudge && q.due.empty()) {                // somebody remembers that you are here
         q.nudge = g_now + 150000 + DR.i(150000); q.asked = g_now;
-        q.due.push_back({ g_now + 300, somebody(q, {}), talkFill(talkPick("nudge", DR), DR, chatWords(q)) });
+        const bool mate = g_now - q.mateAt < 400000 && std::find(q.who.begin(), q.who.end(), q.mate) != q.who.end();
+        const str by = mate ? q.mate : somebody(q, {}); str s = talkFill(talkPick("nudge", DR), DR, chatWords(q));
+        if (mate || DR.ch(.7f)) { Talker t(by, q.x, DR); s = t.begin(false); if (!has(s, GS.nick.c_str())) s = GS.nick + " " + s; q.mate = by; q.mateAt = g_now; }
+        q.due.push_back({ g_now + 300, by, s });
         q.next = std::max(q.next, g_now + 7000);
     }
+    // whoever is telling you a story goes on when you only listen
+    if (q.due.empty() && !q.mate.empty() && g_now - q.mateAt > 14000 && g_now - q.mateAt < 60000 && std::find(q.who.begin(), q.who.end(), q.mate) != q.who.end())
+        if (auto& c = CHATTERS[q.mate]; c.state == ST_STORY || c.state == ST_JOKE) { Talker t(q.mate, q.x, DR); q.due.push_back({ g_now, q.mate, t.begin(true) }); q.mateAt = g_now; }
     while (q.log.size() > 90) q.log.erase(q.log.begin());
 }
 static void chatSay(int r, const str& s) {
@@ -170,30 +176,84 @@ static void chatSay(int r, const str& s) {
         q.next = std::max(q.next, g_now + 7000);
         return;
     }
-    Remark h = hear(s);
-    if (!q.said.empty() && lower(s) == lower(q.said) && h.kind != "hello" && h.kind != "bye") h.kind = "same";
-    q.said = s;
-    // lightly: mostly one answer, sometimes two, sometimes they are busy. Nobody forgets to say hello
-    const bool polite = h.kind == "hello" || h.kind == "bye", asked = g_now - q.asked < 30000; q.asked = -1e9;
-    const int n = polite ? 1 + DR.i(3) : !asked && !has(s, "?") && DR.ch(.2f) ? 0 : DR.ch(.32f) ? 2 : 1;
-    std::vector<str> by, used; double t = g_now;
-    // whoever you call by name answers
-    for (auto& w : q.who) if (has(lower(s), lower(w).c_str())) { by.push_back(w); break; }
-    TalkWords k = chatWords(q);
-    for (int i = 0; i < std::max(n, (int)by.size()); i++) {
-        if (i >= (int)by.size()) by.push_back(somebody(q, by));
-        str a;
-        if (i && !polite) { k.r = by[i - 1]; a = talkFill(talkPick("react second", DR), DR, k); }
-        else a = react(h, DR, k, used);
-        if (std::find(used.begin(), used.end(), a) != used.end()) continue;
-        used.push_back(a);
-        t += typingTime(a);
-        q.due.push_back({ t, by[i], a });
+    const Remark h = hear(s); const bool polite = h.kind == "hello" || h.kind == "bye"; q.said = s;
+    const auto answers = [&](const str& name) { return std::find(q.who.begin(), q.who.end(), name) != q.who.end(); };
+    // who answers: the one you call by name, the one you are talking with, somebody who cares about it, or whoever is looking
+    str by, text = s; bool called = false;
+    for (auto& w : q.who) {
+        str low = lower(w), bare = low; while (bare.size() > 4 && isdigit((u8)bare.back())) bare.pop_back();
+        const size_t at = lower(text).find(has(lower(text), low.c_str()) ? low : bare); if (at == str::npos) continue;
+        by = w; called = true; const size_t n = has(lower(text), low.c_str()) ? low.size() : bare.size();   // "coolfrog72, why?" is only: why?
+        text = trim(text.substr(0, at) + text.substr(at + n)); while (!text.empty() && strchr(",: ", text[0])) text.erase(0, 1); break;
     }
-    q.next = std::max(q.next, t + 1600 + DR.i(1500));
+    if (trim(text).empty()) text = "hello";
+    const double silent = g_now - q.mateAt;
+    if (by.empty() && answers(q.mate) && silent < 120000 && (!polite || h.kind == "bye")) by = q.mate;
+    if (by.empty()) { const auto things = graph().named(listen(s).all); for (auto& w : q.who) for (int n : things) if (by.empty() && graph().nodes[n].topic >= 0 && graph().nodes[n].topic == personaOf(w).like) by = w; }
+    if (by.empty()) by = somebody(q, {});
+    double t = g_now; std::vector<str> spoke;
+    auto speaks = [&](const str& who, const std::vector<str>& v) { for (auto& a : v) { if (a.empty()) continue; t += typingTime(a); q.due.push_back({ t, who, a }); } spoke.push_back(who); };
+    q.due.erase(std::remove_if(q.due.begin(), q.due.end(), [&](const ChatRoom::Due& d) { return d.who == by && d.t > g_now + 1500; }), q.due.end());   // what they wanted to say before you said this
+    { Talker k(by, q.x, DR); auto v = k.answer(text);
+      if (!v.empty() && !called && by != q.mate && !has(v[0], GS.nick.c_str()) && !crisisLine(v[0])) v[0] = DR.ch(.5f) ? GS.nick + " " + v[0] : v[0] + (strchr(".!?", v[0].back()) ? " " : ", ") + GS.nick;   // so you know that it is for you
+      speaks(by, v); q.mate = k.leaves ? str() : by; q.mateAt = g_now; }
+    // the others are reading, too
+    const bool serious = !q.due.empty() && crisisLine(q.due.back().s);
+    const int more = serious ? 0 : polite ? DR.i(3) : DR.ch(.26f) ? 1 : 0;
+    for (int i = 0; i < more; i++) {
+        const str w = somebody(q, spoke); TalkWords k = chatWords(q); k.r = spoke[0];
+        if (polite) speaks(w, { Talker(w, q.x, DR).manner(h.kind == "bye" ? "bye" : GS.folk[w].met ? "again" : "hello") });
+        else if (DR.ch(.5f)) { auto v = Talker(w, q.x, DR).answer(text); if (v.size() > 1) v.resize(1); speaks(w, v); }
+        else speaks(w, { talkFill(talkPick("react second", DR), DR, k) });
+    }
+    q.next = std::max(q.next, t + 2600 + DR.i(2500));
 }
 // You are out as soon as the window is closed or the phone line is gone
 static void chatWatch(int room) { for (int r = 0; r < NROOM; r++) if (r != room) chatLeave(r); }
+
+// Only you and one other person. Somebody writes to you, or you click on a name in the list. They say hello, want something, tell you things,
+// ask what became of you when you are quiet, and at some point they have to go
+struct ImWin : Win {
+    str who, in; std::vector<std::pair<bool, str>> log; std::deque<std::pair<double, str>> due; int answers = 0, waited = 0, most = 9 + DR.i(12); bool gone = false; double last = 0;
+    static str anybody() { return DR.ch(.05f) ? str("gary") : handle(DR); }
+    ImWin(const str& name = "", bool youBegin = false) {
+        who = name.empty() ? anybody() : name; title = "Message from " + who; icon = "speechbubble"; w = 400; h = 270; sizable = true; last = g_now;
+        x = SW - w - 150 - DR.i(80); y = SH - h - 60 - DR.i(80);
+        if (youBegin) { title = "Message to " + who; return; }
+        Talker t(who, "", DR); log.push_back({ false, inVoiceOf(who, DR.ch(.45f) ? talkFill(talkPick("im hello", DR), DR, {}) : t.sayHello()) }); if (t.c.state == ST_NEW) t.c.state = ST_SMALL;
+        due.push_back({ g_now + 5000 + DR.i(4000), DR.ch(.3f) ? talkFill(talkPick("im after", DR), DR, {}) : t.begin(false) });
+    }
+    void later(const std::vector<str>& v) { double t = std::max(g_now, due.empty() ? 0. : due.back().first) + 500; for (auto& a : v) if (!a.empty()) { t += typingTime(a); due.push_back({ t, a }); } }
+    void say(const str& s) {
+        log.push_back({ true, s }); last = g_now; waited = 0; if (gone) return;
+        if (!due.empty() && due.front().first > g_now + 1500) due.clear();                 // you were faster
+        Talker t(who, "", DR); later(t.answer(s)); answers++;
+        if (t.leaves) gone = true; else if (answers > most && t.c.state != ST_STORY && t.c.expect.empty()) { later({ DR.ch(.5f) ? talkFill(talkPick("im end", DR), DR, {}) : t.manner("bye") }); gone = true; }
+    }
+    void tick() {
+        if (!due.empty() && g_now > due.front().first) { log.push_back({ false, inVoiceOf(who, due.front().second) }); due.pop_front(); last = g_now; sChat(); }
+        if (gone || !due.empty() || log.empty()) return;
+        const TalkState st = CHATTERS[who].state; const bool telling = st == ST_STORY || st == ST_JOKE;
+        if (g_now - last > (telling ? 11000 : 45000 + waited * 60000) && waited < (telling ? 8 : 2) && in.empty()) { waited++; last = g_now; later({ Talker(who, "", DR).begin(true) }); }
+    }
+    void run(Box c, bool act) override {
+        bevel(c.x + 4, c.y + 4, c.w - 8, c.h - 40, true, U_PAPER);
+        str go;
+        auto line = [&](const std::pair<bool, str>& l) { return (l.first ? GS.nick : who) + ": " + l.second; };
+        { ClipTo k({ c.x + 6, c.y + 6, c.w - 12, c.h - 44 }); int H = 0;
+          for (auto& l : log) H += linkText(0, 0, c.w - 28, line(l), 0, false, nullptr) + 3;
+          int y = c.y + 10 + std::min(0, c.h - 54 - H);
+          for (auto& l : log) y += linkText(c.x + 12, y, c.w - 28, line(l), l.first ? 0 : 0x902020, true, &go) + 3; }
+        tick();
+        if (act) { typeIn(in, 160); if (keyHit(VK_RETURN) && !trim(in).empty()) { say(trim(in)); in.clear(); } }
+        fieldBox(c.x + 4, c.y + c.h - 31, c.w - 8, 25, in, act, g_now);
+        if (!go.empty()) browse(go);
+    }
+};
+static void whisper(const str& who) {                      // a private message to somebody
+    for (auto* L : { &WINS, &NEWW }) for (auto& w : *L) if (auto* i = dynamic_cast<ImWin*>(w.get())) if (i->who == who && !i->dead) { i->mini = false; g_front = i; return; }
+    openW(new ImWin(who, true));
+}
 
 struct ChatWin : Win {
     int room = 0, sc = 0, lastN = -1; str in;
@@ -228,42 +288,10 @@ struct ChatWin : Win {
           for (auto& l : q.log) { if (y > a.y - 80 && y < a.y + a.h) linkText(a.x + 8, y, W, line(l), ink(l.first), true, &go); y += tall[i++]; } }
         // who is here
         const Box b = { c.x + c.w - 140, c.y + 22, 136, a.h }; bevel(b.x, b.y, b.w, b.h, true, U_PAPER);
-        { ClipTo k({ b.x + 2, b.y + 2, b.w - 4, b.h - 4 }); int y = b.y + 6; ut(b.x + 6, y, fitText(UIB(), GS.nick, 122), U_INK, true); for (auto& w_ : q.who) ut(b.x + 6, y += 15, w_); }
+        { ClipTo k({ b.x + 2, b.y + 2, b.w - 4, b.h - 4 }); int y = b.y + 6; ut(b.x + 6, y, fitText(UIB(), GS.nick, 122), U_INK, true); for (auto& w_ : q.who) { y += 15; const Box r = { b.x + 3, y - 1, b.w - 6, 15 }; const bool o = hot(r); if (o) { fillB(r.x, r.y, r.w, r.h, U_SEL); g_cursor = 1; } ut(b.x + 6, y, w_, o ? 0xFFFFFF : U_INK); if (o && IN_.press) { const str n = w_; openMenu(IN_.mx, IN_.my, { { "Private message", [n] { whisper(n); } }, { "Write a letter", [n] { writeTo(n, ""); } } }); } } }
         if (act) { typeIn(in, 160); if (keyHit(VK_RETURN) && !trim(in).empty()) say(); }
         fieldBox(c.x + 126, c.y + c.h - 29, c.w - 126 - 144, 25, in, act, g_now);
         if (button(c.x + c.w - 140, c.y + c.h - 29, 136, 25, "Say it") && !trim(in).empty()) say();
-        if (!go.empty()) browse(go);
-    }
-};
-
-// Somebody writes to you alone. They say hello, want something, answer a few times, and have to go
-struct ImWin : Win {
-    str who, in; std::vector<std::pair<bool, str>> log; std::deque<std::pair<double, str>> due; int answers = 0; bool gone = false;
-    ImWin() {
-        who = handle(DR); title = "Message from " + who; icon = "speechbubble"; w = 380; h = 230;
-        x = SW - w - 150 - DR.i(80); y = SH - h - 60 - DR.i(80);
-        log.push_back({ false, speakAs(who, talkFill(talkPick("im hello", DR), DR, {})) });
-        due.push_back({ g_now + 5000 + DR.i(4000), talkFill(talkPick("im after", DR), DR, {}) });
-    }
-    void say(const str& s) {
-        log.push_back({ true, s });
-        if (gone) return;
-        const Remark h = hear(s); double t = std::max(g_now, due.empty() ? 0. : due.back().first) + 700;
-        const str a = react(h, DR, {}); t += typingTime(a); due.push_back({ t, a });
-        if (h.kind == "bye") gone = true;
-        else if (++answers > 3 && DR.ch(.4f)) { const str e = talkFill(talkPick("im end", DR), DR, {}); due.push_back({ t + typingTime(e), e }); gone = true; }
-    }
-    void run(Box c, bool act) override {
-        bevel(c.x + 4, c.y + 4, c.w - 8, c.h - 40, true, U_PAPER);
-        str go;
-        auto line = [&](const std::pair<bool, str>& l) { return (l.first ? GS.nick : who) + ": " + l.second; };
-        { ClipTo k({ c.x + 6, c.y + 6, c.w - 12, c.h - 44 }); int H = 0;
-          for (auto& l : log) H += linkText(0, 0, c.w - 28, line(l), 0, false, nullptr) + 3;
-          int y = c.y + 10 + std::min(0, c.h - 54 - H);
-          for (auto& l : log) y += linkText(c.x + 12, y, c.w - 28, line(l), l.first ? 0 : 0x902020, true, &go) + 3; }
-        if (!due.empty() && g_now > due.front().first) { log.push_back({ false, speakAs(who, due.front().second) }); due.pop_front(); sChat(); }
-        if (act) { typeIn(in, 120); if (keyHit(VK_RETURN) && !trim(in).empty()) { say(trim(in)); in.clear(); } }
-        fieldBox(c.x + 4, c.y + c.h - 31, c.w - 8, 25, in, act, g_now);
         if (!go.empty()) browse(go);
     }
 };

@@ -7,6 +7,8 @@ struct Mail { str from, subj, body; bool read = false; };
 struct Game1 { str slug, name; int type = 0, motif = 0, virus = 0, beat = 0; u64 seed = 0; int kb = 0; };
 struct WgGrave { int mile = 0; str name, cause, line; };   // a tombstone in The Wagon Queen
 struct AchSave { long long when = 0; int n = 0; };         // an achievement: when it was earned (0: not yet), how far along it is
+struct Folk { int met = 0, mood = 0, tales = 0; std::map<str, str> you; };   // somebody you have talked with: how often, how much they like you, and what they know about you. See brain.h
+struct Letter { str to, subj, body; bool nudge = false; double t = 0; };     // on its way to somebody, who will answer at t. nudge: you have not answered them. See mailer.h
 struct Down { str name, shot; Recipe r; };                 // a picture in Images\downloads. shot: it is a screenshot of that game, otherwise the recipe makes it
 static const int WG_GRAVES = 12;  // so many of them are remembered
 static const int SPI_BACKS = 16;  // how many card backs Spider Solitaire has: cardbacks.h
@@ -15,6 +17,7 @@ static struct State {
     std::map<str, AchSave> ach;    // by the names in achieve_list.h
     str nick = "NEW USER"; std::vector<Recipe> gifs; std::vector<u8> onPage; str pageTitle = "My Home Page", pageText = "Welcome to my page! It is new."; int pageTrend = 0, pagePaper = 1; double hits = 3; std::vector<str> guests;
     std::vector<std::pair<str, str>> marks; std::map<str, std::vector<str>> posts, books; std::vector<Game1> games; std::vector<Mail> mail; bool piece[7] = {}; bool ended = false, serial = false, started = false; int speed = 1, vol = 6, music = 1, crt = 1, pages = 0, wall = 0; Recipe paper; bool hasPaper = false; int mailNo = 0, binny = 1, metBinny = 0, appleTop = 0, appleLvl = 5, mineLvl = 0, minePlays[3] = {}, mineFound[3] = {}, spi[3] = {}, plompTop = 0, mouse = 0, trails = 0; std::vector<str> hush;
+    std::map<str, Folk> folk; std::vector<Mail> sent; std::vector<Letter> letters;   // by name or address; what you have written; what is on its way
     int mask = 1, cable = 1, qual = 0, hdr = 1;   // the television: 0 dots, 1 stripes, 2 slots; whether the signal is as bad as its cable; quality, 0 finds out by itself; HDR where the monitor has it
     int res = 0, keepIn = 1;   // the size of the desktop, a row of MODES; whether the pointer has to stay on the glass
     int trailLen = 2;          // how long the pointer trail is, a place in TRAILS; whether there is one at all is trails
@@ -75,6 +78,8 @@ static void saveState() {
     if (!GS.quarter.empty()) { str v; for (int i : GS.quarter) v += (v.empty() ? "" : "\t") + num(i); L("quarter", v); }
     if (!GS.desk.empty()) { str v; for (int i : GS.desk) v += (v.empty() ? "" : "\t") + num(i); L("desk", v); }
     L("bios", num(GS.bios.cpu) + "\t" + num(GS.bios.quick) + "\t" + num(GS.bios.friends) + "\t" + num(GS.bios.order) + "\t" + num(GS.bios.toaster));
+    int folks = 0; for (auto& q : GS.folk) if (q.second.met && folks++ < 400) { str v = enc(q.first) + "\t" + num(q.second.met) + "\t" + num(q.second.mood) + "\t" + num(q.second.tales); for (auto& y : q.second.you) v += "\t" + enc(y.first) + "\t" + enc(y.second); L("folk", v); }
+    for (auto& m : GS.sent) L("sent", enc(m.from) + "\t" + enc(m.subj) + "\t" + enc(m.body)); for (auto& m : GS.letters) L("letter", enc(m.to) + "\t" + enc(m.subj) + "\t" + enc(m.body) + "\t" + num(m.nudge));
     for (auto& a : GS.ach) L("achieved", enc(a.first) + "\t" + num(a.second.when) + "\t" + num(a.second.n));
     for (auto& g : GS.wgGraves) L("grave", num(g.mile) + "\t" + enc(g.name) + "\t" + enc(g.cause) + "\t" + enc(g.line));
     for (size_t i = 0; i < GS.gifs.size(); i++) L("gif", num(GS.onPage[i]) + "\t" + recStr(GS.gifs[i])); for (auto& g : GS.guests) L("guest", enc(g)); for (auto& m : GS.marks) L("mark", enc(m.first) + "\t" + enc(m.second)); for (auto& q : GS.posts) for (auto& s : q.second) L("post", enc(q.first) + "\t" + enc(s)); for (auto& q : GS.books) for (auto& s : q.second) L("book", enc(q.first) + "\t" + enc(s));
@@ -92,6 +97,9 @@ static void loadState() {
         else if (k == "baguette") { GS.bagTop = std::max(0ll, atoll(f[1].c_str())); GS.bagRank = clampv(N(2), 0, 9); GS.bagPlays = std::max(0, N(3)); }
         else if (k == "hoover" || k == "hoover1") { GS.hvBest = k == "hoover" ? 0 : std::max(0, N(1)); GS.hvDone   /* "hoover": a time from when every kitchen was a different one */ = std::max(0, N(2)); GS.hvPlays = std::max(0, N(3)); }
         else if (k == "room") { GS.rmBest = std::max(0, N(1)); GS.rmDone = std::max(0, N(2)); GS.rmPlays = std::max(0, N(3)); }
+        else if (k == "folk" && f.size() > 4) { Folk q; q.met = std::max(0, N(2)); q.mood = clampv(N(3), -9, 6); q.tales = std::max(0, N(4)); for (size_t i = 5; i + 1 < f.size(); i += 2) q.you[dec(f[i])] = dec(f[i + 1]); GS.folk[dec(f[1])] = q; }
+        else if (k == "sent" && f.size() > 3) GS.sent.push_back({ dec(f[1]), dec(f[2]), dec(f[3]), true });
+        else if (k == "letter" && f.size() > 4) GS.letters.push_back({ dec(f[1]), dec(f[2]), dec(f[3]), N(4) != 0, 0 });
         else if (k == "calc") { GS.hell = N(1) != 0; GS.booby = N(2) != 0; }
         else if (k == "boobies") { GS.bbOcean = clampv(N(1), 1, 9999); GS.bbBest = std::max(0, N(2)); GS.bbTop = std::max(0, N(3)); }
         else if (k == "jugo") { GS.jugoDone = std::max(0, N(1)); for (int i = 0; i < 5; i++) GS.jugo[i] = std::max(0, N(2 + i)); }

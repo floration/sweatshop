@@ -16,6 +16,11 @@ THE INTERNET
   them under Long reads. Every button, banner and ad looks like the site it opens.
   People in the forums argue about the subject of the thread until a moderator has had
   enough. People in the chat rooms talk to each other, come and go, and notice you.
+  You can talk with all of them. There are twelve kinds of people (grumps, liars,
+  dreamers, people who measure things...), each has a life, and each remembers what you
+  have told them. Click a name in the chat for a private message or a letter. In the Mail
+  you can write to anybody who wrote to you, and to the owner of any page: they answer
+  after a minute or so.
   Every game has level 1. The rest is in the mail.
   112 sites in the 13 streets of www.ggeocities.com were written by hand, one at a time:
   diaries, love letters, sighting reports, manifestos, tape lists, a cemetery. Many of
@@ -351,6 +356,19 @@ WHERE THINGS ARE
   src\talk.h       reads those three; how to write a conversation is explained at the top
   src\forum.h      the forums: boards, users, moderators, locked threads
   src\chat.h       the chat rooms and private messages
+  src\mailer.h     the Mail: who a letter goes to, what they answer and when, the windows
+  src\brain.h      what people answer to you in all three. It is a small machine of states
+                   per person (small talk, telling a story, waiting for your "why?"...)
+                   that puts these together, no network and no language model:
+  src\eliza.h      patterns that turn your own words around (web\brain.txt; the first
+                   lines of src\eliza.h explain how to write one)
+  src\recall.h     a library of every line in the game, searched by tf-idf, and a graph of
+                   who has to do with what (web\graph.txt: one fact per line)
+  src\persona.h    who somebody is: job, home, pet, likes. web\temper.txt: how each of the
+                   twelve kinds talks. web\known.txt: the people from your inbox.
+                   web\stories.brain.txt: the stories they tell
+  src\test_brain.h talks with all of them and writes test_results\talk_brain.txt. Test:
+                   the word brain in obj\autotest
   src\test_talk.h  checks all of it and writes test_results\talk_*.txt to read through
   src\site.h       turns an address into a page; the special places are in here.
                    linkPic() makes every picture that leads to another site

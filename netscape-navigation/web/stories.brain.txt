@@ -1,0 +1,79 @@
+%%% tales
+---
+last winter somebody put a second doorbell on my house. i did not order it
+it plays the same sound, but a little later. so everybody rings twice
+i took it off in march. people still ring twice
+---
+i once got into the wrong car at a gas station
+the man just drove off. he did not look at me. i thought, now i have to see how this ends
+we had dinner with his parents. they liked me. i was there for two holidays
+---
+there was a hole in our yard, about as big as a plate
+we lowered a lamp on a string. {num} meters. and then somebody pulled on it. two times, very politely
+so we pulled two times back and put a flower pot on it
+the string gets a new knot every year. it is not us
+---
+my uncle bought a boat from a man who was standing next to a lake
+it was not his boat. it was not even a boat. it was the roof of something
+in august the lake went down and there was a whole post office
+he still gets letters there
+---
+i was on the radio once. they asked for a listener with an opinion
+i had practiced it all day. then it was my turn and i said "hello" and i put down the phone
+they play it every year. the hello. as a jingle
+---
+when i was a kid we had a neighbor who only came out when it rained
+one summer it did not rain for {num} days, and we got worried and stood in front of his house with a hose
+he came out. he looked at the hose, and he looked at us. and he said "not like this"
+---
+at the copy shop i once found a page in the machine that somebody had left there
+it was a picture of me, asleep, on a train. i do not take the train
+i copied it and put the first one back. the next day it was gone, and there was 10 cents on the glass
+---
+i tried to sell my couch for a year. nobody came
+then one night at three somebody rang and said "is it still warm"
+i said no. he said "then i will wait". he is a good friend now
+---
+the lady at the library stamped my hand instead of the book
+i was too shy to say anything. so i went home, and in two weeks i went back and she looked it up, and she said "you are late"
+i paid {num} cents
+---
+somebody at work has been eating my lunch for four years
+last month i put a note in it. "who are you"
+the next day the box was empty, and there was a note. it said "it is getting better, more pepper"
+i put in more pepper. i did not know what else to do
+---
+we had an elevator with a button that had no number on it
+i pressed it on my last day. it went down for a long time. the door opened, and there was a man at a desk, and he said "finally" and gave me a form
+i did not have a pen. i think about that a lot
+---
+i won a fridge in a raffle. it was full
+not with food. with smaller fridges. {num} of them
+in the last one there was one grape. i have not told the raffle people
+---
+my first computer had a sticker on it that said DO NOT LET IT GET TO 100
+there was no display. i asked the man, 100 what. he just looked at the ceiling
+it got to 100 on a thursday. you could tell. everything was a bit to the left
+---
+a man on the bus had a birdcage with a blanket on it
+i asked what was in there. he said "it is my turn to carry it"
+at the next stop he got off. he did not take it with him. so that is where we are now
+---
+i went to my school reunion and i did not know anybody
+they were all so nice. they remembered everything. the thing with the pool, the thing with the teacher
+i was in the wrong hotel. but i have been elected to plan the next one
+---
+there is a tree here that everybody takes a photo of. it is an ordinary tree
+so i took a photo as well. i had it developed. there was no tree in it, there were {num} people with cameras, and they were all facing me
+%%% tales young
+---
+we have a substitute teacher who has been there since october
+nobody knows who he is a substitute for. there is no name on the plan. the principal says hello to him like you say hello to a dog
+yesterday he wrote "help" on the board, but it was the title of a story
+---
+my brother sold me his room. i paid {num} dollars
+it turns out that he does not live in it. he has been living in the garage and he rented it from my dad
+now i pay both of them
+---
+i ate 11 puddings for a bet and i won
+the prize was a pudding
