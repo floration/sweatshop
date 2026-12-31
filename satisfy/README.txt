@@ -281,8 +281,9 @@ installed the shaders are recompiled, otherwise the ones in src\spv are used.
 
 satisfy.exe --test plays through the rules in hidden windows and writes a log
 and screenshots to a test_results folder, which has to exist. It also tries to
-break the game: random play, exploits, damaged saves, odd window sizes and a bot
-that fights every boss (src\torture.h). It takes under a minute.
+break the game: random play, exploits, damaged saves, odd window sizes, a fall
+down the whole hole and a bot that fights every boss (src\torture.h). It takes
+about two minutes.
 
 C++17, Win32 and Vulkan, no libraries. All art, sound and the Shovelhead font
 are made in code.
