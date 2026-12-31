@@ -1,5 +1,6 @@
 // LONG LADDER - it doesn't fit through there either. Raw C++17, Win32 and Vulkan; no libraries.
 #include "game.h"
+#include "hard.h"
 
 static FILE* g_log = 0; static HWND g_wnd = 0; static bool g_quiet = false;
 void logf_(const char* f, ...) { char b[4096]; va_list a; va_start(a, f); vsnprintf(b, sizeof b, f, a); va_end(a); if (g_log) { fprintf(g_log, "%s\n", b); fflush(g_log); } }
@@ -64,7 +65,7 @@ static int runTest() {
     g.init(&g_r, 0);
     for (int i = 0; i < NLV; i++) {
         Board b; St s; Goal gg; load(LV[i], b, s, gg); const std::vector<int>& p = res[i].p; const int len1 = stepsIn(p); { int all = 0, weld = 0; for (int k = 0; k < s.nl; k++) all += s.len[k]; for (int k = 0; k < b.w * b.h; k++) weld |= b.mk[k] & (WELD_X | WELD_Y); if (weld && all > MAXLEN) want(fmt("job %d: all of it fits into one ladder", i + 1), false); } if (!res[i].ok) { want(fmt("job %d can be done", i + 1), false); continue; }
-        LOG("job %2d %-24s %2d steps  %-28s %7d places  impossible without: %s", i + 1, LV[i].name, len1, pathText(p).c_str(), (int)res[i].n, res[i].need.c_str()); if (!res[i].wrong.empty()) want(fmt("job %d needs its trick:%s", i + 1, res[i].wrong.c_str()), false); if (len1 > (i < 62 ? 26 : 36)) want(fmt("job %d is short enough", i + 1), false); if (len1 != LV[i].par) want(fmt("job %d says %d steps", i + 1, LV[i].par), false);
+        const Hard hd = howHard(b, s, gg, p, 200000); LOG("job %2d %-24s hard %5.2f (tried %d, needed %d, lure %d)  %2d steps  %-28s %7d places  impossible without: %s", i + 1, LV[i].name, hd.rate(), hd.tried, hd.needed, hd.lure, len1, pathText(p).c_str(), (int)res[i].n, res[i].need.c_str()); if (!res[i].wrong.empty()) want(fmt("job %d needs its trick:%s", i + 1, res[i].wrong.c_str()), false); if (len1 > 27) want(fmt("job %d is short enough", i + 1), false); if (len1 != LV[i].par) want(fmt("job %d says %d steps", i + 1, LV[i].par), false);
         if ((LV[i].prop == 2) != (LV[i].py == 0)) want(fmt("job %d: banners hang on the back wall and nothing else does", i + 1), false);
         if (LV[i].px < 0 || LV[i].px >= b.w || LV[i].py >= b.h || b.t[LV[i].py * b.w + LV[i].px] != T_WALL) want(fmt("job %d: something to put the prize on", i + 1), false); for (int k = 0; k < gg.len; k++) { int at = gg.l + k * (gg.ax ? b.w : 1); if (b.t[at] != T_FLOOR || b.ch[at]) want(fmt("job %d: the marked place is on the ground", i + 1), false); }
         // the same solution through the keys, at an uneven frame rate

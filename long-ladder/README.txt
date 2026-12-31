@@ -54,6 +54,8 @@ BUILDING
 
 FILES
   src\sim.h      the rules and the solver, shared by the game, the tests and the search
+  src\hard.h     how hard a job is to see through: a stand-in player tries what looks right first, and its detours are counted.
+                 The hard jobs are ordered by this, not by steps. gen.req "0" writes the rating of every job to obj\gen.txt.
   src\levels.h   the 102 jobs as text; add new ones at the end, since progress is kept by their place in the list.
                  CH below them says which jobs make up a chapter and in what order they are played
   src\game.h draw.h screens.h ui.h audio.h render.h    the game
