@@ -9,13 +9,13 @@ static inline float rnd01(u32& r) { r = r * 1664525u + 1013904223u; return (r >>
 struct P2 { float x, y; };
 
 struct Forge {
-    std::vector<MV> v; M34 m = mI(); vec3 col = { 1, 1, 1 }; bool team = false; int mat = 0;   // mat: 0 paint, 40 bare metal, 80 glass, 100 concrete, 110 concrete in layers half a tile thick, 127 glows
+    std::vector<MV> v; M34 m = mI(); vec3 col = { 1, 1, 1 }; bool team = false; int mat = 0;   // mat: 0 paint, 40 bare metal, 80 glass, 100 concrete, 110 concrete in layers half a tile thick, 127 glows, 130 and up: themes.h
 
     Forge& paint(vec3 c, int mt = 0) { col = c; mat = mt; team = false; return *this; }
     Forge& own(int mt = 0) { col = V(1, 1, 1); mat = mt; team = true; return *this; }
     void put(vec3 p, vec3 n) {
         auto q = [](float x) { return (u32)(powf(clampf(x, 0, 1), 1 / 2.2f) * 255 + .5f); };
-        MV t = {}; t.p = mpt(m, p); t.n = norm(mdir(m, n)); t.c = q(col.x) | q(col.y) << 8 | q(col.z) << 16 | 0xff000000u; t.ro = 200; t.ki = (u8)(mat == 0 ? K_PAINT : mat == 40 ? K_BARE : mat == 80 ? K_GLASSY : mat == 100 ? K_CAST : mat == 110 ? K_STEP : K_GLOW); t.bn[3] = team ? 0 : 9; v.push_back(t);
+        MV t = {}; t.p = mpt(m, p); t.n = norm(mdir(m, n)); t.c = q(col.x) | q(col.y) << 8 | q(col.z) << 16 | 0xff000000u; t.ro = 200; t.ki = (u8)(mat == 0 ? K_PAINT : mat == 40 ? K_BARE : mat == 80 ? K_GLASSY : mat == 100 ? K_CAST : mat == 110 ? K_STEP : mat >= 130 ? mat - 50 : K_GLOW); t.bn[3] = team ? 0 : 9; v.push_back(t);
     }
     void tri(vec3 a, vec3 b, vec3 c, vec3 out) { vec3 n = cross(b - a, c - a); if (dot(n, n) < 1e-16f) return; n = norm(n); if (dot(n, out) < 0) { n = -n; std::swap(b, c); } put(a, n); put(b, n); put(c, n); }
     void quad(vec3 a, vec3 b, vec3 c, vec3 d, vec3 out) { tri(a, b, c, out); tri(a, c, d, out); }

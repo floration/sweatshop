@@ -72,7 +72,7 @@ struct Renderer {
     void makeTarget(Target& t, int w, int h) { freeImg(t.ms); freeImg(t.z); freeImg(t.col); t.ms = makeImg(w, h, SF, VK_IMAGE_USAGE_COLOR_ATTACHMENT_BIT, VK_IMAGE_ASPECT_COLOR_BIT, MSN); t.z = makeImg(w, h, DF, VK_IMAGE_USAGE_DEPTH_STENCIL_ATTACHMENT_BIT, VK_IMAGE_ASPECT_DEPTH_BIT, MSN); t.col = makeImg(w, h, SF, VK_IMAGE_USAGE_COLOR_ATTACHMENT_BIT | VK_IMAGE_USAGE_SAMPLED_BIT, VK_IMAGE_ASPECT_COLOR_BIT); }
 
     enum { PS_SHADOW, PS_OPAQUE, PS_BLEND, PS_XRAY, PS_POST, PS_UI, PS_AO };
-    static bool moves(int m) { return m <= M_GOAL7 || m == M_PLATE || (m >= M_BODY && m <= M_FOOT); }   // ladders, men and where they have to go: these shine through whatever hides them
+    static bool moves(int m) { return m <= M_GOAL7 || m == M_PLATE || (m >= M_BODY && m <= M_FOOT) || (m >= M_THEME && m <= M_THEME9 && (m - M_THEME) % TH_N >= THAT); }   // ladders, men and where they have to go: these shine through whatever hides them
     VkPipeline makePipe(int kind, const u32* vs, size_t vn, const u32* fs, size_t fn) {
         VkShaderModuleCreateInfo mi = { VK_STRUCTURE_TYPE_SHADER_MODULE_CREATE_INFO }; VkShaderModule m[2]; mi.codeSize = vn; mi.pCode = vs; VKC(vkCreateShaderModule(dev, &mi, 0, &m[0])); mi.codeSize = fn; mi.pCode = fs; VKC(vkCreateShaderModule(dev, &mi, 0, &m[1]));
         VkPipelineShaderStageCreateInfo st[2] = {}; for (int i = 0; i < 2; i++) { st[i].sType = VK_STRUCTURE_TYPE_PIPELINE_SHADER_STAGE_CREATE_INFO; st[i].stage = i ? VK_SHADER_STAGE_FRAGMENT_BIT : VK_SHADER_STAGE_VERTEX_BIT; st[i].module = m[i]; st[i].pName = "main"; } bool mesh = kind <= PS_XRAY;

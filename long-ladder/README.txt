@@ -67,6 +67,7 @@ THE TEST ROOMS (on the title and in the list of jobs)
     Z, R, Esc        undo, start again, the list of rooms
     H                watch the room being solved; any key stops it
     V                look straight down / from the side
+    T                try another look: garden, cake, bathhouse, harbor, moving day. These are concepts (src\themes.h); only the look changes
   Walls are as high as they look. The lighter the gray, the higher: the floor is dark, then 0.5, 1.0 and 1.5, and the sides have a line
   every 0.5. Smooth blocks with a thin frame on top are for standing on. Low walls that are broken off on top are not, but the ladder
   swings over them and can lie on them. Around the slab is a pit, and the ladder can hang out over it. Pillars, chimneys, scaffolding and
@@ -97,7 +98,7 @@ BUILDING
                  "-5 0": check the rules of the test rooms and take apart the rooms in obj\rooms.txt (map;things and goal), "-5 1" step by step
                  "-5 60 r": change each room in obj\rooms.txt bit by bit for 60 seconds and keep what needs more tricks
                  "-5 60k40 5 f14": 60 seconds each for new rooms of kind 5 and for rooms around trick 14 (src\hunt.h, src\room.h)
-    shots.req    also render a tour of the game into shots\ ("--rooms" in it: only the test rooms)
+    shots.req    also render a tour of the game into shots\ ("--rooms" in it: only the test rooms, "--concepts": only their five looks)
 
 FILES
   src\sim.h      the rules and the solver, shared by the game, the tests and the search
@@ -110,7 +111,7 @@ FILES
   src\levels.h   the 121 jobs as text; add new ones at the end, since progress is kept by their place in the list.
                  CH below them says which jobs make up a chapter and in what order they are played
   src\room.h     the rules of the test rooms, their proofs and checks; src\rooms.h the rooms, src\hunt.h the search for them,
-                 src\roomview.h how they look and play, src\roomtour.h their self-test and pictures
+                 src\roomview.h how they look and play, src\roomtour.h their self-test and pictures, src\themes.h the five looks
   src\game.h draw.h screens.h ui.h audio.h render.h    the game
   src\models.h   every model, built in code at start-up with the shapes in src\mold.h
   assets\        the typefaces, Warroom and Tactician

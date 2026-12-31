@@ -3,7 +3,7 @@
 #include "hard.h"
 #include "truth.h"
 
-static FILE* g_log = 0; static HWND g_wnd = 0; static bool g_quiet = false, g_roomsOnly = false;
+static FILE* g_log = 0; static HWND g_wnd = 0; static bool g_quiet = false, g_roomsOnly = false, g_conceptsOnly = false;
 void logf_(const char* f, ...) { char b[4096]; va_list a; va_start(a, f); vsnprintf(b, sizeof b, f, a); va_end(a); if (g_log) { fprintf(g_log, "%s\n", b); fflush(g_log); } }
 void fatal(const char* f, ...) { char b[2048]; va_list a; va_start(a, f); vsnprintf(b, sizeof b, f, a); va_end(a); LOG("FATAL: %s", b); if (!g_quiet) MessageBoxA(g_wnd, b, "LONG LADDER", MB_ICONERROR | MB_OK); ExitProcess(1); }
 static Renderer g_r; static Audio g_a; static Game* G; static WINDOWPLACEMENT g_wp = { sizeof g_wp }; static char g_dir[MAX_PATH];
@@ -115,7 +115,7 @@ static void runShots() {
 }
 
 int WINAPI WinMain(HINSTANCE hi, HINSTANCE, LPSTR cmd, int) {
-    GetModuleFileNameA(0, g_dir, MAX_PATH); char* sl = strrchr(g_dir, '\\'); if (sl) sl[1] = 0; auto has = [&](const char* s) { return cmd && strstr(cmd, s) != 0; }; bool test = has("--selftest"), shots = has("--shots"); g_roomsOnly = has("--rooms"); char p[600];
+    GetModuleFileNameA(0, g_dir, MAX_PATH); char* sl = strrchr(g_dir, '\\'); if (sl) sl[1] = 0; auto has = [&](const char* s) { return cmd && strstr(cmd, s) != 0; }; bool test = has("--selftest"), shots = has("--shots"); g_conceptsOnly = has("--concepts"); g_roomsOnly = g_conceptsOnly || has("--rooms"); char p[600];
     if (test || shots) { g_quiet = true; SetPriorityClass(GetCurrentProcess(), IDLE_PRIORITY_CLASS); SetCurrentDirectoryA(g_dir); CreateThread(0, 0, [](LPVOID) -> DWORD { Sleep(540000); LOG("watchdog: took too long"); ExitProcess(3); return 0; }, 0, 0, 0); }
     snprintf(p, sizeof p, "%s%s", g_dir, test ? "obj\\selftest.log" : shots ? "obj\\shots.log" : "long-ladder.log"); g_log = fopen(p, "w"); G = new Game(); if (test) ExitProcess(runTest());
     SetProcessDPIAware(); timeBeginPeriod(1); g_r.headless = shots; if (shots) { g_r.headW = 1600; g_r.headH = 900; } WNDCLASSEXA wc = { sizeof wc }; wc.lpfnWndProc = wndProc; wc.hInstance = hi; wc.hCursor = LoadCursor(0, IDC_ARROW); wc.hIcon = LoadIcon(0, IDI_APPLICATION); wc.lpszClassName = "longladder"; RegisterClassExA(&wc);
