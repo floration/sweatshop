@@ -37,7 +37,7 @@ static char g_dir[MAX_PATH];
 template <class F> static void fields(F f) {
     Cfg& c = P.cfg;
     f("volume", c.volume, 0, 100), f("music", c.music, 0, 100), f("sens", c.sens, 10, 300), f("fov", c.fov, 65, 115), f("invert", c.invert, 0, 1), f("fullscreen", c.fullscreen, 0, 1), f("vsync", c.vsync, 0, 1);
-    f("crew", c.crew, 0, CREWS - 1), f("marks", c.marks, 0, 9999999), f("upgrades", c.ups, 0, (1 << UPS) - 1);
+    f("warsize", c.size, 0, 4), f("crew", c.crew, 0, CREWS - 1), f("marks", c.marks, 0, 9999999), f("upgrades", c.ups, 0, (1 << UPS) - 1);
 }
 static void save() {
     char p[MAX_PATH + 32], q[MAX_PATH + 40];
@@ -182,7 +182,14 @@ static void hear(float dt) {
     static float war = 0;
     const bool far_ = P.page == PG_TITLE || !P.playing;
     float near_ = 0;
-    for (const Cue& c : P.g.cue) {
+    std::vector<Cue>& all = P.g.cue; // thousands are making noise: only the loudest few reach the ear
+    auto loud = [](const Cue& c) { return c.here ? 1e9f : c.gain * 13 / (13 + len(c.p - P.f.view.cam)); };
+    const size_t keep = 90;
+    if (all.size() > keep) {
+        std::partial_sort(all.begin(), all.begin() + keep, all.end(), [&](const Cue& a, const Cue& b) { return loud(a) > loud(b); });
+        all.resize(keep, Cue());
+    }
+    for (const Cue& c : all) {
         if (c.here) A.ui(c.id, c.gain, c.rate);
         else {
             A.at(c.id, c.p - P.f.view.cam, P.f.view.r, c.gain * (far_ ? .25f : 1), c.rate);

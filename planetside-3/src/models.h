@@ -9,8 +9,9 @@ enum Mesh {
     M_HANDR, M_HANDL,
     M_CRAB, M_CRABTUR, M_CRABGUN, M_LEGA, M_LEGB, M_SKIFF, M_SKIFFGUN, M_RAY, M_RAYWING, M_SHELL,
     M_BEACON, M_SENTRY, M_SENTRYGUN, M_NADE, M_ROCKET, M_DEBRIS,
-    M_PROP0, M_SITE0 = M_PROP0 + P_KINDS, M_COUNT = M_SITE0 + SITES
+    M_PROP0, M_SITE0 = M_PROP0 + P_KINDS, M_CROWD0 = M_SITE0 + SITES, M_COUNT = M_CROWD0 + CREWS * 8 // a whole fighter in one piece: six steps, standing, fallen
 };
+static const int STEPS = 6, POSES = 8;
 struct MeshRange {
     u32 first, count;
     float reach;

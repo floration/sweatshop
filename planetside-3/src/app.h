@@ -10,10 +10,10 @@ struct Keys {
     void next() { memset(hit, 0, sizeof hit), memset(mbHit, 0, sizeof mbHit), mx = my = 0, wheel = 0; }
 };
 struct Cfg {
-    int volume = 80, music = 50, sens = 100, fov = 90, invert = 0, fullscreen = 0, vsync = 1, crew = 1, marks = 0, ups = 0, rounds = 0;
+    int volume = 80, music = 50, sens = 100, fov = 90, invert = 0, fullscreen = 0, vsync = 1, crew = 1, marks = 0, ups = 0, rounds = 0, size = 4;
 };
 enum { PG_TITLE, PG_PLAY, PG_SETTINGS, PG_UPGRADES };
-static const int PER = 96; // fighters in every crew
+static const int PERS[5] = { 100, 500, 1000, 2000, 3000 }; // fighters in every crew
 
 struct App {
     Cfg cfg;
@@ -87,6 +87,7 @@ struct App {
                 l.ix.insert(l.ix.end(), t, t + 6);
             }
         l.waterCount = (u32)l.ix.size() - l.waterFirst;
+        Stage::crowd(*m);
         R->setModels(*m);
         R->setLand(l);
         letters.load();
@@ -148,12 +149,12 @@ struct App {
     void title() {
         page = PG_TITLE, paused = mapOpen = playing = false, watch = true;
         g.quiet = false;
-        g.start(*w, 777, PER, -1);
+        g.start(*w, 777, PERS[cfg.size], -1);
         newMap = true;
     }
     void play(int crew) {
         cfg.crew = crew, save = true;
-        g.start(*w, (u32)(time * 1000) * 2654435761u + 17, PER, crew);
+        g.start(*w, (u32)(time * 1000) * 2654435761u + 17, PERS[cfg.size], crew);
         for (int i = 0; i < UPS; i++) g.ups[i] = cfg.ups >> i & 1;
         g.marks = 0;
         page = PG_PLAY, paused = false, mapOpen = false, playing = true, watch = false, newMap = true, lives = 0;
@@ -324,8 +325,9 @@ struct App {
                     Rgba c = a == b && a >= 0 ? rgba(CREWCOL[a], .9f) : Rgba{ 1, .97f, .9f, .55f };
                     u.line(X(w->site[i].p.x), Y(w->site[i].p.z), X(w->site[k].p.x), Y(w->site[k].p.z), a == b ? 3.0f : 2.0f, c);
                 }
+        const float dot_ = g.per > 400 ? 2.0f : 3.0f;
         for (const Fighter& q : g.f)
-            if (q.alive && q.ride < 0 && (q.crew == crew || q.loud > 0)) u.rect(X(q.p.x) - 1.5f, Y(q.p.z) - 1.5f, 3, 3, rgba(CREWCOL[q.crew], q.crew == crew ? .8f : 1));
+            if (q.alive && q.ride < 0 && (q.crew == crew || q.loud > 0)) u.rect(X(q.p.x) - dot_ / 2, Y(q.p.z) - dot_ / 2, dot_, dot_, rgba(CREWCOL[q.crew], q.crew == crew ? .8f : 1));
         for (size_t i = 0; i < g.m.size(); i++) {
             const Machine& m = g.m[i];
             if (!m.alive || m.crew != crew) continue;
@@ -601,7 +603,9 @@ struct App {
             for (size_t i = 0; i < g.f.size(); i++) {
                 const Fighter& e = g.f[i];
                 if ((int)i == g.me || !e.alive || e.ride >= 0 || (e.crew != q.crew && e.loud <= 0)) continue;
-                dot_(e.p, 3.2f, rgba(CREWCOL[e.crew]), false, false);
+                if (g.per <= 400) { dot_(e.p, 3.2f, rgba(CREWCOL[e.crew]), false, false); continue; }
+                const float px = (mapU(e.p.x) - cu) / z * s, py = (mapV(e.p.z) - cv) / z * s; // hundreds around you: plain small squares
+                if (fabsf(px) < s / 2 - 2 && fabsf(py) < s / 2 - 2) u.rect(ox + s / 2 + px - 1.5f, oy + s / 2 + py - 1.5f, 3, 3, rgba(CREWCOL[e.crew]));
             }
             for (const Machine& e : g.m)
                 if (e.alive && (e.crew == q.crew || e.driver >= 0)) dot_(e.p, 5, rgba(CREWCOL[e.crew]), true, false);
@@ -700,7 +704,7 @@ struct App {
         if (u.button(W / 2 - 380, 770, 370, 62, b)) from = PG_TITLE, page = PG_UPGRADES;
         if (u.button(W / 2 + 10, 770, 180, 62, "SETTINGS")) from = PG_TITLE, page = PG_SETTINGS;
         if (u.button(W / 2 + 200, 770, 180, 62, "QUIT")) quit = true;
-        snprintf(b, sizeof b, "%d fighters in one basin. Everyone but you is a bot.", PER * CREWS);
+        snprintf(b, sizeof b, "%d fighters in one basin. Everyone but you is a bot.", PERS[cfg.size] * CREWS);
         u.text(T_TEXT, W / 2, 870, b, DIM, .5f);
     }
     void slider(float x, float y, const char* name, int& v, int lo, int hi, const Keys& k, const char* unit = "") {
@@ -731,7 +735,17 @@ struct App {
             y += 66;
         };
         flip("INVERT MOUSE", cfg.invert), flip("FULLSCREEN", cfg.fullscreen), flip("VSYNC", cfg.vsync);
-        if (u.button(x, y + 30, 260, 62, "BACK")) page = from;
+        u.text(T_HEAD, x, y + 8, "WAR SIZE", INK);
+        for (int i = 0; i < 5; i++) {
+            char b[32];
+            snprintf(b, sizeof b, "%d", PERS[i]);
+            if (u.button(x + 330 + i * 112, y, 104, 50, b, true, GOLD, cfg.size == i) && cfg.size != i) {
+                cfg.size = i, save = true;
+                if (!playing) title(), page = PG_SETTINGS; // the war behind the menu changes at once, yours with the next one
+            }
+        }
+        u.text(T_SMALL, x + 330, y + 58, playing ? "Fighters in each crew. Counts from your next war." : "Fighters in each crew. Fewer is easier on the PC.", DIM), y += 84;
+        if (u.button(x, y + 20, 260, 62, "BACK")) page = from;
     }
     void upgrades() {
         u.rect(0, 0, u.W, u.H, { .02f, .05f, .06f, .72f });

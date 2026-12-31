@@ -2,6 +2,9 @@
 #pragma once
 #include "game.h"
 #include "render.h"
+#include <algorithm>
+#include <array>
+#include <set>
 
 static const vec3 NOBODY = { .62f, .60f, .56f };
 static vec3 crewCol(int c) { return c < 0 ? NOBODY : CREWCOL[c]; }
@@ -51,6 +54,59 @@ struct Stage {
             vec3 k = models::joint(h, foot, .44f, .50f, V(s * .10f, 0, 1));
             put(M_THIGH0 + q.crew, mul(root, hang(h, k, V(0, 0, 1))), tint, 1, fl, cl), put(M_SHIN0 + q.crew, mul(root, hang(k, foot, V(0, 0, 1))), tint, 1, fl, cl);
         }
+    }
+    // far away a fighter is one piece: six steps of a walk, standing, and fallen, melted together from the real parts
+    static void crowd(models::Builder& b) {
+        std::vector<Inst> parts[M_COUNT];
+        Stage st;
+        st.list = parts;
+        int most = 0;
+        for (int c = 0; c < CREWS; c++)
+            for (int k = 0; k < POSES; k++) {
+                for (auto& l : parts) l.clear();
+                Fighter q;
+                q.crew = c, q.job = J_RIGGER, q.alive = k < STEPS + 1;
+                if (k < STEPS) q.pace = 5.2f, q.v = V(0, 0, 5.2f), q.stride = 2 * PI * k / STEPS;
+                st.fighter(q, V(0, 0, 0), 0, M_G_RIFLE, k == POSES - 1 ? 1.0f : 0);
+                std::vector<Vtx> v, out;
+                for (int m = 0; m < M_COUNT; m++)
+                    for (const Inst& i : parts[m])
+                        for (u32 n = b.range[m].first; n < b.range[m].first + b.range[m].count; n++) {
+                            Vtx a = b.v[n];
+                            const float* r = i.r;
+                            vec3 p = V(a.p[0], a.p[1], a.p[2]), e = V(a.n[0], a.n[1], a.n[2]);
+                            for (int x = 0; x < 3; x++) a.p[x] = r[x] * p.x + r[4 + x] * p.y + r[8 + x] * p.z + r[3 + 4 * x], a.n[x] = (int8_t)(r[x] * e.x + r[4 + x] * e.y + r[8 + x] * e.z);
+                            v.push_back(a);
+                        }
+                MeshRange whole = { 0, (u32)v.size(), 1.9f }, r = {};
+                Renderer::coarse(v, whole, 24, out, r);
+                // what was melted into the same three corners is drawn once
+                std::set<std::array<int, 9>> had;
+                MeshRange& to = b.range[M_CROWD0 + c * POSES + k];
+                to = { (u32)b.v.size(), 0, 1.9f };
+                for (size_t n = 0; n + 2 < out.size(); n += 3) {
+                    std::array<int, 3> t[3];
+                    for (int x = 0; x < 3; x++)
+                        for (int y = 0; y < 3; y++) t[x][y] = (int)lroundf(out[n + x].p[y] * 100);
+                    std::sort(t, t + 3);
+                    std::array<int, 9> key;
+                    for (int x = 0; x < 9; x++) key[x] = t[x / 3][x % 3];
+                    if (had.insert(key).second) b.v.insert(b.v.end(), out.begin() + n, out.begin() + n + 3);
+                }
+                to.count = (u32)b.v.size() - to.first;
+                most = tmax(most, (int)to.count / 3);
+            }
+        LOG("crowd: %d triangles for a fighter far away, %d close by", most, (int)(b.range[M_SOLDIER0].count + b.range[M_PACK3].count + b.range[M_G_RIFLE].count + 2 * (b.range[M_THIGH0].count + b.range[M_SHIN0].count)) / 3);
+    }
+    void farFighter(const Fighter& q, vec3 p, float yaw) {
+        int k = STEPS;
+        if (!q.alive) k = POSES - 1;
+        else if (q.pace > 1.2f && q.ground) {
+            float s = q.stride / (2 * PI);
+            k = (int)((s - floorf(s)) * STEPS + .5f) % STEPS;
+            if (flat(q.v) > 1) yaw += clampf(wrapAngle(aimYaw(q.v) - yaw), -.9f, .9f) * .5f;
+        }
+        put(M_CROWD0 + q.crew * POSES + k, aimXf(p, yaw), paintCol(q.crew), 1, q.flash > 0 ? .6f : 0, q.alive && q.job == J_SKIMMER && q.active > 0 ? 1.0f : 0);
     }
     void machine(const Machine& o, vec3 p, float yaw) {
         const vec3 t = paintCol(o.crew);
@@ -139,8 +195,15 @@ struct Stage {
             if ((int)i == hide || (!q.alive && q.body <= 0) || q.ride >= 0) continue;
             vec3 p = mix(q.old, q.p, a);
             float d = len(p - v->cam);
-            if (d > 900 || !v->sees(p + V(0, 1, 0), d < 60 ? 6.0f : 1.6f)) continue;
-            list = lit(p, 85);
+            const float eye = d * tmin(1.0f, v->tx); // a scope brings them closer
+            if (eye > 1300 || !v->sees(p + V(0, 1, 0), d < 60 ? 6.0f : 1.6f)) continue;
+            if (eye > 62) { // most of the thousands: one small piece each
+                if (!q.alive) p.y -= smooth(1.5f, 0, q.body) * .5f;
+                list = d < 260 ? v->wide_ : v->far_;
+                farFighter(q, p, q.oldYaw + wrapAngle(q.yaw - q.oldYaw) * a);
+                continue;
+            }
+            list = eye < 24 ? v->near_ : v->mid_;
             if (q.alive) fighter(q, p, q.oldYaw + wrapAngle(q.yaw - q.oldYaw) * a, GUN[g.gunOf(q, q.slot)].mesh, 0);
             else {
                 p.y -= smooth(1.5f, 0, q.body) * .5f;

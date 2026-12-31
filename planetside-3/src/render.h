@@ -101,11 +101,12 @@ struct View {
     float tx, ty, zn, zf;
     int x, y, w, h;
     float hurt;
-    std::vector<Inst> near_[M_COUNT], far_[M_COUNT], hands[M_COUNT]; // far: coarse and without a shadow. hands: always in front of the world
+    // near: everything. mid: coarse, with both shadows. wide: coarse, only in the wide shadow map. far: coarse and without a shadow. hands: always in front of the world
+    std::vector<Inst> near_[M_COUNT], mid_[M_COUNT], wide_[M_COUNT], far_[M_COUNT], hands[M_COUNT];
     std::vector<FxV> fx;
     std::vector<Light> lights;
     void clear() {
-        for (int m = 0; m < M_COUNT; m++) near_[m].clear(), far_[m].clear(), hands[m].clear();
+        for (int m = 0; m < M_COUNT; m++) near_[m].clear(), mid_[m].clear(), wide_[m].clear(), far_[m].clear(), hands[m].clear();
         fx.clear(), lights.clear();
         hurt = 0;
     }
@@ -218,7 +219,7 @@ struct Renderer {
     VkDeviceSize uboStride;
     char shotPath[512];
     static const VkFormat CF = VK_FORMAT_R8G8B8A8_UNORM, SF = VK_FORMAT_R16G16B16A16_SFLOAT, DF = VK_FORMAT_D32_SFLOAT;
-    static const VkDeviceSize INST_BYTES = 60000 * sizeof(Inst), DYN_BYTES = 24 * 1024 * 1024;
+    static const VkDeviceSize INST_BYTES = 100000 * sizeof(Inst), DYN_BYTES = 24 * 1024 * 1024;
 
     u32 memType(u32 bits, VkMemoryPropertyFlags f) {
         for (u32 i = 0; i < mp.memoryTypeCount; i++)
@@ -938,7 +939,7 @@ struct Renderer {
         bar(c, i, VK_IMAGE_LAYOUT_UNDEFINED, VK_IMAGE_LAYOUT_COLOR_ATTACHMENT_OPTIMAL, after | VK_PIPELINE_STAGE_2_COLOR_ATTACHMENT_OUTPUT_BIT, VK_ACCESS_2_COLOR_ATTACHMENT_WRITE_BIT, VK_PIPELINE_STAGE_2_COLOR_ATTACHMENT_OUTPUT_BIT, VK_ACCESS_2_COLOR_ATTACHMENT_WRITE_BIT | VK_ACCESS_2_COLOR_ATTACHMENT_READ_BIT);
     }
     void record(VkCommandBuffer c, const FrameDesc& f) {
-        static Batch near_[M_COUNT], far_[M_COUNT], hands[M_COUNT];
+        static Batch near_[M_COUNT], mid_[M_COUNT], wide_[M_COUNT], far_[M_COUNT], hands[M_COUNT];
         const VkPipelineStageFlags2 FSH = VK_PIPELINE_STAGE_2_FRAGMENT_SHADER_BIT, DS = VK_PIPELINE_STAGE_2_EARLY_FRAGMENT_TESTS_BIT | VK_PIPELINE_STAGE_2_LATE_FRAGMENT_TESTS_BIT;
         const VkImageLayout DA = VK_IMAGE_LAYOUT_DEPTH_ATTACHMENT_OPTIMAL, RO = VK_IMAGE_LAYOUT_SHADER_READ_ONLY_OPTIMAL;
         const VkAccessFlags2 DW = VK_ACCESS_2_DEPTH_STENCIL_ATTACHMENT_WRITE_BIT, DR = VK_ACCESS_2_DEPTH_STENCIL_ATTACHMENT_READ_BIT;
@@ -951,9 +952,11 @@ struct Renderer {
         const View& w = f.view;
         VkDeviceSize zero = 0;
         fillUbo(ubo[fr].p, f, 0);
-        putInst(w.near_, near_, at);
-        putInst(w.far_, far_, at);
         putInst(w.hands, hands, at);
+        putInst(w.near_, near_, at);
+        putInst(w.mid_, mid_, at);
+        putInst(w.wide_, wide_, at);
+        putInst(w.far_, far_, at);
         // shadows
         bar(c, shadow.i, VK_IMAGE_LAYOUT_UNDEFINED, DA, FSH | DS, DW, DS, DW | DR, VK_IMAGE_ASPECT_DEPTH_BIT);
         begin(c, 0, shadow.v, SHADOW * 2, SHADOW);
@@ -964,6 +967,8 @@ struct Renderer {
             vkCmdPushConstants(c, plScene, VK_SHADER_STAGE_VERTEX_BIT, 0, 16, which);
             vkCmdBindPipeline(c, VK_PIPELINE_BIND_POINT_GRAPHICS, pShadow);
             drawInst(c, near_, range);
+            drawInst(c, mid_, lo);
+            if (v) drawInst(c, wide_, lo);
             if (world) {
                 vkCmdBindPipeline(c, VK_PIPELINE_BIND_POINT_GRAPHICS, pLandShadow);
                 vkCmdBindVertexBuffers(c, 0, 1, &land.b, &zero);
@@ -984,7 +989,7 @@ struct Renderer {
             bindScene(c, 0);
             vkCmdBindPipeline(c, VK_PIPELINE_BIND_POINT_GRAPHICS, pMesh);
             drawInst(c, near_, range);
-            drawInst(c, far_, lo);
+            drawInst(c, mid_, lo), drawInst(c, wide_, lo), drawInst(c, far_, lo);
             { // what you hold: a slice of depth of its own, so it never sinks into a wall
                 VkViewport vp = { (float)w.x, (float)w.y, (float)w.w, (float)w.h, .9f, 1 };
                 vkCmdSetViewport(c, 0, 1, &vp);

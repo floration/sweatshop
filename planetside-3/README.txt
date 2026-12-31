@@ -6,7 +6,8 @@ world, crews, machines, map, look and music. It is not PlanetSide and uses nothi
 One night the sea went down a hole. Three salvage crews fight over the dry basin and the bronze plug in its middle, which hangs on
 a chain that goes up into the sky.
 
-288 fighters are in the basin at all times. You are one of them and the other 287 are bots. There is no online play.
+9,000 fighters are in the basin at all times, 3,000 in every crew. You are one of them and the rest are bots. There is no online
+play. If that is too much for your PC, WAR SIZE in the settings goes down to 2000, 1000, 500 or 100 in every crew.
 
 Play: run lowwater_prebuilt.exe (Windows, a graphics card with Vulkan 1.3). Nothing to install.
 
@@ -72,6 +73,7 @@ Success prints BUILD OK and copies the exe to lowwater_prebuilt.exe.
   src/main.cpp    window, input, settings file, loop
   src/app.h       player control, camera, deploy screen, HUD, menus
   src/game.h      the war: fighters, bots, machines, shots, beacons
+  src/gang.h      spreads the bots over the processor's cores
   src/world.h     the basin, collision, walking maps
   src/sites.h     the strongholds
   src/models.h    fighters, machines, weapons, sea growth
@@ -81,7 +83,7 @@ Success prints BUILD OK and copies the exe to lowwater_prebuilt.exe.
   src/audio.h     sounds and music, all made at startup
   src/tests.h     checks without a window
 
-Checks: write lines into test.req and run build.bat. Each line is one run: "war 600 1", "models", "shots 0" to "shots 4", "sound",
-"window". Results are in obj, pictures in shots.
+Checks: write lines into test.req and run build.bat. Each line is one run: "war 600 1 3000" (seconds, seed,
+fighters in every crew), "models", "shots 0" to "shots 4" (4 measures the speed), "sound", "window". Results are in obj, pictures in shots.
 
 Letters: Hardpoint and Tidepool, from ../fonts.

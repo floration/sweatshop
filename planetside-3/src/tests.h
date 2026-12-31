@@ -27,7 +27,7 @@ static double nowMs() {
     QueryPerformanceFrequency(&f), QueryPerformanceCounter(&t);
     return t.QuadPart * 1000.0 / f.QuadPart;
 }
-static int testWar(int secs, u32 seed) {
+static int testWar(int secs, u32 seed, int per) {
     static World w;
     double t0 = nowMs();
     w.make(8);
@@ -46,7 +46,9 @@ static int testWar(int secs, u32 seed) {
     }
     static Game g;
     g.quiet = true;
-    g.start(w, seed, PER, -1);
+    t0 = nowMs();
+    g.start(w, seed, per, -1);
+    LOG("%d in every crew, ready in %.0f ms, %d helpers", per, nowMs() - t0, (int)gang().t.size());
     double worst = 0, all = 0;
     size_t most = 0;
     long long tick_ = -1;
@@ -252,22 +254,42 @@ static int testShots(int part) {
     } else { // speed: how long a crowded picture takes
         a.play(2);
         run(30, nop);
+        for (int j = 0; j < 2; j++) { // from above the deck, then in the thick of it
+        if (j) {
+            a.pick = -1, run(.1f, nop), a.deploy();
+            Fighter& q = a.g.f[a.g.me];
+            int b = a.w->site[a.g.aim_[q.crew][0]].beacon0;
+            for (int n = 0; n < 400 && flat(q.p - a.w->beacon[b]) > 60; n++) q.p = a.w->toward(q.p, b, 1);
+            q.p.y = a.w->heightAt(q.p.x, q.p.z), q.old = q.p, a.yaw = aimYaw(a.w->beacon[b] - q.p), a.pitch = 0;
+            run(.5f, [&](int) { q.hp = 100, q.shield = 60; });
+        }
         double t = nowMs(), sim = 0;
         for (int i = 0; i < 120; i++) {
+            if (j) a.g.f[a.g.me].hp = 100;
             double s = nowMs();
             k.next(), a.frame(DT, k, L.R.W, L.R.H);
             sim += nowMs() - s;
             L.R.draw(a.f);
         }
-        LOG("speed: %.2f ms a frame, %.2f of it on the processor before drawing", (nowMs() - t) / 120, sim / 120);
+        size_t full = 0, some = 0, tris = 0;
+        const View& v = a.f.view;
+        for (int m = 0; m < M_COUNT; m++) {
+            if (m <= M_SOLDIER2) full += v.near_[m].size(), some += v.mid_[m].size();
+            tris += v.near_[m].size() * L.R.range[m].count / 3 * 3 + (v.mid_[m].size() * 3 + v.wide_[m].size() * 2 + v.far_[m].size()) * L.R.lo[m].count / 3;
+        }
+        size_t tiny = 0;
+        for (int m = M_CROWD0; m < M_COUNT; m++) tiny += v.wide_[m].size() + v.far_[m].size();
+        LOG("speed: %.2f ms a frame, %.2f of it on the processor before drawing. Fighters in the picture: %d close, %d nearer, %d far. %.1f million triangles, %d sparks, %d letters", (nowMs() - t) / 120, sim / 120, (int)full, (int)some, (int)tiny, tris / 1e6, (int)v.fx.size() / 6, (int)a.f.ui.size() / 6);
+        L.snap(j ? "speed1" : "speed0");
+        }
     }
     LOG("shots %d done, %d validation errors", part, g_validationErrors);
     return g_validationErrors ? 4 : 0;
 }
 static int runTests(const char* cmd) {
     const char* p = strstr(cmd, "--") + 2;
-    int a = 0, b = 1;
-    if (sscanf(p, "war %d %d", &a, &b) >= 1) return testWar(a, (u32)b);
+    int a = 0, b = 1, c = PERS[4];
+    if (sscanf(p, "war %d %d %d", &a, &b, &c) >= 1) return testWar(a, (u32)b, c);
     if (!strncmp(p, "models", 6)) return testModels();
     if (sscanf(p, "shots %d", &a) == 1) return testShots(a);
     LOG("unknown test: %s", p);
