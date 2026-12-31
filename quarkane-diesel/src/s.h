@@ -5,7 +5,7 @@ enum{mFF,mTD,mBO,mGL,mPO,mCR,mGU,mZO,mMV,mN};struct Md{const char*n,*h,*u;B t;in
 inline const char*mkn[]={"NONE","FIRST","AKU AKU","CLANK","CUBE","DAD","FAWKES","GATTO","HAZMAT","HEADACHE","PLATE","TEDIA","TIKI","FACE","VENUS","MOON","ROBOT","PADDLE","FOX","CALF","ELDER","TROLL","PUMPKIN","RABBIT","PONY","GHOUL","SKULL","MONKEY","NIGHT","QUEEN","KING","SWANS","BUTTERFLY","MOTH","SANTA","PLUME","FIN","HORNS","BANDIT","BAT","FACELESS","CREST","RAM","FLAME","STAG","OPERA","SNOUT"};const int kN=47;inline const B gr_[16]={wTE,wMG,wEC,wNE,wPS,wSG,wPR,wSE,wBL,wBO,wJA,wLN,wXB,wCF,wLC,wHM};
 struct Np{B st,tm,wp,gd,pk,fl,mk,cl;int o[3];Z v[3],g[3];H y,x;B hp,tp;Z sc,dh;H pg;};
 struct Ne{B t,ow,tm,rd;int o[3];H a[3];signed char n[3];B id;};
-struct Gs{U sd,ck;B md,ph;Z tl;B wn,rs,rn,at,os,oh,pr;Z ts[2],hp[2];int op[3],si[2][3];};
+struct Gs{U sd,ck;B md,ph;Z tl;B wn,rs,rn,at,os,oh,pr;Z ts[2],hp[2];int op[3],si[2][3];B vk,va,vb,vs;H vy,vn;};
 struct Ws{Np p[16];Gs g;Ne e[160];};
 #pragma pack(pop)
 enum{tNO,tYO,tSW,tEB,tEC,tHA,tPI,tGL,tBO,tME,tSE,tSP,tBA,tOR,tVO,tLS,tMO,tFR,tBE,tCO,tNE,tAN,tCY,tAX,tFL,tRO,tSH,tFZ,tTU,tDC,tG,tN=tG+wN-wG0};
