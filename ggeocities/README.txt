@@ -528,6 +528,7 @@ BUILD
   src\bgtile.h   the tiling backgrounds: patterns, colors, finishes
   src\wallpaper.h  the wallpaper scenes and the full size files; wallapp.h is what
                  the program does with them
+  src\tabicons.h  the 32 x 32 moving icons on the tabs, drawn pixel by pixel
   src\tuner.h    tunes you can edit and the .mod writer; musictab.h is the tab
   src\shelf.h    shelf, codes, breeding, dreaming, opening pictures
   src\demo.h    what a demo is made of, its dice, files and music; demofx.h draws
@@ -546,7 +547,7 @@ BUILD
   gapbreed gapshelf gapdream gappics gapmusic, figlet, and phones, keygens, ansi,
   teletext, cursors, emergent, logos, homepages, players, boxes, flyers, idents,
   ads, desktops, yours, asciiart, tiles or wallpapers followed by kinds, opts, wall
-  or files, and asciiphotos, tilesseam, wallpapersbig, wallapp)
+  or files, and asciiphotos, tilesseam, wallpapersbig, wallapp, tabpics)
   and puts pictures and a log in test_results\. Run ui by itself.
 
 CREDITS
