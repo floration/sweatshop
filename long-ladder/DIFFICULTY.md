@@ -341,7 +341,12 @@ A yard of 6 by 5 in which a ladder of 4 can turn, two plates, two crates, 29 ste
 - **It can't be avoided.** With that crate fixed in its place the job has no solution.
 - **Room to go wrong:** only 12% of the positions can still be solved. In Four, Six and Eight it was 26 to 40%.
 
-The room and the kind of idea were thought up. That the crate on its plate has to go was noticed in one of the boards the solver found while trying the crates in every place, and was then built on. The stand-in of `src/player.h` gives it a ratio of about 6, but it has been wrong before. Result: pending.
+The room and the kind of idea were thought up. That the crate on its plate has to go was noticed in one of the boards the solver found while trying the crates in every place, and was then built on. The stand-in of `src/player.h` gives it a ratio of about 6, but it has been wrong before.
+
+**Result: 4x, 1 minute, 1 restart.** The same as Slipway, although the yard is open, has 67 times as many positions and far more dead ends. So neither the number of options nor the share of dead ends makes a job hard by itself.
+
+- **Both jobs by hand came out at 4, the searched Four, Six and Eight at 19 to 23.** An idea that fits into one sentence may be just what this player sees quickly. With two jobs that is a guess.
+- **The test was not clean.** The line under the job's name points at the crate on its plate, and the message that came with the build said that the obvious plan never works. Slipway came with hints of the same kind. Four, Six and Eight had none. The next job should come without any.
 
 ## 10. Proposals
 
