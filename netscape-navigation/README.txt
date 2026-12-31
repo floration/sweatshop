@@ -431,6 +431,7 @@ WHERE THINGS ARE
                    Look (test word: jugo)
   src\jugo_dos.h   Jugo at 320 x 240 with 256 colors: the beach of his title
                    picture, and the four things he collects
+  src\dragana_art.h  six sketches of Dragana, his girlfriend (GIRLS is the list)
   src\images.h     the Images folder (MY_IMAGES is a list), downloads, the Image Viewer
   src\hateris.h    Hateris: how a dumb piece is rolled, the rules, the window
   src\sick.h       when Binny gets sick and what he does then (SICK_AT: how many clicks)
