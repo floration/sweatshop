@@ -792,6 +792,50 @@ All the letters are about Dragana.
 <b>Who is she calling?</b> Her other cousin. He does the phones.
 <b>Can I play as her?</b> No. She would finish the game in four minutes, and then what do we sell?
 <b>Is Jugo a bad man?</b> He is a good man with a loud engine.
+=== www.rizz-and-holes.com
+kind game
+game glizzy
+title Rizz & Holes
+button RIZZ & HOLES
+line 9 HOLES, 1 JACKET
+motif sneaker,cellphone,moon,crown
+trend casino
+topic Telephones
+owner Mandy from the kiosk
+colors 180828 F0E0FF FFE000 F060C0
+words glizzy rizz holes golf minigolf putt putter space berlin kiosk kebab shisha jacket puffer broccoli hair hot dog par game
+--- index | HE COMES HERE EVERY DAY | tired
+I have the kiosk on the corner. <b>Glizzy</b> is 19 and stands in front of it from noon until his mother calls. One day somebody made a space golf game about him. I am in it too, on the title, on the right. I am the <b>kiosk</b>.
+@ glizzy2 | That is the jacket. It was 31 degrees that day
+You click the ball, you pull back, you let go. There are nine holes and all of them are in space:
+- A kebab that turns, with knives
+- A subway with belts, and a train that does not wait
+- A place where the ball rolls <b>up</b> the hills
+- A club. The man at the door has seen your shoes
+- His mother's kitchen. This is the last one, and the hardest
+> "I only wanted a lighter and now I am on hole 6." - Rolf
+> "It is a normal golf game. Why did they shout the title at me?" - Debbie
+# What is rizz?
+I have asked him. He said "you would not get it, Mandy". In the game it is a <b>number</b>. Every hole gives you some, every putt costs one, and what you save comes along to the next hole. When it is gone, you go home.
+--- holes | All nine holes, from my chair | patient
++ Hole ; Par ; What I would do
++ Kiosk Stars ; 4 ; buy something
++ Subway Trax ; 5 ; look left, look right, putt
++ Kebab Nebula ; 4 ; wait for the knives
++ Upside Downtown ; 4 ; aim where you should not
++ Ring Road of Saturn ; 5 ; the tunnel, when the car has gone
++ Shisha Fog ; 5 ; stay out of the syrup
++ Not Tonight ; 6 ; go around the man, not into him
++ Worm Hole Station ; 6 ; the pipe behind the bump
++ Mom Is Calling ; 6 ; pick up the phone
+@ glizzy | The man with the knives is not in the picture. He is on his break
+On each hole there is a <b>gold chain</b>. It is worth 1 rizz. He says it is real. It was in a bag of chips.
+--- glizzy | Questions about him | tired
+<b>Does he ever take the jacket off?</b> I have known him for four years. I could not tell you what is under it.
+<b>How long does the hair take?</b> His sister does it. Two hours, and then he says he woke up like that.
+<b>Why is he holding a hot dog?</b> That is also called a glizzy. He was very proud when he found out.
+<b>What is in the bag?</b> A comb, a bus ticket, and a note from his mother with her number, in case he gets lost.
+<b>Is he good at golf?</b> He has never played golf. He has told everybody about it.
 === www.hateris.com
 kind game
 game hateris

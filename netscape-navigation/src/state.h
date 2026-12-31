@@ -25,6 +25,7 @@ static struct State {
     int hell = 0, booby = 0;                                 // what the calculator has given away: Room and Boobies are on the desktop
     int bbOcean = 1, bbBest = 0, bbTop = 0;                  // Boobies: the ocean that is next, the last one that was emptied, the best score
     int jugo[5] = {}, jugoDone = 0;                          // Jugo: the best score of each game, how often the last one was finished
+    int gzBest = 0, gzDone = 0, gzFar = 0;                   // Glizzy's World: the most rizz left after nine holes, how often they were finished, how many holes were played at the most
     std::vector<Down> downs;
     int epBest = 0, epDone = 0, epPlays = 0;                // Epenstein3D: the same
     int mongTop = 0, mongWon = 0;                            // Mong: the most answers in one argument, how many were won
@@ -64,6 +65,7 @@ static void saveState() {
     L("calc", num(GS.hell) + "\t" + num(GS.booby));
     L("boobies", num(GS.bbOcean) + "\t" + num(GS.bbBest) + "\t" + num(GS.bbTop));
     { str m = num(GS.jugoDone); for (int i : GS.jugo) m += "\t" + num(i); L("jugo", m); }
+    L("glizzy", num(GS.gzBest) + "\t" + num(GS.gzDone) + "\t" + num(GS.gzFar));
     for (auto& d : GS.downs) L("down", enc(d.name) + "\t" + enc(d.shot) + "\t" + recStr(d.r));
     L("epen", num(GS.epBest) + "\t" + num(GS.epDone) + "\t" + num(GS.epPlays));
     L("mong", num(GS.mongTop) + "\t" + num(GS.mongWon));
@@ -93,6 +95,7 @@ static void loadState() {
         else if (k == "calc") { GS.hell = N(1) != 0; GS.booby = N(2) != 0; }
         else if (k == "boobies") { GS.bbOcean = clampv(N(1), 1, 9999); GS.bbBest = std::max(0, N(2)); GS.bbTop = std::max(0, N(3)); }
         else if (k == "jugo") { GS.jugoDone = std::max(0, N(1)); for (int i = 0; i < 5; i++) GS.jugo[i] = std::max(0, N(2 + i)); }
+        else if (k == "glizzy") { GS.gzBest = std::max(0, N(1)); GS.gzDone = std::max(0, N(2)); GS.gzFar = clampv(N(3), 0, 9); }
         else if (k == "down") { Down d; if (f.size() > 3 && recOf(f, 3, d.r)) { d.name = dec(f[1]); d.shot = dec(f[2]); GS.downs.push_back(d); } }
         else if (k == "epen") { GS.epBest = std::max(0, N(1)); GS.epDone = std::max(0, N(2)); GS.epPlays = std::max(0, N(3)); }
         else if (k == "mong") { GS.mongTop = clampv(N(1), 0, 100); GS.mongWon = std::max(0, N(2)); }

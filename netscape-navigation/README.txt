@@ -168,6 +168,11 @@ CONTROLS
                    triple or water. 1000 points in each of the four open the last one.
                    There, walk only while all the guards snore, hide next to crates, step
                    around the tins, and Space throws cevapi to a dog. Scores are saved
+  Glizzy's World   of Rizz & Holes: miniature golf in space, 1 to 4 players at one mouse.
+                   Click the ball, pull back, let go; a right-click lets it go without a
+                   putt. A hole gives you its par in rizz, a putt costs 1, what is left
+                   comes along to the next hole, and without rizz it is over. A gold chain
+                   is 1 rizz. Any hole can be practiced alone. Esc goes back, F2 starts again
   Every game has a Help menu with its rules and the address of its own web site.
   Hateris          left and right, up turns, down is faster, Space drops, P pauses, F2
                    starts again. Every piece has a gap in it. It is not on the desktop
@@ -243,7 +248,8 @@ BUILDING
   the RECORD lines in test_results\test.log), with mouse only the Mouse window and the pointer trails, with achieve only
   the achievements, with calc only the Calculator, Boobies (30 oceans, players with steady
   and shaky hands) and the Images folder, with jugo only Jugo (600 games by bots, then every
-  page of it), with mong only Mong (4800 games by players of different skill). The word music writes all .mid files again and plays
+  page of it), with mong only Mong (4800 games by players of different skill), with glizzy only Glizzy's
+  World (three bots putt through every hole, one of them only by eye). The word music writes all .mid files again and plays
   every song unheard; a few seconds of some are in test_results\*.wav. The word shots takes new pictures for the sites of
   the games into assets\shots; build once more to put them into the exe. The word all
   tests everything.
@@ -461,6 +467,10 @@ WHERE THINGS ARE
                    jugoart)
   src\jugo_dos.h   Jugo at 320 x 240 with 256 colors: the beach of his title
                    picture, and the four things he collects
+  src\glizzy.h     Glizzy's World: the window, the putter, sounds, what he says.
+                   src\glizzy_play.h: the nine holes as lists of flat pieces, their par,
+                   the ball, the rizz. src\glizzy_draw.h: how a hole looks.
+                   src\glizzy_art.h: he and the title. src\test_glizzy.h: the bots
   src\marlburek.h  the pack of Marlburek Red: a 3D box, ten fronts (packPick is the
                    one in the game)
   src\dragana_art.h  six sketches of Dragana, his girlfriend (GIRLS is the list)

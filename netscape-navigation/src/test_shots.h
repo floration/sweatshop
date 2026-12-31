@@ -2,7 +2,7 @@
 // it plays each game for a moment and takes the screenshot that is on its site: assets\shots\<icon>.shot (see gamesite.h).
 #pragma once
 
-static const char* const GAMES_[] = { "apple", "bomb", "spider", "target", "baguette", "hoover", "room", "leaders", "mong", "wagon", "simp", "epen", "quarter", "jugo", "booby", "hateris" };
+static const char* const GAMES_[] = { "apple", "bomb", "spider", "target", "baguette", "hoover", "room", "leaders", "mong", "wagon", "simp", "epen", "quarter", "jugo", "glizzy", "booby", "hateris" };
 
 static void closeAll() { for (auto& w : WINS) w->dead = true; frames(2); bnQuiet(); IN_.mx = IN_.my = 5; memset(HELD, 0, sizeof HELD); }
 static Win* openGame(const str& icon) { playGame(icon); frames(3); return WINS.empty() ? nullptr : WINS.back().get(); }
@@ -79,6 +79,9 @@ static void takeShots() {
     }
     {   // on the coast road, and in front of the sarma
         auto* w = (JugoWin*)openGame("jugo"); while (w->art->ok < 2) Sleep(10); frames(1); for (int k = 0; k < 2; k++) { w->begin(k * 2); w->g = JugoWin::moment(k * 2); frames(1); takeShot(k ? "jugo2" : "jugo", inside(w, w->VW, w->VH), .47f, 64, DI_DIFFUSE); } closeAll();
+    }
+    {   // the title, and a putt at the kebab
+        auto* w = (GlizzyWin*)openGame("glizzy"); while (w->art->ok < 2) Sleep(10); frames(1); w->t = .2f; frames(1); takeShot("glizzy2", inside(w, w->VW, w->VH), .47f, 64, DI_DIFFUSE); w->begin(2); w->said.clear(); w->sayT = 0; frames(20); gzPull(w, 1.2f, .7f, false); takeShot("glizzy", inside(w, w->VW, w->VH), .47f, 64, DI_DIFFUSE); IN_.down = false; closeAll();
     }
     {   // one of them under water, with a school in front of it
         auto* w = (BoobyWin*)openGame("booby"); w->begin(5); frames(20); bbDiveShot(w, 0); takeShot("booby", inside(w, w->VW, w->VH), .47f, 64, 0); closeAll();
