@@ -282,7 +282,28 @@ They were found by a new stand-in (`src/player.h`) that walks the board, thinks 
 | Nine | 31 | 194 / 155 / 53 |
 | Ten | 47 | 70 / 75 / 21 |
 
-The order from Six on is a judgement and not the ratio: number of parts that hang together, and steps that can't be taken back. The harder jobs are also longer, so this test can't tell length from difficulty. The player's ratings and ratios go here when they come in.
+The order from Six on is a judgement and not the ratio: number of parts that hang together, and steps that can't be taken back. The harder jobs are also longer, so this test can't tell length from difficulty.
+
+**The results.** One player, the same one as before. "Still solvable" is the share of all reachable positions from which the job can still be done.
+
+| Job | Fewest steps | Player's ratio | Still solvable | Ladders, crates |
+|---|---|---|---|---|
+| One | 12 | 2 | not measured | 1, none (two men) |
+| Two | 12 | 3 | not measured | 1, none |
+| Three | 12 | 7 | 28% | 1, two |
+| Four | 17 | 23 | 37% | 1, two |
+| Five | 25 | 14 | 46% | 1, three |
+| Six | 19 | 19 | 40% | 1, two |
+| Seven | 35 | 5 | 100% | 2, none |
+| Eight | 45 | 21 | 26% | 1, one |
+| Nine | 31 | 2 | 100% | 2, one |
+| Ten | 47 | 4 | 80% | 2, one |
+
+- **The player's ratio agrees with the player's feeling.** Four, Six and Eight were "the hardest by far", and they have the three highest ratios. So it is a usable measure.
+- **Length predicted nothing** (correlation 0.07). The longest job, Ten, was "stupidly easy".
+- **My order was wrong.** Seven, Nine and Ten were aimed at 7, 9 and 10 and came out as easy as One to Three. The stand-in's highest ratio, on Nine, belongs to one of the player's lowest.
+- **The player's own explanation:** the hard ones were hard "because i didnt instantly see the thing it needed". One idea that stays hidden, not a long chain of steps.
+- **What separates the two groups here:** one ladder and crates that can be spoiled (ratio 7 to 23) against two ladders, or no crates (ratio 2 to 5). In the first group fewer than half of all positions can still be solved. With so few jobs that can be chance, and it doesn't explain the order inside the group.
 
 ## 10. Proposals
 
