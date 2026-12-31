@@ -6,7 +6,7 @@ technology does not: it stops at 1998.
 
 Run ggeocities_prebuilt.exe. Windows, no install.
 
-Twenty-four modes, on the tabs at the top or with M: Web gifs; Signatures, a wall of
+Thirty-three modes, on the tabs at the top or with M: Web gifs; Signatures, a wall of
 early 2000s forum signatures, userbars and avatars; Screensavers, a wall of
 screensavers that run full screen or become real .scr files; Digicam, a wall of
 low-res photos of people and places that do not exist; Smileys, a wall of
@@ -20,8 +20,11 @@ player skins that really play; Boxes, games and programs that were never sold;
 Flyers for raves; TV, idents and tape recorder menus; Ads that lie; Desktops,
 themes Windows can put on; Your pictures, anything of yours as a 90s gif;
 ASCII, art and lettering made of characters; Backgrounds, seamless tiles like the
-ones that came with Windows 98; and Wallpapers, in any resolution.
-Four more tabs are not walls: Shaders, a node editor for effects with 3D props to
+ones that came with Windows 98; Wallpapers, in any resolution; Albums; Games that
+were never made; Maps; Cards; Errors; Labels to print and stick; Magazines;
+Tattoos; and Receipts.
+Five more tabs are not walls: Time capsule, which makes up one person and everything
+they left behind, from every other tab; Shaders, a node editor for effects with 3D props to
 put into the picture; Demos, where demoscene productions are rolled, taken apart,
 played and saved; Music, where you edit tunes; and the Shelf, which remembers what
 you liked.
@@ -391,6 +394,65 @@ WALLPAPERS
                 brightness (darker, for icons), corners, film, 16 bit to two colors,
                 chunky pixels from 480 down to 60 lines
 
+ALBUMS
+  12 kinds      covers, back covers, jewel cases, burned discs, mixtapes, sleeves,
+                record labels, bootlegs, gold records, minidiscs, in 17 kinds of music.
+                No band here exists. New, used, folded, stained or photocopied
+
+GAMES
+  17 kinds      title screens, jump and run, dungeons, racing, falling blocks, role
+                playing battles, city builders, first person and so on, in the colors
+                of 13 machines
+
+MAPS
+  11 kinds      street maps, subways, malls, theme parks, ski runs, stars, dungeons,
+                road atlases, campgrounds, evacuation plans, whole countries
+
+CARDS
+  Trading cards in 12 series with foil, rarity and wear, their backs, graded ones,
+  and the packs they come in
+
+ERRORS
+  15 kinds      dialogs, blue screens, storms, stuck bars, installers, wizards,
+                helpful characters, printers, licenses nobody should accept
+  12 moods      passive aggressive, philosophical, hungry, lonely, medieval...
+
+LABELS
+  13 kinds      fruit stickers, price tags, tapes, floppies, warning signs, name tags,
+                bumper stickers, jars, matchboxes
+  Save          the .gif and a page full of them (_sheet.png, A4 at 150 dots per inch)
+                with marks to cut along
+
+MAGAZINES
+  12 kinds      covers, reviews, cheat codes, mail order, letters, charts, photo love
+                stories, advice, ads, puzzles, classifieds, about 10 subjects
+
+TATTOOS
+  14 kinds      tribal, armbands, flames, dragons, hearts, swallows, snakes, whole
+                flash sheets
+  Save          the .gif, the outlines as .svg and a large .png with a clear background,
+                to use in something else
+
+RECEIPTS
+  13 kinds      receipts, cinema stubs, arcade tickets, phone cards, bus passes, club
+                stamps, parking fines, library cards, luggage tags
+
+TIME CAPSULE
+  One made-up person and 45 things they left behind: homepage, signature, desktop,
+  photos, webcam, phone, ringtone, mixtape, chat log, their own trading card, the way
+  to their house. The same name, face, colors, letters, hobbies and year all the way
+  through. 16 kinds of people.
+  Space                somebody new
+  R                    the same person with new things
+  Name, Town, Kind, Year, Look     yours if you like, for the next person
+  Right click or K     keeps a thing, even for the next person. The die rolls only it
+  Double click, Enter  opens it on its own tab with all the knobs
+  C, H                 its code, or onto the shelf
+  Backspace            back to who was here before
+  S                    saves everything into one folder in capsules\, with the real files
+                       (cursors, theme, ringtone, icons, wallpaper), the codes and a
+                       home page that shows it all
+
 MUSIC
   Eight bars and four voices: lead, chords, bass, drums.
   ROLL A TUNE or R     a new one of 64 kinds; "Only the" rolls one voice
@@ -514,7 +576,7 @@ BUILD
   src\emerge.h   the worlds and their laws; emerge2.h has their looks, colors,
                  dice and the search for laws worth watching
   src\logos.h    the operator logos; logofigs.h has their figures as rows of dots
-  src\xmode.h    what the eighteen newest modes have in common; xlist.h lists them,
+  src\xmode.h    what the twenty-seven newest modes have in common; xlist.h lists them,
                  xtable.h has the table each one fills in
   src\phone.h, keygen.h, ansi.h, teletext.h, cursors.h  one mode each, with its
                  words, choices, dice, drawing and files. A number at the end of
@@ -528,6 +590,9 @@ BUILD
   src\bgtile.h   the tiling backgrounds: patterns, colors, finishes
   src\wallpaper.h  the wallpaper scenes and the full size files; wallapp.h is what
                  the program does with them
+  src\albums.h, games.h, maps.h, cards.h, errors.h, labels.h, magazines.h, tattoos.h,
+                 receipts.h  the nine after the wallpapers; more.h has what they share
+  src\capsule.h  the time capsule: the kinds of people, what they own, the folder
   src\tabicons.h  the 32 x 32 moving icons on the tabs, drawn pixel by pixel
   src\tuner.h    tunes you can edit and the .mod writer; musictab.h is the tab
   src\shelf.h    shelf, codes, breeding, dreaming, opening pictures
@@ -546,8 +611,10 @@ BUILD
   logosfigures demos shaders allshaders, hidwindow by itself, gapcodes
   gapbreed gapshelf gapdream gappics gapmusic, figlet, and phones, keygens, ansi,
   teletext, cursors, emergent, logos, homepages, players, boxes, flyers, idents,
-  ads, desktops, yours, asciiart, tiles or wallpapers followed by kinds, opts, wall
-  or files, and asciiphotos, tilesseam, wallpapersbig, wallapp, tabpics)
+  ads, desktops, yours, asciiart, tiles, wallpapers, albums, gameshots, maps, cards,
+  errors, labels, magazines, tattoos or receipts followed by kinds, opts, wall or files,
+  and asciiphotos, tilesseam, wallpapersbig, wallapp, tabpics, capsule, everyname,
+  whyslow)
   and puts pictures and a log in test_results\. Run ui by itself.
 
 CREDITS
