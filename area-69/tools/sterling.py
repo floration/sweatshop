@@ -6,15 +6,27 @@ if 'check' in sys.argv: import check                     # has to come first, it
 from chips import *
 from hands import paw
 GLITCH = ('sparks', 'cheek', 'reset', 'error')
-POSES = dict(talk=('point', (.10, .97, .10)), love=('ok', (.10, .97, .12)), mad=('claw', (.16, .95, .16)), sparks=('claw', (.10, .97, .10)), cheek=('point', (.10, .97, .10)), error=('flat', (.12, .97, .08)))
+# a showman never stands still. goochie: "his mic hand is in the same exact position in every frame though, a showman would move around more"
+# mic: where the fist is, where the microphone points, where the fingers point, the elbow. free: pose, wrist, elbow, where the fingers point, where the palm looks. head: turn, nod, tilt on top of the mood
+OUTW = (-.25, .10, 1)
+ACT = dict(
+    idle=dict(mic=((.54, .74, .92), (-.42, .90, 0), (-.84, -.20, .50), (1.10, .16, .22)), free=('open', (.89, .70, .52), (1.04, .20, .24), (.16, .97, .12), OUTW), head=(0, 0, 0)),
+    idle2=dict(mic=((.70, .34, .82), (.12, .95, .28), (-.70, 0, .70), (1.10, .02, .12)), free=('rest', (.92, .46, .56), (1.06, .06, .20), (.36, .90, .22), OUTW), head=(7, 0, 2)),
+    blink=dict(mic=((.86, .92, .72), (.20, .96, .14), (-.60, .10, .75), (1.12, .34, .12)), free=('open', (.93, .88, .52), (1.10, .36, .26), (.10, .98, .12), OUTW), head=(0, -5, 0)),
+    talk=dict(mic=((.62, .74, .80), (-.12, .87, .46), (-.70, 0, .70), (1.10, .20, .16)), free=('point', (.90, .94, .52), (1.10, .40, .26), (.06, .98, .10), OUTW), head=(-7, 0, -3)),
+    love=dict(mic=((.78, .90, .82), (-.82, .57, .08), (-.55, -.10, .80), (1.14, .46, .20)), free=('ok', (.82, .66, .56), (1.02, .18, .24), (.10, .97, .12), OUTW), head=(6, 0, 3)),
+    mad=dict(mic=((.68, .32, .84), (.50, .84, .18), (-.70, .1, .70), (1.12, .06, .14)), free=('claw', (.90, .54, .62), (1.06, .10, .24), (.16, .95, .16), OUTW), head=(-6, 5, 0)),
+    sparks=dict(mic=((.88, 1.48, .50), (.10, .96, .12), (-.40, .30, .85), (1.10, .84, .12)), free=('claw', (.96, 1.08, .44), (1.12, .52, .24), (.18, .96, .12), OUTW), head=(0, 0, 0)),
+    cheek=dict(mic=((.52, .50, 1.04), (-.95, .24, .04), (-.42, .16, .90), (1.14, .10, .36)), free=('limp', (.92, .44, .56), (1.06, .04, .20), (.22, .94, .20), OUTW), head=(0, 0, 0)),
+    reset=dict(mic=((.74, .50, .94), (-.90, -.20, .28), (-.42, .10, .90), (1.16, .12, .34)), free=('limp', (1.00, .67, .56), (1.09, .67, .10), (-.04, -.98, .16), (.1, .1, -1)), head=(0, 0, 0)),
+    error=dict(mic=((.76, .86, .84), (0, 1, 0), (-.40, 0, .90), (1.02, .24, .16)), free=('flat', (.90, .72, .50), (1.02, .18, .24), (.04, .99, .06), OUTW), head=(0, 0, 0)))
 
-# his microphone lies in the hand along the line from the fist to the chin
 def ortho(v, *n):
     v = np.array(v, float)
     for q in n: v = v - q * (v @ q)
     return v / np.linalg.norm(v)
-GRAB = np.array((.60, .52, .88)); MIC_T = ortho((-.17, .98, -.05)); GRIP_U = ortho((-.70, .0, .70), MIC_T); GRIP_F = np.cross(GRIP_U, MIC_T)
-def micro():
+def grip(a): T = ortho(a[1]); U = ortho(a[2], T); return np.array(a[0], float), T, U, np.cross(U, T), a[3]      # the microphone lies across the palm, its head on the thumb's side
+def micro(GRAB, MIC_T):
     at = lambda t: GRAB + MIC_T * t
     Zt([at(-.27), at(.20)], [.036, .042], '#26242c', .004, 1, skin=0, wet=.55); Zr(at(.20), .040, .010, BRASS, .003, aim(MIC_T), **metal); Zr(at(-.27), .034, .010, BRASS, .003, aim(MIC_T), **metal)
     Zt([at(.20), at(.60)], [.020, .018], '#c8ccd2', .004, 1, skin=0, wet=.95); Zr(at(.60), .032, .010, BRASS, .003, aim(MIC_T), **metal); Zt([at(.625), at(.69)], [.044, .040], '#2a2a30', .004, 1, skin=0, wet=.5)
@@ -54,12 +66,12 @@ def grin(c, g, lower):                                  # one closed ring of cla
 
 def sterling(m, B=''):
     sk, sk1, sk2, suit, lap, cream, hair, hair1, silver, silver1 = '#c48454', '#d59565', '#9a5c3a', '#2f7f86', '#5e2038', '#ece0c6', '#54321f', '#7e5232', '#c9ccd0', '#9097a0'
-    pose, d = POSES.get(B or m.name, ('open', (.16, .95, .12)))
-    sleeve(-1, [(.80, .56, .0), (1.02, .18, .24), (.88, .64 + .05 * m.love, .50)], suit, sk, cream, d, (-.25, .10, 1), pose)
-    sleeve(1, [(.80, .56, .0), (1.08, .06, .22), None], suit, sk, cream, GRIP_U, GRIP_F, 'grip', grab=GRAB)
+    A = ACT[B or m.name]; pose, wrist, elbow, d, face = A['free']; GRAB, MIC_T, GRIP_U, GRIP_F, elbow1 = grip(A['mic'])
+    sleeve(-1, [(.80, .56, .0), elbow, wrist], suit, sk, cream, d, face, pose)
+    sleeve(1, [(.80, .56, .0), elbow1, None], suit, sk, cream, GRIP_U, GRIP_F, 'grip', grab=GRAB)
     torso(suit, .74, .60, .28, (.83, .82, .46))
     # a smooth dress shirt: one plain front, a button strip down the middle and one pressed fold on each side
-    Zb((0, .42, .34), (.27, .56, .17), cream, .008, skin=.15); front = lambda x, y: np.array(land((x, y, 0), (0, 0, 1)))
+    Zb((0, .42, .34), (.27, .56, .17), cream, .008, skin=.15); front = lambda x, y: np.array(land((x, y, 0), (0, 0, 1), .60))
     F = [[front(s * .125, y) for y in np.linspace(.74, -.12, 8)] for s in (-1, 1)]; Zt([front(0, y) - (0, 0, .034) for y in np.linspace(.80, -.14, 9)], .052, cream, .004, 3, skin=.1); [Zt(p, .007, None, .004, 3, op='cut', skin=0) for p in F]
     for y in (.56, .34, .12): p = front(0, y); Zb(p, (.030, .030, .018), '#1c1418', .003, skin=0, wet=.85); Zr(p + (0, 0, .004), .030, .007, BRASS, .003, **metal)
     lapels(lap, PEAK)
@@ -101,12 +113,12 @@ def sterling(m, B=''):
             for x, y, R in ((-.272, -.005, .040), (-.214, -.062, .029)): p = np.array(land((x, y, 0), (0, 0, 1))) + (0, 0, .008); Zr(p, R, .014, '#d8a840', .003, **metal); Zb(p, .018, STEEL, .003, **metal); [Zb(p + (math.cos(j * .785) * (R + .016), math.sin(j * .785) * (R + .016), 0), .012, '#d8a840', .003, **metal) for j in range(8)]
             Zp([(-.10, -.09), (.0, -.105), (.0, .095), (-.09, .08)], .016, sk1, (-.345, -.05, .33), (0, 42, 4), k=.004, rnd=.008, skin=.2)
         lips()                                          # last, so that nothing cuts into them
-    T = dict(sparks=(-13, 2, 12), cheek=(12, 2, -11), reset=(-9, 25, -15), error=(0, 0, 0)).get(B, (-2 + m.turn, 2, -4 + m.tilt))
+    T = dict(sparks=(-13, 2, 12), cheek=(12, 2, -11), reset=(-9, 25, -15), error=(0, 0, 0)).get(B, (-2 + m.turn + A['head'][0], 2 + A['head'][1], -4 + m.tilt + A['head'][2]))
     Zin((0, 1.715 + .05 * (B in ('sparks', 'cheek')) + .02 * (B == 'reset'), .06 + .05 * (B == 'reset')), head, turn=T[0], nod=T[1], tilt=T[2], s=1.13)
     if B == 'sparks': sparks((.30, 2.19, .60), 4)
     if B == 'cheek': sparks((-.44, 1.40, .50), 3, 8, .26)
     if B == 'reset': sparks((.50, 1.62, .40), 5, 8, .30)
-    W.tag = (2, 'held', 29); micro(); W.tag = None        # (for check.py: it belongs to the right hand)
+    W.tag = (2, 'held', 29); micro(GRAB, MIC_T); W.tag = None        # (for check.py: it belongs to the right hand)
 
 def make(name='idle'):
     B = name if name in GLITCH else ''; m = Mood(dict(sparks='talk', cheek='talk').get(B, 'idle') if B else name)
