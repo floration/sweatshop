@@ -294,6 +294,8 @@ dodge to either side, the reach for the handle, the laid out gainer, the standin
 sprites, and the standing twist, the gainer and the curl have 240 more each, because he turns too fast there for 30 degree steps: 48 around the line he turns about, from five heights.
 The game shows only every 4th of those, 12 to a turn, so spins step like everything else he does (SPR_SPIN_SKIP in src\sprites.h; 1 shows them all)
  (the exit poses are shown lying down here).
+Between two of those pictures the line he spins around stays fixed on the screen, and in the standing twist that is the measured middle of his bent body (TWIST_AXIS and TWIST_MID
+in src\sprites.h). The word axis in obj\autotest checks it (src\axistests.h).
 Each is 128x128 pixels, all share one palette of 255 colors.
 
 

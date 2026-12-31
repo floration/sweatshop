@@ -90,8 +90,11 @@ static int sprHeld(int best, vec3 d, SprHold& h) {
 
 // adds the diver's card to the frame. c: his belly, F: where his head points, Up: where his back faces, frame: which pose. pxPerM: screen pixels a meter covers there.
 static const int SPR_SPIN_SKIP = 4;      // of the many small steps around only every fourth is shown: 30 degrees from one to the next, the same as when he rolls onto his back in a track
+// the twist pose is bent, hips back and feet forward, so the line through the middle of him leans against the one from his hips to his head. AXIS is that line and MID a point on it, from the middle of
+// the picture (his left, his back, his head), measured on the 240 pictures of the twist themselves. He turns around it, so nothing of him swings out to one side
+static const vec3 TWIST_AXIS = { 0.004f, -0.060f, 1.0f }, TWIST_MID = { -0.032f, -0.056f, 0.183f };
 static int drawDiverSprite(std::vector<Vtx>& out, vec3 c, vec3 F, vec3 Up, int frame, vec3 cam, vec3 camU, float pxPerM, const bool* use = 0, float lift = 0, SprHold* hold = 0) {
-    vec3 Lf = cross(Up, F); c = c + Lf * SPR_OFF[frame][0] + Up * SPR_OFF[frame][1] + F * SPR_OFF[frame][2]; vec3 w = norm(cam - c); float wy = dot(w, Up), wz = dot(w, F), cl = cosf(lift), sl = sinf(lift); const vec3 seen = V(dot(w, Lf), wy * cl + wz * sl, wz * cl - wy * sl); int i = sprPick(seen, use); if (hold) i = sprHeld(i, seen, *hold);      // lift: take the picture as if the camera hung that much lower behind him
+    const vec3 pivot = c; int spun = -1; vec3 Lf = cross(Up, F); c = c + Lf * SPR_OFF[frame][0] + Up * SPR_OFF[frame][1] + F * SPR_OFF[frame][2]; vec3 w = norm(cam - c); float wy = dot(w, Up), wz = dot(w, F), cl = cosf(lift), sl = sinf(lift); const vec3 seen = V(dot(w, Lf), wy * cl + wz * sl, wz * cl - wy * sl); int i = sprPick(seen, use); if (hold) i = sprHeld(i, seen, *hold);      // lift: take the picture as if the camera hung that much lower behind him
     vec3 a = sprDir(i), b = sprUp(i); int pic = frame * SPR_N + i;
 #ifdef SPR_SPUN
     // the standing twist has pictures of its own, many small steps around his length. From right over his head or under his feet the usual one turns by itself
@@ -101,12 +104,15 @@ static int drawDiverSprite(std::vector<Vtx>& out, vec3 c, vec3 F, vec3 Up, int f
     if (frame == sprKey(K_LAY)) set = 1; else if (frame == sprKey(K_TUCK)) set = 2;
 #endif
     if (!use && set >= 0) { const float th = acosf(clampf((set ? seen.x : seen.z) / tmax(len(seen), 1e-3f), -1, 1)) * 180 / PI; if (th > 15 && th < 165) { int row = (int)clampf(floorf(th / 30 - 0.5f), 0, SPR_SPIN_ROWS - 1.0f); if (hold) { if (hold->row >= 0 && fabsf(th - 30 * (hold->row + 1)) < 20) row = hold->row; hold->row = row; }
-        const int NK = SPR_SPIN_STEPS / SPR_SPIN_SKIP; const float turn = (set ? atan2f(seen.z, seen.y) : atan2f(seen.x, seen.y)) / (2 * PI) * NK; int ks = ((int)floorf(turn + 0.5f) + NK) % NK; if (hold) { if (hold->spin >= 0) { float d = turn - hold->spin; d -= NK * floorf(d / NK + 0.5f); if (fabsf(d) < 0.7f) ks = hold->spin; } hold->spin = ks; } const int k = ks * SPR_SPIN_SKIP; const float t = 30 * (row + 1) * PI / 180, p = k * 2 * PI / SPR_SPIN_STEPS; a = V(sinf(t) * sinf(p), sinf(t) * cosf(p), cosf(t)); b = V(-cosf(t) * sinf(p), -cosf(t) * cosf(p), sinf(t)); if (set) { a = V(cosf(t), sinf(t) * cosf(p), sinf(t) * sinf(p)); b = V(0, -sinf(p), cosf(p)); } pic = SPR_SPIN * SPR_N + (set * SPR_SPIN_ROWS + row) * SPR_SPIN_STEPS + k; } }
+        const int NK = SPR_SPIN_STEPS / SPR_SPIN_SKIP; const float turn = (set ? atan2f(seen.z, seen.y) : atan2f(seen.x, seen.y)) / (2 * PI) * NK; int ks = ((int)floorf(turn + 0.5f) + NK) % NK; if (hold) { if (hold->spin >= 0) { float d = turn - hold->spin; d -= NK * floorf(d / NK + 0.5f); if (fabsf(d) < 0.7f) ks = hold->spin; } hold->spin = ks; } const int k = ks * SPR_SPIN_SKIP; const float t = 30 * (row + 1) * PI / 180, p = k * 2 * PI / SPR_SPIN_STEPS; a = V(sinf(t) * sinf(p), sinf(t) * cosf(p), cosf(t)); b = V(-cosf(t) * sinf(p), -cosf(t) * cosf(p), sinf(t)); if (set) { a = V(cosf(t), sinf(t) * cosf(p), sinf(t) * sinf(p)); b = V(0, -sinf(p), cosf(p)); } pic = SPR_SPIN * SPR_N + (set * SPR_SPIN_ROWS + row) * SPR_SPIN_STEPS + k; spun = set; } }
     else if (hold) hold->row = hold->spin = -1;
 #endif
     vec3 ds = Lf * a.x + Up * a.y + F * a.z, u = Lf * b.x + Up * b.y + F * b.z;
-    u = norm(u - (ds + w) * (dot(u, w) / tmax(1 + dot(ds, w), 1e-3f))); if (dot(u, camU) > 0.9994f) u = camU;      // bring its up along to the real direction. Within 2 degrees stay upright, so the pixels line up
-    vec3 r = cross(u, w); float h = SPR_COVER[frame] * 0.5f; float k = pxPerM * SPR_COVER[frame] / SPR_PX; int lod = k > 0.7f ? 0 : k > 0.35f ? 1 : 2;
+    u = norm(u - (ds + w) * (dot(u, w) / tmax(1 + dot(ds, w), 1e-3f))); if (spun >= 0) {   // the line he spins around stays where it is on the screen, whichever picture is up. Just bringing its up along tips him over by up to 25 degrees until the next picture, and he jerks back with it
+        const vec3 ln = spun ? -Lf : F, on = norm(ln - w * dot(ln, w)); u = spun ? cross(w, on) : on; if (!spun) { const float g = dot(TWIST_AXIS, cross(b, a)) / tmax(dot(TWIST_AXIS, b), 0.1f); u = norm(on - cross(on, w) * g); } }
+    if (spun != 0 && dot(u, camU) > 0.9994f) u = camU;      // bring its up along to the real direction. Within 2 degrees stay upright, so the pixels line up
+    vec3 r = cross(u, w); if (spun >= 0) { const vec3 o = spun ? V(SPR_OFF[frame][0], SPR_OFF[frame][1], SPR_OFF[frame][2]) : -TWIST_MID; c = pivot + r * dot(o, cross(b, a)) + u * dot(o, b) + w * dot(o, a); }      // and the point he turns about stays on the same spot of the picture
+    float h = SPR_COVER[frame] * 0.5f; float k = pxPerM * SPR_COVER[frame] / SPR_PX; int lod = k > 0.7f ? 0 : k > 0.35f ? 1 : 2;
     const vec3 p[4] = { c - r * h + u * h, c + r * h + u * h, c + r * h - u * h, c - r * h - u * h }; const float uv[4][2] = { { 0, 0 }, { 1, 0 }, { 1, 1 }, { 0, 1 } }; const int id[6] = { 0, 1, 2, 0, 2, 3 };
     for (int q : id) { Vtx v; memset(&v, 0, sizeof v); v.x = p[q].x; v.y = p[q].y; v.z = p[q].z; v.u = uv[q][0]; v.v = uv[q][1]; v.r = (u8)(pic & 255); v.g = (u8)(pic >> 8); v.b = (u8)lod; out.push_back(v); }
     return i;
