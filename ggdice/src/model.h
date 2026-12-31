@@ -5,9 +5,9 @@
 // ---- the look of a die ----
 // files and the shader count on this order: only ever add behind the last one
 enum { F_OPA_A, F_OPA_B, F_PATTERN, F_PSCALE, F_SWIRL, F_CONTRAST, F_TINT, F_IOR, F_GLIT, F_GLITSZ, F_HOLO, F_FOIL, F_FOILSZ, F_ROUGH, F_IRID, F_DISP, F_METAL, F_ROUND, F_CORE, F_CORESZ, F_INKMETAL, F_INKGLOW, F_TRIM, F_NUMSZ, F_LIQUID, F_PGLOW, F_EDGE, F_HOLLOW,
-       F_GLOW, F_UV, F_CHANGE, F_RATE, F_STONE, F_CAGE, F_RAISED, F_DICHRO, F_CRACK, F_SOFT, F_GRATE, F_INCL, F_INCLK, F_MAGNET, F_HOVER, NF };
+       F_GLOW, F_UV, F_CHANGE, F_RATE, F_STONE, F_CAGE, F_RAISED, F_DICHRO, F_CRACK, F_SOFT, F_GRATE, F_INCL, F_INCLK, F_MAGNET, F_HOVER, F_ACTS, NF };
 enum { K_A, K_B, K_GLIT, K_FOIL, K_CORE, K_INK, K_NEON, K_SHIFT, K_GLOW, K_INCL, NK };
-static const int NF2 = 24, NK2 = 6, NF3 = 28, NK3 = 7;   // how many of each the files of version 1 and 2, and those of version 3 have
+static const int NF2 = 24, NK2 = 6, NF3 = 28, NK3 = 7, NF4 = 43, NK4 = 10;   // how many of each the files of version 1 and 2, those of version 3 and those of version 4 have
 enum { P_SOLID, P_SWIRL, P_MARBLE, P_FADE, P_LAYERS, P_SMOKE, P_SPECKLE, P_RIBBONS, P_CIRCUIT, P_RINGS, P_HEX, P_DATA, P_WOOD, P_DAMASCUS, P_MOKUME, P_METEOR, P_ABALONE, P_GEODE, P_OCEAN, P_FLORAL, P_NEBULA, P_SPLIT, P_STAINED, P_OPAL, P_SHEEN, P_RIND, P_STONE, PATS };
 static const char* PATTERNS[PATS] = { "Solid", "Swirl", "Marble", "Fade", "Layers", "Smoke", "Speckle", "Ribbons", "Circuit", "Rings", "Hex mesh", "Data", "Wood grain", "Damascus", "Mokume gane", "Meteorite", "Abalone", "Geode", "Ocean wave", "Painted flowers", "Nebula", "Split pour", "Stained glass", "Opal fire", "Blue sheen", "Rind", "Natural stone" };
 enum { CO_NONE, CO_PEARL, CO_EYE, CO_PLANET, CO_EMBER, CO_METAL, CO_REACTOR, CO_LIQUID, CO_POTION, CO_HOURGLASS, CO_DIE, CO_FLOATING, CO_LED, CO_HOLE, CO_BEETLE, CO_SPIDER, CO_OCTOPUS, CO_AMMONITE, CO_TRILOBITE, CO_SKULL, CO_FLOWER, CO_COIN, CORS };
@@ -15,10 +15,31 @@ static const char* CORES[CORS] = { "Nothing", "Pearl", "Eyeball", "Planet", "Emb
 static const int STONES = 29; static const char* STONE[STONES] = { "Malachite", "Lapis lazuli", "Pearl", "Goldstone", "Banded agate", "Blue lace agate", "Crazy lace agate", "Sardonyx", "Moss agate", "Tiger's eye", "Pietersite", "Turquoise", "Howlite", "Red jasper", "Picture jasper", "Ocean jasper", "Bloodstone", "Rhodonite", "Rhodochrosite", "Charoite", "Sodalite", "Larimar", "Amazonite", "Unakite", "Dalmatian stone", "Zebra stone", "Snowflake obsidian", "Petrified wood", "Ammolite" };   // in the order of rock() in stone.glsl
 enum { CH_NEVER, CH_ANGLE, CH_FADE, CH_CYCLE, CH_LAMP, CHANGES }; static const char* CHANGE[CHANGES] = { "Never", "By view angle", "Slowly over time", "Through all colors", "By lamp color" };
 enum { IN_NEEDLES, IN_BUBBLES, IN_PETALS, INCLS }; static const char* INCL[INCLS] = { "Needles", "Bubbles", "Petals" };
+// ---- how a material behaves on the table. Files hold these numbers: only ever add behind the last one
+enum { AC_LOOK, AC_RESIN, AC_GLASS, AC_GEM, AC_STONE, AC_CERAMIC, AC_WOOD, AC_HARDWOOD, AC_CORK, AC_BONE, AC_STEEL, AC_TITANIUM, AC_ALUMINUM, AC_BRASS, AC_SILVER, AC_GOLD, AC_TUNGSTEN, AC_RUBBER, AC_SILICONE, AC_JELLY, AC_LEATHER, AC_WAX, AC_ICE, AC_AEROGEL, ACTS };
+static const char* ACT[ACTS] = { "What it is made of", "Resin", "Glass", "Gemstone", "Stone", "Ceramic", "Wood", "Hardwood", "Cork", "Bone", "Steel", "Titanium", "Aluminum", "Brass", "Silver", "Gold", "Tungsten", "Rubber", "Silicone", "Jelly", "Leather", "Wax", "Ice", "Aerogel" };
+struct Acts { float dens = 1.2f, bounce = 1, grip = 1, roll = 0, drag = .12f, pitch = 1, ring = 1, dull = 0, loud = 1; };   // g per cubic cm; bounce and grip next to resin; what slows it down while it rolls, and in the air; the sound: how high, how long, how much of a thud, how loud
+static const Acts ACTING[ACTS] = {
+    {}, {}, { 2.5f, .99f, .75f, 0, .08f, 1.55f, 2.2f, 0, 1 }, { 3.6f, 1.00f, .70f, 0, .07f, 1.75f, 1.6f, 0, 1 }, { 2.7f, .82f, 1.15f, .15f, .08f, .85f, .8f, .3f, 1.1f }, { 2.4f, .92f, 1, .05f, .08f, 1.35f, 2.6f, 0, 1.05f },
+    { .65f, .74f, 1.35f, .35f, .16f, .52f, .7f, .6f, .85f }, { 1.05f, .84f, 1.2f, .2f, .13f, .66f, .9f, .4f, .95f }, { .22f, .80f, 1.9f, 1.f, .55f, .30f, .4f, .9f, .35f }, { 1.9f, .84f, 1.05f, .1f, .10f, .95f, .8f, .2f, .9f },
+    { 7.8f, 1.00f, .85f, 0, .04f, 1.30f, 5, .1f, 1.25f }, { 4.5f, 1.04f, .85f, 0, .06f, 1.50f, 4, 0, 1.1f }, { 2.7f, .95f, .9f, 0, .08f, 1.65f, 3, 0, 1 }, { 8.5f, .78f, 1, .1f, .04f, 1.05f, 6, .1f, 1.25f }, { 10.4f, .66f, 1, .2f, .03f, .95f, 7, .1f, 1.25f }, { 19.3f, .36f, 1.1f, .6f, .02f, .55f, 1.6f, .8f, 1.4f }, { 19.2f, .72f, .9f, .1f, .02f, 1.1f, 2.5f, .7f, 1.4f },
+    { 1.15f, 1.55f, 1.8f, 0, .12f, .20f, .4f, 1, .55f }, { 1.1f, 1.30f, 1.9f, .3f, .12f, .24f, .35f, .9f, .4f }, { 1.05f, .60f, 1.9f, 2.f, .13f, .16f, .3f, 1, .4f }, { .9f, .46f, 1.9f, 1.f, .14f, .26f, .3f, 1, .45f }, { .92f, .40f, 1.6f, .7f, .14f, .40f, .35f, .8f, .5f }, { .92f, .72f, .30f, 0, .13f, 1.25f, .9f, 0, .85f }, { .1f, .62f, 1.4f, .3f, 2.f, 1.1f, .3f, 0, .22f } };
 struct Look {
     float f[NF] = { .05f, .5f, 0, 3, .5f, .5f, .5f, 1.56f, 0, .4f, 0, 0, .5f, 0, 0, 0, 0, .25f, 0, .5f, 1, 0, 0, .8f, 0, 0, 0, 0, 0, 0, 0, .4f, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0 }; u32 c[NK] = { 0x8A2BE2, 0xF4F0FF, 0xFFE9B0, 0xFFC24A, 0xF6EEE6, 0xFFD27A, 0x20E0FF, 0x20D0C0, 0x60FF90, 0xF0C060 };
 };
-static const float LO[NF] = { 0, 0, 0, 1, 0, 0, 0, 1.02f, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, .15f, 0, 0, 0, .4f, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0 }, HI[NF] = { 1, 1, PATS - 1, 9, 1, 1, 1, 4, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, CORS - 1, 1, 1, 1, 1, 1.1f, 1, 1, 1, 1, 1, 1, CHANGES - 1, 1, STONES - 1, 1, 1, 1, 1, 1, 1, 1, INCLS - 1, 1, 1 };
+static const float LO[NF] = { 0, 0, 0, 1, 0, 0, 0, 1.02f, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, .15f, 0, 0, 0, .4f, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0 }, HI[NF] = { 1, 1, PATS - 1, 9, 1, 1, 1, 4, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, CORS - 1, 1, 1, 1, 1, 1.1f, 1, 1, 1, 1, 1, 1, CHANGES - 1, 1, STONES - 1, 1, 1, 1, 1, 1, 1, 1, INCLS - 1, 1, 1, ACTS - 1 };
+static Acts actsOf(const Look& k) {   // how a die with this look behaves
+    const float* f = k.f; const int a = (int)(f[F_ACTS] + .5f), p = (int)(f[F_PATTERN] + .5f), co = (int)(f[F_CORE] + .5f); const bool metal = f[F_METAL] > .5f; int m = a;
+    if (!a) m = metal ? AC_STEEL : p == P_WOOD ? AC_WOOD : p == P_STONE || p == P_GEODE ? AC_STONE : p == P_ABALONE ? AC_BONE : p == P_OPAL || p == P_SHEEN || p == P_RIND ? AC_GEM : p == P_STAINED || f[F_CRACK] > .5f || f[F_DICHRO] > .5f ? AC_GLASS : f[F_IOR] > 1.59f && f[F_OPA_A] < .5f ? AC_GEM : AC_RESIN;
+    Acts q = ACTING[m]; if (!a && m == AC_RESIN && f[F_SOFT] > 0) { const Acts& r = ACTING[AC_RUBBER]; float s = f[F_SOFT]; q.bounce += (r.bounce - q.bounce) * s; q.grip += (r.grip - q.grip) * s; q.pitch += (r.pitch - q.pitch) * s; q.ring += (r.ring - q.ring) * s; q.dull += s; q.loud += (r.loud - q.loud) * s; }   // the Rubber dial
+    if (f[F_CAGE] > .005f) { q.dens *= .35f; q.pitch *= 1.25f; q.loud *= .8f; } else if (!metal && (co == CO_LIQUID || co == CO_POTION)) q.roll += .9f; else if (!metal && co == CO_METAL) q.dens += 3; return q;   // hollow is light, and what sloshes about inside takes the swing out of it
+}
+static int actsNamed(const char* n) {   // the materials that have a name
+    static const struct { int a; const char* n; } T[] = { { AC_GOLD, "|Yellow gold|Rose gold|White gold|Black gold|Platinum|Gold|" }, { AC_SILVER, "|Sterling silver|Frozen mercury|Lead|" }, { AC_BRASS, "|Copper|Brass|Bronze|Copper patina|Mokume gane|Bismuth|" }, { AC_TITANIUM, "|Blue titanium|Rainbow titanium|" }, { AC_STEEL, "|Steel|Brushed steel|Damascus steel|Meteorite|" }, { AC_ALUMINUM, "|Aluminum|" }, { AC_TUNGSTEN, "|Tungsten|" },
+        { AC_WOOD, "|Walnut|Maple|Oak|Cherry|Birch|Bamboo|" }, { AC_HARDWOOD, "|Ebony|Purpleheart|Rosewood|" }, { AC_CORK, "|Cork|" }, { AC_GLASS, "|Clear glass|Bottle glass|Cobalt glass|Crackle glass|Dichroic glass|Milk glass|Window glass|Lead crystal|Uranium glass|Neodymium glass|Goldstone|Obsidian|Moldavite|Forged carbon|" }, { AC_CERAMIC, "|Porcelain|Painted porcelain|Celadon ceramic|Raku ceramic|Terracotta|Stoneware|" },
+        { AC_BONE, "|Abalone|Mother of pearl|Bone|Pearl|" }, { AC_RUBBER, "|Rubber|Red rubber|Blue rubber|" }, { AC_SILICONE, "|Silicone|" }, { AC_RESIN, "|Clear resin|Solid resin|Amber|Acrylic|" }, { AC_JELLY, "|Water|Honey|Cola|Gummy candy|" }, { AC_ICE, "|Ice|" }, { AC_AEROGEL, "|Aerogel|" }, { AC_LEATHER, "|Leather|" }, { AC_WAX, "|Wax|" }, { AC_STONE, "|Concrete|White marble|Black marble|Pyrite|Hematite|Germanium|" } };
+    std::string s = std::string("|") + n + "|"; for (auto& t : T) if (strstr(t.n, s.c_str())) return t.a; return 0;
+}
 
 enum { FK_NUMBER, FK_PIPS, FK_TEXT, FK_SYMBOL, FK_DRAWN, FK_BLANK, FK_RUNE, FKS };
 static const char* FACE_KIND[FKS] = { "Number", "Pips", "Text", "Symbol", "Drawn", "Blank", "Runes" };
@@ -178,6 +199,7 @@ static void makePresets() {
     add("Malachite", T, 0x18A060, 0x083820, 0xF0D080, { {F_PATTERN,P_STONE},{F_STONE,0},{F_OPA_A,1},{F_OPA_B,1},{F_ROUND,.2f} });
     add("Tiger's eye", T, 0x401C08, 0xE0A038, 0xF8E8C0, { {F_PATTERN,P_STONE},{F_STONE,9},{F_OPA_A,1},{F_OPA_B,1},{F_ROUND,.25f} });
     add("Moonstone", L, 0xE0E6F0, 0x60A0FF, 0x8090B0, { {F_PATTERN,P_SHEEN},{F_OPA_A,.36f},{F_TINT,.1f},{F_ROUND,.5f} });
+    for (auto& p : g_presets) p.k.f[F_ACTS] = (float)actsNamed(p.name);
 }
 static Look randomLook(Rng& r) {
     Look k; auto hsv = [](float h, float s, float v) { h = fractf(h) * 6; auto q = [&](float n) { float t = fmodf(n + h, 6.f); return v - v * s * std::max(0.f, std::min(std::min(t, 4 - t), 1.f)); }; return (u32)(q(5) * 255) << 16 | (u32)(q(3) * 255) << 8 | (u32)(q(1) * 255); };
@@ -193,7 +215,7 @@ static Look randomLook(Rng& r) {
 
 // ---- files: plain text ----
 static std::string saveText(const SetDef& s) {
-    std::string o = "ggdice 4\n"; char b[256]; snprintf(b, sizeof b, "scene %d %d %g %g %g %g %g %06X\n", s.s.light, s.s.table, s.s.turn, s.s.bright, s.s.lens, s.s.glare, s.s.gloss, s.s.col); o += b;
+    std::string o = "ggdice 5\n"; char b[256]; snprintf(b, sizeof b, "scene %d %d %g %g %g %g %g %06X\n", s.s.light, s.s.table, s.s.turn, s.s.bright, s.s.lens, s.s.glare, s.s.gloss, s.s.col); o += b;
     snprintf(b, sizeof b, "room %06X %06X %06X %g %g %g\n", s.s.sky[0], s.s.sky[1], s.s.sky[2], s.s.amb, s.s.expo, s.s.uv); o += b;
     if (s.game >= 0) o += std::string("game ") + gameKey(s.game) + "\n";
     for (auto& l : s.s.lamp) { snprintf(b, sizeof b, "lamp %d %d %g %g %g %g %g %g %g %g %g %06X\n", l.kind, l.on, l.az, l.el, l.w, l.h, l.roll, l.soft, l.power, l.x, l.z, l.col); o += b; }
@@ -206,7 +228,7 @@ static std::string saveText(const SetDef& s) {
 }
 static float okf(float v, float a, float b, float def) { return v >= a && v <= b ? v : def; }   // also refuses NaN
 static bool loadText(const std::string& t, SetDef& out) {
-    if (t.compare(0, 7, "ggdice ") || t.size() < 8 || t[7] < '1' || t[7] > '4') return false; SetDef s; const bool v1 = t[7] == '1'; const int nf = t[7] == '4' ? NF : t[7] == '3' ? NF3 : NF2, nk = t[7] == '4' ? NK : t[7] == '3' ? NK3 : NK2; auto in = [](int v, int n) { return v >= 0 && v < n; }; size_t p = 0; FaceArt* last = nullptr;
+    if (t.compare(0, 7, "ggdice ") || t.size() < 8 || t[7] < '1' || t[7] > '5') return false; SetDef s; const bool v1 = t[7] == '1'; const int nf = t[7] == '5' ? NF : t[7] == '4' ? NF4 : t[7] == '3' ? NF3 : NF2, nk = t[7] == '5' ? NK : t[7] == '4' ? NK4 : t[7] == '3' ? NK3 : NK2; auto in = [](int v, int n) { return v >= 0 && v < n; }; size_t p = 0; FaceArt* last = nullptr;
     while (p < t.size()) {
         size_t e = t.find('\n', p); if (e == std::string::npos) e = t.size(); std::string l = t.substr(p, e - p); p = e + 1; if (!l.empty() && l.back() == '\r') l.pop_back(); int n = 0;
         if (!l.compare(0, 6, "scene ")) { SceneDef q; unsigned c = 0; if (sscanf(l.c_str(), "scene %d %d %f %f %f %f %f %x", &q.light, &q.table, &q.turn, &q.bright, &q.lens, &q.glare, &q.gloss, &c) != 8) return false; q.light = std::max(0, std::min(LIGHTINGS - 1, q.light)); q.table = std::max(0, std::min(6, q.table)); q.turn = okf(q.turn, -1, 1, 0); q.bright = okf(q.bright, .2f, 3, 1); q.lens = okf(q.lens, 0, 1, 0); q.glare = okf(q.glare, 0, 1, .5f); q.gloss = okf(q.gloss, 0, 1, .5f); q.col = c & 0xFFFFFF; q.lighting(q.light); if (!v1) q.lamp.clear(); s.s = q; }

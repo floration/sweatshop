@@ -55,7 +55,7 @@ static void placeParts(std::vector<Part>& o, size_t from, vec3 at, quat q) { for
 
 // where everything stands: dice in rows, a tray around them, a tower behind, a cup and lamps beside
 struct Stage {
-    std::vector<Part> part; std::vector<Placed> grp; std::vector<Zone> zone; std::vector<vec3> spot; std::vector<LampSpot> lamp; int tower = -1, cup = -1, tray = -1; float area = 5, wall = 6.4f, big = 1.3f, cupR = 2.5f, cupH = 5.6f, cupY0 = 0; vec3 drop, cupAt, lo, hi; float size = 1;
+    std::vector<Part> part; std::vector<Placed> grp; std::vector<Zone> zone; std::vector<vec3> spot; std::vector<LampSpot> lamp; int tower = -1, cup = -1, tray = -1, floor = MT_WOOD; float area = 5, wall = 6.4f, big = 1.3f, cupR = 2.5f, cupH = 5.6f, cupY0 = 0; vec3 drop, cupAt, lo, hi; float size = 1;
 };
 static vec3 rotY(float yaw, vec3 v) { return vec3(v.x * cosf(yaw) + v.z * sinf(yaw), v.y, -v.x * sinf(yaw) + v.z * cosf(yaw)); }
 static void dieRows(const SetDef& s, bool square, std::vector<vec3>& out) {
@@ -65,7 +65,7 @@ static void dieRows(const SetDef& s, bool square, std::vector<vec3>& out) {
 }
 static void makeStage(const SetDef& s, Stage& g) {
     g = Stage(); float big = .3f, vol = 0, flatA = 0; for (auto& d : s.d) { float R = g_shape[d.shape].R * d.size; big = std::max(big, R); flatA += PI * R * R; vol += R * R * R * 4.19f; } g.big = big; for (int i = 0; i < (int)s.s.prop.size(); i++) if (s.s.prop[i].on && s.s.prop[i].kind == PR_TRAY && g.tray < 0) g.tray = i;
-    dieRows(s, g.tray >= 0, g.spot); int shape = g.tray >= 0 ? s.s.prop[g.tray].style : 1; for (size_t i = 0; i < s.d.size(); i++) { vec3 p = g.spot[i]; float a = fabsf(p.x), b = fabsf(p.z), R = g_shape[s.d[i].shape].R * s.d[i].size; g.area = i ? g.area : 0; g.area = std::max(g.area, R * 1.05f + (shape == 0 ? std::max(a, b) : shape == 1 ? len2(a, b) : std::max(b, a * .8660254f + b * .5f))); }
+    g.floor = std::max(0, std::min(MTS - 1, g.tray >= 0 ? s.s.prop[g.tray].floor : s.s.table)); dieRows(s, g.tray >= 0, g.spot); int shape = g.tray >= 0 ? s.s.prop[g.tray].style : 1; for (size_t i = 0; i < s.d.size(); i++) { vec3 p = g.spot[i]; float a = fabsf(p.x), b = fabsf(p.z), R = g_shape[s.d[i].shape].R * s.d[i].size; g.area = i ? g.area : 0; g.area = std::max(g.area, R * 1.05f + (shape == 0 ? std::max(a, b) : shape == 1 ? len2(a, b) : std::max(b, a * .8660254f + b * .5f))); }
     float edge = g.area, rim = 0; vec3 tc;
     // the first tray stands in the middle, with the dice in it
     int side[2] = {}; for (int pass = 0; pass < 2; pass++) for (int i = 0; i < (int)s.s.prop.size(); i++) {

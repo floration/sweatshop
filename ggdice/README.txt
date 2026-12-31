@@ -22,6 +22,10 @@ WHAT IT DOES
             Build: hollow cage, magnets that pull dice together, or hovering over a magnetic stand
             Numbers: engraved or raised, runes, balanced or spindown (every number next to the one before); six sci-fi typefaces or any font on your PC, metallic or glowing paint, hollow like a bent neon
             tube, inlaid edge trim. Every side can be a number, pips, text, one of 24 symbols, your own drawing, or blank
+  Physics   every material has its own weight, bounce, grip, air drag and sound: rubber jumps, gold thuds and shoves the
+            others away, ice slides, cork and aerogel are pushed around, steel rings. "Acts like" on the Body page gives a
+            die the behavior of any of 23 materials, whatever it looks like. Hollow dice are light, a liquid core slows a
+            die down, and felt, wood, marble or metal under the dice makes a difference too
   Towers    plain, castle or deco, with a see-through front and a built-in tray if you like. The dice really tumble down it
   Cups      classic, banded or goblet. Shakes the dice and pours them out
   Trays     square, round or hexagon, with their own floor
@@ -42,7 +46,7 @@ WHAT IT DOES
 
   "The whole set" sends changes to every die, "Only this die" to the picked one. Looks has 94
   ready-made ones on shelves (classics, chrome and neon, special effects, something inside, materials), plus 118 gems and
-  42 workshop materials that keep your numbers and what is inside, plus your own. The Book has whole sets under "Begin a
+  58 workshop materials that keep your numbers and what is inside, plus your own. The Book has whole sets under "Begin a
   new one": Y2K, mini, chonk, spindown, zocchihedron, odd shapes, special effects, creatures and relics, runic.
   The very first start takes longer: the graphics driver prepares the special effects in the background, then keeps them.
   The Past page goes back to any step. Work in progress is kept in %APPDATA%\ggdice.
@@ -79,7 +83,7 @@ BUILDING
   build.bat uses Visual Studio Build Tools (found with vswhere) or g++. Raw C++17 and Vulkan, no external libraries;
   vulkan-1.dll is loaded at runtime. Shaders are recompiled if the Vulkan SDK is installed, otherwise src\spv is used.
   If obj\autotest exists the build also runs the self test (pictures and logs in test_results\), only one part if the
-  file says "theme", "looks", "shapes", "cam" (camera, throws, any-number dice) or "even" (fairness), all but the pictures if it says "short".
+  file says "theme", "looks", "shapes", "cam" (camera, throws, any-number dice), "matter" (how materials behave) or "even" (fairness), all but the pictures if it says "short".
 
   src\model.h  dice, lights, props, save format          src\props.h  building towers, cups and trays, placing them
   src\art.h    letters, symbols, engraving               src\phys.h   rolling
