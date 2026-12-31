@@ -16,7 +16,11 @@ inline const Bh hb[10]={
 const F MS=32;const int HN=81;const F WD=160,CE=2;
 struct Pl{V n;F d;};struct Br{V l,h;int a,n;B k;U s=0;};
 struct Mq{V c;F e;vc<V>p,n;};
-struct Li{V o,c;F i;};struct Pd{V o,v;};
+struct Li{V o,c;F i;};struct Pd{V o,v,t,h;};
+struct Mn{const char*n;int ky;F el,sg,sf;bool lm,rn;V l[3];};inline const Mn mnt[]={{"NEW CITY",0,0,1,1,0,0},{"CARFENTANIL",3,-15,.2f,1.7f,0,0},
+{"BACKYARD",3,-15,.25f,1.9f,1,0,{{1,.6f,.4f},{1,.75f,.5f},{1,.5f,.5f}}},{"CARENTAN",2,-9,1,1.1f,0,1},{"COCAINE",5,-15,.25f,1.8f,0,0},{"DOWNTOWN",4,-15,.2f,2,1,1,{{1,.3f,.3f},{.4f,.5f,1},{.95f,.9f,1}}},{"DUST",6,-9,1,1,0,0},{"KUKUMENE",3,-15,.35f,2,1,0,{{1,.8f,.4f},{.7f,.7f,1},{1,.8f,.5f}}},{"SHEPAS",3,-15,.3f,2,1,0,{{.75f,.9f,1},{.6f,.85f,.9f},{1,.95f,.85f}}},{"SUMMER",3,-15,.2f,1.9f,1,0,{{1,.8f,.3f},{1,.4f,.7f},{.3f,.9f,.85f}}},{"TOWN",3,-15,.3f,1.9f,1,0,{{1,.85f,.6f},{1,.75f,.5f},{1,.9f,.75f}}},{"TRAIN",1,-7,1,1,0,0},{"KRACH",7,-6,1,1.1f,0,0},{"SAND",2,-6,1,1,0,0},{"SUICIDE",5,-6,1,1.1f,0,0},{"TOWER",6,-5,1,1.1f,0,0},
+{"FOUNDRY",3,-15,.3f,1.9f,1,0,{{1,.55f,.2f},{1,.75f,.45f},{.55f,.8f,1}}},{"OVERPASS",1,-7,1,1,0,0},{"COURTYARD",6,-6,1,1,0,0},{"VILLAGE",1,-7,1,1,0,0},{"DRYDOCK",3,-15,.3f,1.9f,1,0,{{1,.7f,.35f},{.6f,1,.8f},{1,.85f,.6f}}},{"MOTHERSHIP",3,-15,1,1.3f,0,0},{"RUINS",2,-7,1,1,0,0},{"GLADIATOR",5,-6,1,1.2f,0,0}};
+const int mpN=sizeof mnt/sizeof*mnt;inline int mpi(U s){int k=int(s>>24&63)+1;return s>>31?k<mpN?k:1:0;}inline U mps(int m,U r){return m>0&&m<mpN?0x80000000u|U(m-1)<<24|(r&0xffffff):r&0x7fffffff;}
 struct Ma{vc<Br>b;vc<Pl>p;vc<vc<int>>g;vc<Mq>q;vc<Li>l;vc<Pd>j;vc<V>sp,ns,vp,fp;vc<vc<std::pair<int,F>>>ne;F hf[HN*HN],rd[HN*HN],tw[HN*HN],wo[HN*HN];U sd=0,ck=0;int th=0;U st_=0;V lo,hi,ba[2],si[2];F ga,kz=-1300;};
 inline Ma w;const F GC=160;const int GN=64;
 inline int gi(F x){return(int)cl(0,(x+GC*GN/2)/GC,GN-1);}
@@ -86,7 +90,8 @@ vc<int>cm(w.ns.size(),-1);int bc=-1;size_t bs=0;fo(i,w.ns.size())if(cm[i]<0){vc<
 fo(t,2000){if(w.sp.size()>=28||w.ns.empty())break;int i=r.n((int)w.ns.size());if(cm[i]!=bc||w.ne[i].size()<4)continue;bool ok=true;fa(s,w.sp)if(ln(s-w.ns[i])<420)ok=false;if(ok)w.sp.push_back(w.ns[i]);}if(w.sp.empty())w.sp.push_back(V(0,0,600));}};
 inline int nn(V o);
 #include "cf.h"
-inline void mg(U sd){ldr=sd>>31;if(ldr){static Cm c;c=Cm();c.go(sd);}else{static Gn g;g=Gn();g.go(sd,sd%10);}{U c=2166136261u;auto a=[&](const void*p,size_t n){const U*u=(const U*)p;for(n/=4;n--;u++)c=(c^*u)*16777619u;};a(w.p.data(),w.p.size()*sizeof(Pl));a(w.j.data(),w.j.size()*sizeof(Pd));a(w.sp.data(),w.sp.size()*sizeof(V));fa(q,w.b){U z[3]={U(q.a),U(q.n),q.k};a(z,12);}fa(q,w.q)a(q.p.data(),q.p.size()*sizeof(V));w.ck=c;}lg("map %u theme %u br %d mats %d pads %d nav %d sp %d li %d",sd,w.th,(int)w.b.size(),(int)w.q.size(),(int)w.j.size(),(int)w.ns.size(),(int)w.sp.size(),(int)w.l.size());}
+#include "mi.h"
+inline void mg(U sd){ldr=sd>>31;if(mpi(sd)>1){static Mi c;c=Mi();c.go(sd,mpi(sd));}else if(ldr){static Cm c;c=Cm();c.go(sd);}else{static Gn g;g=Gn();g.go(sd,sd%10);}{U c=2166136261u;auto a=[&](const void*p,size_t n){const U*u=(const U*)p;for(n/=4;n--;u++)c=(c^*u)*16777619u;};a(w.p.data(),w.p.size()*sizeof(Pl));a(w.j.data(),w.j.size()*sizeof(Pd));a(w.sp.data(),w.sp.size()*sizeof(V));fa(q,w.b){U z[3]={U(q.a),U(q.n),q.k};a(z,12);}fa(q,w.q)a(q.p.data(),q.p.size()*sizeof(V));w.ck=c;}lg("map %u theme %u br %d mats %d pads %d nav %d sp %d li %d",sd,w.th,(int)w.b.size(),(int)w.q.size(),(int)w.j.size(),(int)w.ns.size(),(int)w.sp.size(),(int)w.l.size());}
 inline int nn(V o){int b=-1;F d=1e18f;fo(i,w.ns.size()){V q=w.ns[i]-o;q.z*=2;F e=l2(q);if(e<d)d=e,b=i;}return b;}
 inline int nv(V o){int b=-1;F d=9e4f;fo(i,w.ns.size()){V q=w.ns[i]-o;if(q.z>40)continue;F e=q.x*q.x+q.y*q.y+q.z*q.z*.3f;if(e<d&&wt(o,V(-12,-12,-6),V(12,12,20),w.ns[i],15).f>=1)d=e,b=i;}return b<0?nn(o):b;}
 inline bool pth(int s,int e,vc<int>&o){static vc<F>c;static vc<int>f;c.assign(w.ns.size(),1e9f);f.assign(w.ns.size(),-1);typedef std::pair<F,int>K;std::priority_queue<K,vc<K>,std::greater<K>>q;c[s]=0;q.push({ln(w.ns[e]-w.ns[s]),s});while(!q.empty()){int k=q.top().second;q.pop();if(k==e)break;fa(n,w.ne[k]){F g=c[k]+n.second;if(g<c[n.first]-.01f){c[n.first]=g;f[n.first]=k;q.push({g+ln(w.ns[e]-w.ns[n.first]),n.first});}}}if(s!=e&&f[e]<0)return false;o.clear();for(int k=e;k>=0;k=f[k])o.push_back(k);std::reverse(o.begin(),o.end());return true;}

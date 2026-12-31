@@ -5,7 +5,7 @@
 #include <memory>
 #include <thread>
 #include <atomic>
-const U MG=0x31444B51;const int PT=27977,MP=1400;const U PV=10;inline const char*dfa="play.quark.casa";
+const U MG=0x31444B51;const int PT=27977,MP=1400;const U PV=11;inline const char*dfa="play.quark.casa";
 enum{kCN=1,kIN,kDC,kIQ,kAC=64,kRJ,kSN,kIR,kKK,kCH};
 struct Ad{U ip=0;H po=0;bool operator==(Ad b)const{return ip==b.ip&&po==b.po;}st s()const{char b[32];snprintf(b,32,"%u.%u.%u.%u:%u",ip>>24,ip>>16&255,ip>>8&255,ip&255,po);return b;}
 static bool ps(st s,Ad&o){int p=PT;size_t c=s.rfind(':');if(c!=st::npos){p=atoi(s.c_str()+c+1);s=s.substr(0,c);if(p<=0||p>65535)return false;}if(s.empty()||s=="localhost")s="127.0.0.1";addrinfo h{},*r=0;h.ai_family=AF_INET;h.ai_socktype=SOCK_DGRAM;if(getaddrinfo(s.c_str(),0,&h,&r)||!r)return false;o.ip=ntohl(((sockaddr_in*)r->ai_addr)->sin_addr.s_addr);o.po=H(p);freeaddrinfo(r);return true;}};
@@ -27,8 +27,8 @@ struct Qe{U id;Ev e;double at;};
 struct Cn{bool on=false;Ad a;U no=0;double lr=0;U at=0,ls=0,eid=0;std::deque<Qe>q;vc<Fs>rg;U rt_[64]={};H ss=0;double bk=0,bt=0;H lb=0;F rtt=0;};
 struct Hs{Us s;Cn c[17];U ck=0;double nx=0;st nm="quarkane-diesel";int nb=0;bool on=false;Fs zr;F ls=0;int vk=0,va=0,vb=0;U vy=0,vn=0;double ve=0,vc_[17]={};std::map<U,double>bn;
 void sy(const st&x,int o=0){Ev e;e.k=eTX;e.e=o?o:1;e.p=4;e.x=x;sv->out(e,o,0);}int hu(){int n=0;fr(i,1,17)n+=c[i].on;return n;}static int pc(U v){int n=0;for(;v;v&=v-1)n++;return n;}
-void vt(int j,const st&x){double t=nw();U m=1u<<(j-1);if(x[1]=='y'||x[1]=='n'){if(!vk)return;vy&=~m;vn&=~m;(x[1]=='y'?vy:vn)|=m;return;}if(vk)return sy("A VOTE IS ALREADY RUNNING",j);if(t<vc_[j]){char b[48];snprintf(b,48,"WAIT %d SECONDS TO CALL ANOTHER VOTE",int(vc_[j]-t)+1);return sy(b,j);}if(x[1]=='m'&&x.size()==4){int a=B(x[2]),z=B(x[3]);if(a>=mN||z>1)return;vk=1;va=a;vb=z;}else if(x[1]=='k'&&x.size()==3){int a=B(x[2]);if(a<1||a>16||a==j||!c[a].on)return;if(c[a].a.ip>>24==127)return sy("THE HOST CAN'T BE KICKED",j);vk=2;va=a;vb=0;}else return;vy=m;vn=0;ve=t+20;vc_[j]=t+30;if(hu()>1)sy(sv->q[j].nm+" CALLED A VOTE");}
-void vs(){if(!vk)return;int y=pc(vy),n=pc(vn),h=hu(),k=vk;bool d=nw()>=ve,ok=y*2>h||(d&&y>n);if(!ok&&!d&&n*2<h&&h)return;vk=0;if(!ok)return sy("VOTE FAILED");sy("VOTE PASSED");fa(z,vc_)z=0;if(k==1)sv->nm_((U(nw()*1e6)^GetTickCount())%99989+1|(vb?0x80000000:0),va);else{bn[c[va].a.ip]=nw()+300;drp(va,"kicked by vote");}}
+void vt(int j,const st&x){double t=nw();U m=1u<<(j-1);if(x[1]=='y'||x[1]=='n'){if(!vk)return;vy&=~m;vn&=~m;(x[1]=='y'?vy:vn)|=m;return;}if(vk)return sy("A VOTE IS ALREADY RUNNING",j);if(t<vc_[j]){char b[48];snprintf(b,48,"WAIT %d SECONDS TO CALL ANOTHER VOTE",int(vc_[j]-t)+1);return sy(b,j);}if(x[1]=='m'&&x.size()==4){int a=B(x[2]),z=B(x[3]);if(a>=mN||z>=mpN)return;vk=1;va=a;vb=z;}else if(x[1]=='k'&&x.size()==3){int a=B(x[2]);if(a<1||a>16||a==j||!c[a].on)return;if(c[a].a.ip>>24==127)return sy("THE HOST CAN'T BE KICKED",j);vk=2;va=a;vb=0;}else return;vy=m;vn=0;ve=t+20;vc_[j]=t+30;if(hu()>1)sy(sv->q[j].nm+" CALLED A VOTE");}
+void vs(){if(!vk)return;int y=pc(vy),n=pc(vn),h=hu(),k=vk;bool d=nw()>=ve,ok=y*2>h||(d&&y>n);if(!ok&&!d&&n*2<h&&h)return;vk=0;if(!ok)return sy("VOTE FAILED");sy("VOTE PASSED");fa(z,vc_)z=0;if(k==1)sv->nm_(mps(vb,(U(nw()*1e6)^GetTickCount())%99989+1),va);else{bn[c[va].a.ip]=nw()+300;drp(va,"kicked by vote");}}
 bool go(H p,int bots,U sd,int md){if(!s.op(p))return false;nb=bots;R r(U(nw()*1e6)^GetTickCount());ck=r.u();sv=new Sv();sv->r=R(r.u());sv->out=[this](const Ev&e,int o,int k){fr(i,1,17)if(c[i].on&&(!o||o==i)&&k!=i){Qe q;q.id=++c[i].eid;q.e=e;q.at=-1;c[i].q.push_back(q);if(c[i].q.size()>1500)drp(i,"overflow");}};sv->on=true;fr(i,1,bots+1)addb(17-i);sv->nm_(sd,md);nx=nw();on=true;memset(&zr,0,sizeof zr);return true;}
 Sv*sv=0;
 void end(){if(!on)return;fr(i,1,17)if(c[i].on)drp(i,"server closed");s.cs();delete sv;sv=0;on=false;}

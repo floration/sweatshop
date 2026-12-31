@@ -38,6 +38,34 @@ if not exist src\cf.pak (
   cl %Z% /Feobj\mp.exe src\mp.cpp /link ..\general\cocainediesel\libs\zstd\windows-release\zstd.lib cabinet.lib || (echo BUILD FAILED & exit /b 1)
   obj\mp.exe || (echo BUILD FAILED & exit /b 1)
 )
+if exist gm.req (
+  if not exist obj\gg md obj\gg
+  if not exist obj\qo.obj cl %Z% /c src\qo.cpp || (echo BUILD FAILED & exit /b 1)
+  if not exist obj\gg\ggtex.obj cl %Z% /c /fp:fast /I..\ggmap\src /Foobj\gg\ ..\ggmap\src\ggtex.cpp || (echo BUILD FAILED & exit /b 1)
+  cl %Z% /bigobj /utf-8 /I..\ggmap\vkheaders /I..\ggmap\src /Feobj\gm.exe src\gm.cpp obj\qo.obj obj\gg\ggtex.obj /link user32.lib gdi32.lib shell32.lib comdlg32.lib ole32.lib windowscodecs.lib advapi32.lib ws2_32.lib winhttp.lib crypt32.lib || (echo BUILD FAILED & exit /b 1)
+  obj\gm.exe
+  type obj\gm.log
+  del /q gm.req
+  echo 1 >mq.req
+)
+if exist gs.req (
+  if not exist obj\gs md obj\gs
+  if not exist obj\qo.obj cl %Z% /c src\qo.cpp || (echo BUILD FAILED & exit /b 1)
+  cl %Z% /bigobj /GR- /DNOMINMAX /D_WIN32_WINNT=0x0A00 /I..\ggscapes\vkheaders /I..\ggscapes\src /I..\ggscapes\universebox_src\include /Foobj\gs\ /Feobj\gs.exe src\gs.cpp ..\ggscapes\src\ubxsky.cpp ..\ggscapes\src\earth.cpp ..\ggscapes\src\wire.cpp obj\qo.obj /link user32.lib gdi32.lib shell32.lib ole32.lib windowscodecs.lib ws2_32.lib winhttp.lib crypt32.lib || (echo BUILD FAILED & exit /b 1)
+  obj\gs.exe
+  type obj\gs.log
+  del /q gs.req
+  echo 1 >mq.req
+)
+if not exist src\mp.pak echo 1 >mq.req
+if exist mq.req (
+  if not exist obj\cd02 git clone --depth 1 -b v0.0.2.22 https://github.com/mikejsavage/cocainediesel obj\cd02
+  if not exist obj\cd09 git clone --depth 1 -b v0.0.9.53 https://github.com/mikejsavage/cocainediesel obj\cd09
+  if not exist obj\cd10 git clone --depth 1 -b v0.1.0.40 https://github.com/mikejsavage/cocainediesel obj\cd10
+  cl %Z% /Feobj\mq.exe src\mq.cpp /link ..\general\cocainediesel\libs\zstd\windows-release\zstd.lib cabinet.lib || (echo BUILD FAILED & exit /b 1)
+  obj\mq.exe || (echo BUILD FAILED & exit /b 1)
+  del /q mq.req
+)
 if exist cl.req del /q src\cl.pak cl.req 2>nul
 if not exist src\cl.pak (
   cl %Z% /Feobj\cl.exe src\cl.cpp /link cabinet.lib || (echo BUILD FAILED & exit /b 1)
