@@ -427,6 +427,8 @@ WHERE THINGS ARE
                    src\booby_sea.h: sky, water, cliff and corals, by the rules of a Mega
                    Drive (9-bit colors, one palette per 8x8 tile; the self test checks it)
                    src\booby_title.h: the title, painted while it loads (test word: beak)
+  src\jugo_art.h   Jugo, a man with a game still to come. Poses and faces are in Pose and
+                   Look (test word: jugo)
   src\images.h     the Images folder (MY_IMAGES is a list), downloads, the Image Viewer
   src\hateris.h    Hateris: how a dumb piece is rolled, the rules, the window
   src\sick.h       when Binny gets sick and what he does then (SICK_AT: how many clicks)

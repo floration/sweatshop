@@ -617,6 +617,7 @@ static void bootTest() {
 #include "test_quarter.h"
 static Win* openGame(const str& icon); static void closeAll();   // test_shots.h
 #include "test_calc.h"
+#include "test_jugo.h"
 #include "test_shots.h"
 #include "test_cards.h"
 #include "test_mouse.h"
@@ -648,6 +649,7 @@ static int runTest(HINSTANCE hi) {
         const bool bios = strstr(b, "bios") != nullptr;      // "bios": the setup behind F1, and turning the computer off
         const bool calc = strstr(b, "calc") != nullptr;      // "calc": the Calculator, Boobies and the images
         const bool beak = strstr(b, "beak") != nullptr;      // "beak": only the title of Boobies and the calculator's icons
+        if (strstr(b, "jugo")) { jugoTest(); LOGT("%s, only Jugo", g_bad ? "NOT GOOD" : "ALL GOOD"); fclose(g_log); return g_bad ? 1 : 0; }      // "jugo": pictures of him
         if (beak || calc || quarter || epen || simp || bios || record_ || mouse || times || bag || hoover || room || leaders || cards || wagon || achieve_ || shots || music) {   // "bag", "hoover", "room" or "leaders" in obj\autotest: only that game. "shots": new pictures for the sites of the games
             while (!g_bootOk) Sleep(10);
             POOL.start(8); g_boot = -9999; GS.started = true; GS.nick = "usb_wizard"; T_ = 1500; frames(20, .2f); while (!g_bnOk) Sleep(10); frames(40);
