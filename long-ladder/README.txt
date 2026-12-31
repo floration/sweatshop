@@ -61,5 +61,6 @@ FILES
   src\game.h draw.h screens.h ui.h audio.h render.h    the game
   src\models.h   every model, built in code at start-up with the shapes in src\mold.h
   assets\        the typefaces, Warroom and Tactician
+  DIFFICULTY.md  research: what people find hard in puzzles, with sources, a checklist for new jobs and what src\hard.h misses
 
   The look (models, materials, light, sand, sky, panels) is taken from OPERAND, in ..\operand.
