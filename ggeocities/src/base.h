@@ -12,6 +12,7 @@
 #include <wincodec.h>
 #include <numeric>
 #include <algorithm>
+#include <array>
 #include <atomic>
 #include <cmath>
 #include <condition_variable>

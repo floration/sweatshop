@@ -21,8 +21,18 @@
 #include "ascii.h"
 #include "bgtile.h"
 #include "wallpaper.h"
+#include "more.h"
+#include "albums.h"
+#include "games.h"
+#include "maps.h"
+#include "cards.h"
+#include "errors.h"
+#include "labels.h"
+#include "magazines.h"
+#include "tattoos.h"
+#include "receipts.h"
 
-static const XMode& xmode(int m) { static const XMode V[] = { phoneMode(), keygenMode(), ansiMode(), teletextMode(), cursorMode(), emergeMode(), logoMode(), homeMode(), skinMode(), boxMode(), flyerMode(), tvMode(), adMode(), themeMode(), picMode(), asciiMode(), tileMode(), wallMode() }; static_assert(cnt(V) == NMODE - 6, "a table mode is missing"); return V[clampv(m - 6, 0, cnt(V) - 1)]; }
+static const XMode& xmode(int m) { static const XMode V[] = { phoneMode(), keygenMode(), ansiMode(), teletextMode(), cursorMode(), emergeMode(), logoMode(), homeMode(), skinMode(), boxMode(), flyerMode(), tvMode(), adMode(), themeMode(), picMode(), asciiMode(), tileMode(), wallMode(), albumMode(), gameMode(), mapMode(), cardMode(), errorMode(), labelMode(), magazineMode(), tattooMode(), receiptMode() }; static_assert(cnt(V) == NMODE - 6, "a table mode is missing"); return V[clampv(m - 6, 0, cnt(V) - 1)]; }
 
 static Px thingPx(int id, int n, float t) {   // the picture of an icon without any of its options, in the sixteen colors of Windows
     Recipe q; q[R_KIND] = KD_I_THING; q[R_OBJ] = clampv(id, 0, NIOBJ - 1); q[R_ERA] = ER_EGA; q[R_IMOVE] = t < 0 ? IM_STILL : IM_GLINT; q[R_SEED] = 7; IcPaint p(q, n, t < 0 ? 0 : t); p.object(q[R_OBJ], 0, 0, 32); Px o(n, n);

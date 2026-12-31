@@ -31,6 +31,7 @@ static bool arrTwo(int a) { return a == AR_PAIR || a == AR_TRIO || a == AR_FOUR 
 #include "icondata.h"
 struct Recipe { int v[R_N] = {}; std::string text, text2; int& operator[](int i) { return v[i]; } int operator[](int i) const { return v[i]; } };
 struct Size { int w, h; };
+static int madeIn(const Recipe& r, int rolled) { const int y = r.v[R_SEED] / 100000; return y > 0 && y < 25 ? 1987 + y : rolled; }   // things from a time capsule carry their year above the seed
 #include "xtable.h"
 // what "layout" means for each kind
 static const std::vector<const char*>& layouts(int k) {
@@ -68,7 +69,7 @@ static bool fieldUsed(const Recipe& r, int f) {   // does this knob do anything 
     return true;
 }
 static int fieldCount(const Recipe& r, int f) {
-    if (xKind(r[R_KIND])) { const XField* q = xField(r[R_KIND], f); if (q && !q->v.empty()) return (int)q->v.size(); if (f == R_SIZE) return 1; } if (f >= R_X0) return 1; if (icField(f)) return icCount(f); if (smField(f)) return smCount(f); if (camField(f)) return camCount(f); if (f == R_HALO && smKind(r[R_KIND])) return 3;
+    if (xKind(r[R_KIND])) { const XField* q = xField(r[R_KIND], f); if (q && !q->v.empty()) return (int)q->v.size(); if (f == R_SIZE) return 1; if (f == R_SEED) return 2500000; } if (f >= R_X0) return 1; if (icField(f)) return icCount(f); if (smField(f)) return smCount(f); if (camField(f)) return camCount(f); if (f == R_HALO && smKind(r[R_KIND])) return 3;
     switch (f) { case R_LAYOUT: return (int)layouts(r[R_KIND]).size(); case R_ARR: return AR_COUNT; case R_TINT: return TM_COUNT; case R_TREND: return NTREND; case R_KIND: return KD_COUNT; case R_SIZE: return (int)kindSizes(r[R_KIND]).size(); case R_PAL: return (int)PALS.size(); case R_MOTIF: case R_MOTIF2: return NMOTIF; case R_FONT: return (int)g_fonts.size(); case R_FILL: case R_LOOK: return F_COUNT; case R_DEPTH: return DP_COUNT; case R_WARP: return WP_COUNT; case R_BG: return B_COUNT; case R_BORDER: return BR_COUNT; case R_MOTION: return MV_COUNT; case R_DECO: return DC_COUNT; case R_SOLID: return SH_COUNT; case R_MAT: return MT_COUNT; case R_SPIN: return SP_COUNT; case R_FRAMES: return cnt(FRAMES) - (svKind(r[R_KIND]) ? 0 : 2); case R_AMT: return cnt(AMT_NAMES); case R_BIG: return cnt(BIG_NAMES); case R_PACE: return cnt(PACE_NAMES); case R_TRAIL: return cnt(TRAIL_NAMES); case R_RES: return cnt(LINES); case R_SCR: return SF_COUNT; case R_DELAY: return cnt(DELAYS); case R_COLORS: return cnt(COLORS); case R_PALM: return PM_COUNT; case R_DITHER: return DI_COUNT; case R_HALO: return cnt(HALO_NAMES); case R_PIX: return cnt(PIX_NAMES); case R_FAN: return (int)FANS.size(); case R_RENDER: return RN_COUNT; case R_SCENE: return SC_COUNT; case R_LIGHT: return LI_COUNT; case R_HUD: case R_HUD2: return HU_COUNT; case R_TITLE: return TI_COUNT; case R_KANA: return NKANA; case R_FRAME: return FR_COUNT; case R_SMOVE: return SM_COUNT; case R_STRIPE: return ST_COUNT - (r[R_KIND] != KD_BARS); case R_GLOSS: return GL_COUNT - (r[R_KIND] != KD_BARS); case R_CAP: return CP_COUNT - (r[R_KIND] != KD_BARS); case R_CASE: return CA_COUNT - (r[R_KIND] != KD_BARS); }
     return 100000;
 }

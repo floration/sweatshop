@@ -32,6 +32,8 @@
         case 19: ok = thSave(r, b, themeName(r)); s = "a folder Windows can install"; break;
         case 20: if (r[R_KIND] == KD_UP + 1) { ok = writeFile(b + L".ngg", upNgg(r)); s = ".ngg"; } break;
         case 21: ok = put(b + L".txt", asPlain(r)); s = "the characters as .txt"; break;
+        case 29: ok = wpFile(laSheet(r), b + L"_sheet.png", WF_PNG); s = "a page to print and cut"; break;
+        case 31: ok = put(b + L".svg", inkSvg(r)) && inkPng(r, b + L".png"); s = "an .svg and a big .png with nothing behind it"; break;
         case 22: ok = writeFile(b + L".bmp", btBmp(r)); s = ".bmp"; break; } return ok ? s : "!";
     }
     static std::string cuFolder(const Recipe& r) { std::string o; for (char c : r.text) if (isalnum((u8)c) || c == ' ' || c == '-') o += c; o = trim(o.substr(0, 40)); return o.empty() ? "ggeocities" : o; }
