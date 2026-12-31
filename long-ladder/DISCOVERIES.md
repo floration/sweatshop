@@ -206,7 +206,7 @@ Repeat it with `gen.req`: `-4 4 0` goes through the finished jobs under version 
 
 ## The test rooms
 
-Other rules (`src/room.h`): two equal men, ladders at three heights, lever blocks, saws and welders. The search (`src/hunt.h`) went through about 1.5 million random and bred rooms, some 10 billion positions, and looked for goals that can't be reached without a certain trick. 18 rooms are in the game (`src/rooms.h`).
+Other rules (`src/room.h`): two equal men, ladders at three heights, lever blocks, saws and welders. The search (`src/hunt.h`) went through about 1.5 million random and bred rooms, some 10 billion positions, and looked for goals that can't be reached without a certain trick. 19 rooms are in the game (`src/rooms.h`).
 
 What came out, best first:
 
@@ -221,10 +221,11 @@ What came out, best first:
 
 Not found: a room where one man's cage *has to be* the other one's bridge (52,887 rooms), or where a lever *has to* bring two ends together (21,924 rooms). Both happen, there was just always another way. "Not found" isn't "impossible".
 
+**Rule change after playing.** At first a man could only step onto a held ladder if it also touched a block ("it would tip"). goochie ran into that in One on top of the other: he may stand on it while it is being lifted, but not step onto it. It made no sense and is gone. Stepping onto a ladder that only hands hold up is now a trick of its own (**Good grip**). All 18 rooms still had one way only, but several of the last ones got shorter and needed fewer tricks, so three were bred further (`gen.req` "-5 60 r") and replaced: Dry dock, Everything but the sink, Sixteen tiles of hell. Hold still is new and built around Good grip.
+
 Proof: each room is searched completely once per trick with that trick forbidden, and once per ladder laid down and lever moved with exactly that forbidden. The self-test repeats it for every room. Walking can still be done in a different order. Whether they are fun or give an aha is for people to say.
 
-*Mistakes found on the way:* a saw and a welder on the same line cut and joined the ladder forever, which is now refused. The search itself sometimes called a trick necessary that wasn't, so only the separate proof counts. That is why Dry dock isn't sold as needing its lever for the weld, although the known way does it so.
-
+*Mistakes found on the way:* a saw and a welder on the same line cut and joined the ladder forever, which is now refused. The search itself sometimes called a trick necessary that wasn't, so only the separate proof counts.
 ## Adding one
 
 Write the truth as a question about one step in `src/truth.h`. `gen.req` with `-3 0` lists which jobs need which truths, `-3 24 6 18` searches 24 seconds each for numbers 6 and 18, and `-2 1` solves boards written by hand in `obj/draft.txt` and says what they need. Add the job at the end of `src/levels.h` and a line to `SHOWS`, then write it down here, also when it didn't work.

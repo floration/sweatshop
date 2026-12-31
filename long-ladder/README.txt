@@ -52,8 +52,8 @@ KEYS
   They aren't meant to be hard. DISCOVERIES.md explains them and gives their solutions away.
 
 THE TEST ROOMS (on the title and in the list of jobs)
-  A try-out with rules of its own. The jobs don't know about it. Two rooms to play around in, and 18 with a goal: a man on each blue ring,
-  or a ladder on the blue outline. Each of the 18 was found by a search and has one way only: every ladder laid down and every lever
+  A try-out with rules of its own. The jobs don't know about it. Two rooms to play around in, and 19 with a goal: a man on each blue ring,
+  or a ladder on the blue outline. Each of the 19 was found by a search and has one way only: every ladder laid down and every lever
   moved on that way has to be exactly there, and each needs certain tricks. A trick gets its name when you first do it; the list keeps them.
   Two men who can do exactly the same, and blocks: 0.5 (green, one dot), 1.0 (yellow, two) and 1.5 high (pink, three).
     W A S D          go where you press, up, left, down, right on the screen; hold to keep walking
@@ -68,7 +68,8 @@ THE TEST ROOMS (on the title and in the list of jobs)
     H                watch the room being solved; any key stops it
   The ladder passes over every block that isn't higher than itself. Put down, it comes to rest on the highest block under it.
   At 0.5 above his feet he is stuck inside it until somebody lifts it. At 1.0 he ducks and walks out, at 1.5 he just walks out.
-  A step goes 0.5 up or down at most. A man can step onto a ladder that rests on a block, and is lifted and carried along with it.
+  A step goes 0.5 up or down at most. A man can step onto any ladder within that, also one the other
+  man just holds in his hands, and is lifted and carried along with it. Only both at once, each on the other's ladder, doesn't work.
   A ladder in hand can't be let down onto the other man, and at hip height he is in its way.
   Ladders pass over and under each other at different heights, never through each other. None can rest on another.
   A lever block takes along whatever is on it: a man, a ladder, a man with a ladder. Going down, it leaves behind what rests on something else.
@@ -88,6 +89,7 @@ BUILDING
                  "-3 0": which jobs need which discovery of src\truth.h. "-3 24 6 18": experiment 24 seconds each with 6 and 18
                  "-4 4 0": the finished jobs under a try-out rule that is not in the game (end of DISCOVERIES.md)
                  "-5 0": check the rules of the test rooms and take apart the rooms in obj\rooms.txt (map;things and goal), "-5 1" step by step
+                 "-5 60 r": change each room in obj\rooms.txt bit by bit for 60 seconds and keep what needs more tricks
                  "-5 60k40 5 f14": 60 seconds each for new rooms of kind 5 and for rooms around trick 14 (src\hunt.h, src\room.h)
     shots.req    also render a tour of the game into shots\ ("--rooms" in it: only the test rooms)
 

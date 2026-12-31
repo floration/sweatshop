@@ -101,6 +101,21 @@ static void upright(std::string& map, std::string& things) {
             const bool down = c == 'v' || c == 'G' || c == 'S' || c == 'W'; int X0, Y0, X1, Y1; to(x, y, X0, Y0); to(x + (down ? 0 : n - 1), y + (down ? n - 1 : 0), X1, Y1); if (tr) { static const char F[] = "hvgGsSwW"; if (const char* k = strchr(F, c)) c = F[(k - F) ^ 1]; } char b[40]; if (num) snprintf(b, sizeof b, "%c%d %d %d", c, n, std::min(X0, X1), std::min(Y0, Y1)); else snprintf(b, sizeof b, "%c %d %d", c, std::min(X0, X1), std::min(Y0, Y1)); t += b; }
         if (score > best) { best = score; bm = m; bt = t; } } map = bm; things = bt;
 }
+// the rooms of obj\rooms.txt once more: each is changed bit by bit for so many seconds, always beginning with itself. What comes out is taken apart by roomProof, and only what has one way is kept
+static void huntTune(FILE* out, float secs, int threads, size_t cap) {
+    FILE* in = fopen("obj/rooms.txt", "r"); if (!in) return; char ln[1000]; while (fgets(ln, sizeof ln, in)) {
+        char* a = strchr(ln, ';'); if (!a) continue; *a++ = 0; if (char* e = strpbrk(a, ":\r\n")) *e = 0; Hunted H0; H0.w = (int)strcspn(ln, "|"); for (const char* q = ln; *q; q++) { if (*q == '|') H0.h++; else H0.t += *q; } H0.h++; Breed B = { "", { 0, 0, 0 }, 0, 0, 0, 0, 24, 28, 6 };
+        for (const char* q = a; *q;) { while (*q == ' ' || *q == ',') q++; if (!*q) break; const char c = *q; Hunted::Th t = { c, 0, 0, 0 }; if (c == 'p') B.goal = 1; else if (c == 'a' || c == 'b') { t.n = atoi(q + 1); B.lifts++; H0.th.push_back(t); } else if (c == 'h' || c == 'v') { sscanf(q + 1, "%d %d %d", &t.n, &t.x, &t.y); H0.th.push_back(t); } else if (strchr("msSwW", c)) { sscanf(q + 1, "%d %d", &t.x, &t.y); if (c == 'w' || c == 'W') B.welds++; else if (c != 'm') B.saws++; H0.th.push_back(t); } while (*q && *q != ',') q++; } if (B.welds && !B.goal) B.goal = 2;
+        std::map<uint32_t, Hunted> best; std::mutex mx; const auto t0 = std::chrono::steady_clock::now(); auto past = [&]() { return std::chrono::duration<float>(std::chrono::steady_clock::now() - t0).count(); }; std::vector<std::thread> th; int climbs = 0;
+        for (int t = 0; t < threads; t++) th.emplace_back([&, t]() { Hunter Q; Q.cap = cap; Q.r.s = (uint32_t)(t * 7919 + 17 + (uint32_t)std::chrono::steady_clock::now().time_since_epoch().count()) | 1; while (past() < secs) {
+            Hunted H = H0, C; Q.judge(H, B, 0); int stale = 0; for (int i = 0; stale < 400 && past() < secs; i++) { C = H; Q.change(C, B); const float slack = stale > 100 ? 2.5f : .01f; if (Q.judge(C, B, H.score - slack) >= H.score - (Q.r.i(6) ? 0 : slack)) { stale = C.score > H.score + .05f ? 0 : stale + 1; H = C; if (H.forced == H.deeds && H.deeds) { std::lock_guard<std::mutex> g(mx); auto& b = best[H.needs]; if (H.score > b.score) b = H; } } else stale++; }
+            std::lock_guard<std::mutex> g(mx); climbs++; } });
+        for (auto& x : th) x.join(); std::vector<Hunted> v; for (auto& q : best) v.push_back(q.second); std::sort(v.begin(), v.end(), [](const Hunted& a, const Hunted& b) { return a.score > b.score; }); fprintf(out, "==== from %s;%s: %d climbs, %d sets of tricks\n\n", ln, a, climbs, (int)v.size()); int n = 0;
+        for (size_t i = 0; i < v.size() && i < 30 && n < 5; i++) { Hunted H = v[i]; std::string mp = H.map(), ts = H.things() + ", " + H.goal; upright(mp, ts); RoomRules R; RoomS s; if (!R.read(mp.c_str(), ts.c_str(), s)) continue; RoomSeek S; const RoomProof P = roomProof(R, s, 600000, S); if (!P.solved || P.big || P.forced != P.deeds) continue; n++; std::string pic = mp; for (char& c : pic) if (c == '|') c = '\n';
+            int k = 0; for (int t = 0; t < D_N; t++) k += P.needs >> t & 1; fprintf(out, "%.1f  %d tricks: %s.  %d deeds, %d steps\n%s\n    { \"\", \"%s\", \"%s\", 0x%xu, \"%s\" },\n\n", H.score, k, trickList(P.needs).c_str(), P.deeds, (int)P.path.size(), pic.c_str(), mp.c_str(), ts.c_str(), P.needs, roomKeys(R, s, P.path).c_str()); }
+        fflush(out); }
+    fclose(in);
+}
 // rooms written down in obj\rooms.txt, "map;things" a line: takes them apart. show: also every position on the way
 static void huntRead(FILE* out, bool show) {
     static const char* const WAY[] = { "right", "down", "left", "up" }; static const char* const DOES[] = { "forward", "back", "turns left", "turns right", "up", "down", "LADDER" };
