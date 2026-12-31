@@ -24,6 +24,7 @@ static struct State {
     int rmBest = 0, rmDone = 0, rmPlays = 0;                 // Room: the same
     int hell = 0, booby = 0;                                 // what the calculator has given away: Room and Boobies are on the desktop
     int bbOcean = 1, bbBest = 0, bbTop = 0;                  // Boobies: the ocean that is next, the last one that was emptied, the best score
+    int jugo[5] = {}, jugoDone = 0;                          // Jugo: the best score of each game, how often the last one was finished
     std::vector<Down> downs;
     int epBest = 0, epDone = 0, epPlays = 0;                // Epenstein3D: the same
     int wlWon = 0, wlLost = 0;                               // World Leaders
@@ -61,6 +62,7 @@ static void saveState() {
     L("room", num(GS.rmBest) + "\t" + num(GS.rmDone) + "\t" + num(GS.rmPlays));
     L("calc", num(GS.hell) + "\t" + num(GS.booby));
     L("boobies", num(GS.bbOcean) + "\t" + num(GS.bbBest) + "\t" + num(GS.bbTop));
+    { str m = num(GS.jugoDone); for (int i : GS.jugo) m += "\t" + num(i); L("jugo", m); }
     for (auto& d : GS.downs) L("down", enc(d.name) + "\t" + enc(d.shot) + "\t" + recStr(d.r));
     L("epen", num(GS.epBest) + "\t" + num(GS.epDone) + "\t" + num(GS.epPlays));
     L("leaders", num(GS.wlWon) + "\t" + num(GS.wlLost));
@@ -88,6 +90,7 @@ static void loadState() {
         else if (k == "room") { GS.rmBest = std::max(0, N(1)); GS.rmDone = std::max(0, N(2)); GS.rmPlays = std::max(0, N(3)); }
         else if (k == "calc") { GS.hell = N(1) != 0; GS.booby = N(2) != 0; }
         else if (k == "boobies") { GS.bbOcean = clampv(N(1), 1, 9999); GS.bbBest = std::max(0, N(2)); GS.bbTop = std::max(0, N(3)); }
+        else if (k == "jugo") { GS.jugoDone = std::max(0, N(1)); for (int i = 0; i < 5; i++) GS.jugo[i] = std::max(0, N(2 + i)); }
         else if (k == "down") { Down d; if (f.size() > 3 && recOf(f, 3, d.r)) { d.name = dec(f[1]); d.shot = dec(f[2]); GS.downs.push_back(d); } }
         else if (k == "epen") { GS.epBest = std::max(0, N(1)); GS.epDone = std::max(0, N(2)); GS.epPlays = std::max(0, N(3)); }
         else if (k == "leaders") { GS.wlWon = std::max(0, N(1)); GS.wlLost = std::max(0, N(2)); }

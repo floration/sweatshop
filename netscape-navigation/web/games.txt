@@ -703,6 +703,47 @@ The name comes from the Spanish <b>bobo</b>, which means fool. A booby would sit
 <b>Is it cruel to shoot them into the sea?</b> They do it by themselves, from higher up, all day. We have only added a rubber band.
 <b>One flew out of the picture.</b> That is Portugal. It is fine there.
 <b>Will there be a second bird?</b> We have asked the Institute for money for the <b>great tit</b>. They want to see us in person.
+=== www.jugo-igre.com
+kind game
+game jugo
+title Jugo
+button JUGO / 5 GAMES (4)
+line HE IS NOT ANGRY, HE TALKS LIKE THAT
+motif mustache,cheese,wineglass,globe
+trend win95
+topic Mustaches
+owner Cousin Dejan
+colors F8E0A8 401810 C02018 1870B0
+words jugo yugo balkan cheese cellar mattress goat rakija cevapi dragana marlburek vegetic game
+--- index | WELCOME, COME IN, SIT, EAT | loud
+This is the page of my cousin <b>Jugo</b>. He is forty and something, he is in a computer game now, and the whole street has to hear about it. I have made this page. He has not paid me.
+@ jugo | The Yugo 45 on the coast road. 45 is the horses, not the year
+There are <b>four games</b> on the disk:
+- Yugo 45. He drives home. There are goats
+- Air mattresses. He walks over the sea, like somebody else, but with slippers
+- The big cheese. 900 kilos, downhill, and he is in front of it
+- The cellar. His mother-in-law has gone to church. Not for long
+You have three lives. When you lose one he comes very close to the glass and tells you what he thinks. My aunt has played it and had to lie down.
+> "He called me a turnip. I am a dentist." - Walter, Ohio
+> "Is this how he talks to everybody?" - Debbie. Yes, Debbie
+# Four?
+Four. There are only four. If somebody tells you about another one, he has it from somebody who was drunk. You would need <b>1000 points</b> in each of them anyway.
+--- things | What he collects | hungry
+People write to me: Dejan, what are these things? So.
++ Thing ; What it is ; Good for
++ Marlburek Red ; cigarettes, with a hint of pastry ; the driver
++ Rakija ; plums that have been to school ; everything
++ Vegetic ; the powder. We do not ask ; soup, meat, cake
++ Cevapi ; always ten. Who serves nine goes to prison ; breakfast
+At the end of each game Dragana puts three bottles on the table. One is worth double, one is triple and one is <b>water</b>. She knows which one. She will not say.
+@ jugo2 | It rolls since Tuesday
+--- dragana | Letters about Dragana | tired
+All the letters are about Dragana.
+<b>Is she real?</b> She is in the computer, so yes.
+<b>What does she see in him?</b> We have a family meeting about that every Christmas.
+<b>Who is she calling?</b> Her other cousin. He does the phones.
+<b>Can I play as her?</b> No. She would finish the game in four minutes, and then what do we sell?
+<b>Is Jugo a bad man?</b> He is a good man with a loud engine.
 === www.hateris.com
 kind game
 game hateris

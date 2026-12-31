@@ -96,6 +96,9 @@ static void helperEvent(const char* w, const str& d) {
     else if (e == "booby" && d == "won") bnSay(e, pick("No fish left. The sea is only soup now. I respect that.|They have such blue feet. I have no feet. I am fine.|I ate a fish once. It was in a newspaper. I ate the newspaper.", DR), BM_HAPPY);
     else if (e == "booby" && DR.ch(.5f)) bnSay(e, pick("I would have eaten the fish. And the bird. And the sling.|It looks like you're throwing birds at the sea. Would you like help aiming at me?", DR), BM_SMUG);
     else if (e == "booby") {}
+    else if (e == "jugo" && d == "done") bnSay(e, pick("He got everything over the border. I was in the trunk. I am also undeclared.|You did the fifth one! I was not allowed to say that there is a fifth one.|All those cartons, and nobody asks where the empty ones go. Here. They go here.", DR), BM_WOW);
+    else if (e == "jugo" && DR.ch(.5f)) bnSay(e, pick("He shouts because he likes you. I have asked. He shouted.|I had cevapi in me once. Ten. It is always ten.|His undershirt was in me for a week. I gave it back. It wanted to go.|It looks like you're being insulted. Would you like help agreeing?", DR), BM_SMUG);
+    else if (e == "jugo") {}
     else if (e == "epen" && d == "done") bnSay(e, pick("You found the bottle! I had one just like it. I am not saying where I got it.|All those doors, and you never looked in the trash.|It is quiet now. I miss the G sharp.|My lid squeaks, too. I am only mentioning it.|I asked the butler. He said I was dusty. I have never felt so seen.", DR), BM_SMUG);
     else if (e == "epen") {}
     else if (e == "quarter" && d == "done") bnSay(e, pick("He is only resting. I have seen a lot of things that are only resting.|58 years of paper, and none of it came to me. I am not crying. That is condensation.|I know Kevin. He was in here once. He paid rent.|He could have thrown one form away. One. I was right here.", DR), BM_WOW);

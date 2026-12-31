@@ -153,6 +153,16 @@ CONTROLS
                    lets go, a right-click puts it back). It dives through the water and eats
                    every fish it goes through. Five of them for all the fish in the ocean.
                    P pauses, F2 starts the ocean again
+  Jugo             five small games. The arrows, or 2 4 6 8 like on a telephone, Space or 5
+                   for the rest, Enter to choose, Esc back, P pauses, F2 starts again.
+                   Three lives in each. Yugo 45: steer, up is faster, down brakes, fuel is
+                   in the red cans. Air mattresses: hop with the arrows before the one you
+                   stand on sinks. The big cheese: change lanes, up jumps over logs, down
+                   ducks under washing. The cellar: remember the way on the map, up walks,
+                   left and right turn. After a game Dragana offers three bottles: double,
+                   triple or water. 1000 points in each of the four open the last one.
+                   There, walk only while all the guards snore, hide next to crates, step
+                   around the tins, and Space throws cevapi to a dog. Scores are saved
   Every game has a Help menu with its rules and the address of its own web site.
   Hateris          left and right, up turns, down is faster, Space drops, P pauses, F2
                    starts again. Every piece has a gap in it. It is not on the desktop
@@ -227,7 +237,8 @@ BUILDING
   Gary can not, the second place can with every job;
   the RECORD lines in test_results\test.log), with mouse only the Mouse window and the pointer trails, with achieve only
   the achievements, with calc only the Calculator, Boobies (30 oceans, players with steady
-  and shaky hands) and the Images folder. The word music writes all .mid files again and plays
+  and shaky hands) and the Images folder, with jugo only Jugo (600 games by bots, then every
+  page of it). The word music writes all .mid files again and plays
   every song unheard; a few seconds of some are in test_results\*.wav. The word shots takes new pictures for the sites of
   the games into assets\shots; build once more to put them into the exe. The word all
   tests everything.
@@ -427,8 +438,14 @@ WHERE THINGS ARE
                    src\booby_sea.h: sky, water, cliff and corals, by the rules of a Mega
                    Drive (9-bit colors, one palette per 8x8 tile; the self test checks it)
                    src\booby_title.h: the title, painted while it loads (test word: beak)
-  src\jugo_art.h   Jugo, a man with a game still to come. Poses and faces are in Pose and
-                   Look (test word: jugo)
+  src\jugo.h       Jugo: the window, its pages, sounds. src\test_jugo.h: bots play all five
+                   games (test word: jugo)
+  src\jugo_play.h  the rules. How hard each game is stands at the top of it, NEED is how
+                   many points open the last one
+  src\jugo_stage.h      what the games look like. src\jugo_cast.h, src\jugo_crowd.h:
+                   everybody and everything in them. src\jugo_words.h: all he says
+  src\jugo_art.h   how he is drawn. Poses and faces are in Pose and Look (test word:
+                   jugoart)
   src\jugo_dos.h   Jugo at 320 x 240 with 256 colors: the beach of his title
                    picture, and the four things he collects
   src\marlburek.h  the pack of Marlburek Red: a 3D box, ten fronts (packPick is the
