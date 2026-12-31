@@ -125,22 +125,25 @@ ten levels, up to 17 circles and 60 to 88 skips.
 
 THE SLIDES
 There is a hole with a ring of stones around it next to the museum. Hop in and
-pick one of six courses:
+pick one of seven courses:
   Lumber Run      easy     polished boards on stilts, with a rail almost all the way
   Sand Trap       fair     an old tomb in the desert: a big loop and dunes to hop over
   The Bog Gut     tricky   a swamp cave: narrow, with stumps and mud in the way
-  Soggy Bottom    lively   a reef: a corkscrew, a loop and a pipe with high walls
+  Vine Line       wild     a misty jungle, round the trunk of a giant tree
+  Soggy Bottom    lively   a reef: a corkscrew, a loop and pipes with high walls
   Cold Shoulder   mean     bare ice, hardly a rim, and floes to land on
   Hot Seat        brutal   burnt rock over a glow: narrow, and broken in two places
 Steer, push to go faster, pull back to brake. There is no jump button, that is
 what the striped ramps are for. Arrows on the ground push you, which you need
 for the wide gaps: land on the pieces in between or fall. In loops and corkscrews
 you stick to the track and can only move sideways.
-Where a sign with two arrows stands the way splits. Both ways have the same number
-of coins, so whichever you take, ten are possible. One of the slides also has a
-wall that is thinner than it looks, with a star behind it. The clock starts with the slide. Fall off and you
-go on from the last string of flags: the clock keeps running, and coins taken
-since then are gone.
+Where a sign with two arrows stands the way splits. The harder way has one coin
+more: the easy way down leads to nine at most. One of the slides also has a wall
+that is thinner than it looks, with a star behind it. The clock starts with the
+slide. Fall off and you go on from the last string of flags: the clock keeps
+running, and coins taken since then are gone.
+You are not alone down there: somebody watches from the side, and on two of the
+slides they jump in and race ahead of you. They never get in your way.
 Ten gold coins hang in places that are hard to get to, and all ten fit into one
 run. They start over with every run. Your most coins and your best time are kept,
 each for itself, and the board is sorted by time. Five people from town have left
@@ -357,13 +360,16 @@ compiled again; otherwise the committed ones in src\spv are used.
               alien.inc has the saucer, Ollo, his tools and the beam
               (tools\alien.py the models), alientests.h checks them
               slidedef.h has all there is to tune about the slides: how they
-              feel is in SL at its top, and the six courses are lists of
+              feel is in SL at its top, and the seven courses are lists of
               pieces, ramps, ways, coins and times below. slidetrack.h turns
               those lists into curves and moves the slider along them, slide.h
               makes the models from the same curves at the start. slide.inc has
-              the hole, a run, its camera, light and menus. slidetests.h has a
-              bot that must get all ten coins of every course in one run, on
-              every way down
+              the hole, a run, its camera, light and menus. slidelife.h makes
+              the figures and big things beside the courses, slidepals.inc
+              moves them, shaders\veil.frag draws the light shafts, falling
+              sand, water and lava. slidetests.h has a bot that must get nine
+              coins the easy way and all ten the hard way, and checks that
+              the camera never jumps and nothing sticks out of the ground
   shaders\    GLSL. skins.glsl paints the colors and patterns onto the families,
               fx.glsl has the scrolling ripples and the sphere map reflections,
               grass.vert the grass, glint.vert the twinkles, water.frag the water,

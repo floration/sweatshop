@@ -31,6 +31,9 @@ static const uint32_t spv_glint_vert[] =
 static const uint32_t spv_glint_frag[] =
 #include "spv/glint.frag.inc"
 ;
+static const uint32_t spv_veil_frag[] =
+#include "spv/veil.frag.inc"
+;
 static const uint32_t spv_water_frag[] =
 #include "spv/water.frag.inc"
 ;

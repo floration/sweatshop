@@ -79,8 +79,10 @@ RULES THAT DO NOT CHANGE
     ten coins, best values, a board and a skill with ten levels
 [x] Three more slides: desert, volcano, reef. Ways that split, loops and
     corkscrews, gaps with something to land on, narrow parts without a rim, and
-    a secret wall in the ice slide with a star behind it. The themes of the
-    jungle and the city are still free
+    a secret wall in the ice slide with a star behind it
+[x] A seventh slide in the jungle, longer courses, one coin more on the hard
+    ways, smooth loops and forks, moodier light, spectators, penguins and frogs
+    that race ahead, and big things to look at. The city theme is still free
 [ ] Adjust how they feel once goochie has tried them
 [ ] A hole on every island, hidden, some of them only after a few steps to
     uncover them
