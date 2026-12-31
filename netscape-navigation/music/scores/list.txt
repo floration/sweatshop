@@ -12,6 +12,15 @@
 # cut=     stop after so many quarter notes
 # triangle= this staff is a triangle
 # A line that begins with "use" takes the place of the \score block of the file above it.
+# A line that begins with "in" says which genre these composers belong to.
+
+in Renaissance | Traditional
+in Baroque | Bach, Handel
+in Classical Period | Mozart, Beethoven
+in Romantic | Brahms, Chopin, Dvorak, Grieg, Schubert, Schumann, Tchaikovsky, Holst
+in Impressionism | Debussy, Satie
+in Ragtime | Joplin
+in March | Sousa
 
 air | Bach | Air on the G String | bpm=52 prog=73,24 vol=105,90
 minuet-in-g | Bach | Minuet in G | bpm=128 prog=6

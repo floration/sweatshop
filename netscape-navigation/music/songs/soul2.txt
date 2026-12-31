@@ -1,0 +1,220 @@
+# Soul and Jazz | Dixieland | Funeral With A Buffet
+@ 192 Bb kit=0 sw8=30
+i tpt 56 v94 o1 g75 p60
+i cla 71 v84 o1 g80 p90
+i tbn 57 v84 g75 p36
+i tub 58 v108 g60
+i ban 105 v84 g40 p80
+c A Bb6 | F7 | F7 | Bb6 | Bb7 | Eb6 | C7 | F7
+b b1 tub 1.......5.......
+h j1 ban x...x...x...x...
+m t1 tpt 5---6-5-3---5--- | 4---5-4-2------- | 4-5-6-4-2---4--- | 3---1---5------- | 8---8-6-5---3--- | 4---6---8------- | 6---+4-6-9---8--- | 7---6---5-------
+m c1 cla a-8-6-5-6-8-a-8- | 9-7-6-5-4-5-6-7- | b-9-7-6-7-9-b-9- | a-8-6-5-3-5-6-8- | 8-a-8-6-5-6-8-a- | b-a-8-6-4-6-8-a- | 9-8-6-+4-6-8-9-a- | b-9-7-5-4-5-7-9-
+m n1 tbn 3-------5------- | 2-------4------- | 7<-------2------- | 1-------3------- | 3-------=7------- | 6-------4------- | 6-------+4------- | 2-------4-------
+d d1 kk=x.......x....... sn=....x.xx....x.xx wb=x...x.x.x...x.x.
+d d2 kk=x.......x....... sn=x.xxx.xxx.xxx.xx cr=............X...
+s 8 A t1 b1 j1
+s 16 A t1 c1 b1 j1 d1
+s 8 A c1 b1 j1 d1
+s 8 A t1 n1 b1 j1 d1
+s 16 A t1 c1 n1 b1 j1 d2 crash
+
+# Soul and Jazz | Boogie Woogie | Left Hand Unsupervised
+@ 156 C kit=0 sw8=30
+i lh 0 v98 o0 g70 p50
+i rh 0 v96 o1 g70 p74
+i bass 32 v88
+c A C7 | C7 | C7 | C7 | F7 | F7 | C7 | C7 | G7 | F7 | C7 | G7
+b l1 lh 1.8.3.8.5.8.6.8.
+b l2 lh 1.3.5.6.8.6.5.3.
+b b1 bass 1...3...5...6...
+m r1 rh 5.5.5.5.5.5.+4.5. | 8---5---3------- | 5.5.5.5.5.5.6.5. | 3---1---....5.5. | 6.6.6.6.6.6.5.6. | 8---6---4------- | 5.5.5.5.5.5.+4.5. | 8---a---5------- | 9.9.9.9.9.8.7.5. | 8.8.8.8.8.6.4.6. | 8---5---3---5--- | 7---5---4---2---
+m r2 rh 8.a.8.a.8.a.8... | 5.8.5.8.5.8.5... | c.a.8.5.c.a.8.5. | 8-------.......5 | 8.b.8.b.8.b.8... | 6.8.6.8.6.8.6... | c.a.8.5.c.a.8.5. | 8-------........ | 9.b.9.b.9.b.9... | 8.b.8.b.8.b.8... | c.b.a.8.5.3.5.8. | 9---b---7-------
+d d1 rd=x...x.x.x...x.x. hp=....x.......x...
+d d2 kk=x...x...x...x... sn=....x.......x... rd=x...x.x.x...x.x.
+s 12 A l1 r1
+s 12 A l1 r1 b1 d1
+s 12 A l2 r2 b1 d1
+s 12 A l1 r2 b1 d2 crash
+
+# Soul and Jazz | Gypsy Jazz | Moustache Per Minute
+@ 208 Dhm kit=0 noend
+i g1 24 v90 p36 g30
+i g2 25 v76 p96 g25
+i ld 24 v104 o1 g70
+i vln 40 v90 o1 g80 w15
+i bass 32 v112 g70
+c A Dm6 | Dm6 | Gm6 | Gm6 | A7 | A7 | Dm6 | A7
+h g1 g1 x...X...x...X...
+h g2 g2 x...X...x...X.x.
+b b1 bass 1.......5.......
+m l1 ld 1-3-5-8-7-8-5-3- | 5-4-+4-5-8---5--- | 4-6-8-b-a-8-6-4- | 6---4---3-2-1--- | 7<-2-4-5-7-5-4-2- | 9-8-7-5-4-3-2--- | 1-3-5-8-a---8--- | 7---5---2-------
+m v1 vln 8---7-8-a---8--- | 5---+4-5-8------- | b---a-b-9---8--- | 6---5-4-6------- | 7---5-7-9---7--- | 5---4---2------- | 8---5---3---1--- | 2---4---5-------
+s 8 A g1 g2 b1
+s 16 A g1 g2 b1 l1
+s 16 A g1 g2 b1 v1
+s 16 A g1 g2 b1 l1
+s 16 A g1 g2 b1 v1 l1
+
+# Soul and Jazz | Cool Jazz | Sunglasses At The Bus Stop
+@ 124 Ddor kit=40 sw8=26
+i pno 0 v70 p44 g50
+i bass 32 v112 g90
+i tpt 59 v90 o1 g85
+i alt 65 v78 g85
+c A Dm9 | Dm9 | Ebmaj7 | Dm9 | Em7b5 | A7#9 | Dm9 | A7
+h p1 pno ......x.......x. | ..x.....x.......
+b b1 bass 1---3---5---7--- | 8---7---5---3---
+m t1 tpt 5-----4-3---1--- | ....1-3-4-5----- | +4-----5-=7------- | 5-----4-3-1----- | 2---4---=6-5-4--- | +7<---2---4------- | 1-----3-5---4--- | ................
+m a1 alt 8-------7-5-7--- | ....5-4-3-4-5--- | =7-----5-+3------- | 8---7---5---3--- | 7---5---4---2--- | +7---5---4---2--- | 3---5---8------- | ................
+d d1 rd=x...x.x.x...x.x. hp=....x.......x... sn=......,.....,...
+d d2 rd=x...x.x.x...x.x. hp=....x.......x... kk=o.......,..o.... sn=..,...o.....o.,.
+s 8 A b1 d1
+s 8 A b1 p1 t1 d1
+s 8 A b1 p1 a1 d2
+s 8 A b1 p1 t1 a1 d2
+s 4 A b1 p1 d1
+
+# Soul and Jazz | Free Jazz | The Saxophone Is Upset With You
+@ 176 Cwoe kit=32 noend
+i sax 66 v100 g70
+i tpt 56 v88 o1 g60
+i bass 32 v110 g70
+i pno 0 v80 g30
+c A Cm7 | Db7 | F#7 | B7
+m s1 sax 5678765.3-4321.. | ..8.c.8.5432345- | 8---7---=7---5... | 123456789abcba98
+m t1 tpt ....8.5.8.a..... | 9-------4....... | ..c.b.a.9.8.7... | ........5---....
+b b1 bass 1..3..6.8..5.2.. | 5.4.3.2...7.8.1. | 1.=2.1.7..5..3.+4. | 8..6..3.1.......
+h p1 pno ...X......X.X... | X......X........ | ......X.X......X | .X...X..........
+d d1 kk=x..x......x..x.. sn=..o.x..o.x...o.. rd=x..x.x.x..x.xx.x
+d d2 kk=X...x.X..x...X.. sn=.4.X..o3..X.o.4. rd=x.x.xx.x.x.x.xx. cr=X......X........
+s 4 A b1
+s 8 A b1 s1 d1
+s 8 A b1 p1 t1 d2 crash
+s 8 A s1 p1 d1
+s 16 A b1 p1 s1 t1 d2 crash
+
+# Soul and Jazz | Jazz Fusion | Fretless Bass Extended Warranty
+@ 126 Edor kit=16
+i ep 4 v84 g50 p44
+i bass 35 v116 g70
+i ld 81 v84 o1 w20
+i gtr 29 v78 p90 g60
+i mar 12 v66 o1
+c A Em9 | Em9 | F#m7 | G13
+c B Cmaj7 | Bm7 | Am9 | B7#9
+h e1 ep x..x......x..x..
+b b1 bass 1.18..7.5.71..3. | 1.18..7.5.3.4.5.
+m l1 ld 5.7.8-9.8.7.5-4. | 5.3.4.5-------.. | 6.8.9-a.9.8.6-5. | 7.9.b---a.9.7.5.
+m g1 gtr 8---7.8.9---8.7. | 7---5.4.5------- | 8---7.5.6---5.3. | +7---9---5-------
+a m1 mar 1.3.5.7.8.7.5.3.
+d d1 kk=X..x..x...x..x.. sn=....X..o.o..X..o hh=x.xxx.xxx.xxx.xx
+d d2 kk=X..x..x..xx..x.. sn=....X..o.oo.X.oo rd=x.xxx.xxx.xxx.xx cb=....x.......x...
+s 4 A e1 d1
+s 8 A e1 b1 d1
+s 8 A e1 b1 l1 d2 crash
+s 8 B e1 b1 g1 m1 d2 crash
+s 8 A e1 b1 l1 m1 d2 crash fill
+
+# Soul and Jazz | Latin Jazz | Conga Line At The Audit
+@ 190 Gm kit=0
+i pno 0 v90 g55 p44
+i bass 32 v114
+i tpt 59 v88 o1
+i sax 66 v86
+i vib 11 v80 o1
+c A Gm7 | C9 | Gm7 | C9 | Ebmaj7 | Am7b5 | D7b9 | Gm7
+a p1 pno 1.23.2.13.2.3.12 | .2.3.21.3.2.31..
+b b1 bass ......5-----8--- | ......5-----1---
+m t1 tpt 5---4-3-5---7--- | 8-------7---5--- | 5---4-3-4---3--- | 1---------------  | 7---5---3---5--- | 4---3---2------- | +7<---2---4---6--- | 5---------------
+m v1 vib 8-7-5-4-5-7-8-a- | 9-8-+6-5-4-3-2-1- | 1-3-5-7-9-8-7-5- | +6---5---3------- | 8-7-5-3-5-7-8-a- | 9-7-5-4-2-4-5-7- | +7-9-b-9-+7-5-4-2- | 1---3---5-------
+h x1 sax X-----X......... | ................
+d d1 cv=..x.x...x..x..x. co=....x.xx....x.xx cb=x...x...x...x... rd=x.xxx.xxx.xxx.xx
+d d2 cv=..x.x...x..x..x. co=....x.xx....x.xx cb=x...x...x...x... ti=x.xx.x.xx.xx.x.x kk=......x.......x. ma=xxxxxxxxxxxxxxxx
+s 8 A p1 b1 d1
+s 16 A p1 b1 t1 d1
+s 16 A p1 b1 v1 d2
+s 16 A p1 b1 t1 x1 d2 crash
+
+# Soul and Jazz | Delta Blues | Crossroads Parking Validation
+@ 84 Ewoe beat=3 kit=0 noend
+i gtr 25 v98 g80
+i sld 27 v88 o1 w30
+i hrp 22 v80 o1 w30
+i ft 115 v70 g30
+c A E7 | E7 | E7 | E7 | A7 | A7 | E7 | E7 | B7 | A7 | E7 | B7
+b g1 gtr 1.11.38.11.3
+m s1 sld ~5--~4--3-1--- | ............ | ~5--~6--5-8--- | ............ | ~5--~4--3-1--- | ............ | ~7--~6--5-3--- | 1-----...... | ~9--~7--5-3--- | ~8--~6--4-3--- | ~5--~3--1----- | ............
+m h1 hrp ............ | 8--7--5--3-- | ............ | 8-7-5-8----- | ............ | 8--7--5--3-- | ............ | 5--4--3--1-- | ............ | ............ | ............ | 7--5--4--2--
+b f1 ft 1..1..1..1..
+s 4 A g1 f1
+s 12 A g1 s1 f1
+s 12 A g1 s1 h1 f1
+
+# Soul and Jazz | Doo Wop | Streetlight With A Tip Jar
+@ 72 C beat=3 kit=40
+i pno 0 v80 g60
+i bass 32 v104
+i ld 53 v96 o1 w25
+i ooh 52 v78
+i sax 66 v78
+i gtr 26 v66 p90 g50
+c A C | Am | F | G7
+c B F | Fm | C | C7
+h p1 pno xxxxxxxxxxxx
+b b1 bass 1..1.13..5.5
+h o1 ooh x*
+m v1 ld 5--6-5--3--- | 5--6-5--1--- | 4--5-6--8-6- | 5-----4--2--
+m c1 ld 8--a-9--8--- | 8--9-8--=6--- | 5--6-8--5--- | =7--6-5--....
+m x1 sax 8-----5--6-- | 8----------- | 6-----8--9-- | 9--8--7-----
+h g1 gtr ...x.....x..
+d d1 kk=x.....x..... rm=...x.....x.. rd=xxxxxxxxxxxx
+d d2 kk=x....xx..... sn=...x.....x.. rd=xxxxxxxxxxxx
+s 2 A o1 b1
+s 8 A p1 b1 o1 v1 d1
+s 4 B p1 b1 o1 c1 g1 d2 crash
+s 8 A p1 b1 o1 v1 x1 d2
+
+# Soul and Jazz | Quiet Storm | Candle Shaped Like A Swan
+@ 66 Bbm kit=40
+i ep 5 v88 e4
+i bass 35 v108
+i str 49 v66 o1
+i sax 65 v88 w30
+i vox 53 v76 o1
+i gtr 26 v66 p90
+c A Ebm9 | Ab13 | Dbmaj9 | Gbmaj7
+c B Cm7b5 | F7b9 | Bbm9 | Bbm9
+h e1 ep x.....o...x.....
+b b1 bass 1-----..1-..5-7-
+h s1 str x*
+m x1 sax 4---5-7-8---7--- | 6---5-4-5------- | 5---7-9---8-7--- | 6-------5-------
+m v1 vox 5---4-5-7------- | 4---3-2-4------- | 3---2-3-5------- | 6---5-3---------
+a g1 gtr 1.3.5.7.5.3.5.3.
+d d1 kk=x.....x.x....... rm=....x.......x... hh=x.x.x.x.x.x.x.x.
+d d2 kk=x.....x.x.....x. sn=....x.......x..o hh=xoxoxoxoxoxoxoxo sh=o.o.o.o.o.o.o.o.
+s 2 A e1
+s 8 A e1 b1 x1 d1
+s 4 B e1 b1 s1 v1 d2 crash
+s 8 A e1 b1 s1 g1 x1 d2 fade
+
+# Soul and Jazz | Lounge | Shrimp Cocktail On The House
+@ 118 Dm kit=40 sw8=12
+i vib 11 v88 o1
+i bass 32 v108
+i org 17 v64
+i gtr 26 v74 p88 g50
+i flt 73 v80 o1
+i bel 9 v56 o1
+c A Dm9 | G13 | Cmaj9 | Fmaj7 | Bbmaj7 | Em7b5 | A7b9 | Dm6
+h g1 gtr x..x..x...x.x...
+b b1 bass 1-----5-8-----5-
+m v1 vib 5---4---3---4--- | 6<---7<---2------- | 7<---2---4---3--- | 5------------- .. | 8---7---6---5--- | 4---2---3---4--- | 5---+7---9---7--- | 8---------------
+m f1 flt 8-------a------- | 9---8---+6------- | 7---9---b------- | a---7---5------- | 6---8---a------- | 9---7---5------- | +7---5---4---2--- | 1-------5-------
+h o1 org x*
+d d1 kk=x.....xxx.....x. rm=x..x..x...x.x... sh=xoxoxoxoxoxoxoxo
+d d2 kk=x.....xxx.....x. rm=x..x..x...x.x... sh=xoxoxoxoxoxoxoxo co=..x..x....x..xx. gu=x...x...x...x...
+s 4 A g1 d1
+s 8 A g1 b1 v1 d1
+s 8 A g1 b1 f1 o1 d2
+s 16 A g1 b1 v1 o1 d2

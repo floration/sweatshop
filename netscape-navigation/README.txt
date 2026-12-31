@@ -140,12 +140,15 @@ CONTROLS
                    320 x 240 and shown twice as large, like in 1998 without a 3D card, with
                    textures of 256 x 256 with 256 colors, light baked into the walls.
                    Loading takes up to half a minute, everything is made on your computer
-  Music            the folder has 184 songs, all of them MIDI: 37 classical ones and a demo
-                   song for each of 147 genres, written for this computer. Double-click
-                   plays one, right-click or the button saves it as a real .mid file
-  Music Player     Space plays and pauses, left and right are the tracks. The Disc menu or
-                   the eject button puts in another disc. PROGRAM and a click on TRACK show
-                   the numbers. << and >> wind while they are held. View makes it small,
+  Music            3109 songs, all of them MIDI, in folders by genre: 12 for each of 256
+                   genres, written for this computer, and 37 famous classical ones.
+                   Double-click opens a folder or plays a song, Backspace or Up goes back,
+                   right-click or the button saves a song as a real .mid file
+  Music Player     Space plays and pauses, left and right are the tracks. Everything is
+                   sorted by genre: Folder is a family like Rock, Genre one of its kinds (or
+                   all of them), Track a song. The Disc menu or the eject button also change
+                   the folder. PROGRAM and a click on TRACK show the numbers, the wheel
+                   turns their pages. << and >> wind while they are held. View makes it small,
                    and its red button saves the song. DOME to DIRECT is the room
   Images           double-click opens one in the Image Viewer. There, the two buttons or
                    the left and right arrow keys go to the next one. The folder downloads
@@ -249,8 +252,8 @@ BUILDING
   the achievements, with calc only the Calculator, Boobies (30 oceans, players with steady
   and shaky hands) and the Images folder, with jugo only Jugo (600 games by bots, then every
   page of it), with mong only Mong (4800 games by players of different skill), with glizzy only Glizzy's
-  World (three bots putt through every hole, one of them only by eye). The word music writes all .mid files again and plays
-  every song unheard; a few seconds of some are in test_results\*.wav. The word shots takes new pictures for the sites of
+  World (three bots putt through every hole, one of them only by eye). The word music writes all songs again and plays
+  every one of them unheard (5 minutes); a few seconds of some are in test_results\*.wav. The word shots takes new pictures for the sites of
   the games into assets\shots; build once more to put them into the exe. The word all
   tests everything.
   If it crashes, the log has the addresses; obj\doorways97.map says what is there.
@@ -391,12 +394,16 @@ WHERE THINGS ARE
   src\room_art.h   the title with the man on the plastic chair, his face, and the envelope
   music\           the .mid files, one folder for each disc. Put one in and build, and it is
                    in the game. music\scores: the classical scores (LilyPond, public
-                   domain). music\songs: the demo songs as text, README.txt explains how
+                   domain). music\songs: the first song of every genre, written by hand as
+                   text, README.txt explains how. music\styles: speed, chords and titles
+                   for the other 11. The build composes those out of the first one
+                   (src\compose.h); they have no .mid files here, their texts are in
+                   obj\composed after a build with the word music
   src\player.h     the Music folder and the Music Player
   src\synth.h      plays MIDI with the instruments of Windows (gm.dls in the system folder,
                    read from there and never copied), or with plain waves without it
   src\score.h, src\songs.h, tools\midimaker.cpp   turn scores and texts into .mid files
-  src\musiclib.h   all of them in one small piece for the exe
+  src\musiclib.h   how they are packed into the exe: a list, and one packet for each genre
   web\games.txt    the web sites of the games. src\gamesite.h sets their pages, and
                    src\gamehelp.h is the Help menu that leads there
   src\achieve_list.h    every achievement, one line each, and the app ID of Steam

@@ -1,0 +1,97 @@
+# Hard | Hardbass | Three Stripes Per Leg
+@ 154 Am kit=16
+i bass 38 v120 g45
+i lead 81 v86 o1 g55
+i org 16 v80 g40
+i vox 85 v78 g50
+c A Am | F | G | E
+b b1 bass ..1...1...1...1.
+b b2 bass ..1.8.1...1.8.1.
+m l1 lead 8.8.5.8.7.5.4.5. | 6.6.5.6.8.6.5.3. | 7.7.5.7.9.7.5.4. | +7.+7.5.4.2.4.5...
+h o1 org ..x...x...x...x.
+m v1 vox 1.1.1...1.1.1... | 3.3.3...3.3.1...
+d d1 kk=X...X...X...X... ft=x...x...x...x...
+d d2 kk=X...X...X...X... ft=x...x...x...x... oh=..X...X...X...X. cl=....X.......X...
+s 4 A v1 d1
+s 8 A b1 v1 d1 crash
+s 8 A b1 l1 d2 crash
+s 4 A l1 o1 roll
+s 16 A b2 l1 o1 v1 d2 crash
+
+# Hard | Makina | Exit Ramp To Valencia
+@ 176 Em kit=16
+i lead 81 v90 o1 g70
+i saw 90 v76 o1 g50 e3
+i bass 38 v112 g50
+i pno 1 v84 g60
+c A Em | C | G | D
+c B Am | C | Em | B
+b b1 bass ..11..11..11..11
+m l1 lead 5-5.8-7-5---3--- | 5-5.8-9-8------- | 7-7.a-9-7---5--- | 9---8---7---5---
+a s1 saw 1353135313531353
+h p1 pno X..X..X.X..X..X.
+d d1 kk=X...X...X...X... ft=X...X...X...X... oh=..x...x...x...x.
+d d2 kk=X...X...X...X... ft=X...X...X...X... oh=..X...X...X...X. cl=....X.......X... hh=xxxxxxxxxxxxxxxx
+s 4 A p1
+s 8 A p1 l1 d1
+s 8 A b1 l1 s1 d2 crash
+s 8 B p1 l1 roll
+s 16 A b1 l1 s1 p1 d2 crash
+
+# Hard | Hard Trance | Laser Safety Briefing
+@ 146 Gm kit=16
+i bass 38 v114 g45
+i acid 87 v84 g45 e3
+i lead 81 v84 o1 e3 g70
+i pad 50 v70 duck
+c A Gm | Gm | Eb | F
+b b1 bass .111.111.111.111
+m a1 acid 1.8.1.5.1.7.1.5. | 1.8.1.a.9.8.7.5.
+m l1 lead 5---5-7-8---7--- | 5---4-5-3------- | 6---6-8-a---8--- | 9---8---7-------
+h p1 pad x*
+d d1 kk=X...X...X...X... ft=x...x...x...x... oh=..x...x...x...x.
+d d2 kk=X...X...X...X... ft=x...x...x...x... oh=..X...X...X...X. cl=....X.......X... rd=x.x.x.x.x.x.x.x.
+s 4 A b1 d1
+s 8 A b1 a1 d1 crash
+s 8 A p1 l1
+s 4 A p1 l1 a1 roll rise
+s 16 A b1 a1 l1 d2 crash
+
+# Hard | EBM | Boots On The Loading Dock
+@ 122 Dphr kit=16
+i bass 38 v118 g45
+i syn 62 v78 g40
+i vox 85 v76 g50 o-1
+i met 14 v60 g40
+c A Dm | Dm | Dm | Eb
+b b1 bass 1.1.8.1.1.8.1.7.
+h y1 syn X.....X.........
+m v1 vox 5.5.5.5...4.5... | 5.5.4.4...1.....
+m m1 met 1.......5....... | ................
+d d1 kk=X...X...X...X... sn=....X.......X...
+d d2 kk=X...X...X...X... sn=....X.......X... hh=x.x.x.x.x.x.x.x. cl=....X.......X.xx lt=..x..x....x..x..
+s 4 A b1
+s 8 A b1 d1
+s 8 A b1 v1 d2 crash
+s 4 A m1 y1 d1
+s 12 A b1 v1 y1 m1 d2 crash
+
+# Hard | Doomcore | Nobody Is In The Hangar
+@ 160 Cphr kit=16
+i kik 118 v124 o-1 g70
+i str 48 v86
+i bell 14 v84 o1
+i sub 39 v104
+c A Cm | Cm | Db | Cm
+b k1 kik ^1...^1...^1...^1...
+h s1 str x*
+m b0 bell 1.....5.....3... | 1...............
+m b2 bell 8...7...5...2... | 1...............
+b s2 sub 1---------------
+d d1 kk=X...X...X...X...
+d d2 kk=X...X...X...X... oh=..x...x...x...x. cl=....X.......X...
+s 8 A s1 b0
+s 8 A s1 k1 b0 s2 d1 crash
+s 4 A s1 b2
+s 16 A s1 k1 b0 s2 d2 crash
+s 4 A s1 b2

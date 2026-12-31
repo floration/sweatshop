@@ -1,11 +1,14 @@
-// musiclib.h - all .mid files of music\ in one piece, sorted so that it packs well: the times of all notes, then all their keys,
+// musiclib.h - the .mid files of one genre in one piece, sorted so that it packs well: the times of all notes, then all their keys,
 // then all their strengths and so on. tools\midimaker.cpp writes it, the music player reads it. No sound is lost: MidiOut makes
 // the real .mid file out of it again.
+// The program holds one such piece for every genre, and before them a list of all songs, so that nothing is unpacked before it is played.
+// Both obj\z\music.raw and the packed resource are: how many pieces, how long each of them is, and the pieces (all numbers 4 bytes).
+// The list has a line for every song: piece, folder, genre, file, title, composer, length in ms, level, demo, KB, with tabs between them.
 #pragma once
 #include "midifile.h"
 
 struct MusicFile {
-    std::string folder, file, title, by;                     // by: the composer, or the genre of a demo song
+    std::string folder, genre, file, title, by;              // by: the composer, or the genre of a demo song
     MidiOut mid; double len = 0, level = 0; bool demo = false;   // level: how much louder it is played, 0: nobody has measured it
 };
 // The tracks of a .mid file as they are, with everything that is not a note, a control or a tempo left out

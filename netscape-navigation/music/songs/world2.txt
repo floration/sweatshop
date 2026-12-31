@@ -1,0 +1,453 @@
+# World | Merengue | Two Steps And A Spreadsheet
+@ 156 Am kit=0
+i pno 0 v92 g50
+i bass 32 v114 g70
+i sax 65 v92 g50
+i tpt 56 v86 o1 g60
+c A Am | E7 | E7 | Am
+a p1 pno 1.3.5.3.8.5.3.5.
+b b1 bass 1...5...1...5...
+m s1 sax 5454353432313231 | 43432423212121.. | +<72+<72+<7424+<72+<72..5. | 3.2.1.5.8.......
+m t1 tpt 5---4-3-5------- | 4---3-2-4------- | 5---4-2-+7<---2--- | 1---------------
+d d1 kk=x...x...x...x... gu=x.xxx.xxx.xxx.xx tl=x..xx.x.x..xx.x.
+d d2 kk=x...x...x...x... gu=x.xxx.xxx.xxx.xx tl=x..xx.x.x..xx.x. co=..xx..xx..xx..xx cb=x...x...x...x...
+s 4 A p1 d1
+s 8 A p1 b1 t1 d1
+s 16 A p1 b1 s1 d2 crash
+s 4 A b1 d2
+s 16 A p1 b1 t1 s1 d2 crash
+
+# World | Bachata | Roses From The Gas Station
+@ 126 Bm kit=0
+i ld 25 v96 o1 g70 e2
+i rth 25 v78 p90 g50
+i bass 33 v112
+i vox 85 v80 o1
+c A Bm | G | A | F#7
+c B Em | A | D | F#7
+m l1 ld 1.3.5.8.5.3.5.3. | 1.3.6.8.6.3.6.3. | 2.4.7.9.7.4.7.4. | 2.5.+7.9.+7.5.4.2.
+h r1 rth x.x.x.x.x.x.x.X.
+b b1 bass 1-----5-8---5---
+m v1 vox 5---5-4-3---4--- | 3---1---3------- | 4---4-5-7---5--- | 5---4---2-------
+d d1 kk=x.......x....... bh=x.x.x.x.x.x.x.X. gu=x.xxx.xxx.xxx.xx
+d d2 kk=x.......x....... bh=xxx.xxx.xxx.x.X. gu=x.xxx.xxx.xxx.xx cb=x...x...x...x...
+s 4 A l1 r1
+s 8 A l1 r1 b1 d1
+s 8 A r1 b1 v1 d1
+s 8 B l1 r1 b1 v1 d2
+s 12 A l1 r1 b1 v1 d2 crash
+
+# World | Cha Cha | Ballroom Floor Wax Buildup
+@ 118 Dm kit=0
+i pno 0 v90 g45
+i bass 32 v114 g70
+i flt 73 v92 o1
+i vln 48 v80 g50
+i tpt 56 v80 o1 g60
+c A Dm | Gm | A7 | Dm
+h p1 pno ..x...x...x.x.x.
+b b1 bass 1.....5.8.....5.
+m f1 flt 5.5.4.5.8---.... | 6.6.5.4.6---.... | 7.7.5.4.2.4.5... | 3.2.1...8.......
+m v1 vln 1.3.5.3.1.3.5... | 1.4.6.4.1.4.6... | 2.4.5.4.2.4.7... | 1.3.5.3.1.......
+h t1 tpt ........X...X.X. | ................
+d d1 cb=x...x...x...x... gu=x...x.x.x...x.x. co=....x.xx....x.xx
+d d2 cb=X...X...X...X... gu=x...x.x.x...x.x. co=....x.xx....x.xx ti=....x..x....x.xx ma=xxxxxxxxxxxxxxxx kk=......x.......x.
+s 4 A v1 d1
+s 8 A p1 b1 v1 d1
+s 8 A p1 b1 f1 d2
+s 8 A p1 b1 v1 t1 d2 crash
+s 8 A p1 b1 f1 v1 t1 d2 crash
+
+# World | Calypso | Island Tax Return
+@ 112 G kit=0
+i gtr 24 v88 g50
+i pan 114 v96 o1 g70
+i bass 32 v108
+i sax 65 v80 g60
+i mar 12 v70 g50
+c A G | C | D7 | G
+b b1 bass 1..3..5.1..3..5.
+h g1 gtr ..x..xx...x..xx.
+m p1 pan 5.5.3.5.6.5.3... | 6.6.4.6.8.6.4... | 7.7.6.7.9.7.4... | 5.6.7.5.8-------
+m s1 sax 3...5...3...1... | 4...6...4...1... | 2...4...6...5... | 3...2...1.......
+h m1 mar x..x..x...x..x..
+d d1 kk=x.......x....... co=..x..xx...x..xx. ma=xoxoxoxoxoxoxoxo cv=x..x..x...x.x...
+d d2 kk=x...x...x...x... co=..x..xx...x..xx. ma=xxxxxxxxxxxxxxxx cb=x.x.xx.xx.x.xx.x sn=....x..x....x...
+s 4 A p1 d1
+s 8 A g1 b1 p1 d1
+s 8 A g1 b1 s1 m1 d2
+s 16 A g1 b1 p1 s1 m1 d2
+
+# World | Rocksteady | Heartbeat At Room Temperature
+@ 84 Bb kit=8 sw=8
+i gtr 28 v84 p88 g25
+i pno 0 v72 p40 g30
+i bass 33 v120
+i org 16 v72 o1
+i vox 53 v88 o1
+c A Bb | Gm | Eb | F
+h g1 gtr ....X.......X...
+h p1 pno ..x...x...x...x.
+b b1 bass 1..1.35.....6.5.
+m v1 vox 5---6-5-3---.... | 3---5-3-1---.... | 4---5-6-8---6--- | 5---4---2-------
+m o1 org ....8.7.6.5..... | ................ | ....8.9.a.8..... | ................
+d d1 kk=........X....... rm=........X....... hh=x.x.x.x.x.x.x.x.
+d d2 kk=........X....... rm=........X....... hh=x.xxx.x.x.xxx.x. tb=....x.......x...
+s 4 A g1 p1 d1
+s 8 A g1 p1 b1 v1 d1
+s 8 A g1 p1 b1 o1 d2 crash
+s 8 A g1 p1 b1 v1 o1 d2 crash
+
+# World | Zouk | Ferry Timetable Slow Dance
+@ 96 Fm kit=24
+i syn 90 v78 g60
+i bass 38 v112
+i pno 0 v76 g50
+i ld 80 v78 o1 w20
+i brs 62 v76 g50
+c A Fm | Db | Eb | Cm
+b b1 bass 1..1..5.1..1..8.
+h y1 syn x..x..x...x.x...
+h p1 pno ..x...x...x...x.
+m l1 ld 5---4-3-5---7--- | 8---7-5-6------- | 7---5-4-5---4--- | 3---2-1-5-------
+h r1 brs ........X..X..X. | ................
+d d1 kk=x...x...x...x... rm=x..x..x.x..x..x. hh=x.xxx.xxx.xxx.xx
+d d2 kk=x...x...x...x... rm=x..x..x.x..x..x. sh=xxxxxxxxxxxxxxxx cl=....x.......x... co=..x..xx...x..xx.
+s 4 A y1 d1
+s 8 A y1 b1 p1 d1
+s 8 A y1 b1 p1 l1 d2 crash
+s 12 A y1 b1 p1 l1 r1 d2 crash
+
+# World | Soukous | Guitar Solo Has No Exit
+@ 134 D kit=0
+i g1 27 v94 p36 g60 o1
+i g2 27 v82 p92 g50
+i bass 33 v114 g70
+i brs 61 v78 g50
+c A D | G | A | G
+m l1 g1 5.3.5.8.5.3.5.6. | 6.4.6.8.6.4.6.8. | 7.5.7.9.7.5.7.9. | 6.4.6.8.b.8.6.4.
+m r1 g2 1.5.3.5.1.5.3.5. | 1.6.4.6.1.6.4.6. | 2.7.5.7.2.7.5.7. | 1.6.4.6.1.6.4.6.
+b b1 bass 1..1.35...1.5.8.
+h h1 brs X..X..X......... | ................
+d d1 kk=x...x...x...x... rm=x..x..x...x.x... hh=xxxxxxxxxxxxxxxx
+d d2 kk=x...x...x...x... sn=x..x..x...x.x... hh=xxxxxxxxxxxxxxxx co=x..xx.x.x..xx.x. ma=xoxoxoxoxoxoxoxo
+s 4 A l1
+s 8 A l1 r1 b1 d1
+s 8 A r1 b1 h1 d2 crash
+s 16 A l1 r1 b1 h1 d2 crash
+
+# World | Kuduro | Knees Of The Republic
+@ 140 Gphr kit=25
+i lead 80 v84 o1 g40
+i bass 38 v116 g60
+i vox 54 v84 g40
+i stb 62 v80 g40
+c A Gm | Gm | Ab | Gm
+m l1 lead 1.1.5.1.4.1.3.2. | 1.1.5.1.8.7.5.4.
+b b1 bass 1..1..1.1..1.1..
+m v1 vox 5.5...5.5...4... | 5.5...5.8.......
+h t1 stb X..X..X...X.X...
+d d1 kk=X...X...X...X... sn=...x..x....x.x.. hh=x.x.x.x.x.x.x.x.
+d d2 kk=X...X...X...X... sn=...X..X....X.X.. hh=xxxxxxxxxxxxxxxx co=x.xx..x.x.xx..x. wh=x...............
+s 4 A d1 v1
+s 8 A l1 b1 d1 crash
+s 8 A b1 v1 t1 d2 crash
+s 4 A l1 v1
+s 12 A l1 b1 v1 t1 d2 crash
+
+# World | Forro | Accordion Player Owns The Goat
+@ 104 Gmix kit=0
+i acc 21 v100 o1 g60
+i bass 33 v110
+i zab 117 v104 o-1 g50
+i gtr 24 v72 g40
+i flt 72 v78 o1 g70
+c A G | F | C | G
+m a1 acc 5.5.6.5.3.5.4.3. | 4.4.5.4.2.4.3.2. | 4.4.6.4.8.6.5.4. | 3.5.3.2.1.......
+m f1 flt 8-8-7-5-7------- | 7-7-6-4-5------- | 6-6-8-a-9-8-6--- | 5---7---8-------
+b b1 bass 1..1..5.1..1..5.
+b z1 zab 1..1....1..1....
+h g1 gtr ..x...x...x...x.
+d d1 kk=x..x....x..x.... tr=x.X.x.X.x.X.x.X.
+d d2 kk=x..x....x..x.... tr=xxXxxxXxxxXxxxXx ag=x...x...x...x... sn=....x..x....x..x
+s 4 A a1 d1
+s 8 A a1 z1 b1 g1 d1
+s 8 A f1 z1 b1 g1 d2
+s 12 A a1 f1 z1 b1 g1 d2
+
+# World | Fado | The Ship Left Without The Luggage
+@ 76 Ehm kit=0 noend
+i gui 25 v94 o1 e2
+i gtr 24 v82 g70
+i bass 32 v94
+i vox 53 v92 o1 w30
+c A Em | Am | B7 | Em
+c B C | G | B7 | Em
+b b1 bass 1-------5-------
+h g1 gtr ....x...x...x...
+a r1 gui 1.3.5.8.5.3.5.3.
+m v1 vox 5---5-4-3---2-1- | 4---6-5-4------- | 4---3-2-7<---2--- | 1---------------
+m v2 vox 8---7-6-5---6--- | 5---4-3-5------- | 7---6-5-4---2--- | 3---2---1-------
+m l1 gui 8-9-a-9-8-7-8-5- | 6-8-9-8-6-5-4--- | 7-6-5-4-2-4-5-7- | 8---5---8-------
+s 4 A g1 l1
+s 8 A g1 b1 r1 v1
+s 8 B g1 b1 r1 v2
+s 4 A g1 b1 l1
+s 4 B g1 b1 r1 v2
+
+# World | Balkan Brass | Goat Wedding Third Encore
+@ 152 Dhij kit=0
+i tpt 56 v98 o1 g55 p44
+i tp2 56 v88 o1 g55 p86
+i hrn 60 v84 g40
+i tub 58 v118 g55
+i cla 71 v84 o1 w20
+c A D | D | Gm | D | Cm | Cm | D | D
+b b1 tub 1..1..5.1..1..5.
+h h1 hrn ..x..xx...x..xx.
+m t1 tpt 1.1.2.3.4.3.2.1. | 3.3.4.5.4-3-2--- | 4.4.5.6.5.4.6... | 5.4.3.2.1---.... | 7.7.5.4.5.4.2... | 7.8.7.5.4---.... | 5.4.3.4.3.2.1... | 1...8...1.......
+m t2 tp2 3.3.4.5.6.5.4.3. | 5.5.6.8.6-5-4--- | 6.6.8.8.8.6.8... | 8.6.5.4.3---.... | 9.9.7.5.7.5.4... | 9.a.9.7.5---.... | 8.6.5.6.5.4.3... | 3...a...3.......
+m c1 cla 8-8.7.8-6-5----- | 5-4-3-4-5------- | 8-8.9.b-a-8----- | 8-6-5-4-3------- | 9-9.8.9-7-5----- | 7-5-4-5-7------- | 8-6-5-6-5-4-3-2- | 1-------1-------
+d d1 kk=x..x..x.x..x..x. sn=..x..xx...x..xx.
+d d2 kk=X..x..X.X..x..X. sn=x.xx.xx.x.xx.xx. cr=X............... tb=xxxxxxxxxxxxxxxx
+s 4 A b1 h1 d1
+s 8 A b1 h1 t1 t2 d1
+s 8 A b1 h1 c1 d2 crash
+s 8 A b1 h1 t1 t2 d2 crash
+s 16 A b1 h1 t1 t2 c1 d2 crash
+
+# World | Turbo Folk | Gold Chain In The Wedding Soup
+@ 144 Aphr kit=16
+i acc 21 v92 o1 g60
+i syn 81 v80 o1 w30
+i bass 38 v114 g60
+i vox 85 v84 o1 w30
+i cla 71 v78 o1 w30
+c A Am | Am | Bb | Am
+c B Dm | C | Bb | A
+b b1 bass 1...8.1.1...8.7.
+m a1 acc 5.4.5.6.5.4.3.2. | 1.2.3.4.3-2-1--- | 4.3.4.5.6.5.4.3. | 2.3.4.2.1---....
+m v1 vox 5---5-6-5-4-3--- | 4---3-2-1------- | 6---6-8-6-5-4--- | 5---4-3-2---1---
+m s1 syn 8-------7-8-6-5- | 7-------5------- | 6-------5-6-4-2- | +3---2-1-5-------
+m c1 cla 8-7-8-9-8-7-6-5- | 5-4-5-6-5------- | 9-8-9-a-9-8-6-4- | 5-6-5-4-5-------
+d d1 kk=X...X...X...X... hh=..x...x...x...x. bh=x..x..x.x..x.x..
+d d2 kk=X...X...X...X... sn=....X..x.x..X.x. oh=..x...x...x...x. tb=xxxxxxxxxxxxxxxx
+s 4 A a1 d1
+s 8 A a1 b1 v1 d1 crash
+s 8 B b1 s1 d2 crash fill
+s 8 A a1 b1 c1 d2 crash
+s 8 B b1 s1 v1 d2 crash fill
+
+# World | Sirtaki | Plates Billed Separately
+@ 118 E kit=0
+i bou 25 v98 o1 g50
+i gtr 24 v84 g50 p88
+i bass 32 v108 g70
+i acc 21 v66
+c A E | A | B7 | E
+c B A | E | B7 | E
+b b1 bass 1...5...1...5...
+h g1 gtr ....x.......x...
+m m1 bou 5.5.4.5.6-5-3--- | 6.6.5.6.8-6-4--- | 7.7.6.7.9-7-4--- | 5.6.5.4.3-------
+m m2 bou 8888a.8.6666a.6. | 5555a.8.3---.... | 7777b.9.4444b.9. | 8.7.6.5.8---....
+h a1 acc x*
+d d1 kk=x.......x....... rm=....x.......x...
+d d2 kk=x...x...x...x... sn=....x.......x... tb=x.x.x.x.x.x.x.x. cl=....x.......x...
+s 4 A g1 b1
+s 8 A g1 b1 m1 d1
+s 8 B g1 b1 m2 a1 d1
+s 8 A g1 b1 m1 d2 +1
+s 8 B g1 b1 m2 a1 d2 +2
+
+# World | Arabic Pop | Mirage With Free Parking
+@ 100 Dhij kit=0
+i oud 24 v92 g50 o0
+i str 48 v88 o1 g80
+i ney 75 v84 o1 w30
+i bass 38 v110
+i qan 107 v78 o1 g50 e2
+c A D | D | Eb | D
+c B Gm | Cm | Eb | D
+b b1 bass 1..1..1.1...5...
+m o1 oud 1.1.2.3.2.1.1... | 1.1.2.3.4.3.2...
+m s1 str 5-4-3-4-5-6-5--- | 5-4-3-2-3------- | 6-5-4-5-6-8-6--- | 5-4-3-2-1-------
+m s2 str 8---8-7-6-5-4--- | 7---7-5-4-5----- | 6---6-5-4-5-4--- | 3-2-3-4-5---....
+m n1 ney 8-----7-8-9-8--- | 5---6-5-4-3----- | 6-----5-4-5-6--- | 5---4-3-1-------
+a q1 qan 1.3.5.3.8.5.3.5.
+d d1 kk=x.....x.x....... bh=x.x...x.x...x... tb=x.xxx.xxx.xxx.xx
+d d2 kk=X..x..X.X...x... bh=x.xx.xx.x.xxx.x. tb=xxxxxxxxxxxxxxxx cl=....x.......x... sn=...x..x....x..x.
+s 4 A o1 d1
+s 8 A o1 b1 s1 d1
+s 8 A b1 q1 n1 d2
+s 8 B b1 s2 q1 d2 crash
+s 8 A o1 b1 s1 n1 d2 crash
+
+# World | Qawwali | Everybody Clap Until Morning
+@ 112 Gdor kit=0
+i har 20 v92 g90
+i vox 52 v92 o1 g80
+i voy 53 v88 o1 w25
+i tab 117 v104 g50
+i drn 104 v56 o-1
+c A Gm | Gm | F | Gm
+h n1 drn x-------x-------
+m h1 har 5-5-4-3-4-3-1--- | 1-3-4-5-4------- | 4-4-3-2-3-2-7<--- | 1---------------
+m v1 voy ~5---6-5-~8------- | ~7---5-4-5------- | ~7---6-5-4------- | ~5---4-3-1-------
+m c1 vox 5.5.4.3.4.3.1... | 5.5.4.3.4.5.5... | 4.4.3.2.3.4.4... | 3.4.3.2.1.......
+b k1 tab 1..5.1.51..5.55.
+d d1 cl=....x.......x... bh=x..x.x..x..x.x..
+d d2 cl=..x...x...x...x. bh=x.xx.xx.x.xx.xx. tb=....x.......x...
+s 4 A n1 h1
+s 8 A n1 h1 k1 v1 d1
+s 8 A n1 h1 k1 c1 d2
+s 8 A n1 h1 k1 v1 d2
+s 8 A n1 h1 k1 c1 v1 d2
+
+# World | Bollywood | Raincoat Dance On The Train Roof
+@ 116 Am kit=0
+i str 48 v90 o1 g70
+i sit 104 v84 o1 g60
+i vox 53 v92 o1 w25
+i bass 38 v112
+i flt 73 v78 o1
+i brs 61 v78 g50
+c A Am | F | G | Am
+c B Dm | Am | F | E
+b b1 bass 1..1..1.1..1..5.
+m v1 vox 5-5-6-5-4-3-4--- | 3-3-4-3-1---.... | 4-4-5-4-2-4-5--- | 3-2-1-7<-1-------
+m s1 str 8.8.9.a.9.8.7.8. | 8.7.6.5.6---.... | 9.9.a.b.a.9.8.7. | 8.7.5.4.5---....
+m i1 sit 1.3.5.8.5.3.5.3. | 1.3.6.8.6.3.6.3. | 2.4.7.9.7.4.7.4. | 1.3.5.8.a.8.5.3.
+m f1 flt 8---a---9-8-7--- | 8---7---5------- | 6---8---7-6-5--- | +7---5---4-------
+h r1 brs X..X..X......... | ................
+d d1 kk=X..x..X.X..x..X. bh=x.xxx.xxx.xxx.xx
+d d2 kk=X..x..X.X..x..X. bh=x.xxx.xxx.xxx.xx sn=....X.......X... tb=xxxxxxxxxxxxxxxx co=x..x..x..x..x.x.
+s 4 A i1 d1
+s 8 A i1 b1 v1 d1
+s 8 B b1 f1 r1 d2 crash fill
+s 8 A b1 s1 i1 d2 crash
+s 8 B b1 v1 f1 r1 d2 crash fill
+
+# World | Hawaiian | Coconut On The Copier
+@ 92 G kit=0 noend
+i stl 27 v92 o1 w50
+i uke 24 v84 o1 g40
+i bass 32 v98
+i vib 11 v66 o1
+i sea 122 v24
+c A G | G7 | C | Cm6
+c B G | E7 | A7 | D7
+h u1 uke x.xxx.xxx.xxx.xx
+b b1 bass 1-------5-------
+m s1 stl ~5-----6-~8------- | ~9---8-7-~5------- | ~6-----5-~8------- | ~a---8-=6-5-------
+m s2 stl ~8-------~a------- | ~9---8---+5------- | ~6---8---~a---9--- | ~7-------~6-------
+m v1 vib 5...8...a...8... | ................
+h w1 sea x*
+d d1 kk=x.......x....... sh=x.o.x.o.x.o.x.o.
+s 2 A w1 u1
+s 8 A u1 b1 s1
+s 8 B u1 b1 s2 d1
+s 8 A u1 b1 s1 v1 w1 d1
+
+# World | Sea Shanty | Scurvy In Accounts Payable
+@ 116 Ddor kit=0
+i vox 52 v96 g70
+i vo2 53 v90 o1 g70
+i acc 21 v84 g60
+i fid 110 v80 o1
+i ft 115 v96 g30
+i bass 43 v96 g60
+c A Dm | C | Dm | Am
+c B Dm | C | Dm | Am Dm
+b b1 bass 1...5...1...5...
+h a1 acc ....x.......x...
+b f1 ft 1.......1.......
+m v1 vo2 5-5.5.5-1-3-5--- | 4-4.4.4-7<-2-4--- | 5-5.5.5-6-7-8--- | 7-5-4-2-1-------
+m c1 vox 5-------1-3-5--- | 4-------7<-2-4--- | 5-----6-7---8--- | 7-5-4-2-1-------
+m g1 fid 8-9-a-8-5-7-8--- | 7-8-9-7-4-5-7--- | 8-9-a-8-a-b-c--- | b-9-7-5-8-------
+d d1 kk=x.......x....... cl=....x.......x...
+s 4 A v1 f1
+s 8 A v1 f1 a1 b1
+s 8 B c1 v1 f1 a1 b1 d1
+s 8 A v1 g1 f1 a1 b1 d1
+s 8 B c1 v1 g1 f1 a1 b1 d1
+
+# World | Andean | Llama With A Business Card
+@ 96 Em kit=0 noend
+i pan 75 v98 o1 w15
+i chr 25 v84 o1 g50
+i gtr 24 v80 g60
+i bod 116 v100 o0 g60
+i bass 32 v98
+c A Em | G | D | Em
+c B C | G | B7 | Em
+h c1 chr x.xxx.xxx.xxx.xx
+h g1 gtr x...x.x.x...x.x.
+b b1 bass 1-----5-1---5---
+b d0 bod 1.....1.1.......
+m p1 pan 5.5-7.8-7.5-4.3. | 3.3-4.5-8.7-5--- | 4.4-5.7-9.7-5.4. | 3.4-3.1-1---....
+m p2 pan 8.8-9.a-9.8-6--- | 7.7-8.9-7.5-3--- | 4.4-6.+7-9.+7-6.4. | 5.4-3.2-1---....
+d d1 kk=x.......x....... ma=x.xxx.xxx.xxx.xx
+s 4 A c1 d0
+s 8 A c1 g1 b1 d0 p1 d1
+s 8 B c1 g1 b1 d0 p2 d1
+s 8 A c1 g1 b1 d0 p1 d1
+s 4 B c1 g1 b1 d0 p2 d1
+
+# World | Volksmusik | Lederhosen Tech Support
+@ 178 F bar=12 kit=0
+i acc 21 v92 o1 g70
+i tub 58 v112 g50
+i cla 71 v88 o1
+i gtr 24 v80 g40
+i tpt 56 v80 o1
+c A F | C7 | C7 | F | F | Bb | C7 | F
+c B Bb | Bb | F | F | C7 | C7 | F | F
+b b1 tub 1...........
+h g1 gtr ....x...x...
+m a1 acc 5---3---5--- | 4---2---4--- | 5---4---2--- | 3-------.... | 5---3---5--- | 8---6---4--- | 5---7---9--- | 8-------....
+m c1 cla 8-6-4-6-8--- | a---8---6--- | 8-5-3-5-8--- | a---8---5--- | 7-5-4-5-7--- | 9---7---5--- | 8---a---8--- | 5-------....
+m t1 tpt 6---6---6--- | 8-------.... | 5---5---5--- | 8-------.... | 4---4---4--- | 7-------.... | 5---6---7--- | 8-------....
+d d1 kk=x........... sn=....x...x... hh=....x...x...
+s 8 A b1 g1 a1
+s 16 A b1 g1 a1 d1
+s 16 B b1 g1 c1 t1 d1 crash
+s 16 A b1 g1 a1 c1 d1 crash
+
+# World | Chinese Traditional | Tea Ceremony Dial Up
+@ 88 Dpen kit=0 noend
+i zhe 107 v92 o1 e3
+i erh 40 v88 o1 w50
+i flt 77 v84 o1 w30
+i pip 106 v78 o1 g50
+i bas 32 v80
+c A D5 | G5 | A5 | D5
+m z1 zhe 1.2.3.5.6.5.3.2. | 4.5.6.4.3.2.1.2. | 5.4.3.2.4.3.2.1. | 1.3.4.6.8-------
+m e1 erh ~4-----5-~6---5--- | ~4---3---~2------- | ~4---5-6-~7---5--- | ~6---4---~1-------
+m f1 flt 6-----7-8---7--- | 6---5---4------- | 5-----6-7---5--- | 6---------------
+m p1 pip 6666....6.5.4... | 5555....4.3.2...
+b b1 bas 1-------5-------
+d d1 wh=................ wb=x.......x..x.... tr=x...............
+s 4 A z1
+s 8 A z1 e1 b1
+s 8 A p1 f1 b1 d1
+s 8 A z1 e1 f1 b1 d1
+
+# World | Highland Pipes | Kilt In A Crosswind
+@ 92 Amix kit=0 noend
+i pip 109 v96 g98
+i pi2 109 v80 g98
+i drn 109 v60 o-1
+i sna 115 v1
+c A A | A | D | A
+c B G | A | D | Em A
+h d0 drn x*
+m p1 pip 5-6.5-3-1-3-5--- | 5-8.7-5-4-3-2--- | 4-5.6-4-8-6-4--- | 5-3.2-1-1-------
+m p2 pip 4-4.5-7-4-2-7<--- | 3-3.5-8-5-3-1--- | 6-6.8-6-4-5-6--- | 5-4.2-2-1-------
+m h1 pi2 3-4.3-1-1-1-3--- | 3-5.5-3-2-1-7<--- | 1-3.4-1-6-4-1--- | 3-1.7<-1-1-------
+d d1 kk=x...x...x...x... sn=xxo3x.oxxxo3x.ox
+d d2 kk=X...X...X...X... sn=X3oxX.o3X3oxX.44 ti=....x.......x...
+s 2 A d1
+s 8 A d0 p1 d1
+s 8 B d0 p2 d1
+s 8 A d0 p1 h1 d2
+s 8 B d0 p2 d2

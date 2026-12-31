@@ -11,6 +11,7 @@ struct DemoSong {
 };
 class SongText {
 public:
+    struct Chord { int root = 0, bass = -1; std::vector<int> iv; };                 // iv: semitones above the root
     std::vector<DemoSong> songs;
     void read(const std::string& all) {
         std::istringstream in(all); std::string l; int row = 0;
@@ -25,7 +26,6 @@ public:
     }
 
 private:
-    struct Chord { int root = 0, bass = -1; std::vector<int> iv; };                 // iv: semitones above the root
     struct Inst { std::string name; int prog = 0, vol = 96, pan = 64, oct = 0, gate = 92, echo = 0, vib = 0; bool duck = false, glides = false; int track = 0, ch = 0; };
     struct Pat { char kind = 0; int inst = -1; std::string s; std::vector<std::pair<int, std::string>> drums; };
     struct Part { int bars = 0; std::string chords; std::vector<std::string> pats; int up = 0, from = 100, to = 100; bool fill = false, roll = false, crash = false, stop = false; };
@@ -45,8 +45,13 @@ private:
     explicit SongText(std::vector<DemoSong>&& v) : songs(std::move(v)) {}
 public:
     SongText() {}
-private:
-    bool chord(const std::string& s, Chord& c) {
+    // ---- also used by compose.h
+    static const std::map<std::string, std::vector<int>>& modes() {
+        static const std::map<std::string, std::vector<int>> M = { { "", { 0, 2, 4, 5, 7, 9, 11 } }, { "m", { 0, 2, 3, 5, 7, 8, 10 } }, { "dor", { 0, 2, 3, 5, 7, 9, 10 } }, { "phr", { 0, 1, 3, 5, 7, 8, 10 } }, { "lyd", { 0, 2, 4, 6, 7, 9, 11 } }, { "mix", { 0, 2, 4, 5, 7, 9, 10 } },
+            { "hm", { 0, 2, 3, 5, 7, 8, 11 } }, { "hij", { 0, 1, 4, 5, 7, 8, 10 } }, { "woe", { 0, 3, 5, 6, 7, 10, 11 } }, { "in", { 0, 1, 5, 7, 8 } }, { "pel", { 0, 1, 3, 7, 8 } }, { "pen", { 0, 2, 4, 7, 9 } }, { "mpen", { 0, 3, 5, 7, 10 } } };
+        return M;
+    }
+    static bool chord(const std::string& s, Chord& c) {
         static const std::map<std::string, std::vector<int>> Q = { { "", { 0, 4, 7 } }, { "m", { 0, 3, 7 } }, { "5", { 0, 7 } }, { "7", { 0, 4, 7, 10 } }, { "m7", { 0, 3, 7, 10 } }, { "maj7", { 0, 4, 7, 11 } }, { "6", { 0, 4, 7, 9 } }, { "m6", { 0, 3, 7, 9 } },
             { "9", { 0, 4, 7, 10, 14 } }, { "m9", { 0, 3, 7, 10, 14 } }, { "maj9", { 0, 4, 7, 11, 14 } }, { "add9", { 0, 4, 7, 14 } }, { "madd9", { 0, 3, 7, 14 } }, { "m11", { 0, 3, 7, 10, 14, 17 } }, { "11", { 0, 7, 10, 14, 17 } }, { "13", { 0, 4, 10, 14, 21 } },
             { "sus2", { 0, 2, 7 } }, { "sus4", { 0, 5, 7 } }, { "7sus4", { 0, 5, 7, 10 } }, { "dim", { 0, 3, 6 } }, { "dim7", { 0, 3, 6, 9 } }, { "m7b5", { 0, 3, 6, 10 } }, { "aug", { 0, 4, 8 } }, { "7#9", { 0, 4, 7, 10, 15 } }, { "7b9", { 0, 4, 7, 10, 13 } }, { "maj7#11", { 0, 4, 7, 11, 18 } }, { "69", { 0, 4, 7, 9, 14 } } };
@@ -58,6 +63,10 @@ private:
     static std::string unfold(const std::string& s) {        // (x.)4 is x.x.x.x.
         std::string o; for (size_t i = 0; i < s.size(); i++) {
             if (s[i] == ' ' || s[i] == '|') continue;
+            if (s[i] == '<' || s[i] == '>') {                // 7< is the same as <7: with nothing to play behind it, it belongs to the note before it
+                size_t k = i; while (k < s.size() && (s[k] == '<' || s[k] == '>')) k++;
+                if (k >= s.size() || strchr("-.*)| ", s[k])) { size_t p = o.size(); while (p && strchr("-.*", o[p - 1])) p--; if (p) o.insert(p - 1, 1, s[i]); continue; }
+            }
             if (s[i] != '(') { o += s[i]; continue; }
             const size_t e = s.find(')', i); if (e == std::string::npos || e + 1 >= s.size()) return o;
             const std::string in = unfold(s.substr(i + 1, e - i - 1)); for (int k = s[e + 1] - '0'; k > 0; k--) o += in;
@@ -65,6 +74,7 @@ private:
         }
         return o;
     }
+private:
     static int drumKey(const std::string& s) {
         static const std::map<std::string, int> K = { { "kk", 36 }, { "kd", 35 }, { "sn", 38 }, { "se", 40 }, { "cl", 39 }, { "rm", 37 }, { "hh", 42 }, { "hp", 44 }, { "oh", 46 }, { "cr", 49 }, { "rd", 51 }, { "be", 53 }, { "sp", 55 }, { "ch", 52 }, { "ft", 41 },
             { "lt", 45 }, { "mt", 47 }, { "ht", 50 }, { "tb", 54 }, { "cb", 56 }, { "vs", 58 }, { "bh", 60 }, { "bl", 61 }, { "cm", 62 }, { "co", 63 }, { "cg", 64 }, { "ti", 65 }, { "tl", 66 }, { "ag", 67 }, { "al", 68 }, { "cs", 69 }, { "ma", 70 }, { "wh", 71 }, { "wd", 72 },
@@ -78,9 +88,7 @@ private:
         if (c == '@') {
             if (w.size() < 3) return bad("speed and key");
             bpm = atof(w[1].c_str()); size_t i = 0; key = noteOf(w[2], i); const std::string m = w[2].substr(i);
-            static const std::map<std::string, std::vector<int>> M = { { "", { 0, 2, 4, 5, 7, 9, 11 } }, { "m", { 0, 2, 3, 5, 7, 8, 10 } }, { "dor", { 0, 2, 3, 5, 7, 9, 10 } }, { "phr", { 0, 1, 3, 5, 7, 8, 10 } }, { "lyd", { 0, 2, 4, 6, 7, 9, 11 } }, { "mix", { 0, 2, 4, 5, 7, 9, 10 } },
-                { "hm", { 0, 2, 3, 5, 7, 8, 11 } }, { "hij", { 0, 1, 4, 5, 7, 8, 10 } }, { "woe", { 0, 3, 5, 6, 7, 10, 11 } }, { "in", { 0, 1, 5, 7, 8 } }, { "pel", { 0, 1, 3, 7, 8 } }, { "pen", { 0, 2, 4, 7, 9 } }, { "mpen", { 0, 3, 5, 7, 10 } } };
-            const auto f = M.find(m); if (key < 0 || f == M.end()) return bad("unknown key"); scale = f->second;
+            const auto f = modes().find(m); if (key < 0 || f == modes().end()) return bad("unknown key"); scale = f->second;
             for (size_t k = 3; k < w.size(); k++) { const size_t e = w[k].find('='); const std::string n = w[k].substr(0, e); const int v = e == std::string::npos ? 0 : atoi(w[k].c_str() + e + 1);
                 if (n == "kit") kit = v; else if (n == "sw") { swing = v / 100.0; swingOf = 1; } else if (n == "sw8") { swing = v / 100.0; swingOf = 2; } else if (n == "beat") { perBeat = v; perBar = v * 4; } else if (n == "bar") perBar = v; else if (n == "noend") noEnd = true; else bad("unknown word " + n); }
             return;

@@ -1,0 +1,234 @@
+# Pop | Teen Pop | Locker Combination Of My Heart
+@ 98 Cm kit=16
+i pno 0 v86 g50
+i bass 38 v112 g70
+i stab 55 v78 g40
+i lead 53 v92 o1 w20
+i str 48 v64 o1
+i gtr 25 v72 p88 g50
+c A Cm | Ab | Fm | G
+c B Ab | Bb | Cm | G
+h p1 pno X..X..X..X..X.X.
+b b1 bass 1..1..1..1..5.7.
+h t1 stab X............... | ........X..X....
+m v1 lead 5.5.5.4.5...3... | 3.3.3.2.3...1... | 4.4.4.3.4...6... | +7<-1-2-4-2---....
+m c1 lead 8---8-7-5---3--- | 9---9-8-7---5--- | 8---7-5-3-4-5--- | 7---5-4-2---....
+h s1 str x*
+h g1 gtr ..x.x...x.x.x...
+d d1 kk=X..x..X...x..... sn=....X.......X... hh=x.x.x.x.x.x.x.x.
+d d2 kk=X..x..X...x..x.. sn=....X.......X... hh=xxxxxxxxxxxxxxxx cl=....X.......X...
+s 4 A p1 t1 d1
+s 8 A p1 b1 v1 g1 d1
+s 8 B p1 b1 c1 s1 t1 d2 crash fill
+s 4 A p1 v1 t1 d1
+s 8 B p1 b1 c1 s1 t1 g1 d2 crash
+
+# Pop | Power Ballad | Wind Machine Warranty Expired
+@ 70 D kit=16
+i pno 0 v92
+i str 48 v76
+i g1 30 v78 p36 g95
+i ld 30 v82 o1 w30 p80
+i bass 34 v104
+i vox 53 v96 o1 w25
+c A D | A/C# | Bm | G
+c B G | A | F#m7 | Bm
+h p1 pno x...x.x.x...x.x.
+h s1 str x*
+h r1 g1 X-------x---x---
+b b1 bass 1-----1-5---1---
+m v1 vox ..3.3.4.5---3--- | ..5.4.3.2---.... | ..3.3.4.5---8--- | 7-6-5-4-5-------
+m c1 vox 8---7-6-5---6--- | 7---6-5-9------- | a---9-8-7---5--- | 8---7---6-------
+m l1 ld ~5---6-7-~8------- | ~9---8-7-~5------- | ~8---7-6-~7---5--- | ~6-------~5-------
+d d1 kk=x.......x....... sn=....x.......x... hh=x.x.x.x.x.x.x.x.
+d d2 kk=X.....x.X....... sn=....X.......X... oh=x...x...x...x... cr=X...............
+s 4 A p1
+s 4 A p1 v1 s1
+s 4 B p1 b1 s1 r1 c1 d2 crash fill
+s 4 A p1 b1 v1 d1
+s 8 B p1 b1 s1 r1 c1 l1 d2 crash fill
+
+# Pop | Electropop | Robot Of The Year Runner Up
+@ 126 F#m kit=24
+i bass 38 v114 g55 duck
+i arp 81 v64 g45 e3
+i lead 80 v84 o1
+i vox 54 v88 o1 g70
+i pad 90 v66 duck
+c A F#m | D | A | E
+c B Bm | D | F#m | E
+b b1 bass 1.1.1.1.1.1.8.7.
+a a1 arp 1353135313531353
+m v1 vox 5.5.4.3.5...3... | 3.3.4.5.6---.... | 7.7.5.4.5...4... | 4.4.3.2.4---....
+m l1 lead 8---7-5-8---9--- | 8---6-5-6------- | a---9-8-7---5--- | 9---7---4-------
+h p1 pad x*
+d d1 kk=X...X...X...X... cl=....X.......X...
+d d2 kk=X...X...X...X... cl=....X.......X... oh=..x...x...x...x. hh=xxxxxxxxxxxxxxxx
+s 4 A b1 d1
+s 8 A b1 v1 d1
+s 4 B a1 p1 v1 roll
+s 8 A b1 a1 p1 l1 d2 crash
+s 4 B a1 v1 d1
+s 12 A b1 a1 p1 l1 v1 d2 crash
+
+# Pop | Indie Pop | Cardigan With Elbow Patches
+@ 132 G kit=0
+i g1 27 v84 p36 g60
+i g2 25 v80 p92 g50
+i bass 33 v108
+i glo 9 v84 o1
+i vox 53 v80 o1
+c A G | Em | C | D
+c B C | D | G | Em
+a a1 g1 1.3.5.3.8.5.3.5.
+h g2 g2 x.xxx.xxx.xxx.xx
+b b1 bass 1.1.1.1.1.1.5.3.
+m x1 glo 5.5.6.5.8---5--- | 3.3.5.3.6---5--- | 6.6.8.6.a---8--- | 9---7---5-------
+m v1 vox 3---3-2-1---.... | 5---5-4-3---.... | 3---3-4-5-6-5--- | 4-3-2-------....
+d d1 kk=x...x...x...x... tb=....x.......x...
+d d2 kk=x...x...x...x... sn=....x.......x... hh=x.x.x.x.x.x.x.x. cl=....x.......x... tb=xxxxxxxxxxxxxxxx
+s 4 A a1
+s 8 A a1 b1 x1 d1
+s 8 A a1 g2 b1 v1 d2 crash
+s 8 B a1 g2 b1 x1 d2 crash fill
+s 8 A a1 g2 b1 v1 x1 d2 crash
+
+# Pop | Latin Pop | Hips Under Review
+@ 100 Am kit=24
+i gtr 24 v92 o1 g60
+i pno 0 v84 g50
+i bass 38 v112
+i tpt 56 v82 o1 g70
+i vox 85 v84 o1
+c A Am | F | C | G
+c B Dm | Am | E7 | Am
+a g1 gtr 1.3.5.3.8.5.3.5.
+h p1 pno x..x..x...x.x...
+b b1 bass 1..1..1.1..1..5.
+m v1 vox 5.5.5.4.3.4.5... | 6.6.5.3.1.3.5... | 5.5.5.7.8.7.5... | 4.4.3.2.4-------
+m t1 tpt 8-8.7-5-4------- | 5-5.4-3-1------- | +7<-+7<.2-4-5---4--- | 3---1-----------
+d d1 kk=X...X...X...X... rm=...x..x....x..x. sh=xoxoxoxoxoxoxoxo
+d d2 kk=X...X...X...X... sn=...X..X....X..X. hh=x.x.x.x.x.x.x.x. ti=x..x..xx.x..x... co=x..xx.x.x..xx.x.
+s 4 A g1
+s 8 A g1 b1 v1 d1
+s 8 B g1 b1 p1 t1 d2 crash
+s 4 A g1 v1 d1
+s 8 B g1 b1 p1 t1 v1 d2 crash
+
+# Pop | Schlager | Two Beers One Heartbreak
+@ 128 Bb kit=0
+i acc 21 v84 g60
+i bass 38 v110 g60
+i str 48 v72 o1
+i tpt 56 v84 o1
+i gtr 25 v72 p88 g40
+c A Bb | Gm | Eb | F
+c B Eb | F | Bb | Gm
+b b1 bass 1...5...1...5...
+h a1 acc ..x...x...x...x.
+h g1 gtr ....x.......x...
+m t1 tpt 5-5-6-5-3---1--- | 3-3-5-3-1------- | 4-4-5-6-8---6--- | 5---4---2-------
+m s1 str 8---9---a---8--- | 9---8---7---5--- | 8---7---6---5--- | 8---7---6-------
+d d1 kk=x...x...x...x... hh=..x...x...x...x.
+d d2 kk=X...X...X...X... sn=....X.......X... oh=..x...x...x...x. tb=..x...x...x...x.
+s 4 A a1 b1 d1
+s 8 A a1 b1 t1 d1
+s 8 B a1 b1 g1 s1 d2 crash fill
+s 8 A a1 b1 g1 t1 d2 crash
+s 8 B a1 b1 g1 s1 t1 d2 crash +1
+
+# Pop | Chanson | Ashtray On The Accordion
+@ 100 Ahm bar=12 kit=40 noend
+i acc 21 v96 o1 w15
+i gtr 24 v78 g60
+i bass 32 v104 g70
+i vln 40 v74 o1 w25
+i pno 0 v66 p44
+c A Am | Dm | E7 | Am
+c B F | C | E7 | Am
+b b1 bass 1...........
+h g1 gtr ....x...x...
+m a1 acc 5---4-3-4-5- | 6---5---4--- | 4---3-2-7<-2- | 1-----------
+m a2 acc 8-7-8-6-5--- | 5-4-5-3-1--- | 2-3-4-5-7--- | 8---5---1---
+m v1 vln 8-----5----- | 6-----4----- | 5-----2----- | 3-----------
+h p1 pno x...........
+d d1 kk=x........... rm=....o...o...
+s 8 A g1 b1 a1
+s 8 A g1 b1 a1 d1
+s 8 B g1 b1 a2 p1 d1
+s 8 A g1 b1 a1 v1 p1 d1
+s 8 B g1 b1 a2 v1 p1 d1
+
+# Pop | Show Tune | Jazz Hands Under Protest
+@ 144 Eb kit=32 sw8=18
+i pno 0 v88 g50
+i bass 32 v108 g70
+i brs 61 v90 g60
+i cla 71 v84 o1
+i str 48 v76 o1
+i xyl 13 v70 o1
+c A Eb6 | Cm7 | Fm7 | Bb7
+c B Ab6 | Adim7 | Eb/Bb | C7 | F7 | Bb7 | Eb6 | Bb7
+b b1 bass 1...5...1...5...
+h p1 pno ....x.......x...
+m c1 cla 5---5-6-8---6--- | 5---3---1------- | 2---2-4-6---5--- | 4---2---5-------
+h r1 brs X..X............ | ............X.X.
+m s1 str 8-------6------- | 8-------6------- | 5-------8------- | +8-------a------- | 9---8---6---+4--- | 5---4---2------- | 8-----------5--- | 7---------------
+d d1 kk=x.......x....... hp=....x.......x... rd=x...x.x.x...x.x.
+d d2 kk=X.......X....... sn=....X.......X.xx cr=X............... tb=xxxxxxxxxxxxxxxx
+s 4 A p1 b1 r1 d1
+s 8 A p1 b1 c1 d1
+s 8 B p1 b1 s1 d1
+s 8 A p1 b1 c1 r1 d2 crash
+s 8 B p1 b1 s1 r1 d2 crash
+s 8 A p1 b1 c1 r1 d2 crash +1
+
+# Pop | Christmas | Mall Santa Unionizes
+@ 124 C kit=0 sw8=20
+i bell 14 v76 o1
+i pno 0 v82 g60
+i bass 32 v106
+i str 48 v72 o1
+i cho 52 v70
+i glo 9 v84 o1
+c A C | Am7 | Dm7 | G7
+c B F | Fm6 | C/G | A7
+h p1 pno x...x.x.x...x.x.
+b b1 bass 1...5...6...5...
+m g1 glo 5.5.6.5.8---5--- | 3.3.5.3.6---5--- | 4.4.5.4.6-5-4--- | 2---5---4---2---
+m s1 str 8-------a------- | 8---=6---5------- | 8---7---5---3--- | +8-------a-------
+h c1 cho x*
+m b0 bell 1.......5....... | ................
+d d1 kk=x.......x....... jb=x.x.x.x.x.x.x.x.
+d d2 kk=x.......x....... sn=....x.......x... jb=xxxxxxxxxxxxxxxx rd=x...x.x.x...x.x.
+s 4 A g1 d1
+s 8 A p1 b1 g1 d1
+s 8 B p1 b1 s1 c1 d2 crash
+s 8 A p1 b1 g1 b0 d2
+s 8 A p1 b1 g1 c1 b0 d2 crash +1
+
+# Pop | Girl Group | Four Beehives One Mirror
+@ 126 E kit=8
+i pno 0 v84 g60
+i bass 33 v110
+i gtr 27 v72 p90 g40
+i vox 53 v90 o1 w15
+i coo 54 v72 g60
+i sax 67 v80
+i str 48 v62 o1
+c A E | C#m | A | B
+c B A | B | E | C#m
+h p1 pno x...x...x...x...
+b b1 bass 1..11..11..15.6.
+h g1 gtr ....x.......x...
+m v1 vox 5---5-6-5-3-1--- | 3---3-5-3---.... | 4---4-6-5-4-2--- | 2-3-4---5-------
+m o1 coo ....5.5.....5.5. | ....5.5.....5.5. | ....4.4.....4.4. | ....2.2.....2.2.
+m x1 sax 8-------9---8--- | 7-------5------- | 8---7---5---3--- | 5-------3-------
+h s1 str x*
+d d1 kk=X..X..X......... sn=............X...
+d d2 kk=X..X..X......... sn=....X.......X... tb=....x.......x... cs=x.x.x.x.x.x.x.x.
+s 4 A d1 b1
+s 8 A p1 b1 v1 d1
+s 8 A p1 b1 g1 v1 o1 d2 crash
+s 8 B p1 b1 g1 x1 s1 d2 crash fill
+s 8 A p1 b1 g1 v1 o1 s1 d2 crash

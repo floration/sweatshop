@@ -21,8 +21,18 @@ d NAME kk=x... sn=....x   drums: x normal, X strong, o soft, , barely, 2 to 8 a 
 + hh=x.x.                 more drums for the pattern above
   - holds a note, * holds it to the end of the bar, . is silence
   before a note: ^ strong, _ soft, > an octave up, < down, + half a tone up, = down, ~ slide there from the last note
+  7<- and 7<. are the same as <7- and <7.   (but 7<2 is a normal 7 and a low 2)
 
 s 8 CHORDS pattern pattern ... fill crash roll stop rise fade +2
                           a part of the song: how many bars, which chords, who plays. +2 is two half tones higher
+
+THE OTHER ELEVEN
+
+A genre needs one song here and one line in music\styles\<folder>.txt:
+Genre | slowest-fastest | families of chords | - or pure | eleven titles with " / " between them
+The families are in FAMILY in src\compose.h. pure means that the band stays as it is and nobody joins in.
+The build then composes a song for every title: the sound, drums and form come from the song here, the chords from the
+family, and the tune is new. The same title always gives the same song, so a song you don't like gets a new one with
+a new title. Afterwards build once with the word music, which also measures how loud the new ones are.
 
 Everything here was written for this program. No song is taken from anybody.

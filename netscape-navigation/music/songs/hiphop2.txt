@@ -1,0 +1,117 @@
+# Hip Hop | Old School Hip Hop | Cardboard On The Sidewalk
+@ 104 Dm kit=25
+i bass 36 v114 g70
+i gtr 28 v80 p90 g35
+i hit 55 v88 g50
+i ep 5 v70 g40
+i scr 121 v64 g40
+c A Dm7 | Dm7 | G7 | Dm7
+b b1 bass 1..1..1.8.7.5.7.
+h g1 gtr ..x.x.x...x.x.x.
+h h1 hit X............... | ................
+h e1 ep ....x.......x...
+m s1 scr ..5.5...5.555... | ................
+d d1 kk=X.....X.X....... cl=....X.......X... hh=x.x.x.x.x.x.x.x.
+d d2 kk=X..X..X.X..X.... cl=....X.......X... hh=xxxxxxxxxxxxxxxx cb=x..x..x...x.x...
+s 4 A d1 h1
+s 8 A b1 d1 h1
+s 8 A b1 g1 d2 crash
+s 4 A s1 d1
+s 8 A b1 g1 e1 s1 h1 d2 crash
+
+# Hip Hop | Jazz Rap | Liner Notes For A Cough
+@ 92 Gm kit=8 sw=32
+i bass 32 v118 g90
+i ep 4 v80
+i sax 66 v88 w20
+i vib 11 v66 o1 e3
+c A Gm9 | C13 | Fmaj9 | D7#9
+b b1 bass 1...3...5...6.7.
+h e1 ep x..o....x...o...
+m s1 sax ....5.7.8---7-5- | 5---4-3-........ | ....5.4.3---5--- | +7<---............
+m v1 vib 8.......7....... | ................
+d d1 kk=X..x..x...x..... sn=....X.......X... rd=x...x.x.x...x.x.
+d d2 kk=X..x..x...x..x.. sn=....X..o....X..o rd=x...x.x.x...x.x. hp=....x.......x...
+s 2 A b1
+s 8 A b1 e1 d1
+s 8 A b1 e1 s1 d2 crash
+s 4 A b1 v1 d1
+s 8 A b1 e1 s1 v1 d2 crash
+
+# Hip Hop | Horrorcore | Clown Outside The Copy Room
+@ 84 Ehm kit=8
+i pno 0 v88 o-1
+i str 44 v66
+i sub 39 v118
+i bel 14 v72 o1
+i org 19 v62
+c A Em | Em | C | B
+m p1 pno 1.3.5.3.1.3.6.5. | 1.3.5.3.8.7.5.3.
+h s1 str x*
+b b1 sub 1-----1-~5---1---
+m b0 bel 5.......4....... | 3.......2.......
+h o1 org x*
+d d1 kk=X..x......x..... sn=....X.......X... hh=x.x.x.x.x.x.x.x.
+d d2 kk=X..x..x...x..x.. sn=....X.......X..o hh=xxxxxxxxxxxxxxxx cl=....X.......X...
+s 4 A p1
+s 8 A p1 b1 d1 crash
+s 8 A p1 b1 s1 b0 d2 crash
+s 4 A o1 b0
+s 4 A p1 b1 s1 o1 d2 crash
+
+# Hip Hop | Plugg | Password Is My Zodiac Sign
+@ 146 F kit=25
+i bell 98 v84 o1 e3
+i pad 94 v72
+i sub 39 v118
+i flt 79 v72 o1 e3
+c A Bbmaj7 | Am7 | Gm7 | C7sus4
+m b0 bell 5..3..5.8...7... | 5..3..5.7...5... | 4..2..4.6...5... | 4..2..5.........
+h p1 pad x*
+b b1 sub 1-----..1.1-~8---
+m f1 flt 8-------7---5--- | ................
+d d1 kk=X.....X...X..... sn=........X....... hh=x.x.x.x.x.x.x.x.
+d d2 kk=X..X..X...X..X.. sn=........X....... hh=x.x.x3x.x.x.x6x. cl=........X....... cv=...x..x....x....
+s 4 A b0 p1
+s 8 A b0 p1 b1 d1 crash
+s 8 A b0 b1 f1 d2 crash
+s 4 A p1 f1
+s 12 A b0 p1 b1 f1 d2 crash
+
+# Hip Hop | Detroit Trap | Heated Seats No Heater
+@ 100 Bbm kit=25
+i pno 0 v96 o-1 g50
+i sub 39 v122 g60
+i brs 61 v72 g50
+i bell 14 v64 o1
+c A Bbm | Bbm | Gb | F
+m p1 pno 1.1.5.1.1.4.3.1. | 1.1.5.1.6.5.4.3.
+b b1 sub 1..1.1..1.1..1.8
+h r1 brs X.......X.......
+m b0 bell 5...4...3...1...
+d d1 kk=X..X.X..X.X..X.. cl=....X.......X... hh=x.x.x.x.x.x.x.x.
+d d2 kk=X..X.X..X.X..X.X cl=....X.......X..X hh=xxxxxxxxxxxxxxx3 sn=....X.......X...
+s 4 A p1
+s 8 A p1 b1 d1 crash
+s 8 A p1 b1 b0 d2 crash
+s 4 A p1 r1
+s 8 A p1 b1 r1 b0 d2 crash
+
+# Hip Hop | Jerk | Skinny Jeans Loading Error
+@ 98 Cm kit=25
+i lead 80 v86 g40 o1
+i sub 39 v122
+i vox 54 v80 g40 o1
+i bell 10 v64 o1
+c A Cm | Cm | Ab | Bb
+m l1 lead 1.1.3.1.5.5.4.3. | 1.1.3.1.7<.1.....
+b b1 sub 1..1..1...1.1...
+m v1 vox ....8.......8... | ....8...8.8.8...
+a b0 bell 1.3.5.3.8.5.3.5.
+d d1 kk=X..X..X...X.X... cl=....X.......X... hh=x...x...x...x...
+d d2 kk=X..X..X...X.X... cl=....X..x....X... sn=.......x.x.....x hh=x.x.x.x.x.x.x.x.
+s 4 A l1 v1
+s 8 A l1 b1 d1 crash
+s 8 A l1 b1 v1 d2 crash
+s 4 A b0 v1
+s 8 A l1 b1 v1 b0 d2 crash

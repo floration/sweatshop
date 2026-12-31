@@ -66,6 +66,14 @@ static std::vector<u8> unpack(const u8* s, size_t n) {
     if (o.size() != want) o.clear();
     return o;
 }
+// a resource of several pieces: how many, how long each is, and the pieces. Only the wanted one is unpacked
+static std::vector<u8> packedPiece(LPCWSTR name, LPCWSTR type, u32 which) {
+    HRSRC r = FindResourceW(0, name, type); if (!r) return {};
+    const u8* s = (const u8*)LockResource(LoadResource(0, r)); const size_t n = SizeofResource(0, r); auto at = [&](size_t p) { u32 v = 0; if (p + 4 <= n) memcpy(&v, s + p, 4); return v; };
+    const u32 count = at(0); if (which >= count || 4 + 4 * (size_t)count > n) return {};
+    size_t p = 4 + 4 * (size_t)count; for (u32 i = 0; i < which; i++) p += at(4 + 4 * (size_t)i);
+    const size_t len = at(4 + 4 * (size_t)which); return p + len > n ? std::vector<u8>() : unpack(s + p, len);
+}
 static std::vector<u8> packed(LPCWSTR name, LPCWSTR type) {
     HRSRC r = FindResourceW(0, name, type); if (!r) return {};
     return unpack((const u8*)LockResource(LoadResource(0, r)), SizeofResource(0, r));

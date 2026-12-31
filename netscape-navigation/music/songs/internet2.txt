@@ -1,0 +1,203 @@
+# Internet | Vaportrap | Fountain Drink At The Edge Of Time
+@ 134 C#m kit=25
+i ep 5 v84 e6
+i pad 91 v72
+i sub 39 v118
+i bell 98 v72 o1 e3
+c A Amaj7 | G#m7 | F#m9 | C#m9
+h e1 ep x.....x.........
+h p1 pad x*
+b b1 sub 1-----..~8-..1---
+m b0 bell 8...7...5...3... | 5.......7....... | 6...5...3...2... | 1...............
+d d1 kk=X.....x...x..... sn=........X....... hh=x.x.x.x.x.x.x.x.
+d d2 kk=X..x..x...x..x.. sn=........X....... hh=x.x3x.x.x.x6x.x. cl=........X.......
+s 4 A p1 e1
+s 8 A p1 e1 b1 d1 crash
+s 8 A p1 b1 b0 d2 crash
+s 4 A e1 b0
+s 12 A p1 e1 b1 b0 d2 crash
+
+# Internet | Frutiger Aero | Water Droplet On A Blue Button
+@ 112 D kit=24
+i mar 12 v84 o1 g70
+i pad 88 v72 duck
+i bell 98 v66 o1 e3
+i bass 38 v100
+i flt 75 v80 o1
+c A Dmaj9 | A | Bm7 | Gmaj7
+m m1 mar 5.8.a.8.5.8.a.8. | 5.7.9.7.5.7.9.7. | 6.8.a.8.6.8.a.8. | 4.6.8.6.4.6.8.6.
+h p1 pad x*
+b b1 bass 1--.1--.1---5---
+m f1 flt 8---7-5-6---5--- | 7---5-4-5------- | 8---9-a-9---8--- | 6---5---3-------
+h b0 bell x............... | ................
+d d1 kk=x...x...x...x... sh=o.x.o.x.o.x.o.x.
+d d2 kk=x...x...x...x... cl=....x.......x... hh=x.xxx.xxx.xxx.xx tr=x...............
+s 4 A m1 p1
+s 8 A m1 p1 b1 d1
+s 8 A m1 p1 b1 f1 b0 d2 crash
+s 4 A p1 f1
+s 8 A m1 p1 b1 f1 b0 d2 crash
+
+# Internet | Downtempo | The Beanbag Chair Has Opinions
+@ 90 Am kit=8 sw=12
+i ep 4 v84
+i bass 35 v112
+i pad 89 v64
+i flt 73 v78 o1 e3
+i sit 104 v66 o1
+c A Am9 | Fmaj9 | Dm9 | E7#9
+h e1 ep x.....x...o.....
+b b1 bass 1..1....5.7.8...
+h p1 pad x*
+m f1 flt 5-----4-3---1--- | 3-------5------- | 4-----5-7---5--- | +7<---2---........
+m s1 sit 1.3.5---....4.3. | ................
+d d1 kk=X.....x...x..... sn=....x.......x... hh=x.x.x.x.x.x.x.x.
+d d2 kk=X.....x...x..x.. sn=....X..o....X..o hh=xoxoxoxoxoxoxoxo co=x..x..x..x..x...
+s 4 A e1 p1
+s 8 A e1 b1 d1 p1
+s 8 A e1 b1 f1 d2 crash
+s 4 A p1 s1 d1
+s 6 A e1 b1 p1 f1 s1 d2 fade
+
+# Internet | New Age | Crystal Shop Closing Sale
+@ 68 G noend
+i pno 0 v84 e3
+i pad 89 v74
+i flt 75 v84 o1 e6
+i hrp 46 v72
+i bird 123 v26
+c A Gmaj9 | Em9 | Cmaj9 | Dsus4
+h p1 pad x*
+a h1 hrp 1.3.5.3.8.5.3.5.
+m n1 pno 5-------3---2--- | 3---------------  | 5-------6---5--- | 2---------------
+m f1 flt 8---7---5------- | ....3---5------- | 6---5---3------- | 2---------------
+h b1 bird x............... | ................
+s 4 A p1 b1
+s 8 A p1 n1 h1
+s 8 A p1 f1 h1 b1
+s 4 A p1 n1 f1 h1 fade
+
+# Internet | Drone | Transformer Hum In E
+@ 56 Ephr noend
+i a1 95 v80
+i a2 97 v66
+i cho 91 v56
+i low 43 v84
+i gob 101 v44
+c A E5 | E5 | Em | Em | F | F | E5 | E5
+b l1 low 1*
+h p1 a1 x*
+h p2 a2 ........x-------
+h c1 cho x*
+h g1 gob x*
+s 4 A l1 p1
+s 8 A l1 p1 p2
+s 4 A l1 p1 g1 c1
+s 4 A l1 p1 p2 c1 fade
+
+# Internet | Darkwave | Velvet Curtain In The Laundromat
+@ 122 Em kit=16
+i bass 38 v112 g60
+i syn 81 v68 o1 e3 g70
+i pad 50 v68
+i gtr 27 v72 p90 e3
+i vox 85 v70 o-1 w20
+c A Em | C | Am | B
+b b1 bass 1.1.1.1.1.1.1.7.
+m y1 syn 8---7---5---4--- | 3---5---8------- | 6---5---3---1--- | +7---5---4-------
+h p1 pad x*
+a g1 gtr 1.5.8.5.3.5.8.5.
+m v1 vox 5---5-4-3---.... | 3---3-2-1---.... | 4---4-3-1---.... | 2---+7<---........
+d d1 kk=x...x...x...x... sn=....X.......X...
+d d2 kk=x..x..x.x...x... sn=....X.......X... hh=xxxxxxxxxxxxxxxx cl=....X.......X...
+s 4 A b1 d1
+s 8 A b1 g1 v1 d1
+s 8 A b1 p1 y1 d2 crash
+s 4 A p1 g1
+s 12 A b1 p1 g1 y1 v1 d2 crash
+
+# Internet | Boss Battle | The Janitor Has Three Phases
+@ 168 Dhm kit=48
+i str 48 v90 g60
+i brs 61 v96 g70
+i cho 52 v80
+i bass 43 v114 g60
+i gtr 30 v80 g60 p90
+i tim 47 v104 o-1
+c A Dm | Dm | Bb | A
+c B Gm | Dm | Eb | A
+m s1 str 1.1.3.1.5.4.3.1. | 1.1.3.1.8.7.5.4. | 6.6.5.6.8.6.5.4. | 7.7.5.7.9.7.5.2.
+m r1 brs 5-----4-3---1--- | 5-----7-8------- | 6-----5-4---3--- | 5-------7-------
+h c1 cho x*
+b b1 bass 1.1.1.1.1.1.1.1.
+h g1 gtr X..X..X.X..X..X.
+b t1 tim 1.....1.1.1.....
+d d1 kk=X...X...X...X... sn=....x.xx....x.xx
+d d2 kk=X.X.X.X.X.X.X.X. sn=....X.......X... cr=X............... rd=x.x.x.x.x.x.x.x.
+s 4 A s1 t1
+s 8 A s1 b1 g1 d1 crash
+s 8 A s1 b1 g1 r1 t1 d2 crash fill
+s 8 B c1 r1 b1 t1 d1
+s 12 A s1 b1 g1 r1 c1 t1 d2 crash
+
+# Internet | Town Theme | The Inn Costs Eight Gold
+@ 100 F kit=0
+i flt 73 v88 o1
+i gtr 24 v84 g80
+i bass 32 v98
+i acc 21 v66
+i glo 9 v60 o1
+c A F | Bb | C | F
+c B Dm | Am | Bb | C
+m f1 flt 5---6-5-3---1--- | 4---5-4-2------- | 2---3-4-5---7--- | 8-------5-------
+m f2 flt 8---7-6-5---3--- | 5---4-3-1------- | 4---5-6-8---6--- | 5---4---2-------
+a g1 gtr 1.3.5.3.1.3.5.3.
+b b1 bass 1-------5-------
+h a1 acc x*
+m x1 glo 5.......8....... | ................
+d d1 kk=x.......x....... rm=....x.......x... sh=x.x.x.x.x.x.x.x.
+s 4 A g1
+s 8 A g1 b1 f1 d1
+s 8 B g1 b1 f2 a1 x1 d1
+s 8 A g1 b1 f1 a1 x1 d1
+
+# Internet | Elevator Music | Fourth Floor Ladies Hats
+@ 116 F kit=40 sw8=15
+i vib 11 v84 o1
+i gtr 26 v74 g60 p84
+i bass 32 v104
+i str 49 v60 o1
+i flt 73 v84 o1
+c A Fmaj7 | Dm7 | Gm7 | C7
+c B Bbmaj7 | Bdim7 | Am7 | D7
+h g1 gtr x.....x.....x...
+b b1 bass 1-------5-----5-
+m f1 flt 5---6---8---6--- | 5---3---1------- | 2---4---6---5--- | 4---3---2-------
+m v1 vib 8-------a------- | 8-------6------- | 5---4---3---5--- | +4-------2-------
+h s1 str x*
+d d1 kk=x.......x....... rm=....x.......x... sh=x.o.x.o.x.o.x.o.
+s 4 A g1 b1 d1
+s 8 A g1 b1 f1 d1
+s 8 B g1 b1 v1 s1 d1
+s 8 A g1 b1 f1 v1 s1 d1
+
+# Internet | Keygen Music | Serial Number Generated Successfully
+@ 140 Am kit=25
+i sq1 80 v86 o1 g60 e3
+i sq2 80 v60 o1 g35
+i bass 38 v112 g55
+i pad 90 v56 duck
+c A Am | F | C | G
+c B Dm | F | Am | E
+m l1 sq1 5.5.8.7.5.4.3.5. | 6.6.8.6.5.3.1.3. | 5.5.8.a.9.8.7.5. | 9...8.7.5.4.5...
+m l2 sq1 8-7.8.a.9-8.6.5. | 6-5.6.8.a-8.6.4. | 5-4.5.8.7-5.4.3. | +7...8.9.+7.5.....
+a a1 sq2 1231231231231231
+b b1 bass 1.18.11.1.18.51.
+h p1 pad x*
+d d1 kk=X...X...X...X... hh=..x...x...x...x.
+d d2 kk=X...X...X..X.X.. sn=....X.......X... hh=x.xxx.xxx.xxx.xx oh=..x...x...x...x.
+s 4 A a1 d1
+s 8 A a1 b1 l1 d1 crash
+s 8 B a1 b1 l2 p1 d2 crash fill
+s 8 A a1 b1 l1 p1 d2 crash
+s 8 B a1 b1 l2 p1 d2 crash

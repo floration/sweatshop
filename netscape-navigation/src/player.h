@@ -1,4 +1,5 @@
-// player.h - the Music folder and the Music Player. All songs are .mid files packed into the program (music\ in the source), played by synth.h
+// player.h - the Music folder and the Music Player. All songs are .mid files packed into the program (music\ in the source), one packet for
+// every genre, played by synth.h. A packet is opened when one of its songs is played
 #pragma once
 #include "musiclib.h"
 
@@ -6,20 +7,36 @@
 #ifdef _MSC_VER
 #pragma optimize("s", on)   // small instead of fast: nothing in here has to hurry
 #endif
-struct Track { str folder, file, title, by; double len = 0, level = 0; bool demo = false; std::vector<u8> mid; };
+struct Track { str folder, genre, file, title; double len = 0, level = 0; bool demo = false; int piece = 0, kb = 0; std::vector<u8> mid; };   // piece: where it is packed (musiclib.h). mid: only when it is somebody's own file
 static str clockText(double s) { const int v = (int)std::max(0.0, s); char b[24]; snprintf(b, sizeof b, "%02d:%02d", v / 60, v % 60); return b; }
 struct Jukebox {
     enum { CONTINUE, SHUFFLE, PROGRAM, REPEAT, MODES_ };
-    std::vector<Track> lib; std::vector<str> discs;         // the last disc is everything
-    std::vector<int> list, prog; int disc = 0, cur = -1, mode = CONTINUE; bool left = false;   // list: the tracks of this disc. cur: a place in lib
+    struct Genre { str folder, name; int n = 0; };
+    std::vector<Track> lib; std::vector<Genre> genres; std::vector<str> discs;   // genres from A to Z. The first disc is everything
+    std::vector<int> list, prog; int disc = 0, genre = -1, cur = -1, mode = CONTINUE; bool left = false;   // list: the tracks of this genre, or of the whole disc (-1), from genre to genre. cur: a place in lib
+    int opened = -1; std::vector<MusicFile> piece;          // the genre that was unpacked last
     const Song* song = nullptr; std::deque<std::unique_ptr<Song>> kept; std::unique_ptr<GmSet> set; Rng dice{ 1997 };
     void open() {
         if (!lib.empty()) return;
-        dice = Rng(DR.next()); const std::vector<u8> d = packed(L"MUSIC", L"ZTEXT");
-        MusicPack().each(d, [&](MusicFile& f) { lib.push_back({ f.folder, f.file, f.title, f.by, f.len, f.level, f.demo, f.mid.bytes() }); });
-        mine(); std::map<str, int> had; for (auto& t : lib) if (!had[t.folder]++) discs.push_back(t.folder);
-        std::stable_partition(discs.begin(), discs.end(), [](const str& s) { return s == "Classical"; }); discs.push_back("Everything"); insert(0);
+        dice = Rng(DR.next()); const std::vector<u8> d = packedPiece(L"MUSIC", L"ZTEXT", 0); str f[10]; int k = 0;
+        for (u8 c : d) {
+            if (c != '\t' && c != '\n') { f[k] += (char)c; continue; }
+            if (c == '\t' && k < 9) { k++; continue; }
+            Track t; t.piece = atoi(f[0].c_str()); t.folder = f[1]; t.genre = f[2]; t.file = f[3]; t.len = atoi(f[6].c_str()) / 1000.0; t.level = atof(f[7].c_str()); t.demo = f[8] == "1"; t.kb = atoi(f[9].c_str()); t.title = t.demo ? f[4] : f[5] + " - " + f[4]; lib.push_back(std::move(t)); for (auto& q : f) q.clear(); k = 0;
+        }
+        mine(); std::stable_sort(lib.begin(), lib.end(), [](const Track& a, const Track& b) { return a.genre != b.genre ? a.genre < b.genre : a.title < b.title; });
+        for (auto& t : lib) { if (genres.empty() || genres.back().name != t.genre) genres.push_back({ t.folder, t.genre, 0 }); genres.back().n++; if (std::find(discs.begin(), discs.end(), t.folder) == discs.end()) discs.push_back(t.folder); }
+        std::sort(discs.begin(), discs.end()); discs.insert(discs.begin(), "Everything"); insert(0);
     }
+    std::vector<u8> midi(int k) {                            // the .mid file of a song
+        const Track& t = lib[k]; if (!t.mid.empty()) return t.mid;
+        if (opened != t.piece) { opened = t.piece; piece = MusicPack().unpack(packedPiece(L"MUSIC", L"ZTEXT", (u32)t.piece)); }
+        for (auto& f : piece) if (f.file == t.file) { MidiOut m = f.mid; return m.bytes(); }
+        return {};
+    }
+    Song read(int k) { const std::vector<u8> d = midi(k); return readMidi(d.data(), d.size()); }
+    std::vector<int> of(int d, int g) const { std::vector<int> v; for (int k = 0; k < (int)lib.size(); k++) if (g >= 0 ? lib[k].genre == genres[g].name : !d || lib[k].folder == discs[d]) v.push_back(k); return v; }   // the songs of a genre, or of a disc
+    std::vector<int> kinds(int d) const { std::vector<int> v; for (int k = 0; k < (int)genres.size(); k++) if (!d || genres[k].folder == discs[d]) v.push_back(k); return v; }   // the genres on a disc
     // .mid files that somebody has put into music\ next to the program
     void mine() {
         if (g_test) return;
@@ -28,11 +45,13 @@ struct Jukebox {
             FILE* f = _wfopen((dir + q.cFileName).c_str(), L"rb"); if (!f) continue;
             Track t; t.mid.resize(std::min<size_t>(q.nFileSizeLow, 8 << 20)); t.mid.resize(fread(t.mid.data(), 1, t.mid.size(), f)); fclose(f); const Song s = readMidi(t.mid.data(), t.mid.size()); if (!s.ok) continue;
             for (const wchar_t* c = q.cFileName; *c; c++) t.file += *c < 127 ? (char)*c : '_';
-            t.folder = "My Own"; t.by = s.author.empty() ? "You" : s.author; t.title = s.title.empty() ? t.file.substr(0, t.file.size() - 4) : s.title; t.len = s.len; lib.push_back(std::move(t));
-        } while (lib.size() < 2000 && FindNextFileW(h, &q));
+            t.folder = t.genre = "My Own"; t.kb = (int)t.mid.size() / 1024 + 1; t.title = s.title.empty() ? t.file.substr(0, t.file.size() - 4) : s.title; t.len = s.len; lib.push_back(std::move(t));
+        } while (lib.size() < 6000 && FindNextFileW(h, &q));
         FindClose(h);
     }
-    void insert(int i) { disc = clampv(i, 0, (int)discs.size() - 1); list.clear(); prog.clear(); for (int k = 0; k < (int)lib.size(); k++) if (disc == (int)discs.size() - 1 || lib[k].folder == discs[disc]) list.push_back(k); }
+    void insert(int i, int g = -1) { disc = clampv(i, 0, (int)discs.size() - 1); genre = g; prog.clear(); list = of(disc, g); }
+    str called() const { return genre >= 0 ? genres[genre].name : all(disc); }
+    str all(int d) const { return d ? "All of " + discs[d] : "All genres"; }
     int place() const { for (size_t i = 0; i < list.size(); i++) if (list[i] == cur) return (int)i; return -1; }
     bool on() const { return song && g_box.play; }
     double pos() const { const double q = g_box.seek; return !song ? 0 : g_box.next.load() ? 0 : q >= 0 ? q : g_box.pos.load(); }
@@ -43,7 +62,7 @@ struct Jukebox {
     void play(int k) {
         if (k < 0 || k >= (int)lib.size()) return;
         if (!set) { set.reset(new GmSet); set->load(); g_box.set = set.get(); }
-        kept.emplace_back(new Song(readMidi(lib[k].mid.data(), lib[k].mid.size()))); if (kept.size() > 6) kept.pop_front();   // the sound thread has long left the old ones
+        kept.emplace_back(new Song(read(k))); if (kept.size() > 6) kept.pop_front();   // the sound thread has long left the old ones
         if (lib[k].level <= 0) lib[k].level = songLevel(*kept.back(), *set);   // one of your own: listen to it first
         kept.back()->gain = (float)lib[k].level; song = kept.back().get(); cur = k; g_box.seek = -1; g_box.next = song; g_box.play = true;
     }
@@ -66,7 +85,7 @@ struct Jukebox {
     void save(int k) {
         if (k < 0) return;
         const std::wstring d = g_dir + L"\\midi"; CreateDirectoryW(d.c_str(), 0);
-        if (writeFile(d + L"\\" + widen(lib[k].file), lib[k].mid)) toast("Saved as midi\\" + lib[k].file); else msg("Save", "The disk said no.", "floppy");
+        if (writeFile(d + L"\\" + widen(lib[k].file), midi(k))) toast("Saved as midi\\" + lib[k].file); else msg("Save", "The disk said no.", "floppy");
     }
 };
 static Jukebox JUKE;
@@ -121,7 +140,7 @@ static void sign(int k, int cx, int cy, int z, u32 col) {   // z: half of its he
 
 // ------------------------------------------------------------------ the player
 struct PlayerWin : Win {
-    enum { NOTHING, LIST_BY, LIST_TRACK, PAD };             // what lies on top of it
+    enum { NOTHING, LIST_DISC, LIST_GENRE, LIST_TRACK, PAD };   // what lies on top of it
     bool tiny = false, live = true; int over = NOTHING, sc = 0, padPage = 0; double seekAt = 0, drag = -1; Box home = {};
     PlayerWin() { title = "Music Player"; icon = "cdplayer"; barA = cdi::PURPLE; barB = 0x8468D8; size(); JUKE.open(); if (JUKE.cur < 0) JUKE.cur = JUKE.first(); }
     ~PlayerWin() { JUKE.stop(); }
@@ -144,7 +163,7 @@ struct PlayerWin : Win {
         if (s == S_EJECT) openMenu(b.x, b.y + b.h, discMenu());
     }
     std::vector<MenuItem> discMenu() { std::vector<MenuItem> m; for (int i = 0; i < (int)JUKE.discs.size(); i++) m.push_back({ JUKE.discs[i] + (i == JUKE.disc ? "  (in)" : ""), [i, this] { putIn(i); } }); return m; }
-    void putIn(int i) { const bool was = JUKE.on(); JUKE.insert(i); padPage = 0; const int k = JUKE.first(); if (was) JUKE.play(k); else JUKE.choose(k); }
+    void putIn(int i, int g = -1) { const bool was = JUKE.on(); JUKE.insert(i, g); padPage = 0; const int k = JUKE.first(); if (was) JUKE.play(k); else JUKE.choose(k); }
     void setMode(int m) { JUKE.mode = m; if (m == Jukebox::PROGRAM) { over = tiny ? NOTHING : PAD; padPage = 0; } }
     void menus(Box c) {
         gradB(c.x, c.y, c.w, 20, 0x2C2E2D, 0x545454); fillB(c.x, c.y + 19, c.w, 1, 0); static const char* const N[] = { "Disc", "View", "Options", "Help" }; int x = c.x + 4;
@@ -159,7 +178,7 @@ struct PlayerWin : Win {
         }
     }
     static void openMusicFolder();
-    static void about() { if (JUKE.cur < 0) return; const Track& t = JUKE.lib[JUKE.cur]; msg("Music Player", t.title + "\n" + t.by + "\n\n" + (t.folder == "My Own" ? "You brought this one yourself. It is not our fault." : t.demo ? "A demo song, written for this computer. It shows what " + t.by + " would sound like if nobody could afford a synthesizer." : "The composer has been dead for so long that this is free. Please do not thank them, they can not hear you either."), "music"); }
+    static void about() { if (JUKE.cur < 0) return; const Track& t = JUKE.lib[JUKE.cur]; msg("Music Player", t.title + "\n" + t.genre + "\n\n" + (t.folder == "My Own" ? "You brought this one yourself. It is not our fault." : t.demo ? "A demo song, written for this computer. It shows what " + t.genre + " would sound like if nobody could afford a synthesizer." : "The composer has been dead for so long that this is free. Please do not thank them, they can not hear you either."), "music"); }
     static void band() { msg("Music Player", !JUKE.set ? "Nobody yet. Press Play and they will come in." : JUKE.set->real ? "The 128 people who live on your sound card. They came with the computer. They are not paid.\n\nThe drummer is channel 10. Do not make eye contact." : "The usual band is not on this computer, so four waves and a box of noise are filling in. They are doing their best.", "music"); }
     void shape(bool t) { over = NOTHING; if (t == tiny) return; tiny = t; size(); fitWin(this); }
     void panel(int x, int y, int cols, int rows, u32 c) { fillB(x + 1, y + 1, cols * cdi::T - 2, rows * cdi::T - 2, c); }
@@ -182,26 +201,28 @@ struct PlayerWin : Win {
         const int cw = softW(13, code), room = b.w - (list ? 24 : 6); soft(13, b.x + 6, b.y + 2, softFit(13, s, room - cw - 16), 0xF0F0F0, false); soft(13, b.x + room - cw - 6, b.y + 2, code, 0xF0F0F0, false); if (!list) return;
         const Box d = { b.x + b.w - 21, b.y + 1, 20, 20 }; if (key98(d, cdi::S_DOWN, false, 0x080808, 5) || (hit(b) && IN_.press)) { over = list; sc = 1 << 28; IN_.press = false; home = b; }
     }
-    std::vector<int> firsts() const { std::vector<int> v; std::vector<str> had; for (int k : JUKE.list) if (std::find(had.begin(), had.end(), JUKE.lib[k].by) == had.end()) { had.push_back(JUKE.lib[k].by); v.push_back(k); } return v; }   // the first track of everybody
-    void pull(Box c) {                                       // the list that falls out of a field
-        const bool by = over == LIST_BY; const std::vector<int> v = by ? firsts() : JUKE.list; const int row = 18, n = (int)v.size(), down = c.y + c.h - home.y - home.h - 4, up = home.y - c.y - 24, need = n * row + 4; const bool above = need > down && up > down; const int hh = std::min(need, (above ? up : down) / row * row + 4); const Box b = { home.x, above ? home.y - hh : home.y + home.h, home.w, hh };
-        fillB(b.x, b.y, b.w, b.h, cdi::BLACK); lineB(b.x, b.y, b.w, b.h, 0xC0C0C0); const int most = std::max(0, need - hh); if (sc == 1 << 28) { sc = 0; for (int i = 0; i < n; i++) if (v[i] == JUKE.cur || (by && JUKE.lib[v[i]].by == JUKE.lib[JUKE.cur].by)) { sc = (i - 3) * row; break; } } sc -= IN_.wheel * row * 2;
+    void pull(Box c) {                                       // the list that falls out of a field. v: discs, genres (-1: all of them) or tracks, whichever it is
+        const int what = over; std::vector<int> v; if (what == LIST_TRACK) v = JUKE.list; else if (what == LIST_GENRE) { v = JUKE.kinds(JUKE.disc); v.insert(v.begin(), -1); } else for (int i = 0; i < (int)JUKE.discs.size(); i++) v.push_back(i);
+        const int now = what == LIST_TRACK ? JUKE.cur : what == LIST_GENRE ? JUKE.genre : JUKE.disc, row = 18, n = (int)v.size(), down = c.y + c.h - home.y - home.h - 4, up = home.y - c.y - 24, need = n * row + 4; const bool above = need > down && up > down; const int hh = std::min(need, (above ? up : down) / row * row + 4); const Box b = { home.x, above ? home.y - hh : home.y + home.h, home.w, hh };
+        fillB(b.x, b.y, b.w, b.h, cdi::BLACK); lineB(b.x, b.y, b.w, b.h, 0xC0C0C0); const int most = std::max(0, need - hh); if (sc == 1 << 28) { sc = 0; for (int i = 0; i < n; i++) if (v[i] == now) { sc = (i - 3) * row; break; } } sc -= IN_.wheel * row * 2;
         const Box bar = { b.x + b.w - 17, b.y + 1, 16, b.h - 2 }; if (most) { const int th = std::max(20, bar.h * hh / need), run = bar.h - th; if (hot(bar) && IN_.press) g_drag = &sc; if (g_drag == &sc) sc = (int)((long long)(IN_.my - bar.y - th / 2) * most / std::max(1, run)); } sc = clampv(sc, 0, most); sc = sc / row * row;
-        { ClipTo k({ b.x + 1, b.y + 2, b.w - (most ? 18 : 2), b.h - 4 }); for (int i = sc / row; i < n && i * row - sc < hh; i++) { const Box r = { b.x + 1, b.y + 2 + i * row - sc, b.w - 2, row }; const Track& t = JUKE.lib[v[i]]; const bool o = hot(r); if (o) fillB(r.x, r.y, r.w, r.h, cdi::BLUE); const str right = by ? "" : clockText(t.len); const int rw = softW(13, right); soft(13, r.x + 5, r.y, softFit(13, by ? t.by : (JUKE.disc == (int)JUKE.discs.size() - 1 || t.folder == "My Own" || t.demo ? t.by + " - " : "") + t.title, b.w - 40 - rw), o ? 0xFFFFFF : 0xD0D0D0, false); soft(13, b.x + b.w - 24 - rw, r.y, right, 0x909090, false);
-            if (o && IN_.press) { const int k2 = v[i]; over = NOTHING; if (JUKE.on()) JUKE.play(k2); else JUKE.choose(k2); return; } } }
+        { ClipTo k({ b.x + 1, b.y + 2, b.w - (most ? 18 : 2), b.h - 4 }); for (int i = sc / row; i < n && i * row - sc < hh; i++) { const Box r = { b.x + 1, b.y + 2 + i * row - sc, b.w - 2, row }; const bool o = hot(r); if (o) fillB(r.x, r.y, r.w, r.h, cdi::BLUE); str left, right;
+            if (what == LIST_TRACK) { const Track& t = JUKE.lib[v[i]]; left = JUKE.genre < 0 ? t.genre + ": " + t.title : t.title; right = clockText(t.len); } else if (what == LIST_GENRE) { left = v[i] < 0 ? JUKE.all(JUKE.disc) : JUKE.genres[v[i]].name; right = v[i] < 0 ? num((int)JUKE.of(JUKE.disc, -1).size()) : num(JUKE.genres[v[i]].n); } else { left = JUKE.discs[v[i]]; right = num((int)JUKE.kinds(v[i]).size()) + (JUKE.kinds(v[i]).size() == 1 ? " genre" : " genres"); }
+            const int rw = softW(13, right); soft(13, r.x + 5, r.y, softFit(13, left, b.w - 40 - rw), o ? 0xFFFFFF : v[i] == now ? 0x70E0D0 : 0xD0D0D0, false); soft(13, b.x + b.w - 24 - rw, r.y, right, 0x909090, false);
+            if (o && IN_.press) { const int k2 = v[i]; over = NOTHING; if (what == LIST_DISC) putIn(k2); else if (what == LIST_GENRE) putIn(JUKE.disc, k2); else if (JUKE.on()) JUKE.play(k2); else JUKE.choose(k2); return; } } }
         if (most) { fillB(bar.x, bar.y, bar.w, bar.h, 0x303030); const int th = std::max(20, bar.h * hh / need); cdi::metal({ bar.x, bar.y + (bar.h - th) * sc / most, bar.w, th }, g_drag == &sc); }
         if (IN_.press && !hot(b)) over = NOTHING;
     }
     // the tiles with the numbers. In PROGRAM they put a track on the list, otherwise they play it
     void pad(int x, int y) {
-        using namespace cdi; const int per = 38, n = (int)JUKE.list.size(), pages = std::max(1, (n + per - 1) / per); const bool prog = JUKE.mode == Jukebox::PROGRAM; padPage %= pages; tiles({ x, y, 10 * T, 4 * T }, x, y);
+        using namespace cdi; const int per = 38, n = (int)JUKE.list.size(), pages = std::max(1, (n + per - 1) / per); const bool prog = JUKE.mode == Jukebox::PROGRAM; if (IN_.wheel) padPage = clampv(padPage - (IN_.wheel > 0 ? 1 : -1), 0, pages - 1); padPage %= pages; tiles({ x, y, 10 * T, 4 * T }, x, y);
         for (int i = 0; i < 40; i++) {
             const Box b = { x + i % 10 * T, y + i / 10 * T, T, T }; const int k = padPage * per + i; const bool o = hot({ b.x + 1, b.y + 1, T - 2, T - 2 }), go = o && IN_.press;
             if (i == 39) { panel(b.x, b.y, 1, 1, o ? 0x3C48D8 : BLUE); softMid(13, { b.x, b.y - 1, T, T }, "EXIT"); if (go) over = NOTHING; continue; }
             if (i == 38) { if (pages > 1) { for (int d = 0; d < 3; d++) fillB(b.x + 11 + d * 7, b.y + 19, 3, 3, 0x080808); if (go) padPage++; } else if (prog && !JUKE.prog.empty()) { panel(b.x, b.y, 1, 1, OCHRE); softMid(11, { b.x, b.y, T, T }, "CLEAR"); if (go) JUKE.prog.clear(); } continue; }
             if (k >= n) { fillB(b.x + 19, b.y + 19, 3, 3, 0x080808); continue; }
-            const int t = JUKE.list[k]; const auto it = std::find(JUKE.prog.begin(), JUKE.prog.end(), t); const bool in = prog && it != JUKE.prog.end(); panel(b.x, b.y, 1, 1, in ? TEAL : t == JUKE.cur ? PURPLE : o ? 0x303030 : BLACK); softMid(17, { b.x, b.y - 1, T, T }, num(k + 1), 0xF0F0F0, in); if (in) soft(11, b.x + 3, b.y + 1, num(it - JUKE.prog.begin() + 1), 0xF0E060);
-            if (o) hint = JUKE.lib[t].title;
+            const int t = JUKE.list[k]; const auto it = std::find(JUKE.prog.begin(), JUKE.prog.end(), t); const bool in = prog && it != JUKE.prog.end(); panel(b.x, b.y, 1, 1, in ? TEAL : t == JUKE.cur ? PURPLE : o ? 0x303030 : BLACK); softMid(k < 999 ? 17 : 13, { b.x, b.y - 1, T, T }, num(k + 1), 0xF0F0F0, in); if (in) soft(11, b.x + 3, b.y + 1, num(it - JUKE.prog.begin() + 1), 0xF0E060);
+            if (o) hint = (JUKE.genre < 0 ? JUKE.lib[t].genre + ": " : "") + JUKE.lib[t].title;
             if (go && !prog) { over = NOTHING; JUKE.play(t); return; }
             if (go) { if (in) JUKE.prog.erase(it); else JUKE.prog.push_back(t); }
         }
@@ -213,15 +234,15 @@ struct PlayerWin : Win {
         if (tiny) { waves(gx, gy, 2, 4); slider({ gx, gy + T + 2, 8 * T, T - 4 }); panel(gx, gy + 2 * T, 8, 1, OCHRE); static const int S[] = { S_BACK, S_FORE, S_PLAY, S_STOP, S_REC }; const int bw = (8 * T - 2) / 5; for (int i = 0; i < 5; i++) transport({ gx + 1 + i * bw, gy + 2 * T + 6, bw, T - 12 }, S[i]); return; }
         const int cur = JUKE.cur, at = JUKE.place(); const Track none, & t = cur >= 0 ? JUKE.lib[cur] : none; const bool prog = over == PAD && JUKE.mode == Jukebox::PROGRAM;
         // the display
-        panel(gx, gy, 2, 1, PURPLE); panel(gx + 2 * T, gy, 2, 1, PURPLE); panel(gx + 4 * T, gy, 2, 1, PURPLE); { auto big = [&](int right, const str& s) { soft(24, right - softW(24, s), gy + 5, s); }; const double p = drag >= 0 ? drag : JUKE.pos(); const int s = (int)(JUKE.left ? std::max(0.0, JUKE.len() - p) + .999 : p); char q[8]; snprintf(q, 8, "%02d", at + 1); soft(11, gx + 5, gy + 22, "TRACK"); big(gx + 2 * T - 6, q); big(gx + 3 * T + 8, (JUKE.left ? "-" : "") + num(s / 60)); soft(13, gx + 4 * T - 5 - softW(13, "MIN"), gy + 19, "MIN"); snprintf(q, 8, "%02d", s % 60); big(gx + 5 * T + 6, q); soft(13, gx + 6 * T - 5 - softW(13, "SEC"), gy + 19, "SEC"); }
+        panel(gx, gy, 2, 1, PURPLE); panel(gx + 2 * T, gy, 2, 1, PURPLE); panel(gx + 4 * T, gy, 2, 1, PURPLE); { auto big = [&](int right, const str& s) { soft(24, right - softW(24, s), gy + 5, s); }; const double p = drag >= 0 ? drag : JUKE.pos(); const int s = (int)(JUKE.left ? std::max(0.0, JUKE.len() - p) + .999 : p); char q[8]; snprintf(q, 8, "%02d", at + 1); if (at < 99) { soft(11, gx + 5, gy + 22, "TRACK"); big(gx + 2 * T - 6, q); } else { soft(11, gx + 5, gy + 1, "TRACK"); soft(24, gx + 2 * T - 6 - softW(24, q), gy + 10, q); } big(gx + 3 * T + 8, (JUKE.left ? "-" : "") + num(s / 60)); soft(13, gx + 4 * T - 5 - softW(13, "MIN"), gy + 19, "MIN"); snprintf(q, 8, "%02d", s % 60); big(gx + 5 * T + 6, q); soft(13, gx + 6 * T - 5 - softW(13, "SEC"), gy + 19, "SEC"); }
         if (hit({ gx, gy, 2 * T, T }) && IN_.press) { over = PAD; padPage = std::max(0, at) / 38; }
         static const char* const MN[] = { "CONTINUE", "SHUFFLE", "PROGRAM", "REPEAT" }; panel(gx, gy + T, 6, 1, TEAL); str left = MN[JUKE.mode]; if (over == PAD) left = !hint.empty() ? hint : prog && JUKE.prog.empty() ? "CHOOSE YOUR TRACKS" : left; hint.clear(); soft(15, gx + 8, gy + T + 17, softFit(15, left, 6 * T - 76)); { const str r = JUKE.on() ? "PLAY" : JUKE.song && JUKE.pos() > .01 ? "PAUSE" : "STOP"; soft(15, gx + 6 * T - 10 - softW(15, r), gy + T + 17, r); }
         // the buttons of the disc player
         panel(gx + 6 * T, gy, 4, 2, OCHRE); { const int x = gx + 6 * T + 1, W = 4 * T - 2; transport({ x, gy + 9, W / 2, 28 }, S_PLAY); transport({ x + W / 2, gy + 9, W / 4, 28 }, S_PAUSE); transport({ x + W / 2 + W / 4, gy + 9, W - W / 2 - W / 4, 28 }, S_STOP); static const int S[] = { S_PREV, S_BACK, S_FORE, S_NEXT, S_EJECT }; for (int i = 0; i < 5; i++) { const int a = W * i / 5, b = W * (i + 1) / 5; transport({ x + a, gy + 45, b - a, 28 }, S[i]); } }
         waves(gx, gy + 2 * T, 2, 6); slider({ gx, gy + 3 * T + 2, 10 * T, T - 4 });
-        panel(gx, gy + 4 * T, 10, 2, COAL); const int fy = gy + 4 * T + 5; field(gx, fy, "Artist:", t.by, "<D:>", LIST_BY); field(gx, fy + 25, "Title:", JUKE.discs[JUKE.disc], num((int)JUKE.list.size()) + " tracks", 0); { char q[16]; snprintf(q, 16, "<%02d>", at + 1); field(gx, fy + 50, "Track:", t.title, q, LIST_TRACK); }
+        panel(gx, gy + 4 * T, 10, 2, COAL); const int fy = gy + 4 * T + 5; field(gx, fy, "Folder:", JUKE.discs[JUKE.disc], "<D:>", LIST_DISC); field(gx, fy + 25, "Genre:", JUKE.genre < 0 && cur >= 0 ? t.genre : JUKE.called(), num((int)JUKE.list.size()) + (JUKE.list.size() == 1 ? " track" : " tracks"), LIST_GENRE); { char q[16]; snprintf(q, 16, "<%02d>", at + 1); field(gx, fy + 50, "Track:", t.title, q, LIST_TRACK); }
         const int bw = 2 * T; panel(gx, gy + 6 * T, 10, 1, TEAL); panel(gx, gy + 7 * T, 10, 1, COAL); for (int i = 0; i < 5; i++) { const Box a = { gx + i * bw + 2, gy + 6 * T + 9, bw - 4, 23 }; if (word(a, i < 4 ? MN[i] : "TIME", i < 4 ? JUKE.mode == i : JUKE.left)) { if (i < 4) setMode(i); else JUKE.left ^= 1; } if (word({ a.x, a.y + T, a.w, a.h }, ROOMKIND[i].name, g_box.room == i)) g_box.room = i; }
-        { double sum = 0; for (int k : JUKE.list) sum += JUKE.lib[k].len; const int y = c.y + c.h - 22; fillB(c.x, y, c.w, 22, COAL); fillB(c.x, y, c.w, 1, 0); for (int i = 0; i < 2; i++) { const Box b = { c.x + 3 + i * (c.w / 2 - 1), y + 3, c.w / 2 - 5, 17 }; fillB(b.x, b.y, b.w, b.h, BLACK); fillB(b.x, b.y + b.h - 1, b.w, 1, 0x909090); fillB(b.x + b.w - 1, b.y, 1, b.h, 0x909090); soft(12, b.x + 6, b.y, (i ? "Track: " + clockText(JUKE.len()) : "Total Play: " + clockText(sum)) + " m:s", 0xD0D0D0, false); } }
+        { double sum = 0; for (int k : JUKE.list) sum += JUKE.lib[k].len; const int y = c.y + c.h - 22; fillB(c.x, y, c.w, 22, COAL); fillB(c.x, y, c.w, 1, 0); for (int i = 0; i < 2; i++) { const Box b = { c.x + 3 + i * (c.w / 2 - 1), y + 3, c.w / 2 - 5, 17 }; fillB(b.x, b.y, b.w, b.h, BLACK); fillB(b.x, b.y + b.h - 1, b.w, 1, 0x909090); fillB(b.x + b.w - 1, b.y, 1, b.h, 0x909090); soft(12, b.x + 6, b.y, i ? "Track: " + clockText(JUKE.len()) + " m:s" : sum < 6000 ? "Total Play: " + clockText(sum) + " m:s" : "Total Play: " + clockText(sum / 60) + " h:m", 0xD0D0D0, false); } }
         if (over != was) return;                             // the click that opened it is not for it
         if (over == PAD) pad(gx, gy + 3 * T); else if (over) pull(c);
         if (over == PAD && IN_.press && all && !hot({ gx, gy + 3 * T, 10 * T, 4 * T })) over = NOTHING;
@@ -230,25 +251,28 @@ struct PlayerWin : Win {
 
 // ------------------------------------------------------------------ the folder
 struct MusicWin : Win {
-    int in = -1, sel = -1, sc = 0; double last = -9999;      // in: which folder is open, -1: all of them
+    enum { FOLDERS, GENRES, SONGS };                         // Music, Music\Rock and Music\Rock\Surf Rock
+    int level = FOLDERS, in = 0, kind = -1, sel = -1, sc = 0; double last = -9999;   // in: the open folder. kind: the open genre
     MusicWin() { title = "Music"; icon = "music"; w = 640; h = 420; sizable = true; JUKE.open(); }
-    void go(int i) { in = i; sel = -1; sc = 0; title = i < 0 ? str("Music") : "Music\\" + JUKE.discs[i]; }
-    void start(int k) { PlayerWin* p = showW<PlayerWin>(); if (JUKE.disc != in) JUKE.insert(in); p->over = PlayerWin::NOTHING; JUKE.play(k); }
+    void go(int lv, int i, int g = -1) { level = lv; in = i; kind = g; sel = -1; sc = 0; title = "Music"; if (level) title += "\\" + JUKE.discs[in]; if (level == SONGS) title += "\\" + JUKE.genres[kind].name; }
+    void up() { const int was = level == SONGS ? kind : in; if (level == SONGS) go(GENRES, in); else go(FOLDERS, 0); const std::vector<int> v = inside(); for (int i = 0; i < (int)v.size(); i++) if (v[i] == was) sel = i; sc = level == GENRES ? std::max(0, sel / 4 - 1) * 72 : 0; }
+    void start(int k) { PlayerWin* p = showW<PlayerWin>(); if (JUKE.disc != in || JUKE.genre != kind) JUKE.insert(in, kind); p->over = PlayerWin::NOTHING; JUKE.play(k); }
+    std::vector<int> inside() const { std::vector<int> v; if (level == SONGS) return JUKE.of(in, kind); if (level == GENRES) return JUKE.kinds(in); for (int i = 1; i < (int)JUKE.discs.size(); i++) v.push_back(i); return v; }
     void run(Box c, bool act) override {
-        std::vector<int> v; if (in < 0) for (int i = 0; i + 1 < (int)JUKE.discs.size(); i++) v.push_back(i); else for (int k = 0; k < (int)JUKE.lib.size(); k++) if (JUKE.lib[k].folder == JUKE.discs[in]) v.push_back(k);
-        const int n = (int)v.size(); sel = std::min(sel, n - 1); const bool on = sel >= 0; const Track* t = on && in >= 0 ? &JUKE.lib[v[sel]] : nullptr;
+        const std::vector<int> v = inside(); const bool songs = level == SONGS;
+        const int n = (int)v.size(); sel = std::min(sel, n - 1); const bool on = sel >= 0; const Track* t = on && songs ? &JUKE.lib[v[sel]] : nullptr;
         const Box a = { c.x + 2, c.y + 2, c.w - 4, c.h - 40 }; bevel(a.x, a.y, a.w, a.h, true, U_PAPER);
-        str what = in < 0 ? "Every kind of music, played by the same 128 instruments." : "Select an item to view its description."; if (t) what = t->title + "\n" + t->by + "\n\n" + clockText(t->len) + ", " + num((long long)t->mid.size() / 1024 + 1) + " KB"; else if (on) { int k = 0; for (auto& q : JUKE.lib) k += q.folder == JUKE.discs[v[sel]]; what = JUKE.discs[v[sel]] + "\n\n" + num(k) + " songs"; }
-        sidePane({ a.x + 2, a.y + 2, 150, a.h - 4 }, "music", in < 0 ? str("Music") : JUKE.discs[in], what);
-        const Box b = { a.x + 152, a.y + 2, a.w - 170, a.h - 4 }; const int cw = in < 0 ? 104 : 108, ch = in < 0 ? 72 : 82, cols = std::max(1, b.w / cw); if (hot(a)) sc -= IN_.wheel * 60; scrollbar({ a.x + a.w - 18, a.y + 2, 16, a.h - 4 }, (n + cols - 1) / cols * ch + 12, sc, this); int open = -1;
+        str what = !level ? "Every kind of music, played by the same 128 instruments." : "Select an item to view its description."; if (t) what = t->title + "\n" + t->genre + "\n\n" + clockText(t->len) + ", " + num(t->kb) + " KB"; else if (on && level) what = JUKE.genres[v[sel]].name + "\n\n" + num(JUKE.genres[v[sel]].n) + " songs"; else if (on) { const int k = (int)JUKE.kinds(v[sel]).size(); what = JUKE.discs[v[sel]] + "\n\n" + num(k) + (k == 1 ? " genre\n" : " genres\n") + num((int)JUKE.of(v[sel], -1).size()) + " songs"; }
+        sidePane({ a.x + 2, a.y + 2, 150, a.h - 4 }, "music", !level ? str("Music") : songs ? JUKE.genres[kind].name : JUKE.discs[in], what);
+        const Box b = { a.x + 152, a.y + 2, a.w - 170, a.h - 4 }; const int cw = songs ? 108 : 104, ch = songs ? 82 : 72, cols = std::max(1, b.w / cw); if (hot(a)) sc -= IN_.wheel * 60; scrollbar({ a.x + a.w - 18, a.y + 2, 16, a.h - 4 }, (n + cols - 1) / cols * ch + 12, sc, this); int open = -1;
         { ClipTo k(b); for (int i = 0; i < n; i++) {
             const int x = b.x + 4 + i % cols * cw, y = b.y + 10 + i / cols * ch - sc; if (y > b.y + b.h || y < b.y - ch) continue;
-            drawIco(in < 0 ? "folder" : "midi", x + cw / 2 - 18, y, 1, sel == i); str s = in < 0 ? JUKE.discs[v[i]] : JUKE.lib[v[i]].file; auto l = wrapText(UI(), s, cw - 6); if (l.size() > 3) { l[2] = fitText(UI(), l[2] + " " + l[3], cw - 6); l.resize(3); }
+            drawIco(songs ? "midi" : "folder", x + cw / 2 - 18, y, 1, sel == i); const str s = !level ? JUKE.discs[v[i]] : !songs ? JUKE.genres[v[i]].name : JUKE.lib[v[i]].demo ? JUKE.lib[v[i]].title + ".mid" : JUKE.lib[v[i]].file; auto l = wrapText(UI(), s, cw - 6); if (l.size() > 3) { l[2] = fitText(UI(), l[2] + " " + l[3], cw - 6); l.resize(3); }
             for (int q = 0; q < (int)l.size(); q++) { const int tw = textW(UI(), l[q]); if (sel == i) fillB(x + (cw - tw) / 2 - 2, y + 35 + q * 13, tw + 3, 13, U_SEL); ut(x + (cw - tw) / 2, y + 36 + q * 13, l[q], sel == i ? 0xFFFFFF : U_INK); }
-            if (hot({ x, y, cw - 2, ch - 4 })) { if (IN_.press) { if (sel == i && g_now - last < 500) open = i; sel = i; last = g_now; } if (IN_.rpress && in >= 0) { sel = i; const int k2 = v[i]; openMenu(IN_.mx, IN_.my, { { "Play", [this, k2] { start(k2); } }, { "Save as a real .mid file", [k2] { JUKE.save(k2); } } }); } }
+            if (hot({ x, y, cw - 2, ch - 4 })) { if (IN_.press) { if (sel == i && g_now - last < 500) open = i; sel = i; last = g_now; } if (IN_.rpress && songs) { sel = i; const int k2 = v[i]; openMenu(IN_.mx, IN_.my, { { "Play", [this, k2] { start(k2); } }, { "Save as a real .mid file", [k2] { JUKE.save(k2); } } }); } }
         } }
-        const int y = c.y + c.h - 32; if (button(c.x + 6, y, 100, 24, in < 0 ? "Open" : "Play", on) || (on && act && keyHit(VK_RETURN))) open = sel; if (button(c.x + 112, y, 100, 24, "Up", in >= 0) || (in >= 0 && act && keyHit(VK_BACK))) { go(-1); return; } if (button(c.x + 218, y, 170, 24, "Save as a real .mid file", t != nullptr)) JUKE.save(v[sel]); ut(c.x + 398, y + 6, num(n) + (in < 0 ? " folders" : " songs")); if (act) IN_.ch.clear();
-        if (open >= 0) { sClick(); if (in < 0) go(v[open]); else start(v[open]); }
+        const int y = c.y + c.h - 32; if (button(c.x + 6, y, 100, 24, songs ? "Play" : "Open", on) || (on && act && keyHit(VK_RETURN))) open = sel; if (button(c.x + 112, y, 100, 24, "Up", level > 0) || (level && act && keyHit(VK_BACK))) { up(); return; } if (button(c.x + 218, y, 170, 24, "Save as a real .mid file", t != nullptr)) JUKE.save(v[sel]); ut(c.x + 398, y + 6, num(n) + (songs ? " songs" : level ? " genres" : " folders")); if (act) IN_.ch.clear();
+        if (open >= 0) { sClick(); if (!level) go(GENRES, v[open]); else if (!songs) go(SONGS, in, v[open]); else start(v[open]); }
     }
 };
 void PlayerWin::openMusicFolder() { showW<MusicWin>(); }

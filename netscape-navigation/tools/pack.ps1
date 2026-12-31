@@ -17,7 +17,15 @@ function Write-Packed([byte[]]$bytes, [string]$file) {
 }
 
 if ($music) {
-    Write-Packed ([IO.File]::ReadAllBytes("$here\obj\z\music.raw")) "$here\obj\z\music.z"
+    # Several pieces, each of them packed on its own: see src\musiclib.h
+    $raw = [IO.File]::ReadAllBytes("$here\obj\z\music.raw"); $n = [BitConverter]::ToInt32($raw, 0); $at = 4 + 4 * $n
+    $head = New-Object IO.MemoryStream; $body = New-Object IO.MemoryStream; $head.Write([BitConverter]::GetBytes([int]$n), 0, 4)
+    for ($i = 0; $i -lt $n; $i++) {
+        $len = [BitConverter]::ToInt32($raw, 4 + 4 * $i); $was = $body.Length; $body.Write([BitConverter]::GetBytes([int]$len), 0, 4)
+        $d = New-Object IO.Compression.DeflateStream($body, [IO.Compression.CompressionLevel]::Optimal, $true); $d.Write($raw, $at, $len); $d.Close(); $at += $len
+        $head.Write([BitConverter]::GetBytes([int]($body.Length - $was)), 0, 4)
+    }
+    $body.WriteTo($head); [IO.File]::WriteAllBytes("$here\obj\z\music.z", $head.ToArray())
     Write-Output "music: $([int]((Get-Item "$here\obj\z\music.z").Length / 1024)) KB in the exe"
     exit 0
 }
