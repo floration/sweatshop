@@ -1,0 +1,7 @@
+*.log
+*.cfg
+*.req
+lowwater.exe
+obj/
+shots/
+screenshot_*.png

@@ -1,0 +1,275 @@
+// tests.h - checks without a window, sound or input. "war <seconds> <seed>" plays the war fast and counts, "shots" takes pictures of real play,
+// "models" puts everything in the studio, "menus" draws every page.
+#pragma once
+#include "app.h"
+
+struct Lab {
+    World w;
+    models::Builder b;
+    Renderer R;
+    App a;
+    void open(int W, int H, bool gpu = true) {
+        w.make(8);
+        if (!gpu) return;
+        models::all(b, w);
+        LOG("models: %d triangles", (int)b.v.size() / 3);
+        R.W = W, R.H = H;
+        R.init(0, 0, true, false);
+        a.init(&R, &w, &b);
+    }
+    void snap(const char* n) {
+        snprintf(R.shotPath, sizeof R.shotPath, "shots\\%s.png", n);
+        a.draw();
+    }
+};
+static double nowMs() {
+    LARGE_INTEGER f, t;
+    QueryPerformanceFrequency(&f), QueryPerformanceCounter(&t);
+    return t.QuadPart * 1000.0 / f.QuadPart;
+}
+static int testWar(int secs, u32 seed) {
+    static World w;
+    double t0 = nowMs();
+    w.make(8);
+    LOG("war %d %u: world in %.0f ms, %d blocks, %d props, %d beacons", secs, seed, nowMs() - t0, (int)w.box.size(), (int)w.prop.size(), (int)w.beacon.size());
+    for (size_t b = 0; b < w.beacon.size(); b++) { // every beacon has to be reachable from every place anybody spawns
+        int bad = 0, n = 0;
+        for (int i = 0; i < SITES; i++)
+            for (vec3 p : w.site[i].spawn) {
+                n++;
+                vec3 q = p;
+                bool ok = false;
+                for (int k = 0; k < 1500 && !ok; k++) q = w.toward(q, (int)b, 1), ok = flat(q - w.beacon[b]) < 6;
+                bad += !ok;
+            }
+        if (bad) LOG("UNREACHABLE beacon %d (%s): from %d of %d spawns", (int)b, w.site[w.beaconSite[b]].name, bad, n);
+    }
+    static Game g;
+    g.quiet = true;
+    g.start(w, seed, PER, -1);
+    double worst = 0, all = 0;
+    size_t most = 0;
+    long long tick_ = -1;
+    for (int s = 0; s < secs * 60; s++) {
+        double a = nowMs();
+        g.step(Ctl());
+        double d = nowMs() - a;
+        worst = tmax(worst, d), all += d, most = tmax(most, g.shot.size());
+        for (const Fighter& q : g.f)
+            if (q.stuck > 3.98f && q.ride < 0) { // where people get stuck, as the stronghold sees it
+                int at = 0;
+                for (int i = 1; i < SITES; i++)
+                    if (flat(q.p - w.site[i].p) < flat(q.p - w.site[at].p)) at = i;
+                vec3 d = q.p - w.site[at].p, l = World::toBox({ V(0, 0, 0), V(0, 0, 0), 0, cosf(w.site[at].yaw), sinf(w.site[at].yaw), false }, d);
+                static int said = 0;
+                if (tick_ != g.tick && said++ < 6) {
+                    int c = World::navAt(q.p.z) * World::NAV + World::navAt(q.p.x);
+                    vec3 t = w.toward(q.p, q.goal) - q.p;
+                    LOG("  cell shut %d gates %d way %d, wants %.1f %.1f", w.shut[c], w.gate[c], w.way[q.goal][c], t.x, t.z);
+                    vec3 gn = w.normalAt(q.p.x, q.p.z), far_ = q.p;
+                    bool push = w.shove(far_, .36f, 1.8f);
+                    LOG("  at %.2f %.2f %.2f speed %.2f %.2f %.2f pace %.2f wish %.2f %.2f yaw %.2f stuck %.2f, land %.2f floor %.2f slope %.2f, touches %d, roof %.1f", q.p.x, q.p.y, q.p.z, q.v.x, q.v.y, q.v.z, q.pace, q.c.fwd, q.c.side, q.yaw, q.stuck, w.heightAt(q.p.x, q.p.z), w.floorAt(q.p, .36f), gn.y, push, w.ceilAt(q.p, 1.8f));
+                    for (int a = 0; a < 8; a++) {
+                        float ax = q.p.x + World::dx(a), az = q.p.z + World::dz(a);
+                        LOG("    way %d: land %+.2f slope %.2f wall %d", a, w.heightAt(ax, az) - w.heightAt(q.p.x, q.p.z), w.normalAt(ax, az).y, w.solidAt(ax, az, .4f));
+                    }
+                    for (int id : w.cell(q.p.x, q.p.z)) {
+                        const Box& b = w.box[id];
+                        vec3 e = World::toBox(b, q.p - b.c);
+                        if (fabsf(e.x) < b.h.x + 1 && fabsf(e.z) < b.h.z + 1) LOG("  beside a block %.1f %.1f %.1f, top %.1f above the feet", b.h.x, b.h.y, b.h.z, b.c.y + b.h.y - q.p.y);
+                    }
+                }
+                if (tick_ != g.tick && said < 24) LOG("stuck: kind %d at %.0f %.1f %.0f, away %.0f, going to %d of %s, friend %d foe %d ground %d", w.site[at].kind, l.x, l.y, l.z, flat(q.p - w.beacon[q.goal]), q.goal - w.site[w.beaconSite[q.goal]].beacon0, w.site[w.beaconSite[q.goal]].name, q.friend_ >= 0, q.foe >= 0, q.ground), tick_ = g.tick;
+            }
+        for (const Fighter& q : g.f)
+            if (q.alive && !(fabsf(q.p.x) < 1600 && fabsf(q.p.z) < 1600 && fabsf(q.p.y) < 900)) {
+                LOG("LOST FIGHTER at %.1f %.1f %.1f", q.p.x, q.p.y, q.p.z);
+                return 2;
+            }
+        if (s % (60 * 120) == 0) {
+            int al = 0, near_ = 0, mach = 0, still = 0;
+            for (const Fighter& q : g.f) {
+                al += q.alive;
+                if (!q.alive) continue;
+                for (vec3 b : w.beacon) near_ += flat(q.p - b) < 60;
+                still += q.ride < 0 && q.stuck > .6f;
+            }
+            for (const Machine& m : g.m) mach += m.alive;
+            LOG("%4ds alive %d near beacons %d machines %d stuck %d | held %d %d %d | deaths %d revives %d captures %d gave up %d machine jams %d | wins %d %d %d", s / 60, al, near_, mach, still, g.owned(0), g.owned(1), g.owned(2), g.stat[0], g.stat[1], g.stat[4], g.stat[2], g.stat[3], g.wins[0], g.wins[1], g.wins[2]);
+        }
+    }
+    for (int c = 0; c < 3; c++) {
+        int k = 0, d = 0;
+        for (const Fighter& q : g.f)
+            if (q.crew == c) k += q.kills, d += q.deaths;
+        LOG("%s: kills %d deaths %d", CREW[c], k, d);
+    }
+    LOG("step %.2f ms on average, %.2f worst, %d shots at most", all / (secs * 60), worst, (int)most);
+    return 0;
+}
+static int testModels() {
+    static Lab L;
+    L.open(1500, 900);
+    App& a = L.a;
+    auto studio = [&](const char* n, vec3 at, float dist, float yaw, float pitch, auto put) {
+        a.f.clear();
+        a.f.shape = 3, a.f.time = 1;
+        a.f.sun = norm(V(.5f, .7f, .6f)), a.f.sunCol = V(1.2f, 1.1f, 1);
+        View& v = a.f.view;
+        v.f = aimDir(yaw, pitch), v.cam = at - v.f * dist, v.r = norm(cross(v.f, V(0, 1, 0))), v.u = cross(v.r, v.f);
+        v.x = v.y = 0, v.w = L.R.W, v.h = L.R.H, v.tx = .45f, v.ty = v.tx * v.h / v.w, v.zn = .02f, v.zf = 400;
+        Stage st;
+        st.v = &v, st.time = 1, st.list = v.near_;
+        put(st);
+        L.snap(n);
+    };
+    for (int view = 0; view < 3; view++) {
+        char n[32];
+        snprintf(n, sizeof n, "fighters%d", view);
+        studio(n, V(0, .95f, 0), view == 2 ? 4.0f : 6.6f, view == 0 ? PI + .5f : view == 1 ? .5f : PI - .6f, -.12f, [&](Stage& s) {
+            for (int i = 0; i < (view == 2 ? 3 : 5); i++) {
+                Fighter q;
+                q.crew = i % 3, q.job = i, q.alive = true, q.v = V(0, 0, i * 1.8f), q.pace = i * 1.8f, q.stride = i * 1.1f, q.primary = 0;
+                static Game g;
+                s.fighter(q, V((i - (view == 2 ? 1 : 2)) * 1.1f, 0, 0), 0, GUN[g.gunOf(q, 0)].mesh, 0);
+            }
+        });
+    }
+    for (int k = 0; k < CRAFTS; k++) {
+        char n[32];
+        snprintf(n, sizeof n, "machine%d", k);
+        studio(n, V(0, k == C_RAY ? 0 : 1.7f, 0), 15, PI + .7f, -.28f, [&](Stage& s) {
+            Machine m;
+            m.kind = k, m.crew = k % 3, m.alive = true, m.tyaw = .3f;
+            s.machine(m, V(0, 0, 0), 0);
+        });
+    }
+    studio("guns", V(0, 0, 0), 1.45f, -PI / 2 + .25f, -.15f, [&](Stage& s) {
+        for (int k = M_G_RIFLE; k <= M_G_TOOL; k++) s.put(k, aimXf(V(0, .42f - ((k - M_G_RIFLE) / 2) * .27f, ((k - M_G_RIFLE) & 1 ? .1f : -.75f)), 0), paintCol(k % 3));
+    });
+    for (int v = 0; v < 2; v++) studio(v ? "hands1" : "hands0", V(0, 0, .12f), .62f, v ? -PI / 2 : PI / 2, -.1f, [&](Stage& s) {
+        Xf x = aimXf(V(0, 0, 0), 0);
+        s.put(M_G_RIFLE, x, paintCol(1)), s.put(M_HANDR, x, paintCol(1)), s.put(M_HANDL, aimXf(FOREGRIP + V(0, .010f, 0), 0), paintCol(1));
+    });
+    studio("props", V(0, 3, 0), 42, PI + .3f, -.15f, [&](Stage& s) {
+        for (int k = 0; k < P_KINDS; k++) s.put(M_PROP0 + k, aimXf(V((k - 3.5f) * 5.2f, 0, k == P_RIBS ? -8 : 0), k == P_RIBS ? .6f : 0), NOBODY, k == P_CORAL0 ? .6f : 1);
+    });
+    LOG("models done, %d validation errors", g_validationErrors);
+    return g_validationErrors ? 4 : 0;
+}
+static int testShots(int part) {
+    static Lab L;
+    L.open(1600, 900);
+    App& a = L.a;
+    Keys k;
+    a.title();
+    auto run = [&](float secs, auto each) {
+        for (int i = 0; i < (int)(secs * 60); i++) k.next(), each(i), a.frame(DT, k, L.R.W, L.R.H);
+    };
+    auto nop = [](int) {};
+    if (part == 0) { // menus
+        run(2, nop), L.snap("title");
+        a.page = PG_UPGRADES, run(.1f, nop), L.snap("upgrades");
+        a.page = PG_SETTINGS, run(.1f, nop), L.snap("settings");
+        a.play(1), run(1.5f, nop), L.snap("deploy");
+        a.deploy(), run(1, nop);
+        a.paused = true, run(.1f, nop), L.snap("pause"), a.paused = false;
+        a.mapOpen = true, run(.1f, nop), L.snap("map"), a.mapOpen = false;
+        k.down[VK_TAB] = true, run(.1f, nop), L.snap("scores");
+    } else if (part == 1) { // on foot: each trade, standing where the fighting is
+        a.play(1);
+        run(25, nop);
+        for (int j = 0; j < JOBS; j++) {
+            a.job = j, a.g.respawn = 0;
+            if (a.alive()) a.g.die(a.g.me, -1, -1, false), a.g.respawn = 0;
+            a.pick = -1, run(.1f, nop), a.deploy();
+            Fighter& q = a.g.f[a.g.me];
+            int b = a.w->site[a.g.aim_[q.crew][0]].beacon0;
+            for (int n = 0; n < 400 && flat(q.p - a.w->beacon[b]) > 48; n++) q.p = a.w->toward(q.p, b, 1);
+            q.p.y = a.w->heightAt(q.p.x, q.p.z), q.old = q.p;
+            a.yaw = aimYaw(a.w->beacon[b] - q.p), a.pitch = 0;
+            k.down['W'] = j == 1, k.down[VK_SHIFT] = j == 1;
+            run(.8f, [&](int) { q.hp = 100, q.shield = 60; });
+            k.down['W'] = k.down[VK_SHIFT] = false;
+            if (j) { // the sight without firing: its dot has to sit in the middle of the picture
+                k.mb[1] = true;
+                run(.8f, [&](int) { q.hp = 100, q.shield = 60; });
+                char n[32];
+                snprintf(n, sizeof n, "aim%d", j);
+                L.snap(n);
+            }
+            k.mb[0] = j != 2, k.mb[1] = j == 0 || j == 4;
+            run(.6f, [&](int) { q.hp = 100, q.shield = 60; });
+            char n[32];
+            snprintf(n, sizeof n, "foot%d", j);
+            L.snap(n);
+            k.mb[0] = k.mb[1] = false;
+        }
+    } else if (part == 2) { // machines
+        a.play(0);
+        run(15, nop);
+        for (int j = 0; j < CRAFTS; j++) {
+            a.g.brine = 750, a.g.respawn = 0;
+            if (a.alive()) a.g.die(a.g.me, -1, -1, false), a.g.respawn = 0;
+            for (Machine& m : a.g.m)
+                if (m.alive && m.driver < 0) m.alive = false;
+            a.pick = -1, run(.1f, nop), a.ride = j, a.deploy();
+            Fighter& q = a.g.f[a.g.me];
+            if (q.ride < 0) { LOG("machine %d: NOT BUILT", j); continue; }
+            vec3 from = q.p;
+            a.yaw = aimYaw(a.w->site[a.g.aim_[0][0]].p - q.p);
+            k.down['W'] = true, k.down[VK_SPACE] = j == C_RAY;
+            run(4, [&](int i) { if (q.ride >= 0) a.g.m[q.ride].hp = CRAFT[j].hp; if (i > 100) k.down[VK_SPACE] = false; if (j == C_RAY) a.pitch = -.08f; });
+            LOG("machine %d went %.0f m in 4 s", j, flat(q.p - from));
+            k.mb[0] = true, run(.3f, nop);
+            char n[32];
+            snprintf(n, sizeof n, "ride%d", j);
+            L.snap(n);
+            k.mb[0] = k.down['W'] = k.down[VK_SPACE] = false;
+        }
+    } else if (part == 3) { // the strongholds and the land, from the air
+        run(40, nop);
+        for (int i : { 0, 1, 4, 7, 10 })
+            for (int v = 0; v < 2; v++) {
+                run(.05f, nop);
+                const Site& s = a.w->site[i];
+                a.f.clear();
+                a.f.sun = norm(V(.52f, .50f, .62f)), a.f.sunCol = V(1.30f, 1.06f, .80f), a.f.time = a.time;
+                float yaw = s.yaw + (v ? 2.4f : .6f), d = v ? 46.0f : 125.0f;
+                View& c = a.f.view;
+                c.cam = s.p + V(sinf(yaw) * d, v ? 7.0f : 52.0f, cosf(yaw) * d);
+                c.cam.y = tmax(c.cam.y, a.w->heightAt(c.cam.x, c.cam.z) + 3);
+                c.f = norm(s.p + V(0, v ? 5.0f : 6.0f, 0) - c.cam), c.r = norm(cross(c.f, V(0, 1, 0))), c.u = cross(c.r, c.f);
+                c.x = c.y = 0, c.w = L.R.W, c.h = L.R.H, c.tx = 1, c.ty = c.tx * c.h / c.w, c.zn = .05f, c.zf = 6000;
+                a.g.ear = c.cam;
+                Stage st;
+                st.v = &c, st.time = a.time;
+                st.war(a.g, 1, -1);
+                char n[32];
+                snprintf(n, sizeof n, "site%d_%d", i, v);
+                L.snap(n);
+            }
+    } else { // speed: how long a crowded picture takes
+        a.play(2);
+        run(30, nop);
+        double t = nowMs(), sim = 0;
+        for (int i = 0; i < 120; i++) {
+            double s = nowMs();
+            k.next(), a.frame(DT, k, L.R.W, L.R.H);
+            sim += nowMs() - s;
+            L.R.draw(a.f);
+        }
+        LOG("speed: %.2f ms a frame, %.2f of it on the processor before drawing", (nowMs() - t) / 120, sim / 120);
+    }
+    LOG("shots %d done, %d validation errors", part, g_validationErrors);
+    return g_validationErrors ? 4 : 0;
+}
+static int runTests(const char* cmd) {
+    const char* p = strstr(cmd, "--") + 2;
+    int a = 0, b = 1;
+    if (sscanf(p, "war %d %d", &a, &b) >= 1) return testWar(a, (u32)b);
+    if (!strncmp(p, "models", 6)) return testModels();
+    if (sscanf(p, "shots %d", &a) == 1) return testShots(a);
+    LOG("unknown test: %s", p);
+    return 5;
+}

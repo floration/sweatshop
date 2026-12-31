@@ -1,0 +1,86 @@
+@echo off
+rem Builds lowwater.exe with whatever C++ compiler this PC has: Visual Studio or its Build Tools first, then g++.
+rem If the Vulkan SDK's glslc is installed the shaders are recompiled into src\spv first; otherwise the committed ones are used.
+setlocal
+cd /d "%~dp0"
+if not exist obj mkdir obj
+if not exist src mkdir src
+if not exist shaders mkdir shaders
+rem Shared pieces of this repository's own engine; copied once, then they belong to this project.
+if not exist vkheaders\vulkan\vulkan_core.h if exist ..\murk\vkheaders xcopy /e /i /q /y ..\murk\vkheaders vkheaders >nul
+for %%f in (mold.h audio.h render.h) do if not exist src\%%f if exist ..\operand\src\%%f copy /y ..\operand\src\%%f src\ >nul
+if not exist src\base.h if exist ..\zonkers\src\base.h copy /y ..\zonkers\src\base.h src\ >nul
+for %%f in (full.vert fx.vert fx.frag ui.vert ui.frag post.frag smooth.frag) do if not exist shaders\%%f if exist ..\operand\shaders\%%f copy /y ..\operand\shaders\%%f shaders\ >nul
+if not exist assets\Hardpoint-Bold.ttf if exist ..\fonts\ttf\01-action (
+  mkdir assets 2>nul
+  for %%f in (Hardpoint-Bold Hardpoint-Regular) do copy /y ..\fonts\ttf\01-action\%%f.ttf assets\ >nul
+  copy /y ..\fonts\ttf\02-adventure\Tidepool-Bold.ttf assets\ >nul
+)
+if not exist src\main.cpp (
+  echo Imported, no main.cpp yet
+  exit /b 0
+)
+set "GLSLC="
+if defined VULKAN_SDK if exist "%VULKAN_SDK%\Bin\glslc.exe" set "GLSLC=%VULKAN_SDK%\Bin\glslc.exe"
+if not defined GLSLC for /d %%d in ("C:\VulkanSDK\*") do if exist "%%d\Bin\glslc.exe" set "GLSLC=%%d\Bin\glslc.exe"
+if not defined GLSLC goto compiler
+echo Compiling shaders
+if not exist src\spv mkdir src\spv
+set "BAD="
+for %%f in (shaders\*.vert shaders\*.frag) do (
+  "%GLSLC%" --target-env=vulkan1.3 -mfmt=c -Ishaders -o src\spv\%%~nxf.inc %%f || set BAD=1
+)
+if defined BAD goto shaderfail
+:compiler
+set "CLF=/nologo /std:c++17 /O2 /MT /EHsc /W3 /wd4244 /wd4305 /wd4267 /wd4996 /wd4838 /DNOMINMAX /D_CRT_SECURE_NO_WARNINGS /D_WIN32_WINNT=0x0A00 /Ivkheaders /Isrc"
+where cl >nul 2>nul && goto msvc
+set "VSI=%ProgramFiles(x86)%\Microsoft Visual Studio\Installer"
+if not exist "%VSI%\vswhere.exe" goto gcc
+set "VS="
+for /f "usebackq delims=" %%i in (`"%VSI%\vswhere.exe" -latest -products * -requires Microsoft.VisualStudio.Component.VC.Tools.x86.x64 -property installationPath`) do set "VS=%%i"
+if not defined VS goto gcc
+call "%VS%\VC\Auxiliary\Build\vcvars64.bat" >nul 2>nul
+where cl >nul 2>nul || goto gcc
+:msvc
+echo Building with Visual C++
+call :unlock lowwater.exe
+rc /nologo /fo obj\lowwater.res src\lowwater.rc >nul || goto fail
+cl %CLF% /Foobj\ /Felowwater.exe src\main.cpp obj\lowwater.res /link /SUBSYSTEM:WINDOWS user32.lib gdi32.lib winmm.lib advapi32.lib || goto fail
+goto done
+:gcc
+where g++ >nul 2>nul || goto none
+echo Building with g++
+call :unlock lowwater.exe
+windres -o obj\lowwater.res.o src\lowwater.rc || goto fail
+g++ -std=c++17 -O2 -static -mwindows -DNOMINMAX -D_WIN32_WINNT=0x0A00 -Ivkheaders -Isrc -o lowwater.exe src/main.cpp obj/lowwater.res.o -lwinmm -lgdi32 -luser32 -ladvapi32 || goto fail
+goto done
+:unlock
+rem A running game keeps its exe locked, but Windows still lets it be renamed: move it aside so the build can write a new one.
+if not exist "%~1" exit /b 0
+2>nul (>>"%~1" call ) && exit /b 0
+move /y "%~1" "obj\%~n1.running%RANDOM%.exe" >nul 2>nul
+exit /b 0
+:shaderfail
+echo BUILD FAILED: shader did not compile
+exit /b 1
+:none
+echo No C++ compiler found. Install "Desktop development with C++" from the Visual Studio Build Tools.
+exit /b 1
+:fail
+echo BUILD FAILED
+exit /b 1
+:done
+call :unlock lowwater_prebuilt.exe
+copy /y lowwater.exe lowwater_prebuilt.exe >nul || (echo BUILD FAILED: could not copy lowwater_prebuilt.exe & exit /b 1)
+rem Developer checks: only when test.req exists (never committed). Each line is one part, for example "war 600" or "shots".
+rem Everything runs without a window, sound or input, at idle priority on at most half the threads, because people use this PC.
+if exist test.req (
+  if not exist shots mkdir shots
+  del /q obj\test_*.log 2>nul
+  powershell -NoProfile -Command "$me = [Diagnostics.Process]::GetCurrentProcess(); $me.PriorityClass = 'Idle'; $half = [Math]::Max(1, [int]([Environment]::ProcessorCount / 2)); $me.ProcessorAffinity = [IntPtr][long]([Math]::Pow(2, $half) - 1); $run = @(); foreach ($n in (Get-Content test.req)) { $n = $n.Trim(); if ($n) { while (@($run | Where-Object { -not $_.HasExited }).Count -ge 4) { Start-Sleep -Milliseconds 200 }; $p = Start-Process -FilePath .\lowwater.exe -ArgumentList ('--' + $n) -PassThru; $null = $p.Handle; $run += $p } }; foreach ($p in $run) { if (-not $p.WaitForExit(400000)) { $p.Kill(); 'TEST HUNG' } elseif ($p.ExitCode -ne 0) { 'TEST exit code ' + $p.ExitCode } }"
+  type obj\test_*.log 2>nul
+  del /q obj\test_*.log test.req 2>nul
+)
+for %%s in (lowwater_prebuilt.exe) do echo PREBUILT SIZE %%~zs bytes
+echo BUILD OK
+exit /b 0
