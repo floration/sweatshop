@@ -132,7 +132,7 @@ My brother has {www.my-brother-and-i.org|a page}. It has no diagram. Mine has a 
 |       \___/  ---> Denmark
 The trade: I mow twice, he ties twice. He said "fine". I have it in my calendar: "A. said fine".
 The boat is fine, by the way. A man in Denmark has it. He sends a card every year. He has named it. He has named it after US.
-! cam boats | This is it. This is her now. | 3 | 0/overcast
+! cam boats | This is it. This is her now. | 3 | 0/nobody/overcast
 I have not told Anders about the cards. I think I will put this here and see if he reads it.
 
 @@@ www.selfportrait-no19.com | diaryrow | self portrait no. 19 | Ilse
@@ -351,7 +351,7 @@ Days since I last mentioned Steven:
 look bg=003060; fg=FFFFFF; link=80E0FF; tile=water; box=004080; font=arial; width=600; edge=2; trend=nautical; motif=sailboat; btn=STEVEN'S/BOAT; line=18 FEET OF FREEDOM; words=boat steven
 ! center
 ! word STEVEN'S BOAT
-! cam boats | Her name is FREEDOM. It was going to be something else. I painted over it. | 3 | 0/midday
+! cam boats | Her name is FREEDOM. It was going to be something else. I painted over it. | 3 | 0/nobody/midday
 ! left
 - Length: 18 ft
 - Engine: loud
