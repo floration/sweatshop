@@ -7,7 +7,7 @@
 static const float DT = 1 / 60.0f, TIDE = 30 * 60; // a tide ends when somebody holds WIN bases, or after TIDE seconds
 static const int WIN = 7;
 static const char* const CREW[CREWS] = { "HALDEN CORPS", "VERDANT LINE", "NORTH ACCORD" };
-static const char* const CREWTEXT[CREWS] = { "The company that drained the basin and means to keep it. Slow rifles, 23 damage a shot.", "Farmers and dockers whose water it was. Fast rifles, 48 shots in a magazine.", "Peacekeepers who stopped keeping the peace. Accurate rifles, no bullet drop." };
+static const char* const CREWTEXT[CREWS] = { "The company that drained the basin and means to keep it. Slow rifles, 27 damage a shot.", "Farmers and dockers whose water it was. Fast rifles, 48 shots in a magazine.", "Peacekeepers who stopped keeping the peace. Accurate rifles, no bullet drop." };
 static const vec3 CREWCOL[CREWS] = { { 1.0f, .68f, .14f }, { .24f, .82f, .36f }, { .34f, .62f, 1.0f } };
 enum { J_RECON, J_JUMP, J_MEDIC, J_ENGI, J_HEAVY, JOBS };
 static const char* const JOB[JOBS] = { "RECON", "AIRBORNE", "MEDIC", "ENGINEER", "HEAVY" };
@@ -24,13 +24,13 @@ struct Gun {
     float armor;                     // against machines
 };
 static const Gun GUN[GUNS] = {
-    { "HC-7 MAUL", M_G_RIFLE0, 23, 8.4f, 30, 2.1f, 430, 6, 2.0f, .22f, .62f, 1.35f, 1, true, 0, 0, .62f, .05f },
-    { "V9 THRESHER", M_G_RIFLE1, 15.5f, 13.2f, 48, 2.0f, 470, 6, 2.2f, .28f, .42f, 1.35f, 1, true, 0, 0, .55f, .05f },
-    { "NA-4 LANCET", M_G_RIFLE2, 18.5f, 10.4f, 36, 1.8f, 560, 0, 2.1f, .18f, .48f, 1.35f, 1, true, 0, 0, .60f, .05f },
-    { "L96 VIGIL", M_G_LONG, 84, 1.05f, 6, 2.6f, 720, 5, 4.5f, .0f, 2.6f, 5.0f, 1, false, 0, 0, .95f, .08f },
-    { "M60K ANVIL", M_G_HEAVY, 17.5f, 12, 90, 3.9f, 430, 6, 2.8f, .42f, .50f, 1.25f, 1, true, 0, 0, .60f, .06f },
-    { "S12 BREACHER", M_G_SCATTER, 13.5f, 2.6f, 8, 2.4f, 300, 6, 3.4f, 2.4f, 2.0f, 1.15f, 9, false, 0, 0, .25f, .05f },
-    { "P20 SIDEARM", M_G_PISTOL, 27, 5.2f, 14, 1.4f, 380, 6, 1.4f, .3f, 1.0f, 1.25f, 1, false, 0, 0, .5f, .05f },
+    { "HC-7 MAUL", M_G_RIFLE0, 27, 8.4f, 30, 2.1f, 520, 6, 1.9f, .20f, .74f, 1.35f, 1, true, 0, 0, .62f, .05f },
+    { "V9 THRESHER", M_G_RIFLE1, 18.5f, 13.2f, 48, 2.0f, 560, 6, 2.0f, .26f, .46f, 1.35f, 1, true, 0, 0, .55f, .05f },
+    { "NA-4 LANCET", M_G_RIFLE2, 22, 10.4f, 36, 1.8f, 640, 0, 2.0f, .16f, .54f, 1.35f, 1, true, 0, 0, .60f, .05f },
+    { "L96 VIGIL", M_G_LONG, 95, 1.05f, 6, 2.6f, 820, 5, 4.5f, .0f, 3.0f, 5.0f, 1, false, 0, 0, .95f, .08f },
+    { "M60K ANVIL", M_G_HEAVY, 20, 12, 90, 3.9f, 520, 6, 2.8f, .38f, .56f, 1.25f, 1, true, 0, 0, .60f, .06f },
+    { "S12 BREACHER", M_G_SCATTER, 16, 2.0f, 8, 2.4f, 380, 6, 3.0f, 2.2f, 2.8f, 1.15f, 9, false, 0, 0, .25f, .05f },
+    { "P20 SIDEARM", M_G_PISTOL, 32, 5.2f, 14, 1.4f, 440, 6, 1.3f, .25f, 1.2f, 1.25f, 1, false, 0, 0, .5f, .05f },
     { "RL-80 HAMMER", M_G_TUBE, 420, 1, 1, 3.4f, 95, 3, 1.6f, .1f, 3, 1.4f, 1, false, 4.5f, 85, 1, 1 },
     { "FIELD TOOL", M_G_TOOL, 0, 0, 0, 0, 0, 0, 0, 0, 0, 1.1f, 0, true, 0, 0, 1, 0 },
     { "120 MM CANNON", 0, 480, .42f, 1, 0, 210, 6, 0, 0, 0, 1.8f, 1, true, 6.0f, 110, 1, 1 },
@@ -40,8 +40,8 @@ static const Gun GUN[GUNS] = {
     { "ROOF GUN", 0, 24, 6, 1, 0, 380, 6, .7f, .7f, 0, 1.3f, 1, true, 0, 0, .7f, .15f },
     { "SENTRY", 0, 11, 8, 1, 0, 380, 6, 1.0f, 1.0f, 0, 1, 1, true, 0, 0, .7f, .10f },
     { "GRENADE", 0, 0, 0, 0, 0, 24, 16, 0, 0, 0, 1, 1, false, 6.5f, 125, 1, .6f },
-    { "K9 WASP", M_G_SMG, 14.5f, 15, 40, 1.6f, 380, 6, 1.5f, .45f, .34f, 1.25f, 1, true, 0, 0, .40f, .04f },
-    { "D14 LONGBOW", M_G_DMR, 41, 4.2f, 15, 2.2f, 620, 5, 3.0f, .08f, 1.3f, 1.8f, 1, false, 0, 0, .85f, .07f },
+    { "K9 WASP", M_G_SMG, 17.5f, 15, 40, 1.6f, 440, 6, 1.4f, .42f, .38f, 1.25f, 1, true, 0, 0, .40f, .04f },
+    { "D14 LONGBOW", M_G_DMR, 48, 4.2f, 15, 2.2f, 620, 5, 3.0f, .08f, 1.3f, 1.8f, 1, false, 0, 0, .85f, .07f },
     { "RIFLE BUTT", 0, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1, 1, false, 0, 0, 1, 0 },
     { "ARTILLERY", 0, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1, 1, false, 7.0f, 130, 1, .8f },
 };
@@ -71,6 +71,16 @@ static const Up UP[UPS] = { { "EXTENDED MAGAZINES", "Shots in a magazine x1.25",
 // parts for whatever you carry in the first slot: one sight and one barrel at a time
 enum { A_SCOPE, A_SUPP, A_COMP, A_LONG, PARTS };
 static const Up PART[PARTS] = { { "SCOPE", "Zoom 2.5x instead of a red dot", 150 }, { "SUPPRESSOR", "They notice you from x0.6 the distance. Damage x0.9", 200 }, { "COMPENSATOR", "Recoil x0.55", 200 }, { "LONG BARREL", "Bullet speed x1.3, spread x0.7", 250 } };
+// upgrades of one gun: five levels of each, bought gun by gun. Every level adds `step` to a factor that begins at 1
+enum { T_DMG, T_RATE, T_KICK, T_SPREAD, T_MAG, T_RELOAD, T_HANDLE, TUNES };
+static const int TUNEMAX = 5, TUNECOST[TUNEMAX] = { 40, 80, 140, 220, 320 };
+static const struct { const char* name; float step; } TUNE[TUNES] = { { "DAMAGE", .06f }, { "FIRE RATE", .04f }, { "RECOIL", -.10f }, { "SPREAD", -.10f }, { "MAGAZINE", .15f }, { "RELOAD", -.08f }, { "HANDLING", -.10f } };
+static const int MINE = 10, MYGUN[MINE] = { G_RIFLE0, G_RIFLE1, G_RIFLE2, G_SMG, G_DMR, G_LONG, G_HEAVY, G_SCATTER, G_PISTOL, G_TUBE }; // the ones a person can carry and upgrade
+static float tuned(int t, int level) { return 1 + TUNE[t].step * level; }
+static bool tunes(int gun, int t) { return gun != G_TUBE || (t != T_RATE && t != T_MAG && t != T_SPREAD); } // a launcher holds one rocket
+static float weight(int gun) { // seconds until it is up, roughly: to the eye, or out of the bag
+    return gun == G_PISTOL ? .75f : gun == G_SMG ? .8f : gun == G_DMR ? 1.2f : gun == G_LONG ? 1.4f : gun == G_HEAVY ? 1.6f : gun == G_TUBE ? 1.5f : 1;
+}
 
 static const int RANKS = 50;
 static int xpFor(int rank) { return 250 * (rank - 1) * (rank + 2); } // everything it takes to get there: 1000, 2500, 4500 ...
@@ -169,6 +179,7 @@ struct Cue {
     vec3 p;
     float gain, rate;
     bool here;
+    float wait = 0; // seconds until it is heard
 };
 struct Feed {
     int a, b, gun; // fighters
@@ -185,7 +196,8 @@ struct Pop {
     float t;
     int n;
 };
-enum { S_RIFLE, S_LONG, S_HEAVY, S_SCATTER, S_PISTOL, S_TUBE, S_CANNON, S_BOOM, S_BIGBOOM, S_HIT, S_HEAD, S_KILL, S_HURT, S_STEP, S_JUMP, S_LAND, S_RELOAD, S_RELOADED, S_EMPTY, S_BURN, S_MEND, S_FADE, S_SKIN, S_CLANG, S_DIRT, S_WALK, S_HUM, S_FLY, S_CLICK, S_NO, S_BUY, S_TAKEN, S_LOST, S_BEACON, S_TICK, S_WIN, S_DOWN, S_SPAWN, S_WHIZ, S_COUNT };
+// the guns come first, S_AUTO is what vehicles and sentries fire; S_FAR and S_FARBOOM are what is left of them over a few hundred meters
+enum { S_R0, S_R1, S_R2, S_SMG, S_DMR, S_LONG, S_HEAVY, S_SCATTER, S_PISTOL, S_SUPP, S_AUTO, S_CANNON, S_TUBE, S_FAR, S_BOOM, S_BIGBOOM, S_FARBOOM, S_TAIL, S_HIT, S_HEAD, S_KILL, S_HURT, S_STEP, S_JUMP, S_LAND, S_MAGOUT, S_MAGIN, S_BOLT, S_PUMP, S_CASE, S_SWAP, S_AIM, S_EMPTY, S_BURN, S_MEND, S_FADE, S_SKIN, S_CLANG, S_DIRT, S_WALK, S_HUM, S_FLY, S_CLICK, S_NO, S_BUY, S_TAKEN, S_LOST, S_BEACON, S_TICK, S_WIN, S_DOWN, S_SPAWN, S_WHIZ, S_COUNT };
 
 struct Game {
     const World* w = 0;
@@ -216,6 +228,9 @@ struct Game {
     vec3 hurtFrom = { 0, 0, 0 }, ear = { 0, 0, 0 };
     int winner = -1, wins[CREWS] = {};
     bool ups[UPS] = {}, quiet = false;
+    u8 lvl[GUNS][TUNES] = {};              // how far your guns are upgraded
+    float press = 0, sinceShot = 9;        // a pull of the trigger is remembered for a moment
+    int burst = 0;                         // shots since you last let go: the recoil follows a path
     int aim_[CREWS][3] = {}; // sites: first choice, second, the one to defend
     int front[CREWS][SQUADS] = {}; // the base each squad is sent to
     float aimAge[CREWS] = {};
@@ -254,8 +269,8 @@ struct Game {
         std::lock_guard<std::mutex> l(pen);
         if (cue.size() < 1500) cue.push_back({ id, p, gain, rate, false }); // the loudest are picked later
     }
-    void tell(int id, float gain = 1, float rate = 1) {
-        if (!quiet) cue.push_back({ id, V(0, 0, 0), gain, rate, true });
+    void tell(int id, float gain = 1, float rate = 1, float wait = 0) {
+        if (!quiet) cue.push_back({ id, V(0, 0, 0), gain, rate, true, wait });
     }
     void announce(int crew, const char* fmt, ...) {
         News n;
@@ -336,7 +351,7 @@ struct Game {
         for (int c = 0; c < CREWS; c++) aimAge[c] = 1e9f;
         clock = 0, over = 0, winner = -1;
     }
-    int many() const { return 1 + per / 750; } // machines and sentries grow slower than the crews
+    int many() const { return tmin(8, 1 + per / 750); } // machines and sentries grow slower than the crews, and not for ever: everybody looks through all of them
     void start(const World& world, u32 seed, int per_, int crew) { // crew: yours, or -1 to only watch
         w = &world, r = seed | 1, per = per_, wars++;
         for (Crowd& c : crowd) c.first.clear(), c.b.clear(); // they point at people of the last war
@@ -397,8 +412,20 @@ struct Game {
     }
     int slots(const Fighter& q) const { return q.job == J_MEDIC || q.job == J_ENGI ? 3 : 2; }
     float magOf(const Fighter& q, int slot) const {
-        float n = GUN[gunOf(q, slot)].mag;
-        return q.person && ups[U_MAG] && n > 1 ? floorf(n * 1.25f) : n;
+        const int gun = gunOf(q, slot);
+        return q.person ? myMag(gun, lvl[gun][T_MAG]) : GUN[gun].mag;
+    }
+    float myMag(int gun, int level) const { // always rounded up
+        const float n = GUN[gun].mag;
+        return n > 1 ? ceilf(n * (ups[U_MAG] ? 1.25f : 1) * tuned(T_MAG, level) - .01f) : n;
+    }
+    float tune(const Fighter& q, int gun, int t) const { return q.person ? tuned(t, lvl[gun][t]) : 1; }
+    float reloadOf(const Fighter& q, int gun) const { return GUN[gun].reload * (q.person && ups[U_HANDS] ? .75f : 1) * tune(q, gun, T_RELOAD); }
+    float spreadOf(const Fighter& q, int gun, bool aims) const { // degrees
+        const Gun& g = GUN[gun];
+        const float move = q.pace > 2 ? .45f : 0, air = q.ground ? 0 : .8f;
+        const float sp = aims ? g.aim * (q.person && q.bloom < .05f && g.pellets < 2 ? .5f : 1) + (move + air) * .35f + q.bloom * .35f : g.hip * (1 - .3f * q.crouch) + move + air + q.bloom;
+        return sp * (barrelOf(q) == 1 + A_LONG ? .7f : 1) * tune(q, gun, T_SPREAD);
     }
     static bool takesParts(int gun) { return gun <= G_RIFLE2 || gun == G_SMG || gun == G_DMR || gun == G_HEAVY || gun == G_SCATTER; }
     bool scoped(const Fighter& q) const { return q.person ? sight == 1 && q.slot == 0 && takesParts(gunOf(q, 0)) : gunOf(q, q.slot) == G_DMR; }
@@ -653,7 +680,7 @@ struct Game {
         Fighter& q = f[i];
         if (!q.alive || q.ride >= 0) return;
         if (by >= 0 && by != i && f[by].crew == q.crew) return;
-        if (q.person && by >= 0 && !f[by].person) dmg *= .62f; // you are one of thousands, but it is your evening
+        if (q.person && by >= 0 && !f[by].person) dmg *= .52f; // you are one of thousands, but it is your evening
         q.calm = 0, q.flash = .12f;
         if (q.job == J_RECON && q.active > 0) q.active = tmin(q.active, .3f);
         float a = tmin(q.shield, dmg);
@@ -805,16 +832,21 @@ struct Game {
             vec3 e = norm(d + x * (cosf(a) * q) + y * (sinf(a) * q));
             shot.push_back({ p, e * (g.speed * fast), gun, crew, by, craft, gun == G_TUBE || gun == G_TANK || gun == G_ROCKETS ? 5.0f : tmin(2.0f, 650 / g.speed), 0, false, k });
         }
-        int id = gun <= G_RIFLE2 || gun == G_SMG ? S_RIFLE : gun == G_LONG || gun == G_DMR ? S_LONG : gun == G_HEAVY || gun == G_BUGGY || gun == G_SHIP ? S_HEAVY : gun == G_SCATTER ? S_SCATTER : gun == G_TANK ? S_CANNON : gun == G_TUBE || gun == G_ROCKETS ? S_TUBE : S_PISTOL;
-        float rate = gun == G_RIFLE0 ? .86f : gun == G_RIFLE1 ? 1.14f : gun == G_RIFLE2 ? 1.32f : gun == G_SENTRY ? 1.5f : gun == G_SMG ? 1.5f : gun == G_DMR ? 1.35f : 1;
-        const bool hushed = by == me && me >= 0 && craft < 0 && barrelOf(f[me]) == 1 + A_SUPP;
-        if (hushed) tell(S_PISTOL, .32f, rate * .8f * R(.97f, 1.03f));
-        else if (by == me && me >= 0) tell(id, .75f, rate * R(.97f, 1.03f));
-        else sound(id, p, gun == G_TANK ? 1.7f : .75f, rate * R(.94f, 1.06f));
+        const int id = gun <= G_RIFLE2 ? S_R0 + gun : gun == G_SMG ? S_SMG : gun == G_LONG ? S_LONG : gun == G_DMR ? S_DMR : gun == G_HEAVY ? S_HEAVY : gun == G_SCATTER ? S_SCATTER : gun == G_TANK ? S_CANNON : gun == G_TUBE || gun == G_ROCKETS ? S_TUBE : gun == G_PISTOL ? S_PISTOL : S_AUTO;
+        const float rate = gun == G_SENTRY ? 1.35f : gun == G_BUGGY ? 1.1f : 1;
+        if (by == me && me >= 0 && gun != G_SENTRY) { // your own: right at your ear, with its echo from the hills
+            const bool hushed = craft < 0 && barrelOf(f[me]) == 1 + A_SUPP;
+            const float big = gun == G_TANK ? 1.5f : gun == G_LONG || gun == G_SCATTER ? 1.2f : gun == G_TUBE ? 1 : gun == G_PISTOL || gun == G_SMG ? .55f : .75f;
+            tell(hushed ? S_SUPP : id, .95f, (hushed ? 1 : rate) * R(.98f, 1.02f)), tell(S_TAIL, (hushed ? .12f : .55f) * big, R(.95f, 1.05f) / (.6f + .4f * big));
+        } else sound(id, p, gun == G_TANK ? 1.9f : .8f, rate * R(.95f, 1.05f));
         if (by != me || craft >= 0) spark(p + d * .1f, V(0, 0, 0), .05f, gun == G_TANK ? 1.4f : .22f, gun == G_TANK ? 2.4f : .34f, V(1, .8f, .45f), 1, 0, 2.5f);
         if (by >= 0) f[by].loud = 2.5f;
     }
     void hitDust(vec3 p, vec3 n, bool dirt) {
+        if (len(p - ear) < 90) { // chips fly and a thin column stands up where it struck
+            for (int i = 0; i < 3; i++) spark(p, n * R(2, 5) + V(R(-2, 2), R(1, 3.5f), R(-2, 2)), R(.25f, .5f), .022f, .012f, dirt ? V(.40f, .33f, .25f) : V(.42f, .40f, .38f), .9f, 3, 0, .6f, -14);
+            spark(p + n * .08f, n * 3.2f + V(0, .6f, 0), R(.35f, .6f), .05f, R(.35f, .5f), dirt ? V(.56f, .47f, .36f) : V(.58f, .56f, .53f), .55f, 3, 0, 5);
+        }
         for (int i = 0; i < 2; i++) spark(p, n * R(1, 3) + V(R(-1, 1), R(0, 1), R(-1, 1)), R(.3f, .7f), .06f, R(.3f, .6f), dirt ? V(.62f, .52f, .40f) : V(.55f, .52f, .48f), .5f, 3, 0, 3);
         spark(p, n * 3 + V(R(-2, 2), R(0, 2), R(-2, 2)), .25f, .035f, .01f, V(1, .8f, .4f), 1, 0, 2.5f, 1, -9);
     }
@@ -884,10 +916,12 @@ struct Game {
                     bool hd = at.y > f[who].p.y + 1.48f - f[who].crouch * .5f && !g.splash;
                     wound(who, g.dmg * q.k * (g.splash ? .4f : 1) * far_ * (hd ? 1.75f : 1), q.owner, q.gun, at - d, hd);
                     spark(at, -norm(d) * 2, .22f, .10f, .28f, mix(V(1, 1, 1), CREWCOL[f[who].crew], .6f), .9f, 0, 1.6f);
+                    if (q.owner == me)
+                        for (int k = 0; k < 4; k++) spark(at, norm(d) * -R(1, 3) + V(R(-1.6f, 1.6f), R(0, 2), R(-1.6f, 1.6f)), R(.2f, .4f), .05f, R(.12f, .3f), V(.45f, .12f, .09f), .7f, 3, 0, 3, -4);
                 } else if (mach >= 0) {
-                    dent(mach, g.dmg * g.armor * far_ * (f.empty() || q.owner != me ? 1 : 1.1f), q.owner, q.gun, at);
+                    dent(mach, g.dmg * g.armor * q.k * far_, q.owner, q.gun, at);
                     hitDust(at, -norm(d), false);
-                } else if (sen >= 0) s[sen].hp -= g.dmg * far_, hitDust(at, -norm(d), false);
+                } else if (sen >= 0) s[sen].hp -= g.dmg * q.k * far_, hitDust(at, -norm(d), false);
                 else {
                     hitDust(at + n * .03f, n, at.y < w->heightAt(at.x, at.z) + .1f);
                     if (!g.splash && R() < .25f) sound(S_DIRT, at, .4f, R(.8f, 1.2f));
@@ -895,7 +929,7 @@ struct Game {
                 if (g.splash > 0) {
                     vec3 e = at - norm(d) * .15f;
                     if (g.splash > 2) boom(e, g.splash * .22f);
-                    blast(e, g.splash, g.blast, q.owner, q.crew, q.gun);
+                    blast(e, g.splash, g.blast * q.k, q.owner, q.crew, q.gun);
                 }
                 shot[i] = shot.back(), shot.pop_back(), ways[i] = ways[shot.size()], i--;
                 continue;
@@ -989,39 +1023,59 @@ struct Game {
         Fighter& q = f[i];
         const Ctl& c = q.c;
         int gun = gunOf(q, q.slot);
-        if (c.slot >= 0 && c.slot < slots(q) && c.slot != q.slot) q.slot = c.slot, q.swap = .38f, q.reload = 0, q.fired = true, gun = gunOf(q, q.slot);
+        if (c.slot >= 0 && c.slot < slots(q) && c.slot != q.slot) {
+            q.slot = c.slot, gun = gunOf(q, q.slot), q.swap = .34f * weight(gun) * tune(q, gun, T_HANDLE), q.reload = 0, q.fired = true;
+            if (i == me) press = 0, tell(S_SWAP, .5f);
+        }
         const Gun& g = GUN[gun];
         const bool person = q.person;
-        q.cool -= DT, q.swap -= DT, q.nadeCool -= DT;
+        q.cool = tmax(-DT, q.cool - DT), q.swap -= DT, q.nadeCool -= DT; // what is left of a tick counts for the next shot
         q.bloom = approach(q.bloom, 0, DT * 3.2f);
         if (q.reload > 0) {
+            const float all = reloadOf(q, gun), a = 1 - q.reload / all;
             q.reload -= DT;
-            if (q.reload <= 0) {
-                q.ammo[q.slot] = magOf(q, q.slot);
-                if (i == me) tell(S_RELOADED, .4f);
+            const float b = 1 - q.reload / all;
+            if (i == me) { // each move of it can be heard when the hands make it
+                if (a < .14f && b >= .14f) tell(S_MAGOUT, .6f);
+                if (gun == G_SCATTER) {
+                    for (float x : { .30f, .42f, .54f, .66f })
+                        if (a < x && b >= x) tell(S_MAGIN, .45f, 1.25f * R(.96f, 1.04f));
+                } else if (a < .60f && b >= .60f) tell(S_MAGIN, .75f);
+                if (a < .84f && b >= .84f) tell(gun == G_SCATTER || gun == G_LONG ? S_PUMP : S_BOLT, .7f);
             }
+            if (q.reload <= 0) q.ammo[q.slot] = magOf(q, q.slot);
+        }
+        if (i == me) {
+            press -= DT, sinceShot += DT;
+            if (c.fire && !q.fired) press = .16f;
+            if (sinceShot > .30f) burst = 0;
         }
         if (gun == G_TOOL) {
             if (c.fire && q.swap <= 0) tool(i);
         } else {
             if ((c.reload && q.ammo[q.slot] < magOf(q, q.slot)) || q.ammo[q.slot] <= 0)
-                if (q.reload <= 0 && q.cool <= 0) {
-                    q.reload = g.reload * (person && ups[U_HANDS] ? .75f : 1);
-                    if (i == me) tell(S_RELOAD, .5f);
-                }
-            const bool pull = c.fire && (g.hold || !q.fired);
+                if (q.reload <= 0 && q.cool <= 0) q.reload = reloadOf(q, gun);
+            const bool pull = i == me ? (g.hold ? c.fire : press > 0) : c.fire && (g.hold || !q.fired);
             if (pull && q.cool <= 0 && q.reload <= 0 && q.swap <= 0 && !sprint && q.ammo[q.slot] > 0) {
-                q.cool = 1 / g.rate, q.ammo[q.slot] -= 1;
+                q.cool += 1 / (g.rate * tune(q, gun, T_RATE)), q.ammo[q.slot] -= 1;
                 vec3 d = aimDir(q.yaw, q.pitch), from = eye(q) + d * .45f;
-                float move = q.pace > 2 ? .45f : 0, air = q.ground ? 0 : .8f;
-                float sp = c.aim ? g.aim + (move + air) * .35f + q.bloom * .35f : (g.hip * (1 - .3f * q.crouch) + move + air + q.bloom);
                 const int part = barrelOf(q);
-                fire(gun, from, d, i, q.crew, -1, sp * (part == 1 + A_LONG ? .7f : 1), part == 1 + A_SUPP ? .9f : 1, part == 1 + A_LONG ? 1.3f : 1);
+                fire(gun, from, d, i, q.crew, -1, spreadOf(q, gun, c.aim), (part == 1 + A_SUPP ? .9f : 1) * tune(q, gun, T_DMG), part == 1 + A_LONG ? 1.3f : 1);
                 q.bloom = tmin(q.bloom + .28f, 2.0f);
                 if (q.job == J_RECON && q.active > 0) q.active = tmin(q.active, .2f);
+                if (!quiet && gun != G_TUBE && len(q.p - ear) < 25) { // the empty case, out to the right
+                    const vec3 rt = V(-cosf(q.yaw), 0, sinf(q.yaw)), up = V(0, 1, 0);
+                    spark(from + d * .26f + rt * (i == me && c.aim ? .045f : .19f) - up * (i == me && c.aim ? .075f : .13f), rt * R(1.8f, 2.8f) + up * R(1.6f, 2.6f) + q.v + d * R(-.5f, .3f), 1.0f, gun == G_SCATTER ? 1.4f : gun == G_LONG || gun == G_HEAVY || gun == G_DMR ? 1.0f : gun == G_PISTOL || gun == G_SMG ? .5f : .7f, 1, V(1, 1, 1), 1, 8, 0, .3f, -13);
+                }
                 if (i == me) {
-                    float k = g.kick * (c.aim ? .8f : 1) * (part == 1 + A_COMP ? .55f : 1);
-                    kickP += k * .012f * R(.8f, 1.2f), kickY += k * .006f * R(-1, 1);
+                    // it climbs, less with the first shot, and wanders to the sides on a path that is always the same for a gun
+                    const float k = g.kick * (c.aim ? .8f : 1) * (part == 1 + A_COMP ? .55f : 1) * tune(q, gun, T_KICK) * (1 - .2f * q.crouch);
+                    kickP += k * .0125f * (burst ? tmin(1.15f, .85f + burst * .05f) : .8f) * R(.92f, 1.08f), kickY += k * .0062f * (sinf(burst * .62f + gun * 1.7f) + R(-.35f, .35f));
+                    burst++, sinceShot = 0, press = 0, shake = tmax(shake, tmin(.34f, .10f + g.kick * .07f));
+                    if (gun != G_TUBE) tell(S_CASE, .16f, R(.9f, 1.15f), R(.45f, .6f));
+                    if (gun == G_SCATTER || gun == G_LONG) tell(S_PUMP, .6f, 1, gun == G_LONG ? .34f : .16f);
+                    if (part != 1 + A_SUPP) spark(from + d * .55f - V(0, .06f, 0), d * 2.5f + V(0, .4f, 0), .45f, .05f, .30f, V(.62f, .60f, .57f), .13f, 3, 0, 5);
+                    if (q.ammo[q.slot] <= 0) tell(S_EMPTY, .5f, .8f, .03f);
                 }
             } else if (c.fire && !q.fired && i == me && (q.reload > 0 || sprint)) tell(S_EMPTY, .25f);
         }
@@ -1151,7 +1205,7 @@ struct Game {
                     e.hp = tmin(100.0f, e.hp + 22 * DT), e.shield = tmin(maxShield(e), e.shield + 14 * DT);
                     if (beat && b.k == me) {
                         const int full = ups[U_POCKETS] ? 4 : 2;
-                        if (e.nades < full) e.nades++, tell(S_RELOADED, .5f);
+                        if (e.nades < full) e.nades++, tell(S_MAGIN, .5f);
                     }
                     if (beat && q.by == me && b.k != me && e.hp < 95) earn(me, 5, "SUPPLIED");
                 });

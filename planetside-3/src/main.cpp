@@ -37,12 +37,14 @@ static char g_dir[MAX_PATH];
 template <class F> static void fields(F f) {
     Cfg& c = P.cfg;
     f("volume", c.volume, 0, 100), f("music", c.music, 0, 100), f("sens", c.sens, 10, 300), f("fov", c.fov, 65, 115), f("invert", c.invert, 0, 1), f("fullscreen", c.fullscreen, 0, 1), f("vsync", c.vsync, 0, 1);
-    f("warsize", c.size, 0, 4), f("crew", c.crew, 0, CREWS - 1), f("marks", c.credits, 0, 9999999), f("upgrades", c.ups, 0, (1 << UPS) - 1); // "marks" is what credits were called at first
+    f("army", c.army, ARMY_LO, ARMY_HI), f("crew", c.crew, 0, CREWS - 1), f("marks", c.credits, 0, 9999999), f("upgrades", c.ups, 0, (1 << UPS) - 1); // "marks" is what credits were called at first
     f("xp", c.xp, 0, 99999999), f("parts", c.parts, 0, (1 << PARTS) - 1), f("sight", c.sight, 0, 1), f("barrel", c.barrel, 0, PARTS), f("streak", c.best, 0, 999999), f("minutes", c.minutes, 0, 99999999), f("lessons", c.taught, 0, 5);
     char n[16];
     for (int i = 0; i < 8; i++) snprintf(n, sizeof n, "total%d", i), f(n, c.all[i], 0, 99999999);
     for (int i = 0; i < 3; i++) snprintf(n, sizeof n, "order%d", i), f(n, c.todo[i], 0, 999999);
     for (int i = 0; i < JOBS; i++) snprintf(n, sizeof n, "weapon%d", i), f(n, c.prim[i], 0, 2);
+    for (int i = 0; i < MINE; i++)
+        for (int t = 0; t < TUNES; t++) snprintf(n, sizeof n, "gun%d.%d", i, t), f(n, c.tune[i][t], 0, TUNEMAX);
 }
 static void save() {
     char p[MAX_PATH + 32], q[MAX_PATH + 40];
@@ -64,6 +66,8 @@ static void load() {
         char* v = strchr(l, ' ');
         if (!v) continue;
         *v++ = 0;
+        static const int OLD[5] = { 100, 500, 1000, 2000, 3000 }; // the war used to come in five sizes
+        if (!strcmp(l, "warsize")) P.cfg.army = OLD[tmin(4, tmax(0, atoi(v)))];
         fields([&](const char* n, int& x, int lo, int hi) {
             if (!strcmp(n, l)) x = tmin(hi, tmax(lo, atoi(v)));
         });
@@ -188,17 +192,17 @@ static void hear(float dt) {
     const bool far_ = P.page == PG_TITLE || !P.playing;
     float near_ = 0;
     std::vector<Cue>& all = P.g.cue; // thousands are making noise: only the loudest few reach the ear
-    auto loud = [](const Cue& c) { return c.here ? 1e9f : c.gain * 13 / (13 + len(c.p - P.f.view.cam)); };
+    auto loud = [](const Cue& c) { return c.here ? 1e9f : c.gain * 13 / (13 + len(c.p - P.g.ear)); };
     const size_t keep = 90;
     if (all.size() > keep) {
         std::partial_sort(all.begin(), all.begin() + keep, all.end(), [&](const Cue& a, const Cue& b) { return loud(a) > loud(b); });
         all.resize(keep, Cue());
     }
     for (const Cue& c : all) {
-        if (c.here) A.ui(c.id, c.gain, c.rate);
+        if (c.here) A.ui(c.id, c.gain, c.rate, c.wait);
         else {
-            A.at(c.id, c.p - P.f.view.cam, P.f.view.r, c.gain * (far_ ? .25f : 1), c.rate);
-            if (c.id <= S_BIGBOOM && len(c.p - P.f.view.cam) < 110) near_ += .05f;
+            A.at(c.id, c.p - P.g.ear, P.f.view.r, c.gain * (far_ ? .25f : 1), c.rate);
+            if (c.id <= S_BIGBOOM && len(c.p - P.g.ear) < 110) near_ += .05f;
         }
     }
     P.g.cue.clear();
@@ -210,12 +214,47 @@ static void hear(float dt) {
 
 static int testSound() { // nothing is played: every sound is worked out and measured, then the music at peace and at war
     InitializeCriticalSection(&A.cs);
+    const double t0 = clockMs();
     A.synth();
     int bad = 0;
-    for (int i = 0; i < S_COUNT; i++) {
-        float pk = 0, sum = 0;
-        for (float x : A.snd[i]) pk = tmax(pk, fabsf(x)), sum += x * x;
-        if (A.snd[i].empty() || !(pk > .5f && pk < 1.01f) || !(sum > 0)) LOG("SOUND %d is wrong: %d samples, peak %.3f", i, (int)A.snd[i].size(), pk), bad++;
+    LOG("sounds made in %.0f ms", clockMs() - t0);
+    for (int i = 0; i < S_COUNT; i++)
+        for (int k = 0; k < tmax(1, A.takes[i]); k++) {
+            float pk = 0, sum = 0, late = 0, bands[4] = {}; // how much of it is below 150 Hz, up to 800, up to 4000 and above
+            const std::vector<float>& s = A.snd[i][k];
+            Filter f[3];
+            for (size_t n = 0; n < s.size(); n++) {
+                const float x = s[n];
+                pk = tmax(pk, fabsf(x)), sum += x * x, late += n > 4410 ? x * x : 0;
+                f[0].go(x, 150), f[1].go(x, 800), f[2].go(x, 4000);
+                bands[0] += f[0].lo * f[0].lo, bands[1] += (f[1].lo - f[0].lo) * (f[1].lo - f[0].lo), bands[2] += (f[2].lo - f[1].lo) * (f[2].lo - f[1].lo), bands[3] += f[2].hi * f[2].hi;
+            }
+            if (s.empty() || !(pk > .5f && pk < 1.01f) || !(sum > 0)) LOG("SOUND %d is wrong: %d samples, peak %.3f", i, (int)s.size(), pk), bad++;
+            if (!k) LOG("  %2d: %.2f s, loudness %.3f, after a tenth %.0f%%, low %.0f%% mid %.0f%% high %.0f%% hiss %.0f%%", i, s.size() / 44100.0f, sqrtf(sum / tmax((size_t)1, s.size())), 100 * late / sum, 100 * bands[0] / sum, 100 * bands[1] / sum, 100 * bands[2] / sum, 100 * bands[3] / sum);
+        }
+    { // a firefight, written to a file to look at and to listen to
+        FILE* w = fopen("obj\\firefight.wav", "wb");
+        const int SECS = 14, bytes = SECS * 44100 * 4;
+        struct { char a[4]; int b; char c[8]; int d; short e, f; int g, h; short i, j; char k[4]; int l; } head = { { 'R', 'I', 'F', 'F' }, bytes + 36, { 'W', 'A', 'V', 'E', 'f', 'm', 't', ' ' }, 16, 1, 2, 44100, 44100 * 4, 4, 16, { 'd', 'a', 't', 'a' }, bytes };
+        if (w) fwrite(&head, sizeof head, 1, w);
+        static short b[Audio::N * 2];
+        A.ok = true, A.volume = .8f, A.musicVol = 0;
+        static const int GUNS_[9] = { S_R0, S_R1, S_R2, S_SMG, S_DMR, S_LONG, S_HEAVY, S_SCATTER, S_PISTOL };
+        float top = 0;
+        int flat_ = 0;
+        for (int k = 0; k < SECS * 100; k++) { // one and a half seconds of each gun, with the war around it for the second half
+            const int g = k / 155, in = k % 155, every = g == 5 ? 90 : g == 7 ? 50 : g == 4 ? 24 : g == 8 ? 20 : 9;
+            if (g < 9 && in < 100 && in % every == 0) A.ui(GUNS_[g], .95f), A.ui(S_TAIL, .4f);
+            if (k > 700 && k % 7 == 0) A.at(S_R0 + k % 3, V((float)(k * 37 % 200) - 100, 0, (float)(k * 53 % 200) - 100), V(1, 0, 0), .8f);
+            if (k % 400 == 250) A.at(S_BOOM, V(20, 0, 10), V(1, 0, 0), 1);
+            A.mixInto(b);
+            for (short x : b) top = tmax(top, fabsf(x / 31500.0f)), flat_ += abs(x) >= 31500;
+            if (w) fwrite(b, sizeof b, 1, w);
+        }
+        if (w) fclose(w);
+        LOG("firefight: peak %.2f, %d clipped", top, flat_);
+        bad += flat_ > 0;
+        A.voices.clear(), A.ok = false;
     }
     for (int war = 0; war < 2; war++) {
         A.band.want = (float)war, A.musicVol = .4f, A.volume = .8f;

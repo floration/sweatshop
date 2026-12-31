@@ -13,7 +13,7 @@ enum Mesh {
     M_HANDR, M_HANDL, M_HANDP, M_GRIPR, M_GRIPL, M_GRIPP, M_FIST,
     M_TANK, M_TANKTUR, M_TANKGUN, M_BUGGY, M_BUGGYGUN, M_SHIP, M_FAN, M_APC, M_RAMP, M_APCGUN, M_WHEELS, M_WHEELB,
     M_POINT, M_SENTRY, M_SENTRYGUN, M_NADE, M_ROCKET, M_POD, M_BAKED,
-    M_DEBRIS = M_BAKED, M_PROP0, M_SITE0 = M_PROP0 + P_KINDS, M_COUNT = M_SITE0 + SITES
+    M_DEBRIS = M_BAKED, M_CASE, M_LASER, M_PROP0, M_SITE0 = M_PROP0 + P_KINDS, M_COUNT = M_SITE0 + SITES
 };
 static const char* const BAKED[M_BAKED] = { "M_SOLDIER0", "M_SOLDIER1", "M_SOLDIER2",
     "M_PACK0", "M_PACK1", "M_PACK2", "M_PACK3", "M_PACK4",
@@ -229,13 +229,23 @@ static void all(Builder& b, const World& w) {
     Pak pak;
     pak.open();
     for (int m = 0; m < M_BAKED; m++) {
-        const PakModel& p = pak.find(BAKED[m]);
+        PakModel p = pak.find(BAKED[m]);
+        if (m == M_G_PISTOL) { // the rails its slide runs on: without them you look through between slide and frame
+            Forge rail;
+            rail.paint(GUNM, MT_GUN), rail.box(V(0, .0450f, .061f), V(.0190f, .0100f, .200f), .001f);
+            for (auto& v : p.v) v.insert(v.end(), rail.v.begin(), rail.v.end());
+        }
         b.range[m] = b.put(p.v[0]), b.low[0][m] = b.put(p.v[1]), b.low[1][m] = b.put(p.v[2]);
         b.low[0][m].reach = b.low[1][m].reach = b.range[m].reach;
     }
     Forge f;
     auto put = [&](int m) { b.add(m, f), f = Forge(); };
     f.paint(V(.09f, .085f, .08f), MT_HULL), f.taper(V(0, 0, 0), V(.5f, .08f, .7f), .6f, .7f, .05f, .02f), put(M_DEBRIS);
+    f.paint(V(.62f, .43f, .16f), MT_GUN), f.lathe({ { .0f, 0 }, { .0058f, 0 }, { .0058f, .003f }, { .0050f, .005f }, { .0054f, .007f }, { .0054f, .036f }, { .0034f, .041f }, { .0034f, .048f }, { .0f, .046f } }, 14), put(M_CASE); // an empty cartridge
+    // a laser on the side of the rail: what a gun gets for its third level of spread
+    f.paint(GUNM, MT_GUN), f.box(V(0, 0, 0), V(.022f, .026f, .072f), .004f), f.box(V(.013f, 0, 0), V(.008f, .014f, .034f), .002f);
+    f.paint(V(.18f, .18f, .19f), MT_STEEL), f.pipe(V(0, .002f, .034f), V(0, .002f, .046f), .0075f, 12);
+    f.paint(V(1, .10f, .05f), MT_GLOW), f.ball(V(0, .002f, .046f), V(.0045f, .0045f, .002f), 10, 6), put(M_LASER);
     for (int k = 0; k < P_KINDS; k++) prop(f, k, pak), put(M_PROP0 + k);
     for (int i = 0; i < SITES; i++) b.add(M_SITE0 + i, w.geo[i].f);
     b.sheet = std::move(pak.sheet);

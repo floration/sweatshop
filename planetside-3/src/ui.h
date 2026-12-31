@@ -169,7 +169,7 @@ struct Pen {
     bool in(float x, float y, float w, float h) const { return mx >= x && my >= y && mx < x + w && my < y + h; }
     bool button(float x, float y, float w, float h, const char* t, bool on = true, Rgba hue = GOLD, bool lit = false) {
         bool hot = on && in(x, y, w, h);
-        panel(x, y, w, h, lit ? hue * .85f : hot ? Rgba{ .16f, .26f, .28f, .95f } : SEA);
+        panel(x, y, w, h, lit ? hue * .85f : hot ? Rgba{ .24f, .36f, .38f, .97f } : on ? Rgba{ .14f, .22f, .245f, .95f } : SEA); // lighter than a panel, so it shows on one
         if (hot && !lit) rect(x, y + 14, 4, h - 14, hue);
         float th = l->line[T_HEAD] / s;
         fit(T_HEAD, x + w / 2, y + (h - th) / 2, t, lit ? Rgba{ .05f, .07f, .08f, 1 } : on ? INK : DIM * .5f, .5f, w - 36, !lit);

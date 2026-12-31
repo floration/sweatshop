@@ -196,7 +196,31 @@ static int testShots(int part) {
     auto nop = [](int) {};
     if (part == 0) { // menus
         run(2, nop), L.snap("title");
-        a.page = PG_UPGRADES, run(.1f, nop), L.snap("upgrades");
+        { // the slider has to reach both ends and the middle
+            const float x0 = (a.u.W / 2 - 684 + 32) * a.u.s, x1 = (a.u.W / 2 + 684 - 32) * a.u.s;
+            for (int i = 0; i < 4; i++) {
+                k.cx = x0 + (x1 - x0) * i / 3, k.cy = (660 + 60) * a.u.s;
+                k.next(), k.mb[0] = k.mbHit[0] = true, a.frame(DT, k, L.R.W, L.R.H), k.next(), a.frame(DT, k, L.R.W, L.R.H);
+                LOG("slider at %d thirds: %d", i, a.cfg.army);
+                k.mb[0] = false, k.next(), a.frame(DT, k, L.R.W, L.R.H);
+            }
+            L.snap("title_full"), a.cfg.army = 3000, k.cx = k.cy = 0;
+        }
+        a.cfg.credits = 1240, a.cfg.xp = 5200, a.cfg.parts = 1 << A_SCOPE | 1 << A_COMP;
+        a.from = PG_TITLE, a.page = PG_UPGRADES;
+        a.cfg.tune[1][T_DMG] = 2, a.cfg.tune[1][T_SPREAD] = 3, a.cfg.tune[1][T_MAG] = 5;
+        for (int i = 0; i <= MINE; i++) {
+            char n[32];
+            a.bench = i, a.cfg.sight = i & 1, a.cfg.barrel = i == 1 ? 1 + A_COMP : 0;
+            run(.1f, nop), snprintf(n, sizeof n, "armory%d", i), L.snap(n);
+        }
+        { // buying: the price goes, the level comes and the war knows it
+            a.bench = 0;
+            const int had = a.cfg.credits;
+            k.cx = (a.u.W - 50 - 24 - 60) * a.u.s, k.cy = (116 + 50) * a.u.s;
+            k.next(), k.mbHit[0] = true, a.frame(DT, k, L.R.W, L.R.H), k.next(), k.cx = k.cy = 0;
+            LOG("bought: damage level %d, %d credits spent, the war has %d", a.cfg.tune[0][T_DMG], had - a.cfg.credits, a.g.lvl[G_RIFLE0][T_DMG]);
+        }
         a.page = PG_SETTINGS, run(.1f, nop), L.snap("settings");
         a.cfg.xp = 5200, a.page = PG_RECORD, run(.1f, nop), L.snap("record");
         a.play(1), run(1.5f, nop), L.snap("deploy");
@@ -254,6 +278,21 @@ static int testShots(int part) {
             snprintf(n, sizeof n, "parts%d", j);
             L.snap(n), k.mb[1] = false;
         }
+        // your hands at work: a reload in six pictures, hip fire with a laser, and the pistol. Then what the recoil does and gives back
+        a.g.sight = a.g.barrel = 0, a.g.lvl[a.g.gunOf(q, 0)][T_SPREAD] = 3;
+        k.down['R'] = false, q.ammo[0] = 5, k.next(), k.hit['R'] = true, a.frame(DT, k, L.R.W, L.R.H);
+        const float all = a.g.reloadOf(q, a.g.gunOf(q, 0));
+        for (int j = 0; j < 6; j++) {
+            char n[32];
+            run(all / 6.5f, [&](int) { q.hp = 100, q.shield = 60; }), snprintf(n, sizeof n, "reload%d", j), L.snap(n);
+        }
+        run(1, [&](int) { q.hp = 100, q.shield = 60; });
+        const float p0 = a.pitch;
+        k.mb[0] = true, run(1, [&](int) { q.hp = 100, q.shield = 60; }), L.snap("hip");
+        const float p1 = a.pitch;
+        k.mb[0] = false, run(1, [&](int) { q.hp = 100, q.shield = 60; });
+        LOG("recoil: one second of fire climbs %.1f degrees, %.1f are left a second later", (p1 - p0) * 180 / PI, (a.pitch - p0) * 180 / PI);
+        k.next(), k.hit['2'] = true, a.frame(DT, k, L.R.W, L.R.H), run(1, [&](int) { q.hp = 100, q.shield = 60; }), L.snap("pistol");
     } else if (part == 2) { // machines
         a.play(0);
         run(15, nop);
@@ -298,6 +337,7 @@ static int testShots(int part) {
                 L.snap(n);
             }
     } else { // speed: how long a crowded picture takes
+        if (part == 5) a.cfg.army = 10000; // the same with a bigger war
         a.play(2);
         run(30, nop);
         for (int j = 0; j < 2; j++) { // from above the deck, then in the thick of it
@@ -422,7 +462,7 @@ static int testPerf(int W, int H) {
 }
 static int runTests(const char* cmd) {
     const char* p = strstr(cmd, "--") + 2;
-    int a = 0, b = 1, c = PERS[4];
+    int a = 0, b = 1, c = 3000;
     if (sscanf(p, "war %d %d %d", &a, &b, &c) >= 1) return testWar(a, (u32)b, c);
     if (!strncmp(p, "models", 6)) return testModels();
     if (!strncmp(p, "perf", 4)) return a = 1600, b = 900, sscanf(p, "perf %d %d", &a, &b), testPerf(a, b);

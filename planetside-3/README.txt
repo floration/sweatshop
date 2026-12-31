@@ -6,7 +6,8 @@ world, armies, vehicles, map, look and music. It is not PlanetSide and uses noth
 The water is gone. Three armies want what was under it.
 
 9,000 fighters are in the basin at all times, 3,000 in every army. You are one of them and the rest are bots. There is no online
-play. If that is too much for your PC, WAR SIZE in the settings goes down to 2000, 1000, 500 or 100 in every army.
+play. ARMY SIZE on the first page and in the settings goes from 100 to 100,000 in every army. 10,000 runs on a fast PC; far beyond
+that the war gets slow, and sizes over 10,000 have not been tried.
 
 Play: run lowwater_prebuilt.exe (Windows, a graphics card with Vulkan 1.3). Nothing to install.
 
@@ -21,7 +22,7 @@ THE WAR
 - Whoever holds the Core pays x0.5 for vehicles.
 
 ARMIES
-  HALDEN CORPS   HC-7 Maul: slow, 23 damage a shot
+  HALDEN CORPS   HC-7 Maul: slow, 27 damage a shot
   VERDANT LINE   V9 Thresher: fast, 48 shots in a magazine
   NORTH ACCORD   NA-4 Lancet: accurate, no bullet drop
 
@@ -48,8 +49,13 @@ SUPPORT (paid with supply)
 
 RANKS, ORDERS, CREDITS
 There are 50 ranks. Three orders are open at any time, and a new one comes for each that is done. You get 1 credit for every
-10 points, plus 25 for an order and plus 100 for a rank. Credits buy eight permanent upgrades and four weapon parts: scope,
-suppressor, compensator and long barrel. You put the parts on where you deploy. The record page keeps your totals.
+10 points, plus 25 for an order and plus 100 for a rank. The record page keeps your totals.
+
+ARMORY
+Every gun has its own upgrades, five levels each, for 40, 80, 140, 220 and 320 credits. What each level adds to the gun as it was:
+  DAMAGE +6%    FIRE RATE +4%    RECOIL -10%    SPREAD -10%    MAGAZINE +15%    RELOAD -8% time    HANDLING -10% (aiming, swapping)
+From the third level of SPREAD on the gun carries a laser. The launcher has no fire rate, spread or magazine to upgrade. Four parts
+go on the guns they fit: scope, suppressor, compensator, long barrel. SOLDIER GEAR has eight upgrades that help with any gun.
 
 
 CONTROLS
@@ -100,7 +106,8 @@ Success prints BUILD OK and copies the exe to lowwater_prebuilt.exe.
   src/tests.h     checks without a window
 
 Checks: write lines into test.req and run build.bat. Each line is one run: "war 600 1 3000" (seconds, seed,
-fighters in every army), "models", "shots 0" to "shots 4", "sound", "window". Results are printed, pictures are in shots.
+fighters in every army), "models", "shots 0" to "shots 5", "sound", "window". Results are printed, pictures are in shots.
+"sound" also writes obj/firefight.wav: every gun in turn, then with the war around it. "shots 5" is a war of 10,000 a side.
 "perf" (or "perf 2560 1440") measures the speed, alone in the file. Everybody further off than 48 m is sorted out and drawn by the
 graphics card itself (shaders/cull.comp, crowd.vert); only the fighters close to you are posed bone by bone on the processor.
 

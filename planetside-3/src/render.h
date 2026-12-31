@@ -143,11 +143,11 @@ struct FrameDesc {
     const u32* map; // a new picture for the map
     const std::vector<Man>* men; // the crowd; sent again when menKey changes
     u64 menKey;
-    float mixed; // how far between its two ticks we are
+    float mixed, close; // how far between its two ticks we are; nearer than `close` the crowd is posed bone by bone and not the card's business
     void clear() {
         view.clear();
         ui.clear();
-        blur = fade = 0, shape = 0, map = 0, men = 0, menKey = 0, mixed = 1;
+        blur = fade = 0, shape = 0, map = 0, men = 0, menKey = 0, mixed = 1, close = 48;
     }
 };
 
@@ -227,8 +227,9 @@ struct Renderer {
     VkSemaphore semAcq[FIF];
     int fr;
     // the crowd: MENS copies of what the war sends, then what the card makes of it every frame
-    static const u32 CAP = 9216, KINDS = CREWS * POSES, DRAWS = KINDS * CROWD_LODS * 2, MENS = FIF + 1; // as in crowd.glsl; the second half of the draws is for the wide shadow map
+    static const u32 KINDS = CREWS * POSES, DRAWS = KINDS * CROWD_LODS * 2, MENS = FIF + 1; // as in crowd.glsl; the second half of the draws is for the wide shadow map
     static constexpr float CLOSE = 48; // nearer than this they move bone by bone
+    u32 menCap = 0, slot = 0; // fighters there is room for, and how many of them one draw can show; both grow with the war
     Buf menb, shown, ids, args, args0;
     u64 menHave = 0;
     u32 menAt = 0, menCount = 0;
@@ -663,11 +664,10 @@ struct Renderer {
             mapb[i] = makeBuf(MAPW * MAPH * 4, VK_BUFFER_USAGE_TRANSFER_SRC_BIT, true);
         }
         const VkBufferUsageFlags ST = VK_BUFFER_USAGE_STORAGE_BUFFER_BIT, TD_ = VK_BUFFER_USAGE_TRANSFER_DST_BIT;
-        menb = makeBuf(MENS * CAP * sizeof(Man), ST, true, true);
-        shown = makeBuf(CAP * 32, ST, false), ids = makeBuf((VkDeviceSize)DRAWS * CAP * 4, ST, false);
-        args = makeBuf(DRAWS * sizeof(VkDrawIndexedIndirectCommand), ST | TD_ | VK_BUFFER_USAGE_INDIRECT_BUFFER_BIT, false);
+        args =makeBuf(DRAWS * sizeof(VkDrawIndexedIndirectCommand), ST | TD_ | VK_BUFFER_USAGE_INDIRECT_BUFFER_BIT, false);
         args0 = makeBuf(DRAWS * sizeof(VkDrawIndexedIndirectCommand), VK_BUFFER_USAGE_TRANSFER_SRC_BIT, true);
         memset(args0.p, 0, (size_t)args0.size);
+        makeRoom(3000);
         {
             const int N = 128;
             std::vector<u8> t((size_t)N * N * N);
@@ -833,9 +833,20 @@ struct Renderer {
         w.pImageInfo = &ii;
         vkUpdateDescriptorSets(dev, 1, &w, 0, 0);
     }
+    void makeRoom(u32 n) { // for a war of n fighters. Nothing may be running
+        freeBuf(menb), freeBuf(shown), freeBuf(ids);
+        menCap = (n + 1023) / 1024 * 1024, slot = tmin(menCap, 32768u); // a draw never shows more than that, or the lists would take gigabytes
+        const VkBufferUsageFlags ST = VK_BUFFER_USAGE_STORAGE_BUFFER_BIT;
+        menb = makeBuf((VkDeviceSize)MENS * menCap * sizeof(Man), ST, true, true);
+        shown = makeBuf((VkDeviceSize)menCap * 32, ST, false), ids = makeBuf((VkDeviceSize)DRAWS * slot * 4, ST, false);
+        VkDrawIndexedIndirectCommand* d = (VkDrawIndexedIndirectCommand*)args0.p;
+        for (u32 i = 0; i < DRAWS; i++) d[i].firstInstance = i * slot;
+        menHave = 0;
+        LOG("room for %u fighters", menCap);
+    }
     void writeSets() { // nothing may be running
         for (int i = 0; i < FIF; i++) {
-            VkDescriptorBufferInfo bi[6] = { { ubo[i].b, 0, sizeof(ViewUbo) }, { instb[i].b, 0, VK_WHOLE_SIZE }, { menb.b, 0, CAP * sizeof(Man) }, { shown.b, 0, VK_WHOLE_SIZE }, { ids.b, 0, VK_WHOLE_SIZE }, { args.b, 0, VK_WHOLE_SIZE } };
+            VkDescriptorBufferInfo bi[6] = { { ubo[i].b, 0, sizeof(ViewUbo) }, { instb[i].b, 0, VK_WHOLE_SIZE }, { menb.b, 0, menCap * sizeof(Man) }, { shown.b, 0, VK_WHOLE_SIZE }, { ids.b, 0, VK_WHOLE_SIZE }, { args.b, 0, VK_WHOLE_SIZE } };
             static const u32 at[6] = { 0, 1, 4, 5, 6, 7 };
             VkWriteDescriptorSet w[6] = {};
             for (int k = 0; k < 6; k++) {
@@ -922,7 +933,7 @@ struct Renderer {
         VkDrawIndexedIndirectCommand* d = (VkDrawIndexedIndirectCommand*)args0.p;
         for (u32 i = 0; i < DRAWS; i++) {
             const MeshRange& r = crowd[i / KINDS % CROWD_LODS][i % KINDS];
-            d[i] = { r.count, 0, r.first, 0, i * CAP };
+            d[i] = { r.count, 0, r.first, 0, i * slot };
         }
     }
     void setLand(const Land& l) {
@@ -1102,7 +1113,7 @@ struct Renderer {
             if (b[m].n && r[m].count) vkCmdDrawIndexed(c, r[m].count, b[m].n, r[m].first, 0, b[m].at);
     }
     void bindScene(VkCommandBuffer c, VkPipelineBindPoint to = VK_PIPELINE_BIND_POINT_GRAPHICS) {
-        u32 off[2] = { 0, menAt * CAP * (u32)sizeof(Man) };
+        u32 off[2] = { 0, menAt * menCap * (u32)sizeof(Man) };
         vkCmdBindDescriptorSets(c, to, plScene, 0, 1, &dsScene[fr], 2, off);
     }
     static void memBar(VkCommandBuffer c, VkPipelineStageFlags2 ss, VkAccessFlags2 sa, VkPipelineStageFlags2 ds, VkAccessFlags2 da) {
@@ -1115,8 +1126,8 @@ struct Renderer {
     bool pickCrowd(VkCommandBuffer c, const FrameDesc& f) { // the card looks through the thousands: who is in the picture, who throws a shadow, how coarse
         if (!f.men || f.men->empty() || !verts.b) return false;
         if (f.menKey != menHave) { // the frame still being drawn may read the last two copies, never the third
-            menHave = f.menKey, menAt = (menAt + 1) % MENS, menCount = tmin((u32)f.men->size(), CAP);
-            memcpy(menb.p + (size_t)menAt * CAP * sizeof(Man), f.men->data(), menCount * sizeof(Man));
+            menHave = f.menKey, menAt = (menAt + 1) % MENS, menCount = tmin((u32)f.men->size(), menCap);
+            memcpy(menb.p + (size_t)menAt * menCap * sizeof(Man), f.men->data(), menCount * sizeof(Man));
         }
         const VkPipelineStageFlags2 CS = VK_PIPELINE_STAGE_2_COMPUTE_SHADER_BIT, T = VK_PIPELINE_STAGE_2_TRANSFER_BIT, VI = VK_PIPELINE_STAGE_2_VERTEX_SHADER_BIT | VK_PIPELINE_STAGE_2_DRAW_INDIRECT_BIT;
         const VkAccessFlags2 SR = VK_ACCESS_2_SHADER_STORAGE_READ_BIT, SW = VK_ACCESS_2_SHADER_STORAGE_WRITE_BIT;
@@ -1126,8 +1137,8 @@ struct Renderer {
         memBar(c, T, VK_ACCESS_2_TRANSFER_WRITE_BIT, CS, SR | SW);
         struct {
             float mixed, zoom, fine, close;
-            u32 count, none[3];
-        } pc = { f.mixed, tmin(1.0f, f.view.tx), 1600.0f / tmax(1, f.view.w), CLOSE, menCount, {} };
+            u32 count, slot, none[2];
+        } pc = { f.mixed, tmin(1.0f, f.view.tx), 1600.0f / tmax(1, f.view.w), f.close, menCount, slot, {} };
         vkCmdBindPipeline(c, VK_PIPELINE_BIND_POINT_COMPUTE, pCull);
         bindScene(c, VK_PIPELINE_BIND_POINT_COMPUTE);
         vkCmdPushConstants(c, plScene, VK_SHADER_STAGE_VERTEX_BIT | VK_SHADER_STAGE_COMPUTE_BIT, 0, 32, &pc);
@@ -1326,6 +1337,10 @@ struct Renderer {
                 Sleep(20);
                 return;
             }
+        if (f.men && f.men->size() > menCap) { // a bigger war than any before
+            VKC(vkDeviceWaitIdle(dev));
+            makeRoom((u32)f.men->size()), writeSets();
+        }
         const double t0 = clockMs();
         VKC(vkWaitForFences(dev, 1, &fence[fr], VK_TRUE, ~0ull));
         const double t1 = clockMs();
