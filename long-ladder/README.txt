@@ -67,9 +67,9 @@ THE TEST ROOMS (on the title and in the list of jobs)
     Z, R, Esc        undo, start again, the list of rooms
     H                watch the room being solved; any key stops it
     V                look straight down / from the side
-    T                try what stands on the low walls: truck tires, open bins, wire cages, bottle crates (a trial; only the look changes)
   The rooms are in a warehouse. Things are as high as they look, and height is only how many are stacked: one is 0.5, two 1.0, three 1.5.
-  Pallets are for standing on. Tires (or whatever T has put there) are not, but the ladder swings over them and can lie on them. Around the
+  Pallets are for standing on. What nobody can stand on is different in each set of five rooms: truck tires, open bins, crates of bottles, and
+  crates of fruit with another fruit in every room. The ladder swings over them and can lie on them. A gap is a hole in the floor. Around the
   floor is a drop, and the ladder can hang out over it. Racks stop it at any height. While you hold a ladder, everything too high for it has
   a red edge. Lifts have a black and yellow edge and open one more X for each step. Their lever has the same color, and its display shows
   how high they are, 0 to 3. Lever consoles are 1.0 high. Men, ladders and goals behind something shine through it.
@@ -81,7 +81,7 @@ THE TEST ROOMS (on the title and in the list of jobs)
   Ladders pass over and under each other at different heights, never through each other. None can rest on another.
   A lever block takes along whatever is on it: a man, a ladder, a man with a ladder. Going down, it leaves behind what rests on something else.
   A ladder that comes to rest on a saw is cut there, also when a lever brings it. Two whose ends meet on a welder become one, five tiles
-  and more. The saw or welder has to be at the height of the ladder. Nobody can stand in water, but a ladder reaches over it.
+  and more. The saw or welder has to be at the height of the ladder. Nobody can stand over a hole, but a ladder reaches across it.
 
 BUILDING
   build.bat needs the Visual Studio Build Tools (or g++) and nothing else. With the Vulkan SDK installed it recompiles the shaders,
