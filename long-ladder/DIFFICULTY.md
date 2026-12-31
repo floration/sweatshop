@@ -233,12 +233,37 @@ These eight can. Steps and rating say opposite things about them:
 
 Three to five people can only show a large difference. Anyone who has already played these jobs doesn't count.
 
+### First result: the rating failed
+
+One player, 2026-12-30, felt difficulty out of 10, played in this order. Two jobs were added to the eight above, one we expected to be easy and one hard.
+
+| | Job | Felt | Rating | Steps | Claude's guess |
+|---|---|---|---|---|---|
+| 1 | Cold morning | 2 | 2.1 | 10 | 2 |
+| 2 | Double shift | 3 | 5.2 | 20 | 5 |
+| 3 | Overshoot | 3 | 8.0 | 10 | 6 |
+| 4 | Two gates | 3 | 4.3 | 18 | 4 |
+| 5 | Three ladders | 2 | 10.6 | 13 | 7 |
+| 6 | Offcut | 1 | 3.9 | 20 | 4 |
+| 7 | Paperweight | 0 | 9.5 | 11 | 4 |
+| 8 | Two off the top | 1 | 3.7 | 20 | 3 |
+| 9 | End to end | 0 | 8.8 | 10 | 4 |
+| 10 | In two trips | 0 | 14.2 | 19 | 8 |
+
+How well each predicted the feeling (1 perfect, 0 useless, below 0 backward): steps 0.07, Claude's guess 0.03, rating -0.46.
+
+- **Everything is too easy for this player.** Nothing got more than 3, and the job rated hardest of all 102 got 0. This matters more than the order.
+- **The rating pointed the wrong way.** Steps didn't predict anything either.
+- **All five saw and welder jobs got 0 or 1**, the others 2 or 3. Possibly the machine on the board gives the answer away. **[ours]**
+- **The test had a flaw:** those five came last, so practice could explain the low numbers just as well.
+- One player and ten jobs is little. It is enough to stop trusting the rating, not enough to build a new one.
+
 ---
 
 ## 10. Proposals, none of them built
 
-1. Run the test above first. Changing the formula before that is guessing on top of guessing.
-2. If the rating fails, count switches between objects instead of detours and compare again.
+1. Make jobs that are really hard, and have them rated before adding more.
+2. Since the rating failed: count switches between objects instead of detours and compare again.
 3. Record time, restarts and a 1 to 10 vote per job in a small local file that testers choose to send.
 4. Look for jobs with many steps left after the last real decision.
 
