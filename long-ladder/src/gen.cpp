@@ -4,6 +4,8 @@
 #include <algorithm>
 #include <thread>
 #include <mutex>
+#include <atomic>
+#include <functional>
 #include <chrono>
 #include <stdio.h>
 #include <stdlib.h>
@@ -197,10 +199,36 @@ static std::string show(const Cand& c) {
 static std::string report(const Cand& c, int need) { char h[300]; const Hard d = howHard(c.b, c.s, c.g, c.p, 1000000); snprintf(h, sizeof h, "score %.1f  hard %.2f (tried %d, needed %d, lure %d)  %d steps  ", c.score, d.rate(), d.tried, d.needed, d.lure, stepsIn(c.p)); std::string r = h + pathText(c.p) + "\n" + show(c); snprintf(h, sizeof h, "%d, %d,\n      \"%s\", \"%s\", %d, %d, %d, %d, %d, %d\n", c.b.x(c.prop), c.b.y(c.prop), mapText(c.b).c_str(), thingText(c.b, c.s).c_str(), c.b.x(c.g.l), c.b.y(c.g.l), c.g.ax, c.g.len, stepsIn(c.p), need); return r + "  " + h; }
 
 #include "deep.h"
+// The room and the idea are given, only the crates (n of them) are still to be placed. With two plates the idea is that a crate on each of them looks right and
+// is a dead end. With one: the plate lies where the ladder has to turn, so with the gate open
+// and the ladder still the wrong way round it must be too late, always. trap: how many such positions there are; leaks: from how many of them it can still be done
+static int trapOf(const Board& b, const Graph& G, const Player& P, const Goal& g, int& leaks) { int t = 0; leaks = 0; for (size_t i = 0; i < G.st.size(); i++) { const St& s = G.st[i]; bool on = b.np > 1 || (s.held && s.ax[s.held - 1] != g.ax); for (int k = 0; k < b.np && on; k++) on = s.block(b, b.plate[k]) >= 0; if (on) { t++; leaks += P.togo[i] >= 0; } } return t; }
+static void placeCrates(FILE* out, const Cand& base, int n) {
+    std::vector<int> spots; const Board& b = base.b; for (int i = 0; i < b.w * b.h; i++) if (b.t[i] == T_FLOOR && !base.s.inUse(b, i)) { bool goal = false; for (int j = 0; j < base.g.len; j++) goal |= i == base.g.l + j * (base.g.ax ? b.w : 1) && b.y(i) > 5; if (!goal) spots.push_back(i); }
+    std::vector<std::vector<int>> sets; std::vector<int> cur; std::function<void(size_t)> pick = [&](size_t from) { if ((int)cur.size() == n) { sets.push_back(cur); return; } for (size_t i = from; i < spots.size(); i++) { cur.push_back(spots[i]); pick(i + 1); cur.pop_back(); } }; pick(0);
+    struct Hit { float v; Cand c; int trap, leaks, places, alive; float r; }; std::vector<Hit> top; std::mutex mx; std::atomic<int> next{ 0 }; int solvable = 0, tight = 0, big = 0; std::vector<std::thread> th;
+    for (int t = 0; t < 6; t++) th.emplace_back([&]() { Graph G; for (;;) { const int i = next++; if (i >= (int)sets.size()) return; Cand c = base; for (int q : sets[i]) { c.b.bl[c.s.n] = 1; c.s.c[c.s.n++] = (uint8_t)q; } try {
+        if (!G.run(c.b, c.s, 260000)) { std::lock_guard<std::mutex> g(mx); big++; continue; } const int e = G.best[c.g.len][c.g.ax][c.g.l]; if (e < 0) continue; const Player P(c.b, G, c.g); int leaks, trap = trapOf(c.b, G, P, c.g, leaks); { std::lock_guard<std::mutex> g(mx); solvable++; if (trap > 20 && !leaks) tight++; }
+        if (G.dist[e] < 14 || G.dist[e] > 45) continue; c.p = G.path(e); const float r = sqrtf(average(P, 60, 2, 4000) * average(P, 250, 2, 4000)) / G.dist[e]; const int al = 100 * P.alive / (int)G.st.size(); Hit h = { 10 * log2f(r + 1) - al * .15f + setups(c.b, c.s, c.p) * .5f - (trap ? 15.f * leaks / trap : 15.f), c, trap, leaks, (int)G.st.size(), al, r };
+        std::lock_guard<std::mutex> g(mx); top.push_back(h); std::sort(top.begin(), top.end(), [](const Hit& x, const Hit& y) { return x.v > y.v; }); if (top.size() > 4) top.pop_back(); } catch (const std::bad_alloc&) { G = Graph(); Sleep(2000); } } });
+    for (auto& x : th) x.join(); fprintf(out, "==== %d ways to put %d crates, %d can be done, %d with a tight trap, %d too big\n%s\n", (int)sets.size(), n, solvable, tight, big, top.empty() ? show(base).c_str() : "");
+    for (const Hit& h : top) fprintf(out, "%.1f  %d steps, %d set-ups, %d places, %d%% alive, ratio %.0f, trap %d leaks %d  %s\n%s  \"%s\", \"%s\"\n\n", h.v, stepsIn(h.c.p), setups(h.c.b, h.c.s, h.c.p), h.places, h.alive, h.r, h.trap, h.leaks, pathText(h.c.p).c_str(), show(h.c).c_str(), mapText(h.c.b).c_str(), thingText(h.c.b, h.c.s).c_str()); fflush(out);
+}
 static LONG WINAPI crashed(EXCEPTION_POINTERS* e) { printf("CRASH %08lx at +%llx, address %llx\n", e->ExceptionRecord->ExceptionCode, (unsigned long long)((char*)e->ExceptionRecord->ExceptionAddress - (char*)GetModuleHandleA(0)), (unsigned long long)(e->ExceptionRecord->NumberParameters > 1 ? e->ExceptionRecord->ExceptionInformation[1] : 0)); fflush(stdout); return EXCEPTION_EXECUTE_HANDLER; }
 int main(int argc, char** argv) {
     SetUnhandledExceptionFilter(crashed); std::set_terminate([]() { try { if (auto p = std::current_exception()) std::rethrow_exception(p); } catch (const std::exception& e) { printf("THROWN %s\n", e.what()); } catch (...) {} fflush(stdout); _exit(3); }); atexit([]() { printf("the end\n"); fflush(stdout); }); printf("started\n"); fflush(stdout);
     SetPriorityClass(GetCurrentProcess(), IDLE_PRIORITY_CLASS); FILE* out = fopen("obj/gen.txt", "w"); if (!out) return 1; float secs = argc > 1 ? (float)atof(argv[1]) : 20; std::vector<int> todo; for (int i = 2; i < argc; i++) todo.push_back(atoi(argv[i])); if (todo.empty()) for (int i = 0; i < NSPEC; i++) todo.push_back(i);
+    if (secs == -2) {   // boards thought up by hand, from obj\draft.txt: the map, the things and the goal (x y direction length), with a ; between them
+        FILE* in = fopen("obj/draft.txt", "r"); if (!in) return 1; char ln[1000];
+        while (fgets(ln, sizeof ln, in)) {
+            char* a = strchr(ln, ';'); if (!a) continue; *a++ = 0; char* q = strchr(a, ';'); if (!q) continue; *q++ = 0; Cand c; int x = 0, y = 0, L = 0; if (sscanf(q, "%d %d %d %d", &x, &y, &c.g.ax, &L) != 4 || !parseMap(ln, c.b, c.s, a)) { fprintf(out, "CAN'T READ %s\n", ln); continue; } c.g.len = L; c.g.l = y * c.b.w + x; c.prop = -1;
+            const char* star = strchr(q, '*'); if (star) { placeCrates(out, c, atoi(star + 1)); continue; }   // "* 3" after the goal: put three crates everywhere
+            Graph G; bool big = true; for (int go = 0; go < 60; go++) try { big = !G.run(c.b, c.s, 900000); break; } catch (const std::bad_alloc&) { G = Graph(); Sleep(3000); } if (big) { fprintf(out, "too big\n%s\n", show(c).c_str()); fflush(out); continue; } const int e = G.best[L][c.g.ax][c.g.l]; if (e < 0) { fprintf(out, "NO SOLUTION, %d places\n%s\n", (int)G.st.size(), show(c).c_str()); continue; }
+            c.p = G.path(e); const Player P(c.b, G, c.g); const float n = (float)stepsIn(c.p); int need = 0; for (int f = 1; f <= R_LAST; f <<= 1) { Solver T; if (T.run(c.b, c.s, f, c.g, 1500000) < 0 && !T.full) need |= f; }
+            fprintf(out, "%d steps, %d set-ups, %d places, %d%% alive, ratio %.0f %.0f %.0f, needs %d\n%s\n%s", stepsIn(c.p), setups(c.b, c.s, c.p), (int)G.st.size(), (int)(100.f * P.alive / G.st.size()), average(P, 40, 3, 20000) / n, average(P, 150, 3, 20000) / n, average(P, 500, 3, 20000) / n, need, pathText(c.p).c_str(), show(c).c_str());
+            St s = c.s; std::string seen; if (todo[0] > 0) for (int m : c.p) { St o; if (m == MV_SWAP) o = s.swapped(); else stepSim(c.b, s, m, o); seen += "rdlu+-EQx/"[m]; if (setup(c.b, o) != setup(c.b, s)) { Cand d = c; d.s = o; fprintf(out, " %s\n%s", seen.c_str(), show(d).c_str()); } s = o; } fprintf(out, "\n"); fflush(out);
+        } fclose(in); fclose(out); return 0;
+    }
     if (todo[0] == -1) { if (secs <= 0) listDeep(out); else for (size_t i = 1; i < todo.size(); i++) if (todo[i] >= 0 && todo[i] < NDEEP) searchDeep(out, secs, todo[i]); fclose(out); return 0; }
     if (secs <= 0) for (int i = 0; i < NLV; i++) { Board b; St s; Goal g; Solver S; if (!load(LV[i], b, s, g)) continue; int e = S.run(b, s, 0, g, 3000000); if (e < 0) continue; Hard h = howHard(b, s, g, S.path(e), 1000000); fprintf(out, "%5.2f  id %3d %-22s %2d steps  tried %5d needed %2d lure %2d%s\n", h.rate(), i, LV[i].name, S.dist[e], h.tried, h.needed, h.lure, h.full ? " +" : ""); fflush(out); }
     if (secs > 0 && todo[0] == 0) for (int i = 0; i < NLV; i++) { Board b; St s; Goal g; Solver S; if (!load(LV[i], b, s, g)) { fprintf(out, "job %d can't be read\n", i + 1); continue; } int e = S.run(b, s, 0, g, 3000000); std::string lost; for (int f = 1; f <= R_LAST; f <<= 1) if (LV[i].needs & f) { Solver T; if (T.run(b, s, f, g, 3000000) >= 0) lost += " " + std::to_string(f); } fprintf(out, "job %d %s: %d steps (%d written) %s%s%s\n", i + 1, LV[i].name, e < 0 ? -1 : S.dist[e], LV[i].par, e < 0 ? "" : pathText(S.path(e)).c_str(), lost.empty() ? "" : "  NOT NEEDED:", lost.c_str()); } fflush(out);

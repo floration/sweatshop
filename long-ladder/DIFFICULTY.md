@@ -327,6 +327,22 @@ The solver confirms that it can't be done with a gate that never shuts. It says 
 - The ladder never has to turn. Four, Six and Eight (ratio 19 to 23) all need turning, pushing and changing grip in the same yard. Slipway left out what makes the ladder awkward.
 - There is one idea and nothing after it. Once it is seen, the job is over.
 
+The player confirmed the second one: "the ladder was too long to rotate so it cut the options massively".
+
+### Fourth test: an open yard
+
+**This part gives away the solution of job 114, Half done.**
+
+A yard of 6 by 5 in which a ladder of 4 can turn, two plates, two crates, 29 steps. One crate stands on its plate from the start.
+
+- **The idea in one sentence:** the crate that is already right has to be knocked off its plate, because it stands in the ladder's way, and you are the weight there yourself.
+- **Undoing what is already done** is the kind of step people avoid (section 4, moves that look like a step back).
+- **The obvious plan never works out.** Of the 107,866 positions that can be reached, none has a crate on both plates.
+- **It can't be avoided.** With that crate fixed in its place the job has no solution.
+- **Room to go wrong:** only 12% of the positions can still be solved. In Four, Six and Eight it was 26 to 40%.
+
+The room and the kind of idea were thought up. That the crate on its plate has to go was noticed in one of the boards the solver found while trying the crates in every place, and was then built on. The stand-in of `src/player.h` gives it a ratio of about 6, but it has been wrong before. Result: pending.
+
 ## 10. Proposals
 
 The step counter and a stand-in that walks (section 9) are built since; the rest is not.

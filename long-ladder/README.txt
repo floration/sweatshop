@@ -46,17 +46,19 @@ KEYS
   many times the shortest solution that is. Nothing is counted after the first time, and nothing leaves your PC.
 
   The row One to ten was meant to go from 1 to 10 out of 10 in difficulty. For the first player 4, 6 and 8 were the hardest.
-  The last row, By hand, is one job that was thought up instead of searched for, and is meant to be really hard. DIFFICULTY.md
-  gives its solution away.
+  The last row, By hand, has two jobs whose ideas were thought up instead of searched for, and which are meant to be hard (the
+  first one turned out easy). DIFFICULTY.md gives their solutions away.
 
 BUILDING
   build.bat needs the Visual Studio Build Tools (or g++) and nothing else. With the Vulkan SDK installed it recompiles the shaders,
-  otherwise it uses the ones in src\spv. Every build runs long-ladder.exe --selftest, which solves all 113 jobs, proves that
+  otherwise it uses the ones in src\spv. Every build runs long-ladder.exe --selftest, which solves all 114 jobs, proves that
   each one can't be done without the trick it is about, and plays every solution through the real keys.
 
   Small files that make build.bat do more (each is deleted after use):
     gen.req      "60 4": search 60 seconds for new boards of kind 4 (the list is in src\gen.cpp), result in obj\gen.txt.
                  "90 -1 13": 90 seconds of kind 13 of src\deep.h, which looks for boards that make a player walk in circles
+                 "-2 0": solve the boards written in obj\draft.txt (map; things; goal x y direction length), "-2 1" also shows
+                 every stage of the solution. With "* 2" after the goal it tries two crates in every place
     shots.req    also render a tour of the game into shots\
 
 FILES
@@ -65,7 +67,7 @@ FILES
                  The hard jobs are ordered by this, not by steps. gen.req "0" writes the rating of every job to obj\gen.txt.
                  A player rated ten jobs and it was wrong about them, so don't trust it.
   src\player.h   the next try: a stand-in that walks the board, all its steps divided by the fewest possible. Used by src\deep.h
-  src\levels.h   the 113 jobs as text; add new ones at the end, since progress is kept by their place in the list.
+  src\levels.h   the 114 jobs as text; add new ones at the end, since progress is kept by their place in the list.
                  CH below them says which jobs make up a chapter and in what order they are played
   src\game.h draw.h screens.h ui.h audio.h render.h    the game
   src\models.h   every model, built in code at start-up with the shapes in src\mold.h
