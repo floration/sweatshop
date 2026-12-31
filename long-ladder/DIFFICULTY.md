@@ -346,7 +346,7 @@ The room and the kind of idea were thought up. That the crate on its plate has t
 **Result: 4x, 1 minute, 1 restart.** The same as Slipway, although the yard is open, has 67 times as many positions and far more dead ends. So neither the number of options nor the share of dead ends makes a job hard by itself.
 
 - **Both jobs by hand came out at 4, the searched Four, Six and Eight at 19 to 23.** An idea that fits into one sentence may be just what this player sees quickly. With two jobs that is a guess.
-- **The test was not clean.** The line under the job's name points at the crate on its plate, and the message that came with the build said that the obvious plan never works. Slipway came with hints of the same kind. Four, Six and Eight had none. The next job should come without any.
+- **Hints were not the reason.** The texts that came with both jobs gave something away, but the player says they didn't really read them. The 4 counts.
 
 ## 10. Proposals
 
