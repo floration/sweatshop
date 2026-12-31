@@ -2,7 +2,7 @@
 layout(set = 0, binding = 0) uniform U { mat4 vp, svp; vec4 cam, camR, camU, camF, sun, who, sh, dof, mood, spot,
     sunC, skyC, hazeC, skyA, skyB, seas, wx, misc, moon, lamp[16], trail[12]; /* where the player walked: x, z, seconds ago, how much */
     vec4 rip[40], body[8], pool[4]; /* the water of the swamp, see swamp.glsl. rip: x, z, age, strength. body: x, z, radius, how fast */ } u;   // the hour, the weather, the season: sunC.w how much the lamps shine, skyC.w how bright it is, hazeC.w fog, skyA horizon and cloud cover, skyB zenith and stars, seas spring summer autumn winter, wx rain snow wet wind, misc.x low sun .z night, moon.w how much of it, lamp: place and strength, below zero green
-// cam.w time, camR.w camU.w tan of the half angles, camF.w 1 = inside the museum, who: the player, sh.x shadow texel, sh.z how thick the air on the slides is, 0 elsewhere
+// cam.w time, camR.w camU.w tan of the half angles, camF.w 1 = inside the museum, who: the player, sh.x shadow texel, sh.z how thick the air on the slides is, 0 elsewhere, sh.w how much glows below them
 layout(set = 0, binding = 1) uniform sampler2DArray tex;
 layout(set = 0, binding = 2) uniform sampler2DShadow shadowMap;
 layout(set = 0, binding = 3) uniform sampler2D skyTex;
@@ -28,7 +28,7 @@ vec3 lit(vec3 alb, vec3 n, vec3 p, float ao, float gloss, float rim, float sh) {
     vec3 v = normalize(u.cam.xyz - p), l = u.sun.xyz; float in_ = u.camF.w, nl = max(dot(n, l), 0.0), nv = abs(dot(n, v)); float amb = mix(0.45, 1.0, ao); bool cv = isAt(CAVE);
     float day = mix(u.skyC.w, 1.0, in_); vec3 sky = mix(u.skyC.rgb, vec3(1.0, 0.95, 0.86) * 0.92, in_), sun = mix(u.sunC.rgb, vec3(1.0, 0.92, 0.78) * 0.85, in_);
     sky *= mix(vec3(1), u.mood.rgb, in_); sun *= mix(vec3(1), u.mood.rgb, in_); if (isAt(REEF)) sun *= 0.50 + 1.5 * caustic(p.xz + p.y * 0.35); else if (in_ < 0.5 && !cv) sun *= 1.0 - 0.34 * cloudShade(p.xz + p.y * 0.6); /* the shadows of clouds slide over the land */  // every wing has its own light, and a lamp over what it shows
-    vec3 c = alb * (sun * nl * sh + sky * ao * (0.86 + 0.14 * n.y) + vec3(0.10, 0.12, 0.06) * day * max(-n.y, 0.0) * ao);
+    vec3 c = alb * (sun * nl * sh + sky * ao * (0.86 + 0.14 * n.y) + vec3(0.10, 0.12, 0.06) * day * max(-n.y, 0.0) * ao + vec3(1.5, 0.42, 0.10) * (u.sh.w * (0.25 + 0.75 * ao) * (1.0 - smoothstep(-0.8, 0.55, n.y))));
     if (in_ < 0.5 && u.sunC.w > 0.01) for (int i = 0; i < 16; i++) { vec4 q = u.lamp[i]; if (q.w == 0.0) break; vec3 d = q.xyz - p; float dd = dot(d, d), R = q.w < 0.0 ? (cv ? 56.0 : 9.0) : 100.0; if (dd > R) continue; float k = 1.0 - dd / R; c += alb * (q.w < 0.0 ? (cv ? vec3(0.30, 0.95, 0.90) : vec3(0.62, 1.0, 0.22)) : vec3(1.0, 0.70, 0.36)) * (abs(q.w) * u.sunC.w * k * k * (0.35 + 0.65 * max(dot(n, d / sqrt(dd + 0.001)), 0.0)) / (1.0 + dd * (q.w < 0.0 && !cv ? 5.0 : 0.16)) * (0.5 + 0.5 * ao)); }
     if (in_ > 0.5 && u.spot.w > 0.0) { vec3 d = u.spot.xyz - p; c += alb * vec3(1.0, 0.86, 0.62) * (u.spot.w * (0.25 + 0.75 * max(dot(n, normalize(d)), 0.0)) / (1.0 + dot(d, d) * 0.45) * (0.4 + 0.6 * ao)); }
     c += (alb + vec3(0.02, 0.025, 0.03)) * (0.06 + rim * (1.0 - pow(nv, 0.56))) * amb * day;
@@ -40,7 +40,7 @@ vec3 halo(vec3 p) {
     if (u.camF.w > 0.5 || u.sunC.w < 0.01) return vec3(0); vec3 v = p - u.cam.xyz, s = vec3(0); float D = length(v), air = 1.0 + 2.5 * max(u.hazeC.w, u.wx.x * 0.5); v /= D;
     for (int i = 0; i < 16; i++) { vec4 q = u.lamp[i]; if (q.w == 0.0) break; if (q.w > 0.0 && (q.w < 0.9 || q.w > 1.3)) continue; /* windows and the player have none */ vec3 l = q.xyz - u.cam.xyz; float t = dot(l, v); if (t < 0.0) continue; float r = sqrt(max(dot(l, l) - t * t, 0.0)), seen = smoothstep(-0.25, 0.10, D - t); if (q.w < 0.0 && isAt(CAVE)) s += vec3(0.20, 0.80, 0.75) * (exp(-r * 1.9) * 0.10 * -q.w * seen); else if (q.w < 0.0) s += vec3(0.60, 1.0, 0.18) * (exp(-r * 9.0) * 0.9 * smoothstep(0.35, 1.1, -q.w) * seen); else s += vec3(1.0, 0.66, 0.30) * (exp(-r * 2.6 / sqrt(air)) * 0.16 * air * seen); }
     return s * u.sunC.w; }
-vec3 far_(vec3 d) { return u.hazeC.rgb * (u.sh.z > 0.0 ? mix(0.35, 1.9, smoothstep(-0.75, 0.75, normalize(d).y)) : 1.0); }      // on the slides light falls in from above, and it gets dark below
+vec3 far_(vec3 d) { return u.hazeC.rgb * (u.sh.z > 0.0 ? mix(0.35, 1.9, smoothstep(-0.75, 0.75, normalize(d).y * (1.0 - 2.0 * u.sh.w))) : 1.0); }      // on the slides light falls in from above, and it gets dark below
 vec3 haze(vec3 c, vec3 p) { c += halo(p) * (1.0 - 0.7 * u.hazeC.w * smoothstep(10.0, 40.0, length(p - u.cam.xyz))); float d = length(p - u.cam.xyz), f = max(0.62 * smoothstep(35.0, 260.0, d), u.hazeC.w * 0.97 * (1.0 - exp(-max(d - 5.0, 0.0) * 0.042 * (0.4 + 0.6 * u.hazeC.w)))); if (isAt(REEF)) { c *= mix(vec3(1), vec3(0.42, 0.88, 1.0), smoothstep(2.0, 24.0, d)); f = 0.97 * (1.0 - exp(-max(d - 6.0, 0.0) * 0.050)); } if (isAt(JUNGLE)) f = max(f, 0.75 * smoothstep(12.0, 90.0, d)); if (isAt(CAVE)) f = 0.96 * (1.0 - exp(-max(d - 9.0, 0.0) * (u.sh.z > 0.0 ? u.sh.z : 0.045))); return mix(c, far_(p - u.cam.xyz), (1.0 - u.camF.w) * f); }
 float island(vec3 p) { return smoothstep(62.0, 80.0, p.x) * step(p.z, 500.0); }   // always summer there
 // rings from falling drops, for water and wet ground
