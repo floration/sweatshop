@@ -43,7 +43,8 @@ enum {
     R_NOFUSE = 4194304,      // the welders are off
     R_ONEMAN = 8388608,      // the other man never moves
     R_NOHAND = 16777216,     // nothing goes from hand to hand
-    R_LAST = 16777216
+    R_NOSHUT = 33554432,     // every gate is always open
+    R_LAST = 33554432
 };
 
 struct Board {
@@ -82,7 +83,7 @@ static bool gateWeight(const Board& b, const St& s, int ch, int rules) {
 // what a tile is right now: a filled gap is ground, a gate is ground or a wall
 struct Now {
     const Board& b; bool open[3];
-    Now(const Board& B, const St& s, int rules) : b(B) { open[0] = false; for (int c = 1; c < 3; c++) open[c] = b.np ? gateWeight(b, s, c, rules) : false; }
+    Now(const Board& B, const St& s, int rules) : b(B) { open[0] = false; for (int c = 1; c < 3; c++) open[c] = (rules & R_NOSHUT) ? true : b.np ? gateWeight(b, s, c, rules) : false; }
     int kind(const St& s, int i) const { int t = b.t[i]; if (t == T_WATER) return s.n && s.sunk && s.filled(b, i) ? T_FLOOR : T_WATER; if (t == T_GATE) return open[b.ch[i]] || s.inUse(b, i) ? T_FLOOR : T_WALL; return t; }
 };
 // the tiles a quarter turn passes over, both halves, without the one you stand on. The far corner of a big swing is out of reach.

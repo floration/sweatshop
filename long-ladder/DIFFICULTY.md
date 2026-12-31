@@ -307,6 +307,20 @@ The order from Six on is a judgement and not the ratio: number of parts that han
 - **Nine and Ten are the same idea**, says the player, and "you instantly see" it: weigh down the switches with one ladder, then keep the gate open with the other. Earlier jobs had already taught both halves (Doorstop, Leave one here). So a known trick stays easy however many steps it is wrapped in, and two jobs with the same trick count as one. The search didn't notice, because it compares boards and not ideas.
 - **What separates the two groups here:** one ladder and crates that can be spoiled (ratio 7 to 23) against two ladders, or no crates (ratio 2 to 5). In the first group fewer than half of all positions can still be solved. With so few jobs that can be chance, and it doesn't explain the order inside the group.
 
+### Third test: one job by hand
+
+**This part gives away the solution of job 113, Slipway.**
+
+The player asked for a job that takes 40 times the fewest steps, reasoned out instead of searched for. Slipway is one ladder, two crates, one plate, one gate and an ice field, 16 steps. The reasoning:
+
+- **The idea in one sentence:** the gate has to be shut again behind you, because the shut gate is the only thing that stops your slide in the row of the goal.
+- **A gate is something you open.** Every earlier job with a gate teaches that. Using it as a wall is a new use for a familiar thing, and people are slow to see those (section 4, a silent assumption).
+- **The right step looks like a blunder.** You push the crate off the plate yourself, from the far side, and lock yourself in.
+- **There is a decoy.** The second crate glides into the puddle and fills it by itself, which looks like progress. The solver needs no filled puddle.
+- **The start goes well.** Getting through the gate is quick, so the doubt falls on what you do on the ice and not on the gate.
+
+The solver confirms that it can't be done with a gate that never shuts. It says nothing about how hard that is to notice. What speaks against 40: the board is small (1617 positions), and somebody who tries everything on the ice may shut the gate by accident. Result: pending.
+
 ## 10. Proposals
 
 The step counter and a stand-in that walks (section 9) are built since; the rest is not.

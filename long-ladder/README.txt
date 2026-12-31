@@ -45,11 +45,13 @@ KEYS
   (also the ones you undid or lost to a restart; pressing undo is free), restarts and time. The list of jobs shows it, with how
   many times the shortest solution that is. Nothing is counted after the first time, and nothing leaves your PC.
 
-  The last row, One to ten, is meant to go from 1 to 10 out of 10 in difficulty. That is a guess until people have played it.
+  The row One to ten was meant to go from 1 to 10 out of 10 in difficulty. For the first player 4, 6 and 8 were the hardest.
+  The last row, By hand, is one job that was thought up instead of searched for, and is meant to be really hard. DIFFICULTY.md
+  gives its solution away.
 
 BUILDING
   build.bat needs the Visual Studio Build Tools (or g++) and nothing else. With the Vulkan SDK installed it recompiles the shaders,
-  otherwise it uses the ones in src\spv. Every build runs long-ladder.exe --selftest, which solves all 112 jobs, proves that
+  otherwise it uses the ones in src\spv. Every build runs long-ladder.exe --selftest, which solves all 113 jobs, proves that
   each one can't be done without the trick it is about, and plays every solution through the real keys.
 
   Small files that make build.bat do more (each is deleted after use):
@@ -63,7 +65,7 @@ FILES
                  The hard jobs are ordered by this, not by steps. gen.req "0" writes the rating of every job to obj\gen.txt.
                  A player rated ten jobs and it was wrong about them, so don't trust it.
   src\player.h   the next try: a stand-in that walks the board, all its steps divided by the fewest possible. Used by src\deep.h
-  src\levels.h   the 112 jobs as text; add new ones at the end, since progress is kept by their place in the list.
+  src\levels.h   the 113 jobs as text; add new ones at the end, since progress is kept by their place in the list.
                  CH below them says which jobs make up a chapter and in what order they are played
   src\game.h draw.h screens.h ui.h audio.h render.h    the game
   src\models.h   every model, built in code at start-up with the shapes in src\mold.h
