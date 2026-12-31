@@ -160,6 +160,13 @@ There is no crouching, so crouch slides are left out. CPM uses its published num
 MULTIPLAYER
 PLAY hosts on UDP port 27977. JOIN lists games on the LAN or takes an address. For the internet, forward that port.
 125 ticks a second. Client prediction and replay, delta snapshots, lag compensation, reliable events.
+SERVER WITHOUT A WINDOW
+quarkane-diesel.exe --server [--port 27977] [--name "my server"] [--bots 11] [--mode ffa] [--map carfentanil]
+Modes: ffa teams bomb gladiator powermatch crown gunrace zone movement. Maps: carfentanil, city. --seed n picks the first map.
+No graphics card or sound needed. Bots leave room for players. It sleeps while nobody is on. The log goes to stdout, or server.log.
+On Linux it runs the same exe under Wine, so its map matches everyone's: server/install.sh sets it up as a systemd service on Ubuntu.
+Wine cannot unpack carfentanil, so server/cf.raw.gz is the unpacked src/cf.pak. If cf.pak ever changes, make that file again.
+
 The server sends a checksum of its map. If yours is different, the game says so in red: everybody needs the same build.
 
 BUILD
