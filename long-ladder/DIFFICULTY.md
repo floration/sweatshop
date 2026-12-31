@@ -250,6 +250,8 @@ One player, 2026-12-30, felt difficulty out of 10, played in this order. Two job
 | 9 | End to end | 0 | 8.8 | 10 | 4 |
 | 10 | In two trips | 0 | 14.2 | 19 | 8 |
 
+The player's scale: 0 means "could serve as the tutorial for a mechanic". So a 0 is not a bad level, as long as it stands where a tutorial belongs. *End to end* opens the welder chapter and *Paperweight* is third in the saw chapter, so both fit. *In two trips* closes the welder's first five and was meant to be a real challenge.
+
 How well each predicted the feeling (1 perfect, 0 useless, below 0 backward): steps 0.07, Claude's guess 0.03, rating -0.46.
 
 - **Everything is too easy for this player.** Nothing got more than 3, and the job rated hardest of all 102 got 0. This matters more than the order.
