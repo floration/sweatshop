@@ -346,6 +346,7 @@ The room and the kind of idea were thought up. That the crate on its plate has t
 **Result: 4x, 1 minute, 1 restart.** The same as Slipway, although the yard is open, has 67 times as many positions and far more dead ends. So neither the number of options nor the share of dead ends makes a job hard by itself.
 
 - **Both jobs by hand came out at 4, the searched Four, Six and Eight at 19 to 23.** An idea that fits into one sentence may be just what this player sees quickly. With two jobs that is a guess.
+- **The player's own explanation:** "i just knew the length of the ladder made it where the 2nd block didnt need to be on the left pressure plate which was the entire trick of the level". The plate and the gate are one ladder apart, so you stand on one and reach into the other. Foot in the door and other early jobs already teach that. The wrapping was new, the trick was not.
 - **Hints were not the reason.** The texts that came with both jobs gave something away, but the player says they didn't really read them. The 4 counts.
 
 ## 10. Proposals
