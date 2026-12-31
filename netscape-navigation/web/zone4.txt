@@ -1,0 +1,506 @@
+@@@ www.rant-number-212.com | soapbox | RANT NO. 212: THE SMALL SCOOP | Lou
+look bg=FFFFFF; fg=000000; link=FF0000; font=arial; trend=homepage 96; motif=fist; btn=RANT/NO. 212; line=AND ANOTHER THING; words=political rants angry opinion government
+# RANT NO. 212: THE SMALL SCOOP
+WHO made the scoop in the coffee smaller. WHO. There was no vote. I called the company, I was number NINE in line, I called the mayor, he is also a dentist, he said "open wide", I called the radio, they put on a SONG.
+It starts with the scoop. Then they take a finger off the ruler. Then one morning you are standing in your kitchen, and it is SMALLER, and you say "honey, was the kitchen smaller", and she says "you are tired, Lou", and THAT IS HOW THEY DO IT.
+I have nothing against politicians. I have MET one. He was wet, it was raining. He said "I hear you". I had not said anything yet.
+<b>DEMANDS:</b>
+- The old scoop
+- One guy, ONE, who picks up the phone. He does not have to know anything
+- My brother-in-law has to admit it about the ruler
+- A bench on Fulton Street
+! gap 6
+<small>Rants no. 1 to 211 were on a different computer. They got to the computer.</small>
+<b>UPDATE:</b> THERE IS A BENCH. I am sitting on it. I do not know what to do now.
+
+@@@ www.buy-nothing-shop.com | soapbox | THE BUY NOTHING SHOP | the shop
+look bg=FFFFFF; fg=000000; link=0000EE; font=arial; width=640; trend=infomercial; motif=pricetag; cur=arrow blood; btn=BUY NOTHING/SHOP HERE; line=NOW 50% LESS; words=anti-capitalism consumerism shopping boycott
+! center
+! big 40 THE BUY NOTHING SHOP
+<c=C00000><b>EVERYTHING MUST STAY!</b></c>
+! left
+[[cols
+! center
+! gone 150 5 nothing.jpg
+<b>NOTHING</b>
+was $19.99, now <c=C00000>$0.00</c>
+! btn DO NOT BUY | thanks.html
+||
+! center
+! gone 150 5 nothing_blue.jpg
+<b>NOTHING (blue)</b>
+<small>only 3 left</small>
+! btn DO NOT BUY | thanks.html
+||
+! center
+! gone 150 5 nothing_xl.jpg
+<b>NOTHING XL</b>
+<small>as seen on TV (off)</small>
+! btn DO NOT BUY | thanks.html
+]]
+! left
+> "I have had mine for six years and it still looks like new." - a customer
+> "Bought two. One for the cabin." - a customer who did not understand
+We started this shop against capitalism in 1995. Unfortunately it is doing very well. We had to hire Greta.
+*** thanks.html | Thank you for not ordering!
+! center
+! gap 30
+! word3d THANK YOU
+Your nothing has left our warehouse.
+It will be there when you get home. It has always been there.
+! gap 10
+<small>People who bought nothing also bought: nothing (blue)</small>
+
+@@@ www.same-shirt-everywhere.org | soapbox | I followed my shirt | Imelda
+look bg=E0D0B0; fg=302010; link=A02000; font=georgia; width=580; tile=paper; box=F8F0E0; trend=risograph; motif=tshirt; cur=hook ocean; btn=I FOLLOWED/MY SHIRT; line=IT HAS SEEN MORE THAN ME; words=globalization trade shirt world factory
+# I followed my shirt
+It cost four dollars. There was a label and I had two weeks off.
+| cotton ......... a field, very flat, a man named Earl
+| thread ......... another country. it was dark there
+| cloth .......... a third one
+| color .......... the river next to the fourth one is
+|                  also this color
+| sewn ........... a fifth one. by Nur
+| ship ........... 31 days. nobody on board had ever
+|                  looked in a box
+| shop ........... my street
+Nur is 24. She has made about 90,000 of these. I had mine on. She turned me around by the shoulders like my mother does, and she looked at the seam on the side, and she said something and everybody laughed. The man translated: "That was a Friday."
+I asked her what she would like to say to the people who wear them. She thought about it. "Hang it up <i>inside out</i>. The color stays."
+I don't know what I expected. I do hang it up inside out now.
+! cam plane window | Shirt's way home | 2
+
+@@@ www.the-river-behind-kmarket.org | soapbox | THE RIVER BEHIND THE SUPERMARKET | Friends of the River (4)
+look bg=003838; fg=E0FFF0; link=80FFC0; font=verdana; width=600; tile=ripples; box=004848; cur=fish ocean; trend=cottagecore; motif=fish; btn=THE RIVER/BEHIND IT; line=NOW WITH ONE FISH; words=environmentalism nature river pollution save earth
+! center
+! word the river
+! asciipic fish 54
+! left
+It does not have a name. The city calls it "Drain 6". We are four people with rubber boots.
+## TAKEN OUT OF THE RIVER SO FAR
+| shopping carts ............. 61
+| tires ...................... 40
+| a piano (upright) .......... 1
+| safes, empty ............... 2
+| bicycles ................... 17
+| a second, smaller river .... 1   (it was a pipe)
+| letters, love, in a bag .... 34  (we dried them and
+|                              found her. she said:
+|                              put them back)
+## SEEN IN THE RIVER
+| 1994   nothing
+| 1995   nothing. foam
+| 1996   a duck, by accident
+| 1997   ONE FISH. Tuesday. 4:15 pm. Small, brown.
+|        It looked at us as if we were late.
+! center
+Saturday, 9 am, behind the loading dock. We have boots in all sizes, also from the river.
+
+@@@ www.lobster-lawyer.org | soapbox | FREE ALL THE LOBSTERS (of aisle 9) | Penelope
+look bg=001840; fg=FFFFFF; link=FF8060; font=arial; width=580; cur=arrow lava with crab; trend=zine punk; motif=crab; btn=FREE THE/LOBSTERS; line=HANDS OFF. LITERALLY; words=animal rights lobster vegetarian freedom protest
+! center
+! big 36 FREE THE LOBSTERS OF AISLE 9
+! left
+They are in a tank next to the cheese. They have rubber bands on their hands. IMAGINE SHOPPING and there is somebody in a glass box with his hands tied and you say "hm, the big one".
+On the 9th of June I bought all seven of them. $112. I drove for five hours to the sea with seven lobsters on the back seat and seat belts on.
+I cut the bands. I said "go". They went in. One after the other, like old men into a pool.
+Number seven did not go. He stood on my shoe. I explained it to him. He stayed. It got dark.
+<b>His name is Desmond, he lives in my bathtub, he has his own salt, and I shower at the gym.</b>
+! center
+! sign SIGN THE PETITION
+? Aisle 9 Seafood Manager | Miss, we got new ones in today. Are you coming.
+? Penelope | how many
+? Aisle 9 Seafood Manager | Eleven.
+? Penelope | i need to borrow a bigger car
+
+@@@ www.girls-can-solder.net | soapbox | GIRLS CAN SOLDER | Toni, Bea, Farida and the iron
+look bg=FFFFFF; fg=200020; link=D00060; font=impact; size=17; width=620; trend=zine punk; motif=bolt; cur=lightning bubblegum; music=1; btn=GIRLS CAN/SOLDER; line=YES THIS IS THE RIGHT DEPARTMENT; words=feminism women girls riot electronics
+! center
+! big 60 GIRLS CAN SOLDER
+! left
+! font verdana 13
+<b>THINGS SAID TO US IN ELECTRONICS SHOPS</b> (we keep a list at the cash desk of our heads)
+- "Is it for your brother?"
+- "Is it for your dad?"
+- "Is it for your son?" (Toni is 19)
+- "That is a transistor, it is not a bead."
+- "Smile, it is only a resistor."
+- "Oh! Are you all together?"
+<b>SO WE OPENED OUR OWN.</b> It is a table, in Bea's hallway. Thursdays. Bring what is broken. We do not ask who it is for.
+<b>FIXED SO FAR:</b> 31 radios, 9 toasters, 2 guitars' insides, a talking bear (he does not say what he said before, he says something better), a hearing aid for Farida's grandma, who then heard our music and asked us to fix that too.
+! center
+The man from the shop came last Thursday. With a radio. He stood in the hallway for a while. Toni said: "Is it for your wife?"
+
+@@@ www.told-my-dad-in-the-car.net | soapbox | I told my dad in the car | Matthew, 31
+look bg=F4F4F8; fg=202030; link=5040C0; font=georgia; width=540; trend=coffeehouse; motif=rainbow; cur=arrow white rainbow; btn=I TOLD MY DAD/IN THE CAR; line=HE MISSED THE EXIT; words=sexuality gay coming out family
+# I told my dad in the car
+I chose the car because in a car nobody has to look at anybody. It was the 14th of August and we were on the way to look at a used freezer.
+I said: Dad, I am gay.
+He put on the turn signal. There was no exit. It ticked for about two miles.
+Then he said: "Is it the fellow with the canoe?"
+I said yes. It is the fellow with the canoe.
+He said: "He tied it down very well. That time." And then: "Your mother will want to know what he eats."
+We missed the exit, and then we missed the next one. We never saw the freezer. He bought two ice creams at a gas station in a town that we did not know, and we ate them standing up, and he looked at the road and he said, "I am glad that you don't have to drive around with that anymore."
+! hr
+I put this here because in 1983 I would have needed to read it. If it did not go like this for you, there are other cars. {act:mail|I answer everybody}.
+
+@@@ www.they-are-watching-gerald.com | soapbox | THEY ARE WATCHING GERALD | Gerald
+look bg=101010; fg=E0E0E0; link=FF4040; font=courier; width=620; trend=hacker; motif=eye; cur=arrow white with eye; btn=THEY ARE/WATCHING; line=GOOD MORNING GERALD; words=privacy surveillance camera watching paranoid
+! center
+! word THEY ARE WATCHING GERALD
+! left
+| CAMERAS ON MY WAY TO WORK
+| -------------------------
+| 1992 ....... 2
+| 1994 ....... 9
+| 1997 ....... 41
+|              (one of them turned its head)
+I wrote to all of the owners and I asked for my pictures, because they are of me. 38 did not answer. Two sent lawyers. And one, the camera at the bank on Elm, sent me an envelope with 211 pictures and a card: <i>"I am the night guard. I only have the one screen. I have seen you every morning for three years. You used to walk with somebody. Are you all right?"</i>
+I had to sit down.
+You think the worst thing is that somebody is watching. I still think so. I walk on the other side of the street on principle.
+But at 7:52, at Elm, I lift my hat. That is not for the bank.
+! asciipic camera 48
+
+@@@ www.this-page-is-blocked.org | soapbox | BLOCKED BY SAFE-T-NET | a high school librarian
+look bg=FFFFFF; fg=000000; link=0000EE; font=arial; width=600; trend=win95; motif=stopsign; cur=arrow; btn=THIS PAGE/IS BLOCKED; line=REASON: BREAST (CHICKEN); words=internet censorship freedom of speech filter blocked library
+! center
+[[box FFE0E0 460 2
+! center
+! pic icon stopsign 60
+! br
+<b>ACCESS DENIED</b>
+This page has been blocked by SAFE-T-NET (tm) for your protection.
+Reason: word no. 7 on list 2
+]]
+! left
+Still here? Good. I am a librarian and they put a filter on our eleven computers. I have kept a list of what my students could not see last month.
++ Blocked ; Because of
++ Essay about chicken recipes ; "breast"
++ The county of Middlesex ; you see it
++ Moby-Dick ; both halves
++ A page about the bird called the blue tit ; also both halves
++ The Bill of Rights ; "arms"
++ SAFE-T-NET's own help page ; contains the list
++ Our library ; I had put up this table
+What it did NOT block: a page that sells swords, and one that says that Finland is not real.
+I have now printed out the whole list of forbidden words and put it on the board under "Vocabulary". Nobody has ever learned so fast.
+
+@@@ www.tv-news-counter.com | soapbox | WE COUNTED THE NEWS | Dot and Sal
+look bg=203060; fg=FFFFFF; link=FFE040; font=arial; width=620; tile=tv static; box=182850; edge=2; cur=sharp white; trend=swiss; motif=television; btn=WE COUNTED/THE NEWS; line=SHARK: 9 MINUTES; words=media manipulation news television propaganda
+# We counted the news
+My sister and I are retired and we have a stopwatch. We have watched the six o'clock news on channel 8 for one year and we wrote down the seconds.
+| shark (it was one shark) ....... 9 h 12 min
+| weather ........................ 7 h 40 min
+| a fire, any .................... 6 h 02 min
+| a skateboarding dog ............ 1 h 15 min
+| the school budget .............. 48 sec
+| "and now back to you" .......... 2 h 10 min
+| things that were said to be
+|    in your kitchen RIGHT NOW ... 5 h 33 min
+| the correction of that ......... 11 sec
+We sent it to the station. They invited us! We were on for 20 seconds, between the shark and the dog. The man with the teeth said "how adorable". Sal had the stopwatch in her purse.
+Off the air he asked us for a copy. He whispered. He said "I also count".
+
+@@@ www.mankind-a-review.com | soapbox | HUMANS: a review | Professor D. Applegarth (lamp section)
+look bg=E8E0D0; fg=181008; link=603000; font=times; width=560; trend=coffeehouse; motif=marble_bust; cur=pen black; btn=HUMANS:/A REVIEW; line=TWO AND A HALF STARS; words=human nature amateur philosophy people
+! center
+# Humans: a review
+<i>I have sold lamps for 34 years and I have seen everybody.</i>
+! left
+<b>1.</b> A person will turn on every lamp and then buy the one that was already on.
+<b>2.</b> Couples fight at the floor lamps. Never at the desk lamps. I have written to three universities.
+<b>3.</b> If you say "take your time" they are afraid. If you say "we close in ten minutes" they are happy.
+<b>4.</b> Nobody wants to be the first to touch the lamp shaped like a duck. After the first one, everybody.
+<b>5.</b> A man came in with a broken lamp that was not from us, and had never been from us, and cried. I fixed it. It was a bulb. He knew that it was the bulb.
+<b>Conclusion:</b> They are frightened and they want to sit near something warm. As a species I can work with that.
+! center
+! row bulb 5 40
+
+@@@ www.punk-is-not-dead-its-in-dayton.com | loudstreet | THE WET RECEIPTS | the Wet Receipts
+look bg=E02020; fg=000000; link=FFFFFF; font=impact; size=18; width=620; tile=halftone; box=E02020; cur=arrow black leopard; trend=zine punk; motif=guitar; music=1; btn=THE WET/RECEIPTS; line=3 CHORDS. 2 WORK; words=underground bands punk music gigs
+! center
+! word THE WET RECEIPTS
+! cam band | left to right: Spit, Doug, The New Doug, Mom (merch) | 3
+! left
+<b>GIGS</b>
+| 04 OCT   Doug's basement          sold out (9)
+| 11 OCT   Doug's basement          loud
+| 18 OCT   Doug's basement          Doug's dad on bass
+| 25 OCT   the big stage at the county fair!!!
+|          (between the pumpkins and the other pumpkins)
+| 01 NOV   Doug's basement
+<b>RECORDS</b>
+- NO REFUND (7", 1995)
+- NO REFUND, THE REFUND (tape, 1996)
+- LIVE FROM THE BOILER (tape, you can hear Dale)
+<b>WE NEED:</b> a drummer. He has to have a car. He can also be only a car.
+{lyrics.html|LYRICS} (sorry mom)
+*** lyrics.html | LYRICS
+! center
+! big 40 "RECEIPT"
+/ you want it back
+/ you want it BACK
+/ it is WET
+/ it is WET
+/ I CAN NOT READ IT (x8)
+! gap 10
+! big 40 "DOUG"
+/ hey Doug
+/ hey DOUG
+/ your dad wants to know who took the ladder
+/ (guitar solo)
+/ it was Doug
+<small>printed with the permission of Doug</small>
+
+@@@ www.flannel-forever.com | loudstreet | flannel | Cody
+look bg=384030; fg=D8D8C0; link=E0B060; font=courier; width=540; tile=plaid; box=283020; cur=arrow forest dots; trend=scene; motif=guitar; music=1; btn=FLANNEL/WHATEVER; line=IT RAINED. GOOD; words=grunge flannel seattle guitar sad
+! left
+i was going to make a page about grunge but then it felt like trying
+here is my shirt
+! cam selfie | shirt | 2 | one/overcast
+got it from my cousin. he got it from a scarecrow. true
+bands i like: you would not know them. i do not know them. they played once behind the tire shop and the singer turned his back to us for the whole time and it was the most honest thing i have ever seen
+my guitar has 4 strings. it is not a bass
+mom says "stand up straight". for who
+! gap 10
+ok it is raining, i am going to go stand in it
+{?|whatever}
+
+@@@ www.massive-warehouse-98.com | loudstreet | M A S S I V E | the massive crew
+look bg=000000; fg=00FF00; link=FF00FF; font=verdana; width=560; tile=spotlights; box=000000; edge=3; cur=plane toxic rainbow; trend=rave; motif=smiley; music=1; btn=MASSIVE/ONE NIGHT; line=BRING WATER. BRING YOUR AUNT; words=rave culture techno party warehouse
+! center
+! word3d MASSIVE
+! row smiley 8 40
+<b>1 NIGHT - 4 DJS - 1 TOILET</b>
+! big 22 DJ FRIDGE (hum set)
+! big 22 MC REGRET
+! big 22 THE BPM TWINS (one is ill)
+! big 22 GRANDMASTER PLUMBER (he is also there for the toilet)
+! line 1
+<b>WHERE:</b> we can not say
+<b>HOW TO FIND IT:</b> go to the phone booth at the gas station at 11 pm. It will ring. A lady tells you a street. That is my aunt. Say hello to her, she waits up all night for it.
+<b>BRING:</b> water, ear plugs, a sweater for after
+<b>DO NOT BRING:</b> glass, attitude, Kevin
+! marq LAST TIME 340 PEOPLE CAME AND ONE HORSE ... EVERYBODY GOT HOME SAFE ... THE HORSE TOO ... CALL YOUR FRIENDS IN THE MORNING ... CALL MY AUNT IN THE MORNING ...
+{after.html|the morning after}
+*** after.html | 6:40 in the morning
+! center
+! gap 20
+! cam sunset | 6:40 am. The sun just did that. | 3 | nobody
+Your ears still go <i>mmmmmmm</i>. Somebody has given you their gloves and you do not know their name. A man is selling soup out of a car. Everybody has the same face, like after swimming.
+In about six years you will be in an office and someone's phone will ring with that bass line, and you will look up, and one other person will look up.
+
+@@@ www.every-song-by-gordon-pine.com | loudstreet | THE GORDON PINE ARCHIVE | Rhonda
+look bg=F0E0C0; fg=302010; link=904010; font=times; width=640; tile=wood; box=FFF8E8; edge=2; cur=arrow gold with cassette; trend=western; motif=cassette; music=1; btn=GORDON PINE/ARCHIVE; line=211 SONGS. 0 HITS; words=music obsession fan shrine singer records
+! center
+# THE GORDON PINE ARCHIVE
+<i>The world's largest collection about the singer Gordon Pine (and the only one)</i>
+! ascii cassette
+! left
+Gordon Pine made 31 albums between 1961 and 1989 and never had a hit. I heard him in 1978 out of a car that was driving away.
++ Album ; Year ; Remark
++ Hello I'm Gordon ; 1961 ; you can hear him turn the pages
++ Pine Away ; 1966 ; he sneezes on "Darling". They kept it
++ Gordon Pine Sings For Horses ; 1971 ; it says so on the back. For horses
++ Disco Pine ; 1979 ; he is so sorry, you can hear it
++ Still Gordon ; 1989 ; the last one. 9 songs, 200 copies, I have 6
+I own a jacket of his, 14 napkins, and the car (not HIS car. The car that was driving away. I found it).
+I saw him one time in a hardware store in 1994. I was behind him in line. I had 16 years of things to say. He turned around and said, "Is this the line?" and I said, "Yes".
+! center
+! sign Sign for Gordon
+? G. Pine | A nephew showed me this. I had no idea that anybody had the horse one. It WAS for horses. They liked it very much. Thank you miss. You were very patient in that line.
+
+@@@ www.safety-pin-couture.net | loudstreet | HOW TO DRESS LIKE NOBODY | Zuzu
+look bg=FF60C0; fg=000000; link=0000C0; font=comic; width=620; tile=leopard; box=FFFFFF; edge=4; cur=block bubblegum glitter; trend=acid; motif=safetypin; btn=DRESS LIKE/NOBODY; line=THAT IS A CURTAIN; words=alternative fashion style diy clothes punk
+! center
+! word dress like nobody
+! left
+<b>TOP:</b> a shower curtain (with the rings on, so you jingle)
+<b>PANTS:</b> two pairs. One is a hat
+<b>SHOES:</b> yes, but not the same
+<b>NECKLACE:</b> keys from places that you do not live in any more
+<b>MAKE-UP:</b> do it with your eyes closed
+! center
+! cam mirror | Me on laundry day. The bus driver did not recognize me and I had to PAY | 3
+! left
+## COMMENTS I GOT ON THE STREET THIS WEEK
+- "Is there a party?" - There is NOW, sir.
+- "What are you supposed to be?" - Early.
+- "My sister used to dress like that." - and then he did not go away, so we had a coffee, and he told me about his sister.
+- a small girl: "Mama, look, a king."
+! center
+! award KING OF TUESDAY | crown
+
+@@@ www.lyrics-as-i-hear-them.com | loudstreet | THE WRONG LYRICS SERVER | Nadine
+look bg=F8F8FF; fg=202020; link=6000C0; font=arial; width=600; trend=homepage 96; motif=headphones; cur=hook royal stripes; btn=WRONG/LYRICS; line=THERE IS A BATHROOM ON THE FLIGHT; words=song lyrics misheard music radio
+# The wrong lyrics server
+I wrote down 400 songs from the radio by ear. Then the internet came and I found out. I am leaving them the way they are.
++ What he sings ; What I have been singing since 1982
++ "Hold me now, tonight" ; "Old meat now, all right"
++ "We are the ones who dance" ; "Wear the buns, you ants"
++ "Baby, come back to me" ; "Navy, comb back the bee"
++ "She's leaving in the rain" ; "Cheese evening on the train"
++ "Forever in my heart" ; "Four beavers in my yard"
+My husband proposed to me during "Cheese Evening on the Train". We had it at the wedding. The band asked for the notes, I gave them my notes, and that is what they sang. In front of 90 people. Everybody knew the real words and nobody said anything, and that is how I know who my friends are.
+! center
+{mail|Send me what YOU hear}
+
+@@@ www.one-man-ska-band.com | loudstreet | ONE MAN SKA BAND | Percival
+look bg=FFFFFF; fg=000000; link=C00000; tile=checker; box=FFFFFF; font=verdana; width=520; edge=4; cur=fat white checkers; trend=scene; motif=trumpet; music=1; btn=ONE MAN/SKA BAND; line=PICK IT UP. NO REALLY I DROPPED IT; words=ska band music trumpet one man
+! center
+! big 40 ONE MAN. NINE PEOPLE.
+! left
+Ska needs nine people. I know zero. So:
+| trumpet ........ me
+| trombone ....... me (other side of the mouth)
+| drums .......... my feet
+| guitar ......... my hands, when they are not needed
+| bass ........... I hum
+| checkered man
+|   who dances ... my jacket on a broom
+| fans ........... see broom
+Played at 14 weddings. Asked back to 1. (Same bride. She said that the second time should be different, and also the same.)
+! center
+! blink PICK IT UP PICK IT UP PICK IT UP
+
+@@@ www.staple-gun-quarterly.org | paperalley | STAPLE GUN QUARTERLY | Mitzi (editor, staples)
+look bg=F0F0E8; fg=101010; link=101010; font=courier; width=640; trend=zine punk; motif=scissors; cur=pencil black; btn=STAPLE GUN/QUARTERLY; line=SMELLS LIKE THE COPY SHOP; words=zines zine photocopy fanzine diy
+! center
+! big 38 STAPLE GUN QUARTERLY
+<b>the zine about making this zine</b>
+! hr
+! left
+| ISSUE 1   "how to use the copier at your dad's work"
+| ISSUE 2   "how to leave your dad's work quickly"
+| ISSUE 3   "the lid was open: 40 pictures of my chin"
+| ISSUE 4   (lost. was on top of the car)
+| ISSUE 5   "interview with the man who found issue 4"
+| ISSUE 6   "he has a zine now. it is better"
+| ISSUE 7   {www.found-on-top-of-a-car.org|review of his zine} (jealous)
+| ISSUE 8   "staple in thumb SPECIAL"
+<b>TO GET ONE:</b> send 2 stamps and something flat.
+<b>FLAT THINGS RECEIVED:</b> a leaf, a playing card (7), pressed ham, a photograph of someone waving at us, a parking ticket (paid), a slice of vinyl floor, a map of a town with an X on it.
+We went to the X. There was a box and in the box there were 2 stamps.
+
+@@@ www.found-on-top-of-a-car.org | paperalley | FOUND ON TOP OF A CAR | Ed
+look bg=D0C8A8; fg=201808; link=803010; font=courier; width=560; trend=risograph; motif=scroll; cur=arrow paper dots; btn=FOUND ON/A CAR; line=I PICK UP PAPER; words=found notes zine letters paper street
+# Found on top of a car
+I collect the truck route on the east side. In 1995 a small magazine flew against my windshield. It changed my life. Since then I pick up paper and I read it.
+## FOUND THIS MONTH
+> milk, bread, tell him
+> I waited until nine. The soup is for you anyway.
+> MATH TEST  -  name: "no"
+> You parked like a poet. Please do not.
+> (on a napkin) 1. sell the house  2. sell the boat  3. keep the boat
+> TO WHOEVER TAKES MY NEWSPAPER: today it is yesterday's. HA
+> dear tooth fairy it fell in the lake so i have drawn it
+! gap 6
+I print them, eight pages, folded. I leave them on top of cars.
+
+@@@ www.poems-from-the-dmv.com | paperalley | POEMS WRITTEN IN LINE | number B-117
+look bg=FFFFFF; fg=303030; link=606060; font=georgia; width=460; trend=swiss; motif=clock; btn=POEMS IN/LINE; line=NOW SERVING: A-04; words=poetry poems waiting office
+! gap 20
+! center
+<b>NOW SERVING A-04</b>
+/ there are two plants here
+/ and one of them is real.
+/ everybody has decided
+/ which.
+! gap 20
+<b>NOW SERVING A-05</b>
+/ the man next to me smells of oranges.
+/ he does not have an orange.
+/ I have been wrong about people before.
+! gap 20
+<b>NOW SERVING A-05 (still)</b>
+/ a child has dropped a marble.
+/ forty adults
+/ stop being adults
+/ until it stops.
+! gap 20
+<b>NOW SERVING C-01 (???)</b>
+/ my mother had this form.
+/ here is where she wrote her name.
+/ here is where I write it,
+/ under <i>deceased</i>,
+/ in the good pen.
+! gap 20
+<b>NOW SERVING B-117</b>
+/ oh.
+! gap 30
+
+@@@ www.meaning-of-life-found.com | paperalley | I found the meaning of life (it was behind the washing machine) | Hugh
+look bg=E0F0FF; fg=102040; link=0040A0; font=comic; width=560; tile=win bubbles; box=FFFFFF; edge=1; cur=bone gold; trend=homepage 96; motif=questionmark; btn=I FOUND IT./CALL ME; line=BEHIND THE WASHING MACHINE; words=meaning of life philosophy answer
+! center
+! word I found it
+! left
+<b>Saturday, 11:20.</b> I moved the washing machine because of a sock and there was a piece of paper and on the paper was the meaning of life. It is one sentence. It is very clear.
+<b>11:25.</b> I told my wife. She read it. She sat down on the edge of the tub and she said "well, of course".
+<b>12:00.</b> My neighbor read it. He went home and called his brother, 14 years, they had not.
+<b>14:00.</b> I put it somewhere safe.
+<b>14:30.</b> I do not remember where I put it.
+<b>14:31.</b> My wife remembers that it had a comma. My neighbor says there was an "also" in it. We have all three tried to say it and it comes out as a bread recipe.
+<b>Sunday.</b> I have moved the refrigerator, both beds and the piano. I have found: 3 socks, a key, a photo of me at the sea when I was six, squinting, with a bucket.
+<b>Monday.</b> I have put the photo on the refrigerator. I do not think I will look any further. I am going to buy a bucket.
+
+@@@ www.sisyphus-on-break.org | paperalley | sisyphus, tuesday | Etienne
+look bg=202020; fg=E8E8E8; link=A0A0A0; font=times; width=480; trend=brutalist; motif=mountain; cur=corner black; btn=SISYPHUS,/TUESDAY; line=IT ROLLS; words=existentialism absurd philosophy sisyphus
+! gap 30
+I work in a warehouse. At night the shelves are full and at six in the morning the trucks come and they are empty. I have filled them 2,400 times.
+A man on the radio said that we should imagine Sisyphus happy. I thought about this in aisle 14. Nobody asks what shoes he has. If he has good shoes it is a completely different story.
+He knows the hill. He knows the stone, it has one flat side, and he uses it to rest. On the way down his hands are free. That is about forty minutes. Nobody talks about the forty minutes. You can sing, or you can look at the sea. I bet that there is a dog.
+On the way down he is just a man who is walking down a hill on a Tuesday.
+! gap 10
+My break is over.
+! gap 30
+
+@@@ www.the-elevator-story.net | paperalley | THE ELEVATOR (a short story) | Constance
+look bg=FFF8F0; fg=281818; link=902020; font=georgia; width=540; trend=art deco; motif=arrow; cur=stairs chrome; btn=THE ELEVATOR/A STORY; line=GOING UP?; words=short stories fiction elevator story
+# The Elevator
+There was a button under the B.
+In eleven years I had not seen it, and on Thursday it was there, and it had been pushed so often that you could not read it any more.
+I had the groceries with me. I pushed it.
+{down.html|v}
+*** down.html | The Elevator (v)
+! center
+! gap 20
+! left
+It was a floor like mine. The same carpet, the same lamp with the dead bulb. On the door it said my name, but in my handwriting from school.
+I could hear a radio.
+[[cols
+! center
+{knock.html|I knocked}
+||
+! center
+{home.html|I went back up}
+]]
+*** knock.html | The Elevator (I knocked)
+! gap 20
+She was nine and she had a tooth out. She looked at the groceries, then at me, the hair, the shoes.
+"You got tall," she said. She did not sound surprised, she sounded like someone who has won a bet. "Did you get the horse?"
+"No," I said.
+She thought about it. "Is there ice cream in the bag?"
+There was.
+{index.html|^}
+*** home.html | The Elevator (I went back up)
+! gap 20
+I went back up. I put away the milk.
+At night I hear a radio under the floor. It is a good station. I have never found it on mine.
+In the morning there was no button. There was a drawing of a horse, in pencil, very low down on the wall, where only somebody small could reach.
+{index.html|^}
+
+@@@ www.aphorisms-by-a-plumber.com | paperalley | 40 YEARS UNDER THE SINK | Gus
+look bg=B8D0E0; fg=101820; link=004080; font=courier; width=560; tile=win pavers; box=E8F0F8; edge=2; cur=wrench chrome; trend=homepage 96; motif=wrenches; btn=UNDER THE/SINK; line=IT ALL GOES SOMEWHERE; words=amateur philosophy wisdom quotes plumber
+! center
+# 40 years under the sink: thoughts
+! bullet raindrop
+! left
+- Everything goes somewhere. "Away" is a place and I have been there.
+- If you hear it, it is small. The big ones are quiet.
+- People apologize for the mess. The mess is why I have a house.
+- The first turn of the wrench is for the bolt and the last one is for you. Do not do the last one.
+- A man who says "it was like that when I got here" has the ring in his pocket.
+- Water has more time than you.
+- There is always one more screw. It is never missing. It is in the next house.
+- My son is a philosopher. He called me at night because of a pipe. I did not say anything. I drove there. I did not say anything the whole time. That is the best thing I have ever thought.
+! center
+! cam portrait | Me, under protest | 2

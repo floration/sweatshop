@@ -1,0 +1,746 @@
+@@@ www.nobody-reads-this.com | diaryrow | nobody reads this | Hollis
+look bg=FFFFF4; fg=303030; link=8040A0; font=courier; width=560; cur=pencil gold; trend=coffeehouse; motif=pencil; btn=NOBODY READS/THIS; line=day 412; words=diary personal journal loneliness memories
+! left
+| nobody reads this
+| day 412
+! gap 12
+## tuesday
+bought a lamp. the lamp is taller than it was in the shop. i have put it in the corner where the other tall thing was.
+## wednesday
+the counter says 3. two of those are me checking the counter.
+so hello, one person.
+## thursday
+i keep thinking about the one person. did you like the lamp. i did not describe it well. it is green.
+## friday
+counter says 4!!! two are me again. so you came back, or there are two of you. if there are two of you please do not tell each other.
+## saturday
+did not write yesterday's real thing. the real thing is that i ate lunch in the car again because the canteen has only big tables.
+## sunday
+counter 4. it is ok. sundays are for family.
+! gap 20
+{older.html|older days}   {act:mail|if you are the person}
+*** older.html | older days
+# before the lamp
+day 398. my sister says a diary is private. i said that is why i put it on the internet.
+day 391. dreamed that i could speak norwegian and nobody in the dream was impressed.
+day 377. rain. i like how it makes everyone else stay home too.
+day 366. one year! i ate a cupcake standing up.
+day 340. phone rang. wrong number. we talked for eleven minutes. his name is Dale and his boiler is out.
+day 339. nothing.
+day 1. hello. this is a diary. nobody reads this.
+! gap 10
+{index.html|to today}
+
+@@@ www.ggeocities.com/diaryrow/1988 | diaryrow | THE GOOD SUMMER | Rosalind
+look bg=F0C878; fg=402010; link=A03010; box=FFF4DC; tile=wood; font=georgia; width=600; edge=2; cur=icecream bubblegum; trend=cottagecore; motif=bicycle; music=1; btn=THE GOOD/SUMMER; line=EVERYBODY WAS STILL THERE; words=nostalgia memories childhood 1978 past family
+! center
+! word The Good Summer
+> There was only one. I was nine. I have the dates.
+! cam backyard | The tent was up from June to September. The grass under it never came back. | 3 | 0/midday
+! left
+I have written down everything I remember of June 11 to September 2, 1978. It is 214 things so far. My brother remembers 6 of them and three are about a sandwich.
+- The sound of the screen door. Not a slam. A CLACK and then a smaller clack.
+- Mr. Abernathy's sprinkler, which hit the road every fourth turn, so you had to count.
+- The dog was called Biscuit and he was not our dog.
+- My mother laughing at something on the phone, in the hallway, with the cord around her foot.
+- Nobody locked anything.
+- I had a scab in the shape of Florida.
+I drove back last spring. The house is smaller and beige. A boy looked at me from the porch the way I used to look at people.
+! center
+! row bicycle 5 40
+{lost.html|Things I can not get back (list)}
+! sign Were you there?
+? Abernathy_J | That was my father's sprinkler. He knew you were counting. He used to slow it down for you kids.
+? Doug | sis it was a tuna sandwich and it was important
+*** lost.html | Things I can not get back
+# Things I can not get back
+| [ ] the blue thermos
+| [ ] 5 cents for a bottle
+| [ ] Biscuit
+| [ ] being carried in from the car
+| [x] the smell of the garage   (found it! at a garage)
+| [ ] being bored like THAT
+
+@@@ home.compuswerve.net/~thursdaychild | diaryrow | the bad year | Wren
+look bg=182028; fg=B8C8D0; link=80C0E0; font=verdana; width=520; cur=candle ice; trend=swiss; motif=umbrellarain; btn=THE BAD/YEAR; line=IT GETS LIGHT AROUND 7; words=depression sad mental health hope recovery
+! gap 20
+In February I stopped opening the mail. That was the first thing.
+People think it is crying. For me it was dishes. I could see each dish and I could not see any way to get from the dish to clean.
+My doctor drew it on a piece of paper: a line going down, then flat for a long time, then a tiny bit up. She said, <i>you are probably here</i>, and pointed at the flat part. I have kept the paper. It was the first map I had.
+! line 3
+<b>What did not help:</b> "cheer up", a book with a sun on it, jogging (I am sorry, everybody).
+<b>What helped:</b> The pills, after five weeks, not before. Talking on Thursdays. My friend Ines, who came by and did not say anything clever. She sat on the counter and dried while I washed.
+! gap 14
+It is October. I opened 61 letters today. One was a refund.
+If you are on the flat part: it is a part. Tell one person. It does not need to be a good sentence. Mine was "I think I am broken in the kitchen."
+! gap 20
+<small>I update this page when I feel like it, which is now sometimes.</small>
+{act:mail|you can write to me} <small>(slow, but I answer)</small>
+
+@@@ www.gina-and-the-cat.com | diaryrow | Gina and The Cat vs. The Building | Gina
+look bg=FFE070; fg=202020; link=C02060; box=FFFFFF; tile=win paws; font=comic; width=640; edge=3; cur=arrow bubblegum dots with cat; trend=kidcore; motif=cat; btn=GINA AND/THE CAT; line=RENT IS DUE. CAT IS NOT; words=diary cat apartment neighbors
+! center
+! word Gina and The Cat
+! cam cat | He has done something. We have not found it yet. | 3
+! left
++ Day ; What the building did ; What the cat did
++ Mon ; no hot water ; sat in the sink, victorious
++ Tue ; elevator smells of fish ; asked to go to the elevator
++ Wed ; the man above has bought TAP SHOES ; walked across the ceiling?? how
++ Thu ; letter: "pets are to be registered" ; ate the letter
++ Fri ; hot water back, but only hot ; -
++ Sat ; tap shoes, now two people ; joined them. I heard three rhythms
++ Sun ; quiet ; quiet. I do not like it
+! center
+! blink SCORE: BUILDING 14 - CAT 31 - GINA 0
+! buttons 4
+
+@@@ www.my-brother-and-i.org | diaryrow | We do not talk about the boat | Anders
+look bg=FFFFFF; fg=101010; link=0000EE; font=times; trend=nautical; motif=sailboat; btn=WE DO NOT/TALK ABOUT IT; line=IT WAS HIS TURN TO TIE IT; words=family problems brother argument
+# We do not talk about the boat
+My brother and I have not talked since August 1991. This page is the only place where I say my side. He has a page too: {www.the-boat-was-fine.org|his page}. Do not believe the diagram.
+## Facts
+- It was a 14 foot boat. It was ours, both.
+- It was his turn to tie it.
+- He says that it was my turn, because of a trade we made about a lawn.
+- There was no trade about a lawn.
+- A boat does not go to Denmark by itself.
+## Christmas, by year
+| 1991   separate rooms
+| 1992   separate houses
+| 1993   Mother makes two dinners
+| 1994   Mother makes one dinner and puts a vase in the middle
+| 1995   the vase gets taller
+| 1996   I could hear him chewing. Still the same chewing.
+I miss the boat.
+! gap 6
+<small>I miss other things too, but this is a page about the boat.</small>
+
+@@@ www.the-boat-was-fine.org | diaryrow | The Boat Was Fine | Mats
+look bg=FFFFFF; fg=101010; link=0000EE; font=arial; trend=nautical; motif=anchor; btn=THE BOAT/WAS FINE; line=ASK HIM ABOUT THE LAWN; words=family problems brother argument boat
+# THE BOAT WAS FINE
+My brother has {www.my-brother-and-i.org|a page}. It has no diagram. Mine has a diagram.
+|                 N
+|      house      ^
+|     +-----+     |
+|     |     |          x = me, 40 meters away,
+|     +--+--+  x           mowing HIS lawn
+|        |
+|   =====+=====  dock
+|        o  <--- HIS ROPE. HIS KNOT.
+|     ~ ~ ~ ~ ~ ~ ~ ~ ~
+|       \___/  ---> Denmark
+The trade: I mow twice, he ties twice. He said "fine". I have it in my calendar: "A. said fine".
+The boat is fine, by the way. A man in Denmark has it. He sends a card every year. He has named it. He has named it after US.
+! cam boats | This is it. This is her now. | 3 | 0/overcast
+I have not told Anders about the cards. I think I will put this here and see if he reads it.
+
+@@@ www.selfportrait-no19.com | diaryrow | self portrait no. 19 | Ilse
+look bg=000000; fg=F0F0F0; link=F0F0F0; font=times; trend=swiss; motif=eye; cur=sharp white; btn=SELF/PORTRAIT 19; line=I USED TO BE SOMEBODY ELSE; words=self-discovery identity art mirror
+! center
+! gap 40
+! asciipic eye 70
+! gap 20
+Every birthday I make one. In no. 1 to 11 I am drawing what my mother sees. In 12 to 16 it is what the boys at the bus stop see.
+In no. 17 there is only a chair.
+No. 18 I did with the left hand and it is the first one that looks at you.
+! gap 20
+{?|leave}
+
+@@@ www.best-friends-since-1st-grade.com | diaryrow | Tammy + Jo 4-EVER (ARCHIVE) | Jo
+look bg=FFD0E8; fg=401030; link=D01080; tile=hearts; box=FFF4FA; font=comic; width=600; cur=arrow bubblegum with heart; trend=kawaii; motif=ribbonbow; music=1; btn=TAMMY + JO/4-EVER; line=SINCE 1ST GRADE; words=friendship best friend growing apart
+! center
+! word3d TAMMY + JO
+! row heart 7 24
+<b>THIS IS THE OFFICAL PAGE OF TAMMY AND JO!!! BEST FRIENDS SINCE 1ST GRADE!!!</b>
+! left
+- fave food: PIZZA (both)
+- fave color: purple (T) / also purple (J)
+- secret handshake: SECRET
+- we will live in a house with a slide
+! gap 10
+! line 1
+[[box FFFFFF
+<i>Jo here, October 1997. Tammy made the top part with me in 9th grade and I do not have the heart to fix the spelling.</i>
+Nothing happened. That is what I tell people, and it is true, it is just a strange thing to be sad about. Nobody was mean. She got a job in Phoenix, I got a job here. First we called on Sundays. Then on birthdays. This year I remembered on the 9th and it was the 6th.
+I still know the handshake. It needs two.
+]]
+! center
+! sign
+? Tammy R. | JO. I found this at work and had to go to the supply room. pinky, elbow, frog, frog. CALL ME. the number is the same. the number was always the same.
+
+@@@ www.boilerdale.com | nightshift | DALE'S BOILER PAGE | Dale
+look bg=C0C0C0; fg=000000; link=0000EE; font=times; trend=office clipart; motif=wrenches; btn=DALE'S/BOILER PAGE; line=IT IS OUT AGAIN; words=boiler wrong number personal homepage
+# DALE'S BOILER PAGE
+Status of boiler: <b><blink>OUT</blink></b>
+| 03 OCT  out
+| 04 OCT  out
+| 05 OCT  on for 20 min, then a noise like a goose, out
+| 06 OCT  called the boiler man. got somebody else by mistake. nice talk
+| 07 OCT  out
+| 08 OCT  boiler man came. he looked at it and then at me
+| 09 OCT  on!!!
+| 10 OCT  out
+! ascii goose
+<small>not the boiler, but this is the noise</small>
+! gap 10
+To the person from the wrong number: I did not get your name. You asked if I had a blanket. Nobody asked that before. I do. Thank you.
+
+@@@ www.dear-marianne.net | lonelyhearts | 100 letters to the girl on the 7:42 | Tobias
+look bg=F8F0E0; fg=302820; link=804020; font=georgia; width=560; cur=pen denim; trend=coffeehouse; motif=envelope; music=1; btn=DEAR/MARIANNE; line=SAME TRAIN. OTHER DOOR; words=unrequited love letters train crush
+! center
+# 100 letters to the girl on the 7:42
+<i>(I do not know that she is called Marianne. She looks like it.)</i>
+! gap 10
+! left
+<b>No. 1</b>  You had a book with the cover folded back so I could not see what it was. I respect that.
+<b>No. 9</b>  Today you had the window and I had the back of a man.
+<b>No. 16</b>  I bought the same umbrella. This was not a plan. It was a plan.
+<b>No. 31</b>  You laughed at page 212. I have now read page 212 of eleven books.
+<b>No. 44</b>  You were not there. I was angry at the train.
+<b>No. 58</b>  A man sat next to you and you moved your bag FOR HIM. I would have needed so much less room.
+<b>No. 73</b>  I said "sorry". You said "no, go ahead". That is our conversation. I have it by heart.
+<b>No. 99</b>  I know that this is about me and not about you. You are only somebody going to work. It is a lot to put on a person who is reading.
+<b>No. 100</b>  They are changing the timetable. I will take the 7:55. I think that is healthier. There is a man on it with a very small dog.
+! gap 14
+! center
+{www.small-dog-train.com|(a page I found)}
+
+@@@ www.small-dog-train.com | lonelyhearts | the dog on the 7:55 | Priya
+look bg=D8F0FF; fg=203040; link=0060A0; font=verdana; width=540; cur=arrow ocean with dog; trend=aero; motif=dog; btn=THE DOG ON/THE 7:55; line=HE HAS A TICKET; words=train dog commuters friendship
+! center
+! word the 7:55 dog
+! cam dog | He is called Senator. | 3
+! left
+I am not his owner. I am one of the people on the 7:55. There are nine of us now. We take turns to sit opposite.
+- Senator does not like tunnels, so in the tunnel we all look at him and nod.
+- Mrs. Okafor knits. It is for him. We pretend not to know.
+- There is a new man since October. He came over from the 7:42. He was very sad for a week and then the dog put its chin on his shoe.
+- We do not know each other's names, except for Senator.
+The new man said on Friday that he used to write letters. I said, so write one to the railway, the heating is out in car 3. He laughed. It is a nice laugh. He should be told.
+
+@@@ www.internet-husband.com | lonelyhearts | HOW I MET MY HUSBAND ON THE COMPUTER | Lorraine
+look bg=E8F4E0; fg=203018; link=A02060; tile=flower print; box=FFFFFF; font=times; width=640; edge=3; cur=lipstick blood; trend=infomercial; motif=diamondring; music=1; btn=I MET HIM/ONLINE!; line=HE HAD A SCANNER; words=online dating marriage internet love success
+! center
+# HOW I MET MY HUSBAND ON THE COMPUTER
+<i>(everybody asks so now it is a page and I can just give out the address)</i>
+! cam wedding | Me, him, and his mother, who still says "the computer" when she means me | 3
+! left
+We met in a chat room about gutters. I had a question about gutters. He had an answer about gutters. That was a Monday.
+By Thursday we were not talking about gutters.
+## My rules, ladies, WRITE THEM DOWN
+- He says he has a boat: he has seen a boat.
+- He sends a picture and there is a hand on his shoulder: ask whose hand.
+- He types "u" for "you": would you like to be one letter? Think about it.
+- Meet in a garden center. Nobody has ever been murdered in a garden center and there is parking.
+- If he is 5 foot 4 and SAYS he is 5 foot 4, marry him.
+Mine said, "I am not much to look at but I have a very good scanner." He scanned me a leaf. I printed it out. I still have the leaf.
+! center
+! btn YES I HAVE A QUESTION | mail
+! sign Congratulate us
+? gutterman55 | That is me. I am the husband. She has left out that the answer about the gutters was wrong.
+
+@@@ www.single-in-saskatoon.com | lonelyhearts | One Man. One Page. | Clint
+look bg=101830; fg=FFFFFF; link=FFE060; font=arial; width=560; cur=fat gold; trend=infomercial; motif=heart; btn=ONE MAN/ONE PAGE; line=OWNS LADDER; words=online dating personal ad single
+! center
+! big 36 ONE MAN. ONE PAGE.
+! cam portrait | This is my sister. She has the camera, so all of the pictures are of her | 3
+! left
++ Question ; Answer
++ Age ; yes
++ Height ; with or without
++ Job ; I have keys to 3 buildings
++ Car ; it knows the way
++ Hobbies ; looking after a ladder
++ Smoke ; only the barbecue
++ Looking for ; somebody to hold the other end of things
+## Results so far
+| letters received ........... 2
+|   of these from mother ..... 1
+|   of these about ladder .... 1
+| dates ...................... 1  (ladder)
+! center
+! btn I COULD HOLD AN END | mail
+
+@@@ www.pen-pal-41.org | lonelyhearts | Pen Pal No. 41 | Mrs. Oduya's class, grown up
+look bg=F0F4FF; fg=202040; link=C03030; font=courier; width=600; cur=feather paper; trend=office clipart; motif=mailbox; btn=PEN PAL/NO. 41; line=TWO OCEANS, NINE STAMPS; words=email pen pals friendship letters internet friends
+! left
+| SUBJECT: hello from very far
+| DATE:    12 Jan 1996
+In 1974 our teacher gave everybody a name and an address on a card. Mine was card 41. A boy named Henrik in a town I could not say.
+We wrote for nine years, on paper, and then I moved and he moved and that was that.
+In January my son gave me this electronic mail. I typed Henrik's name into the thing that finds names. There were 212 of them. I wrote to all of them:
+> Are you the one with the rabbit?
+! gap 6
+I had 60 answers. Most were very kind. One man sent a picture of HIS rabbit. And number 173 wrote back only this:
+> The rabbit was called Olaf Palme and he bit your letter of May 1976. I still have it. I have been a dentist for a long time now. What happened with the bicycle?
+! gap 10
+{letters.html|What happened with the bicycle (our letters, he said I can)}
+! row mailbox 6 32
+*** letters.html | What happened with the bicycle
+| >> What happened with the bicycle?
+It was stolen in 1977 and then I stole it back. I did not write that then because the letters were for school.
+| >> I KNEW IT. You wrote "the bicycle is again here". I thought for 20 years about that sentence.
+How is your mother?
+| >> She is 88. She asks after "the girl with the big handwriting". I read her your mails out loud and she corrects them.
+Henrik, I have not talked to anybody this much since Paul died.
+| >> I know. You write longer on Sundays.
+
+@@@ www.cyberkiss-disaster.com | lonelyhearts | I TRIED "CYBERING" AND THIS IS MY REPORT | Barbara
+look bg=300818; fg=FFE0E8; link=FF80A0; box=481028; tile=damask; font=times; width=600; edge=2; cur=match lava; trend=mystic; motif=lips; btn=A FULL/REPORT; line=HE TYPED WITH ONE HAND. SO DID I. SOUP; words=cybersex chat adults romance embarrassing
+! center
+# I tried "cybering" and this is my report
+<small>I am 46, divorced, and own a computer. The following is suitable for a waiting room.</small>
+! left
+: stallion_66 ~ so what r u wearing
+: Barbara46 ~ A cardigan. It has a pocket.
+: stallion_66 ~ mmm whats in the pocket
+: Barbara46 ~ Tissues and a receipt.
+: stallion_66 ~ i take off ur cardigan
+: Barbara46 ~ Please hang it up.
+: stallion_66 ~ i am hanging it up
+: Barbara46 ~ On the hook or on the chair?
+: stallion_66 ~ the hook
+: Barbara46 ~ That hook is loose.
+: stallion_66 ~ i fix the hook. slowly
+: Barbara46 ~ Oh.
+: stallion_66 ~ with a wall plug. 6 mm
+: Barbara46 ~ OH.
+: stallion_66 ~ brb my mom is here i mean my wife i mean the pizza
+: stallion_66 has left the room
+## Conclusion
+I did not see fireworks. But I went to the hardware store on Saturday, by myself, and I fixed that hook. Slowly.
+! center
+Rating: 3 of 5. Would hang up cardigan again.
+
+@@@ www.not-over-you-dot.com | lonelyhearts | I am completely over Steven | Yvette
+look bg=000000; fg=E0E0E0; link=FF4060; tile=stars; font=comic; cur=arrow blood with brokenheart; trend=goth; motif=brokenheart; music=1; btn=OVER/STEVEN; line=COMPLETELY FINE; words=heartbreak breakup ex boyfriend love
+! center
+! word I AM OVER STEVEN
+! cam portrait | (cropped) | 2
+This page is NOT about Steven. It is about my interests.
+! left
+! bullet brokenheart
+- Candles. Steven was "allergic".
+- Music that Steven said was "a lot".
+- My new haircut that he has NOT seen because I walked by his work on the OTHER side of the street, four times.
+- Cooking for one! It is easy! You make it for two and then you wait!
+! center
+! line 1
+Days since I last mentioned Steven:
+! big 60 0
+<small>(the script is broken. it should say 2)</small>
+{poem.html|a poem about nobody}   {www.steven-has-a-boat.com|somebody's page}
+*** poem.html | a poem about nobody
+! center
+! gap 40
+/ you left your spoon.
+/ who has a spoon.
+/ who brings a spoon to a relationship.
+/
+/ i use it for everything now.
+/ i use it for soup.
+/ i use it for ice.
+/ i dug a small hole with it.
+/
+/ it is a very good spoon,
+/ steven
+! gap 40
+
+@@@ www.steven-has-a-boat.com | lonelyhearts | Steven's Boat Page | Steven
+look bg=003060; fg=FFFFFF; link=80E0FF; tile=water; box=004080; font=arial; width=600; edge=2; trend=nautical; motif=sailboat; btn=STEVEN'S/BOAT; line=18 FEET OF FREEDOM; words=boat steven
+! center
+! word STEVEN'S BOAT
+! cam boats | Her name is FREEDOM. It was going to be something else. I painted over it. | 3 | 0/midday
+! left
+- Length: 18 ft
+- Engine: loud
+- Seats: 2, one is new
+- Missing: 1 spoon. If you know where my spoon is please mail me. It was my grandfather's. It was at sea.
+! center
+! mail about the spoon
+
+@@@ www.greg-in-room-5.com | lonelyhearts | To Greg, who sits behind me | (I will not say)
+look bg=E0F0C0; fg=203010; link=207020; tile=notebook; box=FFFFFF; font=comic; width=560; edge=1; cur=crayon mint; trend=varsity; motif=pencil; btn=TO GREG/ROOM 5; line=TURN AROUND. NO DO NOT; words=first love crush school
+! center
+# to Greg, who sits behind me in biology
+! left
+I know that you do not have the internet. That is why this is on the internet.
+| things you said to me              times
+| ---------------------------------------
+| "can you move your head"              4
+| "did she say page 60"                 2
+| "is that a frog"   (it was)           1
+| "nice frog"                           1
+! center
+! ascii frog
+! left
+The frog was for the project but I would have brought it anyway.
+On Friday your pencil rolled under my chair and I gave it back and our hands were both on the pencil for about one second. ONE. I have looked it up and in one second light goes around the earth 7 times. So.
+<small>If you are Greg and you got the internet: this is about another Greg.</small>
+! sign
+? GREG | there is only one greg in room 5
+? (I will not say) | oh no
+? GREG | i have the frog. it got out and it came to me. do you want to see it
+
+@@@ www.keep-out-kevin.com | bedroomdoor | KEEP OUT (KEVIN) | Danielle
+look bg=000000; fg=C0FFC0; link=FF40C0; font=impact; size=18; cur=claw toxic leopard; trend=zine punk; motif=stopsign; btn=KEEP OUT/KEVIN; line=THIS MEANS YOU; words=teenage angst bedroom sister brother
+! center
+! gap 20
+! pic icon stopsign 100
+! br
+! big 54 KEEP OUT
+! big 30 THIS MEANS YOU KEVIN
+! gap 10
+if you are not kevin you may {in.html|ENTER}
+if you are kevin {kevin.html|enter here}
+! gap 30
+*** in.html | ok you are not kevin
+# ok. you are not kevin.
+nobody in this house understands anything. my dad says "it is just a phase" about the MOON.
+RULES OF THIS ROOM
+- knock
+- wait
+- go away
+things i have painted black: walls (2 of 4, then mom came), a chair, my left hand, a clock (now it is always no time)
+! ascii skull
+i am not sad, i am ACCURATE.
+{index.html|out}
+*** kevin.html | hi kevin
+! center
+! gap 50
+! big 40 GOT YOU
+you are 9 and you should be in bed.
+! pic icon wavehand 80
+i know that you use my computer after school. the chair is lower every time.
+if you want a turn you could ASK. mondays and thursdays. i will show you how to make the letters blink.
+! gap 40
+<small>(do not tell mom i am nice)</small>
+
+@@@ www.ggeocities.com/bedroomdoor/404 | bedroomdoor | my parents are "having a talk" | Micah
+look bg=202020; fg=D0D0D0; link=A0A0FF; font=verdana; width=520; trend=scene; motif=house; cur=flashlight denim; btn=THEY ARE/TALKING; line=I CAN HEAR THE KETTLE; words=family problems parents divorce teenager
+! left
+9:10 pm. they are "having a talk". in our house a talk is when the tv is on but nobody is watching it.
+9:20 pm. somebody has put the kettle on. that is good. nobody has ever thrown a kettle.
+9:35 pm. my sister came in and lay on the floor. she did not say why. i put my headphones on her.
+9:50 pm. my dad laughed?? at the wrong place?
+10:15 pm. front door. car. i counted. it is 40 seconds to the corner and you can hear if he turns left (work) or right (uncle ray). he turned right.
+10:30 pm. my mom knocked. she had two bowls of cereal and she gave them to us and she sat down on the bed and had none herself, so i gave her my spoon.
+! gap 14
+it is not our fault. she said that. i am writing it down because it is easy to forget in the dark.
+! gap 14
+<small>update, march. two houses now. both have cereal.</small>
+
+@@@ www.lunch-table-map.net | bedroomdoor | THE CAFETERIA: A MAP | Winston
+look bg=FFFFFF; fg=000080; link=C00000; tile=graph paper; box=FFFFFF; font=courier; width=640; edge=1; cur=pencil denim; trend=varsity; motif=milk; btn=CAFETERIA/MAP; line=I SIT AT THE X; words=school experiences high school lunch cliques
+# THE CAFETERIA: A MAP
+| +----------------------------------------------------+
+| | KITCHEN      (do not make eye contact with Lou)     |
+| +-----------+----------------------------------------+
+| |  FOOTBALL |   FOOTBALL (overflow)    [soda machine] |
+| |  FOOTBALL |                                         |
+| +-----------+    the girls who were on tv once        |
+| |                                                     |
+| |   band            choir (loud)       drama (LOUDER) |
+| |                                                     |
+| |   people who own a horse        people who draw one |
+| |                                                     |
+| |  exchange students    <-- the best food             |
+| |                                                     |
+| |  X   trash cans                        exit         |
+| +----------------------------------------------------+
+I have the X. There are advantages: it is near the exit, and you learn a lot about people from what they throw away.
+Update: a guy from the horse table came over because he had thrown away his retainer. We looked for it together for 20 minutes. He sits at the X now.
+Update: there are four of us. Somebody called it "the X". We might need a chair.
+
+@@@ www.nothing-happens-here.com | bedroomdoor | Events in Pleasant Acres | Shelby
+look bg=B8D898; fg=203010; link=204080; font=arial; trend=office clipart; motif=house; btn=EVENTS IN/OUR SUBURB; line=NONE; words=suburban boredom suburbs nothing cul-de-sac
+! center
+! word3d PLEASANT ACRES
+<b>CALENDAR OF EVENTS</b>
++ Mon ; Tue ; Wed ; Thu ; Fri ; Sat ; Sun
++ mower ; - ; mower ; - ; a different mower ; ALL MOWERS ; -
+! left
+## Highlights of the year
+- <b>March:</b> a balloon.
+- <b>May:</b> Mr. Dunleavy painted his mailbox. People came.
+- <b>July:</b> we sat on a curb.
+- <b>August:</b> same curb, but at night.
+- <b>October:</b> a cow. We never found out.
+! cam backyard | downtown | 2
+Every house here is one of three houses. Ours is the second one, mirrored. When I sleep over at Karen's I walk into the closet to go to the bathroom.
+My cousin from the city says that he can not sleep here because it is too quiet. I said what do you mean quiet. Listen. He listened. We could hear a traffic light changing.
+{www.the-curb.com|the curb has its own page}
+
+@@@ www.the-curb.com | bedroomdoor | the curb | everybody
+look bg=909090; fg=000000; link=000000; font=times; trend=swiss; motif=footprints; btn=THE/CURB; line=SIT DOWN; words=suburban boredom teenagers curb
+! center
+! gap 80
+| ______________________________________________________
+|
+|                    sit down
+! gap 80
+! sign sit
+? shelby | hey
+? karen | hey
+? justin | hey
+? karen | what are we doing
+? shelby | this
+? justin | cool
+
+@@@ www.detention-diaries.com | bedroomdoor | THE DETENTION TIMES | staff: everybody in room 114
+look bg=F4F0E4; fg=101010; link=801010; font=times; width=660; trend=risograph; motif=newspaper; btn=DETENTION/TIMES; line=PRINTED IN ROOM 114; words=school detention rebellion newspaper
+! center
+! big 44 THE DETENTION TIMES
+<small>No. 9    -    written with one pencil    -    price: do not tell Mr. Haas</small>
+! hr
+[[cols
+## INNOCENT AGAIN
+Local student R. (15) says that the skateboard "was already in the fountain". Witnesses: the skateboard.
+## CLOCK STILL SLOW
+The clock of 114 has lost four minutes since September. If you add them up we have been here for a day more than we should. Lawyers have been drawn (see cartoon).
+||
+## GUM: THE UNDERSIDE REPORT
+Our reporter was under table 6. "It is like a cave," she says. "There are layers." The oldest piece is probably from 1971 and still has a tooth mark.
+## WEATHER
+Behind the blinds.
+||
+## LETTER TO MR. HAAS
+Dear Mr. Haas, we saw that you also stay until 5. Nobody gave you detention. Do you want to talk about it. Yours, 114.
+## HE ANSWERS
+"Sit down, please." And later: "Thank you."
+]]
+! center
+{www.lunch-table-map.net|our friends at the X}
+
+@@@ www.black-lipstick-club.com | bedroomdoor | the black lipstick club | Raven (Jennifer)
+look bg=180818; fg=E0C8E0; link=E060A0; tile=bricks; box=100010; font=georgia; width=600; edge=2; cur=lipstick black; trend=goth; motif=lipstick; music=1; btn=BLACK/LIPSTICK; line=SINCE THE MALL CLOSED AT NINE; words=alternative fashion goth thrift clothes
+! center
+! word black lipstick club
+<i>four members. one car.</i>
+! cam mirror | Tristan's dad testing the camera. The four of us do not show up on pictures | 3
+! left
+## How to do it in a town with one store
+- <b>Black lipstick:</b> they only have it at Halloween. Buy 12. Keep them in the fridge, behind the ham.
+- <b>The coat:</b> it was a dead man's coat. You can tell because the pockets are sad. $4.
+- <b>Boots:</b> work boots from the farm shop and a marker.
+- <b>Hair:</b> do not use the marker.
+- <b>Lace:</b> grandma's curtain. She knows. She said "take the good one".
+! center
+! line 1
+Mrs. Pohl at the bakery used to cross the street. Then Tristan carried her flour. Now she makes us cookies that are black. She BURNS them on purpose. For us.
+
+@@@ www.i-quit-everything.com | bedroomdoor | I have quit: a list | Ferris
+look bg=FFFF00; fg=000000; link=FF0000; font=impact; size=20; cur=block black checkers; trend=brutalist; motif=xmark; btn=I QUIT/A LIST; line=NEXT: THIS PAGE; words=rebellion quitting teenager alienation
+! left
+! big 70 I QUIT
+- swimming
+- piano
+- being called "champ"
+- the choir (they do not know yet)
+- shoes with laces
+- the whole month of November
+- saying "fine"
+- trombone (it quit me)
+- rebelling. everybody was doing it
+! big 30 THINGS I HAVE NOT QUIT
+- the dog
+! gap 20
+<small>this page was made in 10 minutes and then i qu</small>
+
+@@@ www.i-saw-it-over-the-silo.com | area52 | SIGHTING REPORT FORM 7-B (FILLED IN) | Vern
+look bg=E8E8D0; fg=101010; link=000080; font=courier; width=640; edge=1; box=F4F4E0; cur=flashlight gold; trend=office clipart; motif=ufo; btn=SIGHTING/REPORT 7-B; line=THE COW WAS LOOKING UP; words=ufo sightings alien silo farm report
+! left
+| FORM 7-B            SIGHTING, AERIAL, UNASKED FOR
+| =================================================
+| NAME          Vern
+| PLACE         over the silo, then not
+| DATE          the 14th, a Thursday, chili
+| DURATION      about one cigarette
+| SHAPE         [ ] cigar  [ ] saucer  [x] OTHER
+| IF OTHER      like a hat box, but proud of it
+| SOUND         a refrigerator that is thinking
+| COLOR         have you seen a new penny
+| WITNESSES     1 cow (No. 114)
+| WAS THE WITNESS SOBER            yes
+| WERE YOU                         I was on a ladder
+| DID YOU WAVE                     yes
+| DID IT WAVE                      see page 2
+{page2.html|SEE PAGE 2}
+*** page2.html | FORM 7-B, page 2
+| FORM 7-B                                  PAGE 2
+| =================================================
+| DID IT WAVE
+It went a bit left and then a bit right. My wife says that is wind. I said wind does not go back for the second half.
+| WHAT DO YOU THINK IT WANTED
+I think it was lost. It had that look. I pointed at the road.
+| HAS ANYTHING CHANGED SINCE THEN
+The cow stands at the fence every Thursday. I stand there too now. We do not make a thing of it.
+| SIGNATURE         Vern
+| WITNESS           (hoof)
+! asciipic cow 56
+
+@@@ www.abductee-support.org | area52 | People Who Were Taken (And Brought Back) | Marjorie, chairwoman
+look bg=D0E8E0; fg=103030; link=006060; box=FFFFFF; tile=win circles; font=verdana; width=620; edge=1; cur=arrow mint with alien; trend=office clipart; motif=alien; btn=TAKEN AND/BROUGHT BACK; line=COFFEE AND CHAIRS; words=alien encounters abduction support group
+! center
+! word People Who Were Taken
+<i>We meet on Wednesdays in the church basement. There is coffee. The door stays open. You can sit near it.</i>
+! left
+## What we do not ask
+- "Are you sure?"
+- "Had you eaten?"
+- "Why you?"
+## From the minutes
+Harold spoke about the table again. He says that the table was the right height, and that this bothers him most.
+Denise has remembered the ceiling. We looked at each other. We all have the same ceiling.
+New member (young man, did not give his name). He said they were very polite and that he has not been treated like that since. We gave him two cookies.
+Marjorie (that is me): I asked them only one question, which was where they are from, and the tall one said something that in my head was the smell of my grandmother's piano. I have been learning piano.
+## Next Wednesday
+Bring a lamp from home, for the exercise with the lamp.
+! center
+! sign
+? wed_group_denise | the coffee is bad but nobody has ever left early
+? skeptic_81 | i came to laugh at this and then i read the ceiling part. i have to go turn on a light
+
+@@@ www.the-moon-is-a-lid.com | area52 | THE MOON IS A LID | R. K. Tupper
+look bg=000000; fg=FFFFFF; link=FFFF00; font=arial; tile=stars; cur=arrow gold with moon; trend=infomercial; motif=moon; btn=THE MOON/IS A LID; line=ASK WHAT IT IS ON; words=conspiracy theories moon proof cover up
+! center
+! blink *** THEY WILL NOT TELL YOU ***
+! big 48 THE MOON IS A LID
+! pic solid moon
+! left
+1. It is <b>ROUND</b>. What else is round? A LID.
+2. It fits <b>EXACTLY</b> over the sun. Every plumber will tell you that nothing fits exactly by accident.
+3. When you turn a lid you see the handle. THEY NEVER SHOW US THE OTHER SIDE. <u>WHY.</u>
+4. The sea is pulled up twice a day. That is called <b>SUCTION</b>.
+5. I asked an astronomer (by letter) and he answered with a <c=FF6060><b>POSTCARD OF THE MOON</b></c>. Is that not a threat?
+! center
+! big 30 A LID ON WHAT???
+{what.html|CLICK HERE IF YOU ARE SITTING DOWN}
+*** what.html | ON WHAT
+! center
+! gap 60
+! big 40 ON US.
+! gap 20
+We are the soup.
+! gap 60
+{index.html|I need to read it again}   {www.the-moon-is-not-a-lid.com|A LIE}
+
+@@@ www.the-moon-is-not-a-lid.com | area52 | Dr. Pell answers Mr. Tupper (part 31) | Dr. Agnes Pell
+look bg=FFFFFF; fg=202020; link=000080; font=times; width=600; trend=swiss; motif=telescope; btn=IT IS NOT/A LID; line=PART 31; words=moon astronomy skeptic conspiracy
+# Dr. Pell answers Mr. Tupper (part 31)
+Dear Mr. Tupper,
+Thank you for your letter of the 3rd, of the 4th, and for the drawing.
+The Moon is not a lid. It is 3,476 km of rock. I sent you a postcard because the observatory gave me 500 of them and because it is pretty.
+You ask why it fits exactly over the Sun. I will be honest: it is a coincidence, and it is the one thing in my work that still makes me go outside and stand there. The Moon is moving away from us by 38 mm each year. One day it will not fit any more. We happen to live while it does. I have never got used to that.
+You ask "a lid on what". I think you know that it is a nice question and I will not take it from you.
+Please wear a coat when you observe.
+Yours, Agnes Pell
+P.S. No, I do not think that we are soup. But I had it for lunch, and I thought of you.
+! gap 8
+<small>{www.the-moon-is-a-lid.com|Mr. Tupper's page}. Do not be rude to him. He is the only one who writes.</small>
+
+@@@ www.message-to-anybody.net | area52 | WE HAVE BEEN SENDING SINCE 1983 | The Hillcrest Radio Club
+look bg=000820; fg=80FFA0; link=FFFFFF; font=courier; cur=lightning toxic; trend=hacker; motif=satdish; btn=SENDING/SINCE 1983; line=IS ANYBODY THERE; words=extraterrestrial life radio seti message space
+| TX  1983-05-01  HELLO
+| TX  1983-05-08  HELLO
+| TX  1983-05-15  HELLO THIS IS HILLCREST
+| TX  1986-02-02  WE ARE STILL HERE. IT IS SNOWING
+| TX  1988-07-19  BILL HAS A NEW ANTENNA. CAN YOU TELL
+| TX  1991-11-30  BILL IS NOT WELL
+| TX  1992-01-12  THIS IS PEG. BILL USED TO DO THIS. HELLO
+| TX  1992-01-19  HELLO
+| TX  1994-08-21  HELLO. THE TOMATOES WERE GOOD
+| TX  1997-10-05  HELLO
+|
+| RX  ------------------------------------------------
+| RX  1997-10-12  ELLO
+! gap 10
+We think that the last one is a truck. Peg does not think that it is a truck.
+! gap 6
+<blink>_</blink>
+
+@@@ www.my-room-is-a-spaceship.org | area52 | CAPTAIN'S LOG | Captain Eduardo (7) with help from his dad
+look bg=000040; fg=FFFFFF; link=FFE000; tile=stars; font=comic; size=18; cur=rocket lava; trend=kidcore; motif=rocket; music=1; btn=CAPTAIN'S/LOG; line=WE LEAVE AFTER DINNER; words=space exploration kids rocket planets
+! center
+! word3d CAPTAIN'S LOG
+! row rocket 5 48
+! left
+<b>day 1</b> we have lefd earth. mom waved
+<b>day 2</b> mars is RED and there is no one. we left a sandwitch
+<b>day 3</b> jupitar is to big. we wint around it
+<b>day 4</b> dad fell asleep in the engeen
+<b>day 5</b> saturn!!!!! i put my arm out and tuched the ring. it is like the edge of a pool
+<b>day 6</b> we saw a other ship. it was a kid too. we did the lites on and off
+<b>day 7</b> pluto is the last one and it is small and i said dont worry
+<b>day 8</b> home. it was only one nite here
+! center
+<small>(Dad: I typed the numbers. The rest is as reported.)</small>
+! award BEST SHIP | rocket
+
+@@@ www.i-am-from-2036-b.com | area52 | I am from the year 2041 | T.
+look bg=C8C8C8; fg=000000; link=0000EE; font=times; cur=stairs chrome fading; trend=weirdcore; motif=hourglass; btn=I AM FROM/2041; line=ASK ME ANYTHING; words=time travel future traveler 2041
+# I am from the year 2041.
+I have 11 days here. I can not prove it, and I am tired of trying, so I will just answer your questions.
+<b>Q: Are there flying cars?</b> A: You ask that every time. No.
+<b>Q: What do people miss?</b> A: The end of things. The last page, the TV program being over, the shop being closed. We do not have closed.
+<b>Q: Who wins the World Series?</b> A: I am not a sports person. I am very sorry. I know how this looks.
+<b>Q: Do we still have the internet?</b> A: Yes. You would not like it. This is why I came. I wanted to see one with doors.
+<b>Q: What do you do all day in 1997?</b> A: I go to a page, and I wait while the picture comes from the top to the bottom. My friends at home would pay a month's money for that. For the waiting.
+<b>Q: What is the most expensive thing in 2041?</b> A: Being out.
+! gap 8
+Day 9. I have bought a sweater. I may miss the thing back.
+Day 11. I have signed a lease.
+
+@@@ www.other-me.org | area52 | The other me took the job in Cincinnati | Paul (this one)
+look bg=FFFFFF; fg=202020; link=8000C0; font=georgia; trend=glitch; motif=checkerball; cur=corner royal; btn=THE OTHER/ME; line=ONE UNIVERSE TO THE LEFT; words=parallel universes other self physics what if
+! center
+# The other me took the job in Cincinnati
+! left
+In 1986 I had two letters on the kitchen table. I took the left one. Physics says (I have read half of the book) that somebody took the right one.
+[[cols
+[[box E8F0FF
+## PAUL (this one)
+- Dayton
+- sells flooring
+- hair: yes
+- married Ruth
+- one daughter, laughs like a door
+- never learned to swim
+]]
+||
+[[box FFECE8
+## PAUL (the other one)
+- Cincinnati
+- something with an office
+- hair: ?
+- never met Ruth, she was in line behind me at the bank IN DAYTON
+- swims, I bet. He swims every morning.
+]]
+]]
+I used to be jealous of him. Then last winter there was the ice and Ruth held on to my sleeve all the way from the car, and I thought: that poor man. He is in his pool. He has no idea.
+{?|what is one universe to the right?}
+
+@@@ www.they-left-a-note.com | area52 | THEY LEFT A NOTE | Curtis
+look bg=203018; fg=E0FFC0; link=FFFF80; tile=camo; box=102008; font=verdana; width=580; cur=arrow toxic with ufo; trend=weirdcore; motif=ufo; btn=THEY LEFT/A NOTE; line=IT WAS UNDER THE WIPER; words=alien encounters note field
+! center
+! word THEY LEFT A NOTE
+! left
+I came out at 5 in the morning and there was a circle in the field and a note under my windshield wiper. This is what it said. I have not changed a letter:
+! center
+[[box FFFFF0 420 2 000000
+! center
+! font courier 15
+SORRY ABOUT CORN
+WE BACKED UP AND DID NOT SEE
+OUR INSURANCE IS (a drawing of a triangle)
+YOU HAVE NICE FIELD
+PLEASE DO NOT TELL
+]]
+! left
+The insurance has not answered. I put a triangle on the form.
+I have not told anybody, except on here, which I think is all right because who is going to read it.
+! center
+! cam mountains | The field. You can not see the circle because I was standing in it. | 2 | nobody/dusk
+! sign
+? triangle | THANK YOU. PLEASE TAKE PAGE DOWN

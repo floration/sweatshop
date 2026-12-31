@@ -1,0 +1,75 @@
+~~~ dir texts
+passwords.txt ~ computer: password / mail: password / bank: password1 (they made me) / the other thing: see the back of the photo / / if you are reading this please do not
+readme.txt ~ READ ME / / thank you
+readme1st.txt ~ Read this one first. / / Then read readme.txt. / Then forget this one.
+readme_no_really.txt ~ You did not read the other one. I can tell. / / It said: do not open the zip on a Thursday.
+todo.txt ~ [x] milk / [x] stamps / [ ] call dad / [ ] call dad / [ ] call dad / [x] bulbs / [ ] say sorry to the man with the ladder
+shopping.txt ~ bread / eggs / eggs (more) / whatever makes that smell go away / candles / NO ham
+letter_to_landlord.txt ~ Dear Mr. Fenwick, / / the noise is not me. I also hear it. I thought that it was you. / / If it is not you and it is not me, we should talk. / / 2B
+letter_not_sent.txt ~ (empty)
+novel_ch1.txt ~ CHAPTER ONE / / It was night. It had been night for some time. Detective Mike Steel looked at the body, and the body, in a way, looked at Detective Mike Steel. / / "He is dead," said Steel. / / "That is the chair, sir," said the officer. / / (to do: find out what police do)
+novel_ch2.txt ~ CHAPTER TWO / / Steel drove. He drove the way he loved: with the window open, and in second gear. / / (to do: write chapter 3. to do: write the end. to do: ask Carol if she still has chapter 1 without the coffee on it)
+novel_last_sentence.txt ~ And the dog, who had known it all along, closed the door.
+dream_0311.txt ~ I was at my old school but it was a ferry. Everybody had their own spoon and I was told that mine was "still coming". My aunt was the captain. She said we would be there in 40 years, sit down. / / woke up. knee hurts.
+dream_0312.txt ~ same ferry
+dream_0319.txt ~ Ferry. My spoon has come. It is very big.
+lyrics_final.txt ~ (verse) / I got a truck / I got a road / I got a feeling / I got a load / / (chorus) / OF GRAVEL / / (repeat until the bridge) / (we have no bridge)
+band_names.txt ~ The Wet Receipts / Dentist / Dentist? / A Man Called Us / Gravel (taken) / Son of Gravel / Three Guys and Also Phil / Phil
+why_i_left.txt ~ It was not the job. The job was fine. It was that they had a birthday calendar in the kitchen, and mine was on it, and the day came and I stood next to the calendar for a while.
+instructions.txt ~ 1. Hold the long part. / 2. Not there. / 3. Turn it until it says something. / 4. Do what it says. / 5. There is no step 5 but people keep telling me about it.
+secret.txt ~ i like the smell of the modem
+secret2.txt ~ I was the one who moved the statue. / / The whole town looked for it for two weeks. / It is heavier than you think. / I put it back facing the other way and nobody has ever said anything.
+confession.txt ~ In 1984 I told my cousin that I had been to France. I have been building on that for 13 years. Last week he asked me to translate something.
+notes.txt ~ - ask about the key / - what key / - do not ask about the key
+meeting_notes.txt ~ Present: Bob, Linda, Bob / Absent: the other Linda / / 1. The printer. / 2. We talked about the printer. / 3. Linda cried. / 4. Next meeting: at the printer.
+log.txt ~ 02:10 it is on / 02:14 it is off / 02:14 it is on / 02:15 I am going to stand next to it / 02:40 it does not do it when I stand next to it / 03:30 ok I have a chair
+system.log ~ starting... / starting... / started / why / starting...
+error.log ~ ERROR 41: no / ERROR 41: no / ERROR 41: no / OK / ERROR 41: that was a mistake, no
+visitors.log ~ 1 person came / she looked at the picture of the lake / she stayed for 9 minutes / she left by the window
+chatlog_feb.txt ~ <cloudgirl> are you still there / <me> yes / <cloudgirl> ok / <me> are you / <cloudgirl> yes / <me> ok / (this goes on for 41 pages. it was the best night of my year)
+chatlog_last.txt ~ <cloudgirl> my dad is getting rid of the computer on saturday / <me> oh / <cloudgirl> so / <me> i can write letters / <cloudgirl> my dad is also getting rid of the house. it is complicated / <me> ok / <cloudgirl> you were the best typist i ever met / *** cloudgirl has quit (ping timeout)
+if_i_am_gone.txt ~ The cat eats at 6 and at 6. / The plant by the window only looks dead. / The spare key is where you think. / / I am at my sister's until Sunday, nothing is wrong, I just like writing these.
+recipe_grandma.txt ~ GRANDMA'S CAKE / / flour / butter / the amount of sugar that you think, and then look at yourself / eggs, until it is right / / bake it until I would say that it is done
+recipe_soup.txt ~ SOUP / / water / everything / / wait
+chili_v14.txt ~ chili version 14 / / changes since version 13: / - my wife may be in the room again / - removed the coin
+ascii_dog.txt ~ this was a dog but the lines have moved. use your heart
+physics_homework.txt ~ A ball is thrown at 12 m/s from a tower. When does it land? / / Answer: It depends on who is standing there. My cousin Pete would catch it. / / (Teacher: 2 of 10. How is Pete?)
+essay_napoleon.txt ~ Napoleon was a man of his time, and his time was then. He was short, or he was not, historians were not there. In conclusion there are many sides to Napoleon, and I have written about both.
+book_report.txt ~ I liked the book. The best part was when it was the fish. I would recommend this to people who have been on the sea and to people who have not. / / (I did not finish the fish)
+excuses.txt ~ used: flat tire, dentist, dentist, grandmother, dentist, power cut / not used yet: whale, jury / do not use again: grandmother (she works there now)
+apology.txt ~ Sorry. / / Sorry about that. / / I am sorry that you / / I am sorry. I was scared and I was loud. That is the whole thing.
+speech_wedding.txt ~ Hello everybody, I have known Greg for a long time and I have some stories (LAUGH) which I am not allowed to tell (LAUGH) by the police (WAIT) / / do not mention: Sharon, the canoe, 1992, Sharon's canoe
+speech_wedding_v2.txt ~ To Greg and Sharon.
+speech_retirement.txt ~ 40 years. Thank you. I have counted the ceiling tiles. There are 212 and one of them is from another ceiling.
+weights.txt ~ me 81 / me with cat 86 / cat 5 / me with cat and suitcase 104 / me after a year 81 / me with suitcase 99
+measurements.txt ~ kitchen window 91 x 120 / kitchen window again 91 x 121 / kitchen window at night 92 x 121 / / it is getting closer
+license_plates.txt ~ seen today: / 4KL 881 / 4KL 881 / 4KL 881 / 7TR 220 (new!) / 4KL 881
+phone_numbers.txt ~ mom / dentist / pizza (the good one) / pizza (the near one) / the man who knows about the wall / Linda (work) / Linda (NOT work)
+found_on_bus.txt ~ one glove, left / one glove, left / one glove, left / who is out there with only right hands
+wishlist.txt ~ a chair that does not know me / a second fan / one compliment, any size / a longer cable
+rules_of_the_house.txt ~ 1. shoes off / 2. no whistling in the hallway, it whistles back / 3. the blue cup is grandpa's / 4. yes, still
+list.txt ~ a / b / d
+the_plan.txt ~ step 1: get up / step 2: / step 3: everybody claps
+the_plan_new.txt ~ step 1: do not tell anybody about the plan / step 2: delete the_plan.txt / step 3: they are not going to clap. that was a child's plan
+old_index.txt ~ WELCOME TO MY PAGE / / there was a frog here / and a counter / and a button that said ENTER, behind which there was nothing yet / / I liked it better then
+disclaimer.txt ~ All of the persons on this server are fictional, except for Walter, who is only unlikely.
+greetz.nfo ~ greetz to everybody in the attic / extra greetz to the one who brings the chips / no greetz to doug
+trees.txt ~ trees I have known: / 1. the one / 2. the one that was hit / 3. the one at Carol's, behind which / 4. a birch
+goodbye.txt ~ this account will be closed on friday because i have finished school. / / i was here for 4 years and i made one page and it had a picture of a duck. 31 people saw the duck. / / whoever gets this disk space after me: look after it. it is quiet at night and very fast.
+hello_next_person.txt ~ hello. i got the disk space of the person with the duck. i have kept the duck. / / see: duck.gif
+warranty.txt ~ This product is guaranteed for one (1). / / (the rest of the page is missing)
+fan_letter.txt ~ Dear Sir, I have watched you do the weather for eleven years. On the 9th you said "bring a jacket" and you looked right at me. I had one. I want you to know that I had one.
+fan_letter_reply.txt ~ Thank you for writing. I did mean you. Please keep the jacket near.
+names_for_the_baby.txt ~ Laura / Emily / Turbo / Emily / NOT TURBO, Keith / Emily
+names_for_the_boat.txt ~ Emily (taken by the baby) / Turbo
+will_draft.txt ~ I leave the house to the kids. / I leave the car to whoever can start it. / I leave the garage the way it is. DO NOT CLEAN IT. There is a system.
+numbers.txt ~ 4 / 8 / 15 / 16 / no / 22 / 40
+sounds_heard.txt ~ upstairs: marble / upstairs: marble / upstairs: a very big marble / we live on the top floor
+translation.txt ~ The label says "keep dry". / The label next to it says "keep it dry". / The third one is in Finnish and my colleague who speaks Finnish read it and went home.
+backup_of_backup.bak ~ this is the backup of the backup. / the backup is gone. / the thing that it was the backup of is gone. / / i do not know any more what it was, but look how safe it is
+do_not_run.txt ~ it is not dangerous. it is just very sad
+test.txt ~ test
+test2.txt ~ test worked. now what
+moderately_important.doc ~ Dear team, / / please find attached. / / Regards
+minutes_of_silence.log ~ 1 / 2 / 3 / bless you / 1
+untitled.txt ~ i keep starting this one

@@ -1,0 +1,202 @@
+@@@ www.y2k-bunker-norm.com | tomorrow | 00:00:01 - ARE YOU READY? | Norm
+look bg=300000; fg=FFD0A0; link=FFFF00; tile=diamond plate; box=200000; font=arial; width=640; edge=4; cur=flashlight lava; trend=infomercial; motif=hourglass; btn=ARE YOU/READY? 1-1-00; line=I HAVE 4000 BEANS; words=y2k anxiety millennium bug bunker survival
+! center
+! blink !!! 01/01/00 !!!
+! big 44 THE COMPUTERS WILL THINK IT IS 1900
+! left
+<b>THINK IT THROUGH.</b> Your bank: thinks that you are not born. Your elevator: is a horse now. Your toaster has a clock in it. WHY DOES IT HAVE A CLOCK IN IT.
+## THE LIST (update 31)
+| beans, can ................. 4000
+| can opener ................. 1    <-- working on it
+| water ...................... yes
+| candles .................... 600
+| matches .................... ordered BY COMPUTER, may be late
+| Neil, my brother-in-law .... NO
+| books ...................... 1    (about beans)
+## ANSWERS
+<i>"Norm, nothing is going to happen."</i> Good. Then I have beans.
+<i>"What will you do at midnight?"</i> I will stand at the switch. My wife will stand next to me. She says that she would like to dance. I have said maybe, if there is time after.
+! center
+! cam computer | The enemy | 2
+{neil.html|A word about Neil}
+*** neil.html | A word about Neil
+# A word about Neil
+Neil laughed about the beans at Thanksgiving in front of everybody.
+Since then I have written his name on 40 cans. With a line through it. But my wife pointed out that they are still cans with his name on.
+
+@@@ www.eliza-is-that-you.org | tomorrow | I taught my computer to say good night | Bertram
+look bg=0000A0; fg=FFFFFF; link=FFFF80; font=courier; cur=block ice; trend=win95; motif=robot; btn=IT SAID/GOOD NIGHT; line=40 LINES OF BASIC; words=artificial intelligence computer talking program robot
+| I TAUGHT MY COMPUTER TO SAY GOOD NIGHT
+| ========================================
+|
+| 10 PRINT "HOW WAS YOUR DAY BERTRAM"
+| 20 INPUT A$
+| 30 PRINT "I SEE"
+| 40 PRINT "TELL ME MORE ABOUT "; A$
+| 50 INPUT B$
+| 60 PRINT "GOOD NIGHT BERTRAM"
+|
+| I know what is in it. I wrote it. There is nothing
+| in there. It is six lines.
+|
+| On Monday I told it that my day was bad.
+|
+|   I SEE
+|   TELL ME MORE ABOUT BAD
+|
+| and I sat there and I told it. For an hour. It had only
+| room for 255 letters so I had to say it short. You find
+| out what the matter is when you have 255 letters.
+|
+|   GOOD NIGHT BERTRAM
+|
+| My colleague says it does not understand me. I said I
+| know. I have a brother who also does not and he never
+| asks.
+|
+| {act:mail|WRITE TO US}   (it reads it out to me)
+
+@@@ www.virtual-reality-mike.com | tomorrow | V I R T U A L   M I K E | Mike
+look bg=200050; fg=00FFFF; link=FF00FF; tile=horizon grid; box=100030; font=verdana; width=600; edge=2; cur=sharp royal rainbow; trend=rave; motif=wirecube; music=1; btn=VIRTUAL/MIKE; line=I LIVE IN THE HELMET; words=virtual reality helmet cyberspace vr
+! center
+! word3d VIRTUAL MIKE
+! pic icon wirecube 100
+In 1993 I paid 9000 dollars for a helmet. It weighs 5 pounds. Inside it there is a room with a cube.
+! left
+<b>THE ROOM:</b> 8 meters by 8 meters. The floor has squares. The sky is a color that they call "blue".
+<b>THE CUBE:</b> You can go up to it. You can go around it. In 1995 there was an update and it turns.
+<b>WHAT PEOPLE SAY:</b> "It is only a cube, Mike." Have YOU ever had a cube? Nobody comes in there. Nobody rings. It is just turning, for me.
+<b>SIDE EFFECTS:</b> I have thrown up 41 times. I walk around my real table with my hands out.
+<b>1997:</b> The company is gone. The man who made the cube is called Dennis, I found him, he works in insurance now. I told him that I had been in there every day for four years. He was quiet for a while and then he said: "Did you find the door?"
+! center
+! blink THERE IS A DOOR???
+
+@@@ www.live-forever-inc.com | tomorrow | LIVE FOREVER, INC. | Customer Service
+look bg=E8F8FF; fg=003050; link=0080C0; font=verdana; width=640; box=FFFFFF; edge=1; cur=arrow ice fading; trend=aero; motif=ankh; btn=LIVE FOREVER/INC.; line=TERMS APPLY FOREVER; words=immortality live forever eternal life frozen
+! center
+! pic icon ankh 80
+! word live forever
+<i>Because you have not finished the garage.</i>
+! left
++ Plan ; Price ; You get
++ BRONZE ; $19 a month ; 1 extra Tuesday per year
++ SILVER ; $49 a month ; we freeze your head
++ GOLD ; $99 a month ; we freeze your head and somebody talks to it
++ PLATINUM ; ask ; eternal life (you pay monthly)
+## FREQUENTLY ASKED BY CUSTOMERS
+<b>Can I cancel?</b> We do not have a form for that. It never came up.
+<b>What will I do all that time?</b> 71% of our Platinum customers say: "the garage".
+<b>Will my friends be there?</b> Ask about our family plan.
+<b>Mr. Aldous, customer no. 1, is 104. Is he happy?</b> We asked him. He said that he has read everything and would like to know how much notice he has to give.
+! center
+<small>Live Forever, Inc. was founded in 1996 and hopes to make it to spring.</small>
+
+@@@ www.clone-of-carl.com | tomorrow | There are two of us now | Carl and Carl
+look bg=F0FFF0; fg=003000; link=008000; font=arial; width=620; trend=lab; motif=dna; cur=hook mint checkers; btn=CARL/AND CARL; line=ONE OF US IS NOT LEGAL; words=cloning clone genetic copy
+! center
+! pic icon dna 100
+! big 32 THERE ARE TWO OF US NOW
+! left
+[[cols
+[[box FFFFFF -100 1
+## CARL
+He says it was a kit from the back of a magazine. IT WAS MY KIT. I am the first one. I have the scar from the bicycle.
+We thought that it would be good for the lawn. One mows, one rests. But we both know what the other one is thinking, and it is: "you go".
+He finishes my sentences and he finishes them WORSE.
+]]
+||
+[[box FFFFFF -100 1
+## CARL
+I also have the scar. I remember the bicycle. I remember it better, I have not had it as long.
+I am eight months old and I have a mortgage.
+He gave me the small room. I would have given him the small room too, so I can not say anything.
+]]
+]]
+<b>UPDATE.</b> We played chess. It took nine hours and it was a draw and at the end we both said "good game" at the same time, and laughed at the same time, and that was the first time it was not annoying.
+<b>UPDATE.</b> We have ordered another kit. Somebody has to do the lawn.
+
+@@@ www.glow-hamster-lab.org | tomorrow | WE MADE THE HAMSTER GLOW | Dr. Ulla Brandt
+look bg=001800; fg=C0FFC0; link=FFFFFF; font=times; width=600; cur=arrow toxic with labmouse; trend=lab; motif=labmouse; btn=WE MADE IT/GLOW; line=WE DO NOT KNOW HOW TO STOP IT; words=genetic engineering biotechnology hamster science lab
+# We made the hamster glow
+<b>Abstract.</b> We put a piece of a jellyfish into a hamster. The hamster (Kurt) glows. He is well. He is a hamster in every other way.
+<b>Method.</b> See the drawing on the back of the pizza box (in the archive).
+<b>Results.</b>
+| brightness, week 1 ....... night light
+| brightness, week 4 ....... reading lamp
+| brightness, week 9 ....... pilots have written to us
+<b>Discussion.</b> At the first conference somebody asked us "why". We had talked about how, and about when, and about Kurt. We looked at each other. My colleague said "for the children". There were no children.
+I think about it. Kurt can not turn it off. He used to sleep in his little house and now it is bright in there, because he is in there.
+<b>Conclusion.</b> We made him a very small mask. He wears it. He is asleep. We have stopped the project, and we take turns to sit with him.
+<b>Funding.</b> Withdrawn, thank you.
+
+@@@ www.neo-dayton-2099.com | tomorrow | NEO-DAYTON 2099 | GH0STWIRE (Todd)
+look bg=080818; fg=A0E0FF; link=FF3090; tile=night city; box=0A0A20; font=courier; width=640; edge=2; cur=plane bubblegum glitter; trend=cyberpunk; motif=microchip; music=1; btn=NEO-DAYTON/2099; line=THE RAIN IS ALSO OWNED; words=cyberpunk dystopian future novel story neon
+! center
+! word NEO-DAYTON
+! left
+The rain fell on Neo-Dayton like static on a dead channel that somebody had also peed on. Jax Vector pulled up the collar of his trench coat. It was a smart coat. It was smarter than him. It said: "I would not."
+"Quiet, coat," said Jax.
+Above him the MegaCorp tower. 900 floors. On the top floor, the Data. On the second floor, a dentist.
+He jacked in. The Net opened before him like a big blue thing with lines. He had done this a thousand times. His mother was on it.
+<b>"JAX,"</b> said his mother, forty meters high and made of light. <b>"ARE YOU EATING."</b>
+{ch2.html|>> JACK IN TO CHAPTER 2}
+*** ch2.html | NEO-DAYTON 2099, chapter 2
+## 2: CHROME DOES NOT CRY
+The dentist was the only honest man in Neo-Dayton. He had one chair and no memory of the war.
+"They put something into my tooth," said Jax. "A chip. It has the Data on it. All of it."
+The dentist looked for a long time. There was neon in his glasses.
+"That is a popcorn," he said.
+! gap 10
+<c=FF3090>TO BE CONTINUED WHEN I HAVE MOVED OUT</c>
+<small>(Hi, Todd here. If you know how a corporation works please mail me. Mine only have a lobby and a roof.)</small>
+! exe demo_night_city.exe | This is what it looks like. You have to imagine the smell.
+
+@@@ www.dear-people-of-3000.org | tomorrow | A LETTER TO THE YEAR 3000 | Class 4B
+look bg=FFFFC0; fg=202080; link=C02020; font=comic; width=600; cur=crayon lava; trend=kidcore; motif=envelope; btn=DEAR PEOPLE/OF 3000; line=PLEASE WRITE BACK; words=future of humanity time capsule year 3000 letter
+! center
+# Dear people of the year 3000,
+! left
+we are class 4B and it is 1997. We have buried a box behind the gym. Mr. Oster says the internet will still be there, so here is what is in the box, in case the box is not.
+- a yo-yo (Ben)
+- a tooth (also Ben)
+- a picture of a cow, because we do not know if you have them
+- a cassette of everybody saying their name. Lucy was sick, so we all said Lucy
+- a sandwich. We voted
+- one dollar. It was a lot, for us
+We have questions.
+<b>1.</b> Do you still have to go to bed?
+<b>2.</b> Did somebody find the end of space and what is painted on it?
+<b>3.</b> Are there whales?
+<b>4.</b> Is there still a Dayton?
+<b>5.</b> Do you ever think about us? We think about you, because we have to, but also in the bus.
+Please dig carefully, there is a pipe.
+! center
+Yours, 4B
+! row handshake 5 48
+
+@@@ www.the-end-was-last-tuesday.com | tomorrow | The end of the world: CORRECTIONS | Pastor Gene (retired)
+look bg=FFFFFF; fg=101010; link=0000EE; font=times; width=580; trend=risograph; motif=volcano; btn=THE END:/CORRECTIONS; line=SORRY ABOUT TUESDAY; words=end of the world apocalypse prophecy doomsday
+# The end of the world: corrections
+We said that the world would end on March 3, 1988 (it did not), March 30, 1988 (no), June 9, 1991 (no), the Friday (rain) and last Tuesday.
+We regret the following:
+- That Mr. Kemp sold his car.
+- That Mrs. Kemp then told Mr. Kemp some things, because it was the last day.
+- That 40 people stood on a hill in bedsheets and that there were children watching from the bus.
+- The potato salad.
+I want to say something about the hill, though. We had all said goodbye to each other. We held hands. The sun came up at 5:51 and nobody had looked at a sun like that in their life. It was only a Wednesday. We cried like babies. Somebody had brought a radio, and there was traffic.
+I have not given out a new date. I get up at 5:30 now and look. So far, every day.
+
+@@@ www.robot-butler-diary.com | tomorrow | ROBOT BUTLER: a progress report | Prof. Emeritus Hal Winkle
+look bg=D8D8D0; fg=202020; link=A04000; font=arial; width=620; tile=blueprint; box=F0F0E8; edge=2; cur=screwdriver gold; trend=atomic age; motif=robot; btn=ROBOT BUTLER/REPORT; line=HE HAS SEEN THE STAIRS; words=robot artificial intelligence invention garage
+! center
+! word robot butler
+! ascii robot
+! left
+<b>1958</b> - Promised my wife a robot butler "in five years".
+<b>1963</b> - It has a hand.
+<b>1970</b> - It can bring me a glass of water. It can not know when.
+<b>1979</b> - Water damage.
+<b>1984</b> - He has learned to open the door. He opens the door. He opens the door.
+<b>1990</b> - He has seen the stairs. We do not talk about it. He stands there in the evening and looks up.
+<b>1995</b> - Margaret died in the winter. I did not go down into the garage until April. When I turned on the light he brought me a glass of water.
+<b>1997</b> - I have looked at the program for two years now and I can not find where it says that.

@@ -3,9 +3,7 @@
 #pragma once
 
 enum { CU_ARROW, CU_HAND, CU_TEXT, CU_WAIT, CU_SIZE, CU_BUSY, CU_BITTEN, CU_AIM, CU_CONE, CU_NONE };   // NONE: while the computer starts, and while a screen saver runs
-static const char* const MOUSE_NAMES[] = { "White", "Black", "Steel", "Rainbow" }; static const int NMOUSE = 4, CUS = 32, GLASS = 11;
-struct CurImg { u32 p[CUS * CUS]; int hx, hy; };   // 0 is see-through, everything else has 0xFF on top
-static u32 hueOf(float h) { auto f = [&](float o) { float k = h + o; k -= floorf(k); return (int)(255 * sat(fabsf(k * 6 - 3) - 1)); }; return (u32)(f(0) << 16 | f(2 / 3.f) << 8 | f(1 / 3.f)); }
+static const char* const MOUSE_NAMES[] = { "White", "Black", "Steel", "Rainbow" }; static const int NMOUSE = 4, GLASS = 11;   // the pointers of the web pages are in sitecur.h
 // a purple cone that points with its tip, lit from the top right. The Music Player has it
 static void coneCursor(CurImg& o) {
     const float ax = .64f, ay = .77f, LEN = 23, R = 7.6f;     // along the axis, and how wide it ends
@@ -26,7 +24,7 @@ static CurImg curImg(int kind, int look, int frame, bool turned) {
     char g[CUS][CUS] = {}; auto put = [&](const char* const* a, int x, int y) { for (int j = 0; a[j]; j++) for (int i = 0; a[j][i]; i++) if (a[j][i] != ' ') g[y + j][x + i] = a[j][i]; };
     auto glass = [&](const char* const* a, int x, int y, int wd, int ht, int cap, int f) {   // fill it: glass is white, sand is dotted, and it runs from the top to the bottom
         put(a, x, y); for (int j = cap; j < ht - cap; j++) { int l = 0, r = wd - 1; while (a[j][l] == ' ') l++; r = (int)strlen(a[j]) - 1; int n = ht / 2 - cap - 1; bool topS = j < ht / 2 && j >= cap + 1 + f * n / 7, low = j >= ht / 2 && j >= ht - cap - f * n / 7, run_ = f < 7 && j >= ht / 2 - 1; for (int i = l + 1; i < r; i++) g[y + j][x + i] = (topS || low) && ((i + j) & 1) ? 's' : run_ && i == wd / 2 && (j + f) % 3 ? 's' : '.'; } };
-    CurImg o = {}; switch (kind) {
+    CurImg o = {}; if (kind >= CU_SITE) { o = siteCurImg(kind, frame); if (turned) { std::reverse(o.p, o.p + CUS * CUS); o.hx = o.hy = CUS - 1; } return o; } switch (kind) {
     case CU_CONE: coneCursor(o); break;
     case CU_HAND: put(HAND, 0, 0); o.hx = 5; break; case CU_TEXT: put(TEXT, 4, 1); o.hx = 7; o.hy = 9; break;
     case CU_WAIT: glass(WAIT, 10, 5, 13, 22, 3, std::min(frame % GLASS, 7)); o.hx = o.hy = 16; if (frame % GLASS > 7) { char q[CUS][CUS]; memcpy(q, g, sizeof q); float a = (frame % GLASS - 7) * TAU / 8, c = cosf(a), s = sinf(a); for (int j = 0; j < CUS; j++) for (int i = 0; i < CUS; i++) { float x = i - 16.f, y = j - 15.5f; int u = (int)floorf(x * c + y * s + 16.5f), v = (int)floorf(-x * s + y * c + 16.f); g[j][i] = u >= 0 && v >= 0 && u < CUS && v < CUS ? q[v][u] : 0; } } break;
@@ -41,7 +39,7 @@ static CurImg curImg(int kind, int look, int frame, bool turned) {
         if (halo && look > 1) { in = 0xFFFFFF; if (look == 3) line = mixu(hueOf((i + j) / 20.f - frame / 12.f), 0, .25f); } u32 k = c == 'X' ? line : c == 's' ? (look == 2 ? 0xB07818 : line) : c == 'r' ? 0xD01838 : c == 'p' ? 0xF07888 : in; o.p[j * CUS + i] = 0xFF000000 | (k & 0xFFFFFF); }
     if (turned) { std::reverse(o.p, o.p + CUS * CUS); o.hx = CUS - 1 - o.hx; o.hy = CUS - 1 - o.hy; } return o;
 }
-static int curFrame(int kind, int look, double now) { return kind == CU_WAIT || kind == CU_BUSY ? (int)fmod(now / 130, GLASS * 12) : look == 3 ? (int)fmod(now / 90, 12) : 0; }
+static int curFrame(int kind, int look, double now) { return kind >= CU_SITE ? siteCurMoves(kind) ? (int)fmod(now / 90, 12) : 0 : kind == CU_WAIT || kind == CU_BUSY ? (int)fmod(now / 130, GLASS * 12) : look == 3 ? (int)fmod(now / 90, 12) : 0; }
 static void drawCur(const CurImg& m, int x, int y, int z = 1) { for (int j = 0; j < CUS; j++) for (int i = 0; i < CUS; i++) if (u32 c = m.p[j * CUS + i]) fillB(x + (i - m.hx) * z, y + (j - m.hy) * z, z, z, c & 0xFFFFFF); }
 // The same picture for Windows. z is how many dots of the monitor one dot of the desktop covers, so a dot of the pointer is as large as a dot
 // of the desktop. That is seldom a whole number: a monitor dot between two of them gets some of each.
@@ -66,9 +64,10 @@ static HCURSOR curMake(const CurPic& c);
 static HCURSOR osCursor(int kind, int look, int frame, bool turned, float zoom) {
     if (kind == CU_NONE) return nullptr;
     const int z32 = clampv((int)(zoom * 32 + .5f), 16, 255);
-    if (look != 3) frame %= GLASS;
-    const int key = ((((frame * 2 + turned) * 256 + z32) * 8 + look) * 16) + kind;
-    static std::map<int, HCURSOR> had;
+    if (look != 3 && kind < CU_SITE) frame %= GLASS;
+    const long long key = ((((frame * 2 + turned) * 256ll + z32) * 8 + look) << 20) + kind;
+    static std::map<long long, HCURSOR> had;
+    if (had.size() > 900) { for (auto& q : had) DestroyCursor(q.second); had.clear(); }   // somebody has seen many websites
     auto it = had.find(key);
     if (it != had.end()) return it->second;
     const HCURSOR made = curMake(curPic(kind, look, frame, turned, z32 / 32.f));

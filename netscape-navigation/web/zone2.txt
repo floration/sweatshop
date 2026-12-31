@@ -1,0 +1,440 @@
+@@@ www.am-i-dreaming-now.com | candlestreet | AM I DREAMING? (check) | Oren
+look bg=202060; fg=E0E0FF; link=FFD0FF; font=verdana; width=560; tile=clouds; box=202060; edge=1; cur=wand ice; trend=mystic; motif=moon; btn=AM I/DREAMING?; line=COUNT YOUR FINGERS; words=lucid dreaming dreams sleep technique
+! center
+! word AM I DREAMING?
+Do this test ten times a day. Then you will also do it in a dream, and then you will KNOW, and then you can fly.
+! left
+| 1. Look at your hand.  How many fingers?
+|      5 ........... awake
+|      6 ........... dreaming
+|      4 ........... ask at work
+| 2. Read this line.  Look away.  Read it again.
+|      same ........ awake
+|      different ... dreaming
+|      Norwegian ... late dinner
+| 3. Is your grandmother driving the bus?
+|      no .......... awake
+|      yes ......... dreaming, or Tuesday
+{log.html|My flying log}
+*** log.html | Flying log
+# Flying log
+<b>Night 1-30:</b> no result. Counted fingers in 30 dreams, always found a reason. ("Seven. Well, it is winter.")
+<b>Night 31:</b> I KNEW. I said out loud "THIS IS A DREAM" and everybody in the supermarket stopped and looked at me and one of them said "please do not tell the others".
+<b>Night 32:</b> flew. 40 cm high. Like a man in a swimming pool.
+<b>Night 40:</b> flew over the school. Nobody looked up. Landed, did the math test, got a C.
+<b>Night 52:</b> could do anything I wanted in the whole world so I went to our old kitchen and sat there. The radio was on.
+
+@@@ www.i-left-my-body.org | candlestreet | I leave my body on Wednesdays | Solveig
+look bg=E8E0F8; fg=302048; link=7040B0; font=georgia; width=560; cur=feather paper; trend=mystic; motif=wings; music=1; btn=I LEAVE ON/WEDNESDAYS; line=BACK BY ELEVEN; words=astral projection out of body travel spirit
+# I leave my body on Wednesdays
+Astral projection is easy and anybody who says that you need a pyramid is selling pyramids.
+## You need
+- a bed
+- a Wednesday
+- somebody who knows that you are not dead (tell them BEFORE)
+## How
+You lie down. You think about your feet until they are not yours. There is a sound like a refrigerator. Then you roll, but without the body. The first time I hit my head on the lamp, and it did not hurt, and I could see dust on top of it. I got up later and there WAS dust. That is my evidence. I have kept the dust.
+## Where I have been
+- The ceiling (many times)
+- The neighbors. I left right away. It is not polite
+- My sister's in Tromso. She was asleep. I fixed nothing, I just looked
+- Very high up, once. There were others. We nodded, like on a hiking trail
+## Question I get a lot
+<i>What if somebody else gets in while you are out?</i> It has happened. He did the dishes.
+
+@@@ www.ghost-in-the-guest-room.com | candlestreet | There is a ghost in the guest room and he is no trouble | Mr. and Mrs. Pim
+look bg=F4ECD8; fg=30281C; link=705020; tile=damask; box=FFFAEC; font=times; width=600; edge=2; cur=candle paper; trend=coffeehouse; motif=ghost; btn=GHOST IN THE/GUEST ROOM; line=HE LIKES THE RADIO ON LOW; words=paranormal experiences ghost haunted house
+! center
+# There is a ghost in the guest room and he is no trouble
+! cam living room | We did not turn that on. | 3 | 0/nobody
+! left
+We bought the house in 1971. He was in it. The agent did not mention him but he did say "it has something".
+<b>What he does:</b> He closes the window when it rains. He moves the salt. On the 4th of March he walks up the stairs, only up.
+<b>What he does not do:</b> chains, wailing, blood. We asked him once with the letters on the table and the glass. It went to N, then O, then T, then T, then O, then D, then A, then Y.
+Our grandson is not afraid. He says "the man says you should look behind the boiler". We looked behind the boiler. There was a small leak. We gave the ghost a card.
+We are 81 and 83 now. We talk about it sometimes, who will get the house. My husband says: "Whoever it is, they will have three."
+! center
+! sign Good evening
+
+@@@ www.your-stars-this-week.net | candlestreet | YOUR STARS by Madame Yolanda | Madame Yolanda
+look bg=100030; fg=FFE8A0; link=FF90D0; tile=galaxy; box=200848; font=times; width=640; edge=3; cur=arrow gold with crystalball; trend=mystic; motif=star; music=1; btn=YOUR STARS/THIS WEEK; line=TAURUS, SIT DOWN; words=astrology horoscope zodiac stars
+! center
+! word3d YOUR STARS
+<i>The planets have been informed.</i>
+! left
++ Sign ; This week
++ Aries ; You will win an argument with a door.
++ Taurus ; Sit down. No, the other chair.
++ Gemini ; One of you will get mail.
++ Cancer ; Somebody is thinking about your casserole.
++ Leo ; Yes, we have all seen it. It is lovely.
++ Virgo ; It is clean. It was clean yesterday. Put it down.
++ Libra ; Left. Or right. Venus also does not know.
++ Scorpio ; He knows what you did and he is impressed.
++ Sagittarius ; A journey. It is to the bank.
++ Capricorn ; Money comes to you. Then it goes past you.
++ Aquarius ; You are ahead of your time. Go back, they are waiting.
++ Pisces ; Moist.
+! center
+Madame Yolanda is a trained reader and also does curtains.
+{www.dr-stars-are-far.com|Letter from an astronomer (I framed it)}
+
+@@@ www.dr-stars-are-far.com | candlestreet | An atheist's Sunday | Leonard
+look bg=FFFFFF; fg=181818; link=004080; font=georgia; width=540; trend=swiss; motif=sun; btn=AN ATHEIST'S/SUNDAY; line=I STILL HUM THE HYMNS; words=atheism religion belief church doubt
+# An atheist's Sunday
+I stopped believing on a Tuesday, in line at the post office. Nothing happened. I bought the stamps.
+People think that you get your Sunday back. Nobody tells you that then you have a Sunday. It is very long. There used to be singing in it.
+! hr
+<b>9:00</b>  I wake up at the time for church. My knees know.
+<b>10:00</b>  I read a book which proves that I am right. It is dry.
+<b>10:40</b>  I hum hymn 212. It is not about the words. It is a good tune and somebody died on a boat to write it.
+<b>11:30</b>  I walk past. By accident. They are coming out. Mrs. Dahl gives me cake, and she says "still nothing?", and I say "still nothing", and she says "well, eat".
+<b>12:00</b>  Cake.
+! hr
+I do not think that there is anybody up there. But there are 40 people down here who would notice if I did not walk by, and I have started to think that this is what the building is for.
+
+@@@ www.church-of-the-second-monday.org | candlestreet | Church of the Second Monday | Brother Glenn
+look bg=FFFFE0; fg=402000; link=A00000; tile=win arches; box=FFFFFF; font=times; width=640; edge=4; cur=arrow gold; trend=medieval; motif=ornatecross; music=1; btn=THE SECOND/MONDAY; line=MEMBERS: 6 AND A HALF; words=religion church sect faith belief
+! center
+# CHURCH OF THE SECOND MONDAY
+<i>He rested on the seventh day. On the eighth He got up and could not find His keys.</i>
+! line 2
+! left
+## WHAT WE BELIEVE
+- That the world was made in six days and that you can tell.
+- That there is a second Monday in each week. It is between Monday and Tuesday. It is where the time goes.
+- That everybody is forgiven, also Glenn.
+- No candles since the thing with the candles.
+## SERVICE
+Second Monday, 7 pm. If you can not find it, it was yesterday.
+## HYMN NO. 1
+/ O Monday, Monday, and again,
+/ who put you there, and why, and when,
+/ we rise, we work, we sit, we stand,
+/ the coffee cooling in our hand.
+/ Amen, amen. And then: again.
+## COLLECTION
+We collect chairs.
+! center
+! btn I BELIEVE THIS | mail
+
+@@@ www.moonwater-coven.com | candlestreet | COVEN OF THE THREE CAR GARAGE | Morgana (Deb), Raven (Sue), Kyle
+look bg=080810; fg=D0C0F0; link=A0FF90; tile=lightning; box=100C1C; font=georgia; width=600; edge=2; cur=broom black; trend=goth; motif=cauldron; music=1; btn=COVEN OF THE/GARAGE; line=BRING A FOLDING CHAIR; words=occultism witchcraft magic spells wicca
+! center
+! word coven
+! pic icon cauldron 100
+We are a small and friendly coven. We meet at Sue's, in the garage, when her husband has moved the car.
+! left
+## SPELL FOR A PARKING SPACE
+/ Three times around the block we go,
+/ Hecate, please, not in the snow,
+/ by root and leaf and candle stub:
+/ let it be near the garden club.
+<small>Works. Do NOT add "forever". Sue did, and now she has the space but she can not leave it.</small>
+## SPELL AGAINST A BOSS
+Write his name on paper. Fold it. Put it in the freezer. <small>(Kyle's boss is now "cold but fair".)</small>
+## MINUTES, FULL MOON OF SEPTEMBER
+Called the four corners. The garage has six. Called all six. Something came from number five and it was very nice and asked for a chair. We think it was a neighbor. It is at every meeting now. It has brought dip.
+
+@@@ www.one-card-a-day.net | candlestreet | ONE CARD | Pilar
+look bg=280808; fg=F8E8C0; link=FFC040; font=georgia; width=500; cur=stairs blood fading; trend=art deco; motif=cards4; btn=ONE CARD/A DAY; line=IT WAS THE GOAT AGAIN; words=tarot cards reading fortune
+! center
+# One card
+I turn over one card every morning. I do not tell the future. I write down the card, and in the evening I write down the day.
+! gap 8
+[[cols
+[[box F8E8C0 150 3 280808
+! center
+<b>VIII</b>
+! pic icon scalesjustice 60
+<b>JUSTICE</b>
+]]
+<small>Got a parking ticket. It was mine.</small>
+||
+[[box F8E8C0 150 3 280808
+! center
+<b>XVI</b>
+! pic icon bolt 60
+<b>THE TOWER</b>
+]]
+<small>Dropped a cake. All of it. Laughed until the neighbor came.</small>
+||
+[[box F8E8C0 150 3 280808
+! center
+<b>IX</b>
+! pic icon lantern 60
+<b>THE HERMIT</b>
+]]
+<small>The phone was out. It was a beautiful day.</small>
+]]
+! gap 8
+XIII is Death. People go white. It nearly never means that. It means that something is finished and you are the last one to notice. I had it on the day I sold my mother's sewing machine.
+! btn TURN ONE FOR ME | turn.html
+*** turn.html | Your card
+! center
+! gap 30
+[[box F8E8C0 200 4 280808
+! center
+<b>0</b>
+! pic icon stickdancer 80
+<b>THE FOOL</b>
+]]
+! gap 10
+He is walking off a cliff and he is looking at a butterfly. It is the best card in the whole deck.
+Go on.
+
+@@@ www.the-wallpaper-spoke.com | candlestreet | What the wallpaper said (1969) | Uncle Barry
+look bg=FF8000; fg=400040; link=0000C0; tile=tie dye; box=FFF0C0; font=comic; width=600; edge=4; cur=arrow bubblegum rainbow; trend=psychedelic; motif=mushroom; music=1; btn=THE WALLPAPER/SPOKE; line=IT HAD A POINT; words=psychedelics sixties hippie trip mushroom
+! center
+! word what the wallpaper said
+! left
+Kids, your uncle is 58 and sells water softeners. In the summer of 1969 I took something at a festival from a man named Falcon, and then I had a conversation with some wallpaper which lasted nine hours. I do not recommend it. I had to be driven home in a bread truck. But I wrote it down.
+> WALLPAPER: You are also a pattern.
+> ME: Wow.
+> WALLPAPER: No, listen. You repeat every 40 centimeters.
+> ME: What is in between?
+> WALLPAPER: Glue.
+I have thought about this through two marriages.
+At about hour six I understood EVERYTHING, and I wrote it on my arm, so I would have it in the morning. In the morning it said:
+! center
+! big 40 THE BREAD IS WARM
+! left
+And you know what, it was. We were in a bread truck.
+<small>Falcon is a judge now.</small>
+
+@@@ www.meditation-for-angry-men.com | candlestreet | MEDITATION FOR ANGRY MEN | Coach Rudy
+look bg=C0E0C8; fg=103018; link=006030; font=arial; width=560; cur=fat ocean fading; trend=aero; motif=lotus; btn=MEDITATION FOR/ANGRY MEN; line=BREATHE, YOU IDIOT; words=spirituality meditation peace calm zen
+! center
+! big 34 MEDITATION FOR ANGRY MEN
+! pic icon lotus 100
+! left
+SIT DOWN. Cross your legs. I KNOW it hurts, mine also hurt.
+CLOSE YOUR EYES. BOTH OF THEM.
+Now BREATHE IN. And hold it. HOLD IT. What are you doing? That is a PEEK.
+And out. That is called PEACE. Do you FEEL that? You are a LAKE.
+<b>A LAKE, GARY.</b>
+! hr
+Before this I was thrown out of eleven softball leagues. I yelled at a swan. Now I have a cushion. When something makes me angry I look at it, I say "hello, anger", and I say "take a seat", and then there are two of us sitting there, and one of them gets bored.
+! center
+<big>GONG.</big>
+
+@@@ www.phreak-of-nature.net | basement | [ph0ne_b0y's corner] | ph0ne_b0y (real name: Eugene)
+look bg=000000; fg=00FF60; link=FFFFFF; font=courier; cur=block toxic; trend=hacker; motif=phone; btn=PH0NE_B0Y/IS IN; line=MOM IS ON THE OTHER LINE; words=computer hacking hacker elite underground
+! fig ph0ne | 1
+|
+| > login: guest
+| > password: *****
+| > ACCESS GRANTED   (it is my own computer)
+|
+| ---[ GREATEST HACKS ]------------------------------------
+|
+|  '93  changed my grade from D to B. in my own notebook
+|  '94  got into the school computer. it was on. it had
+|       a chair in front of it. i sat down
+|  '95  guessed the password of the library: "library"
+|  '96  they changed it. guessed again: "library2"
+|  '97  the librarian mrs. koch asked me if i want a job.
+|       i now make the passwords
+|
+| ---[ THE HACKER ETHIC ]----------------------------------
+|
+|  1. information wants to be free
+|  2. chairs should be put back
+|  3. if somebody picks up the phone, say sorry
+|
+| {files.html|---[ FILES ]---}   {?|---[ RUN ]---}
+*** files.html | /pub/ph0ne_b0y
+! left
+= library2_story.txt | 04-Mar-97 01:12 | 3k | true
+= skull.gif | 11-Jan-96 03:33 | 14k |
+= demo_code_rain.exe | 30-Sep-97 02:20 | 88k | ok this one is cool
+= do_not_open/ | 01-Jan-97 00:00 | - | mom
+*** library2_story.txt | library2_story.txt
+| It took me four seconds and I sat there for an hour,
+| because it was warm, and nobody asked me anything, and
+| I could see who had borrowed what.
+|
+| You can see a whole town like that. The baker reads
+| about whales. All of the whales. He has had the same
+| whale book for two years and she never sent him the bill.
+|
+| I did not change anything. There was nothing wrong.
+{www.phreak-of-nature.net/files.html|cd ..}
+
+@@@ www.who-is-moonkitty.com | basement | WHO IS MOONKITTY? | five people
+look bg=180030; fg=E0D0FF; link=FF80E0; font=verdana; width=600; cur=arrow royal with cat; trend=Y2K; motif=lineface; btn=WHO IS/MOONKITTY?; line=IT IS NOT ME (IT IS ME); words=online identity anonymity screen name alias
+! center
+# Who is moonkitty?
+! left
+moonkitty has been in our chat room since 1995. She is funny. She is always there. She once talked Rick out of quitting school. In June we found out that she was five different people.
+[[box 281048
+<b>1st person:</b> I made her up. I am a man, 52. I wanted to talk for one evening without my name on it. Then I had to go to the hospital, so I gave the password to my nurse.
+<b>2nd person:</b> I am the nurse. I only wanted to say that he could not come. But Rick was so sad that night.
+<b>3rd person:</b> Night shift, same floor. She left it logged in.
+<b>4th person:</b> I am her daughter. I did the jokes.
+<b>5th person:</b> I am Rick. She stopped coming in May, and I could not stand it, so I tried "password". And then somebody typed "moonkitty are you there??" and I said yes.
+]]
+We talked about closing the account. Nobody wanted to be the one.
+She is on tonight. Be nice, it might be you.
+
+@@@ www.i-can-stop-anytime.org | basement | I can stop any time (day 0) | Warren
+look bg=C0C0C0; fg=000000; link=0000EE; font=times; width=580; trend=win95; motif=keyboard; cur=arrow white; btn=I CAN STOP/ANY TIME; line=DAY 0 (AGAIN); words=technology addiction internet addiction modem quit
+! center
+# I CAN STOP ANY TIME
+Days without the internet:
+! big 80 0
+! left
+| Mon  day 1.  very proud. told everybody. on the internet
+| Tue  day 0.
+| Wed  day 1.  went for a walk. saw a tree. tried to
+|              scroll to the bottom of it
+| Thu  day 2.  wrote a letter. my hand did the "send"
+| Thu  day 0.
+| Sat  day 1.  put the modem in the freezer
+| Sun  day 0.  it still works. it sounds a bit slower
+|              and further away
+## My wife's page
+My wife made a page to tell me that dinner is ready. This is the only way. It has a counter. It is at 340. She says it is very honest of me to look so often, but dinner was at seven.
+{www.dinner-is-ready-warren.com|www.dinner-is-ready-warren.com}
+
+@@@ www.dinner-is-ready-warren.com | basement | WARREN. DINNER. | Judith
+look bg=FFFFFF; fg=000000; link=C00000; font=arial; trend=brutalist; motif=hotlabel; btn=WARREN./DINNER.; line=IT IS GETTING COLD; words=dinner technology marriage internet
+! center
+! gap 50
+! big 90 WARREN.
+! big 60 DINNER.
+! gap 20
+<small>Last updated: today, 7:00 pm. 7:10 pm. 7:25 pm. It is in the oven.</small>
+! gap 50
+! sign Coming!
+? warren | 5 min
+? warren | 5 min
+? judith | It is a pie Warren
+? warren | logging off
+
+@@@ www.welcome-to-the-superhighway.gov.info | basement | WELCOME TO THE INFORMATION SUPERHIGHWAY! | Regional Office of Tomorrow
+look bg=FFFFFF; fg=000040; link=0000EE; tile=win circles; box=FFFFFF; font=arial; width=640; edge=2; cur=plane royal; trend=infomercial; motif=globe; music=1; btn=SUPERHIGHWAY/ON-RAMP; line=PLEASE KEEP RIGHT; words=information superhighway digital revolution internet beginners guide
+! center
+! banner www.ggeocities.com
+# WELCOME TO THE INFORMATION SUPERHIGHWAY!
+<i>A guide for citizens (Form IS-1). Printed 1994. Scanned 1995. Typed off the scan 1996.</i>
+! left
+<b>What is it?</b> It is a highway, but for information. There are no cars. You are the car.
+<b>Do I need a permit?</b> Not at this time.
+<b>How fast is it?</b> Up to 28,800. (Of what: see Form IS-2, not yet printed.)
+<b>What can I do there?</b> You can visit a museum in Paris. The museum will be closed for construction, but you will have been there.
+<b>Is there an exit?</b> Yes. Every citizen should know where the exit is. It is the plug.
+<b>Who is in charge?</b> We thought you were.
+## TRAFFIC REPORT
+Slow on all lanes from 7 pm to 11 pm. A large picture is stuck at the Atlantic.
+! center
+! award HIGHWAY SAFE | trafficlight
+
+@@@ www.last-user-of-node-9.net | basement | NODE 9 | sysop: Walt
+look bg=000020; fg=FFFF60; link=60FFFF; font=courier; trend=win95; motif=modem; btn=NODE 9/IS OPEN; line=2400 BAUD AND A HEART; words=virtual communities bbs bulletin board dial-up
+! center
+| +-------------------------------------------------+
+| |  N O D E   9          sysop: Walt               |
+| |  1 line   2400 baud   since 1986                |
+| +-------------------------------------------------+
+| |  callers today:            1                    |
+| |  callers in 1989 (record): 61  (Bonnie's baby)  |
+| |  you are caller number:    40,212               |
+| +-------------------------------------------------+
+! left
+This was a phone number before it was an address. One line, so only one person could be in here at a time. You left a message, you hung up, somebody else came in and read it. It was like a cabin with a guestbook.
+Now they all have the web. I put up this page so they can find the cabin. I still have the phone line. I pay for it. On Friday nights I sit next to it with a sandwich.
+## LAST CALLERS
+| 03 Oct  Bonnie   "just checking if it rings, Walt"
+| 26 Sep  Bonnie   "it rings"
+| 19 Sep  Bonnie   "my daughter is eleven. can you believe"
+| 12 Sep  (wrong number, stayed for 20 min)
+
+@@@ www.room-lobby4-drama.com | basement | THE LOBBY 4 TRIAL (full log) | court reporter: tinfoil_tim
+look bg=FFFFFF; fg=101010; link=0000C0; font=courier; width=640; trend=hacker; motif=speechbubble; btn=THE LOBBY 4/TRIAL; line=GUILTY OF CAPS; words=chatroom drama chat log moderator banned
+# THE PEOPLE OF LOBBY 4 vs. BIGDAVE
+| charge:   used a second name to agree with himself
+| judge:    the_real_linda (she has the @)
+: the_real_linda ~ order
+: bigdave ~ i have done nothing
+: smalldave ~ he has done nothing
+: the_real_linda ~ dave
+: bigdave ~ what
+: smalldave ~ what
+: the_real_linda ~ you see the problem
+: bigdave ~ that is my cousin
+: smalldave ~ i am his cousin
+: tinfoil_tim ~ ask them both what 7 x 8 is AT THE SAME TIME
+: bigdave ~ 54
+: smalldave ~ 54
+: tinfoil_tim ~ nobody else in the world gets 54
+: the_real_linda ~ the court finds dave guilty
+: smalldave ~ i will never forgive you dave
+: bigdave ~ i know
+: smalldave has left the room
+: bigdave ~ he took that pretty hard
+<b>Sentence:</b> one week without capital letters. He never used them, so he has been given some.
+
+@@@ www.under-construction-since-94.com | basement | Under Construction | Phil
+look bg=FFFF00; fg=000000; link=0000EE; font=times; trend=construction; motif=digger; cur=arrow gold stripes; btn=UNDER/CONSTRUCTION; line=SINCE 1994. SOON; words=personal homepages under construction coming soon
+! center
+! build 7
+! word UNDER CONSTRUCTION
+! build 7
+<b>This page will be about:</b>
+! gap 6
+<c=C00000>(coming soon)</c>
+! gap 10
+! loading
+{news.html|LATEST NEWS}
+*** news.html | News
+# NEWS
+<b>Mar 1994</b> - put up the first cone
+<b>Jul 1994</b> - more cones
+<b>Feb 1995</b> - a man wrote and asked what it is going to be. I said it is a surprise. I have been thinking about it since then
+<b>Nov 1995</b> - digger (animated!)
+<b>Aug 1996</b> - AWARD for "best use of a cone"
+<b>May 1997</b> - people come for the cones now. I am afraid to put up something else
+! build 5
+
+@@@ www.guestbook-only.com | basement | GUESTBOOK | nobody in particular
+look bg=C8E8FF; fg=101040; link=C000C0; font=comic; trend=homepage 96; motif=guestbook; cur=pen royal; btn=JUST A/GUESTBOOK; line=NO PAGE. JUST SIGN; words=guestbook messages sign visitors
+! center
+! word3d GUESTBOOK
+There was a page here but it was in the way.
+! sign SIGN MY GUESTBOOK
+? Trish | GREAT PAGE!!! love the graphics
+? Hank | what graphics
+? Trish | i sign what i want to see hank
+? A Visitor | Hello from Belgium.
+? A Visitor | Hello from Belgium again. I was in the wrong place and now I am back.
+? Webmaster Bill | Nice site!! Come see mine!! It is about bolts!!
+? Hank | bill i went. those are screws
+? Webmaster Bill | I have not slept.
+? Marguerite | Is this where you sign for the package?
+? ~*angel*~ | if you read this you are loved. send this to 10
+? Trish | hank i did not get mine
+? Hank | i was going to. i am at 7
+
+@@@ www.ping-husband.net | basement | man on another continent: STATUS | Aiko
+look bg=001818; fg=A0FFE0; link=FFFFFF; font=courier; width=560; trend=lab; motif=wifi; cur=corner toxic; btn=PING/HUSBAND; line=REPLY IN 9 HOURS; words=long distance internet love email antarctica
+| ping husband.station.south
+|
+| reply from husband:  time = 9 h    "good morning"
+| reply from husband:  time = 11 h   "it is night here.
+|                                     it is always night"
+| reply from husband:  time = 9 h    "we ate the last
+|                                     onion today. there
+|                                     was a ceremony"
+| request timed out
+| request timed out
+| reply from husband:  time = 61 h   "storm. all ok. i
+|                                     read your old mails
+|                                     in order"
+|
+| 6 sent, 4 received, 33% loss
+! gap 8
+He repairs the antenna at a station at the bottom of the world. I live at the top of it, more or less. I made this page so his mother can see if he is there.
+When the light is <c=60FF60>green</c> he has written. When it is not green he has not written YET.
+! pic icon lantern 80
+<small>153 days. I bought an onion. It is on his chair.</small>

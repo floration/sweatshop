@@ -1,6 +1,7 @@
 // doc.h - a web page: text, links, gifs, tables, fields. Lays it out, draws it, and can print its HTML for View Source.
 #pragma once
 #include "gfx.h"
+#include <set>
 
 enum { IN_TEXT, IN_PIC, IN_BR, IN_FIELD, IN_BTN };
 struct Inl { int k = IN_TEXT; str s, href; int f = TF_TIMES, px = 16; bool b = false, i = false, u = false, blink = false, pre = false; u32 col = 0; PicP pic; int w = 0, field = -1, border = 0; bool said = false, head = false, fill = false; };   // said: voice.h leaves it alone; head: part of a heading; fill: see Pg::fill
@@ -8,14 +9,14 @@ enum { BK_FLOW, BK_HR, BK_TABLE, BK_GAP, BK_MARQ };
 struct Blk; struct Cel { std::vector<Blk> b; int w = 0; int bg = -1; };
 struct Blk { int k = BK_FLOW, al = 0; std::vector<Inl> in; std::vector<std::vector<Cel>> rows; int w = 0, h = 0, pad = 4, bw = 0; u32 bc = 0x808080; };
 struct Doc {
-    str url, title, comment; u32 bg = 0xC0C0C0, fg = 0, link = 0x0000EE, vlink = 0x551A8B; PicP tile; int fam = TF_TIMES, px = 16; std::vector<Blk> b; std::vector<str> fields; u64 tune = 0; int margin = 10, popups = 0; u64 seed = 0; bool error = false;
+    str url, title, comment; u32 bg = 0xC0C0C0, fg = 0, link = 0x0000EE, vlink = 0x551A8B; PicP tile; int fam = TF_TIMES, px = 16; std::vector<Blk> b; std::vector<str> fields; u64 tune = 0; int margin = 10, popups = 0; u64 seed = 0; bool error = false; int mouse = 0;   // mouse: the pointer this page wants, see sitecur.h
 };
 typedef std::shared_ptr<Doc> DocP;
 static std::map<str, int> g_visited;
 
 // ------------------------------------------------------------------ writing pages
 struct Pg {
-    DocP d; std::vector<std::vector<Blk>*> st; int f, px, al = 0; bool b = false, i = false, u = false, bl = false; u32 col; str href; bool navDone = false, said = false, hd = false; int paper = -1;  // navDone: the menu of the site is on the page already; paper: what a cell without a color gets in a table with lines (they would show through)
+    DocP d; std::vector<std::vector<Blk>*> st; int f, px, al = 0; bool b = false, i = false, u = false, bl = false; u32 col; str href; bool navDone = false, said = false, hd = false; int paper = -1; std::set<str> once;  // once: remarks this page has made; navDone: the menu of the site is on the page already; paper: what a cell without a color gets in a table with lines (they would show through)
     Pg(DocP q) : d(q), f(q->fam), px(q->px), col(q->fg) { st.push_back(&d->b); }
     std::vector<Blk>& out() { return *st.back(); }
     Blk& flow() { auto& o = out(); if (o.empty() || o.back().k != BK_FLOW || o.back().al != al) { Blk n; n.al = al; o.push_back(n); } return o.back(); }

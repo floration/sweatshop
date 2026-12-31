@@ -1,0 +1,459 @@
+@@@ www.star-petal-moon-guardian.net | rerun | STAR PETAL GUARDIAN MIYU - EPISODE GUIDE | Astrid
+look bg=FFE0F8; fg=402060; link=C0208F; tile=star print; box=FFFFFF; font=comic; width=640; edge=3; cur=wand bubblegum; trend=kawaii; motif=wings; music=1; btn=STAR PETAL/MIYU; line=EP 41 MADE ME LATE FOR WORK; words=japanese animation anime cartoon episode guide
+! center
+! word3d MIYU
+! row star 8 32
+<i>I have it on tapes, recorded by a friend of a friend, in Japanese, without subtitles. I do not speak Japanese. This is what happens, I think.</i>
+! left
++ No. ; What happens
++ 1 ; A girl is late for school. A cat tells her something. She is now a planet?
++ 7 ; Everybody goes to the beach. The enemy is a melon.
++ 12 ; The boy with the hair looks out of a window for 9 minutes.
++ 23 ; The cat cries. I had to stop the tape.
++ 24 ; They sell shampoo. (I think that this was a commercial.)
++ 31 ; The enemy was her teacher, or her teacher is sad about something else.
++ 40 ; Someone I love dies?? The tape has soccer on it for the last four minutes!!
++ 41 ; Everybody eats rice and nobody says a word. The empty chair.
+A real Japanese person wrote to me and said that it is about an insurance company. I have decided that we are both right.
+! center
+! award BEST CAT | cat
+{www.tape-trader-ollie.com|I need the end of tape 40!!!}
+
+@@@ www.tape-trader-ollie.com | rerun | OLLIE'S TAPE LIST | Ollie
+look bg=000080; fg=FFFFFF; link=FFFF00; font=courier; width=640; trend=glitch; motif=vhs; cur=arrow ice stripes; btn=OLLIE'S/TAPE LIST; line=NO I DO NOT LEND NO. 19; words=vhs tapes trading tv recordings nostalgia
+| OLLIE'S TAPE LIST        quality: A good, B snow, C soup
+| ========================================================
+|  001  STAR PETAL MIYU 1-8                      B
+|  002  STAR PETAL MIYU 38-41 (40 has soccer)    B
+|  003  SOCCER (with 4 min of a cartoon)         B
+|  004  a man reads the weather, Nov 1983        A
+|  005  the moon landing (from the couch side)   C
+|  006  COMMERCIALS ONLY, 6 hours                A  popular
+|  007  movie, no beginning                      B
+|  008  movie, no end                            B
+|  009  007 and 008 are not the same movie       -
+|  010  snow (very good)                         C
+|  ...
+|  019  do not ask                               A
+|  020  our wedding   \  taped over by my
+|  021  our wedding    > brother-in-law with
+|  022  our wedding   /  monster trucks
+! gap 4
+On tape 021, between two trucks, there are eleven seconds of my mother dancing. I know the exact number on the counter. 1147.
+<b>WANTED:</b> nothing. I have what I need.
+
+@@@ www.beat-the-castle.net | rerun | THE LAST CASTLE: COMPLETE WALKTHROUGH | SirPixelot (Brent)
+look bg=000000; fg=E0E0E0; link=60FF60; tile=win castle; box=101010; font=courier; width=640; edge=2; cur=sword chrome; trend=8-bit; motif=pixelsword; music=1; btn=LAST CASTLE/WALKTHROUGH; line=THE CHICKEN IS THE KEY; words=video games walkthrough cheats codes rpg
+! center
+! row pixeldude 6 48
+! ascii castle
+! left
+| LEVEL 1: THE FIELD
+|   Talk to the old man. Talk to him again. He says the
+|   same thing. (He says it 340 times, then he says
+|   "Are you all right?")
+|
+| LEVEL 2: THE VILLAGE
+|   Go into every house. Break every pot. Nobody minds.
+|   I have thought about this village a lot. Who buys
+|   the pots
+|
+| LEVEL 3: THE SWAMP
+|   Left, left, down, left. If you see the frog you have
+|   gone too far. If the frog sees YOU, turn off the power.
+|
+| LEVEL 4: THE CASTLE
+|   You need the chicken. The chicken was in level 1.
+|   Did you take the chicken? You did not take the chicken.
+|
+| CHEATS
+|   UP UP LEFT A ....... more money
+|   UP UP LEFT B ....... the king has no pants
+|   hold START 1 min ... the music goes on without the drums
+|                        and there is a bird in it that you
+|                        have never heard. it was always there
+{www.pixel-widow.com|My wife has made a page as well}
+
+@@@ www.pixel-widow.com | rerun | He is in the swamp | Heather
+look bg=F8F0F0; fg=302020; link=A03050; font=verdana; width=520; trend=coffeehouse; motif=gamepad; cur=arrow mint; btn=HE IS IN/THE SWAMP; line=SINCE FEBRUARY; words=video games husband marriage gaming
+! left
+My husband has been in a swamp since February. People ask me "how is Brent" and I say, "he has no chicken".
+<b>March:</b> I brought him a sandwich. He said "thanks, I have 40 of these".
+<b>April:</b> I sat down next to him to have a word. He gave me the second controller. I was a small green man. I walked into the water. He said, very softly, "it's all right, that happens to everyone".
+<b>May:</b> I went left where he always goes down. There was a door.
+<b>June:</b> I have the chicken.
+<b>July:</b> He brings ME a sandwich.
+
+@@@ www.captain-zorg-fans.org | rerun | WE NEVER FOUND OUT WHAT WAS IN THE CARGO BAY | Star Hauler Preservation Society
+look bg=000018; fg=C0D0FF; link=FFA040; tile=stars; box=080830; font=arial; width=640; edge=2; cur=rocket chrome; trend=atomic age; motif=spaceshuttle; music=1; btn=STAR HAULER/SOCIETY; line=CANCELED IN 1979. WE ARE NOT; words=science fiction tv series star hauler fans
+! center
+! word star hauler
+<i>1978 - 1979 - (11 episodes) - (the door was never opened)</i>
+! left
+For those who are too young: STAR HAULER was a series about a truck in space. In every episode Captain Zorg goes to the cargo bay, there is a knock from INSIDE, he says <b>"Not today."</b>, and they fly on. Episode 12 was going to be called "Today".
+Then it was replaced by bowling.
+## THE THEORIES
++ Theory ; Supporters
++ His brother ; 41
++ A clock ; 12
++ Earth ; 9
++ Bowling ; 3 (they are not invited to the party)
++ They had not decided ; 1 (he was the writer. We voted him out)
+## THE CONVENTION
+Every year in the hall behind the Ramada. 54 of us, in uniform. At the end one of us stands behind the door and knocks. And then 53 people say it, all together, and I can not explain to you what that is like.
+! center
+! exe demo_starfield.exe | The view from the bridge, by member no. 17
+
+@@@ www.i-am-the-tv-critic.com | rerun | I WATCHED ALL OF IT: a TV review | Mortimer Fisk
+look bg=181818; fg=E8E8E0; link=FFC040; font=times; width=580; trend=art deco; motif=television; cur=arrow black with television; btn=I WATCHED/ALL OF IT; line=CHANNEL 3 TO CHANNEL 41; words=television criticism review tv shows
+# I watched all of it
+<b>CHANNEL 3, 6:00 am, a test pattern.</b> A strong start. Confident use of color. It does not explain itself. <i>Four stars.</i>
+<b>CHANNEL 5, 8:00, "Good Morning With Somebody".</b> Two people on a couch are surprised by an omelette. I do not believe in their friendship. <i>One star. The omelette is good.</i>
+<b>CHANNEL 9, 11:00, a judge.</b> A man wants 90 dollars for a lawn chair. Everything that Shakespeare had, and then a lawn chair. <i>Five stars.</i>
+<b>CHANNEL 12, 2:00 pm, "The Winds of Passion".</b> Clint wakes up from a coma. It is his twin who falls into it. I have been away from this show since 1984 and I did not miss a word. <i>Three stars.</i>
+<b>CHANNEL 22, 9:00, a police series.</b> They drive. They get out. They get in. It is a series about doors. <i>Two stars.</i>
+<b>CHANNEL 41, 3:00 am.</b> A hand turns a knife through a shoe and then a tomato. I am alone, it is raining, the hand says that there is more. And there <i>is</i> more. I have ordered three. <i>Five stars.</i>
+<b>THE SCREEN, OFF, 3:40 am.</b> A man on a chair. Badly lit. <i>No rating.</i>
+
+@@@ www.i-saw-a-celebrity.com | rerun | CELEBRITY SIGHTINGS OF FORT WAYNE | Peggy Lunt
+look bg=FFD700; fg=300030; link=C00060; tile=leopard; box=FFFFF0; font=times; width=600; edge=4; cur=arrow bubblegum with star; trend=bling; motif=star; btn=CELEBRITIES/OF FORT WAYNE; line=IT WAS HIS ELBOW; words=celebrity culture famous people sightings fans
+! center
+! word celebrities!!!
+! left
+- <b>Dirk Manning</b> (the doctor from "Ward 6") - at the airport. He was tying his shoe. He is left-handed!!!
+- <b>Someone from the band Turbolove</b> - through a restaurant window. I waved, he waved, it turned out he was wiping it. It was not him
+- <b>Lana Voss</b> - she has a sister in Muncie. I have seen the sister. She was buying a hose
+- <b>The voice of the cereal rabbit</b> - in line at the pharmacy! He asked for something in HIS NORMAL VOICE and I started to cry
+- <b>Vince Delmar</b> - his elbow. The rest was behind a pillar
+## LETTER FROM VINCE DELMAR'S OFFICE
+> Dear Mrs. Lunt, Mr. Delmar has not been to Fort Wayne. He thanks you for your nice words about his elbow. Nobody had mentioned it before and he has been in a good mood since.
+! center
+! sign I SAW SOMEBODY TOO
+
+@@@ www.dance-craze-1996.com | rerun | EVERYTHING THAT WAS COOL (a graveyard) | Trey, 24, old
+look bg=80E0E0; fg=202060; link=E0208F; tile=confetti; box=FFFFFF; font=arial; width=620; edge=3; cur=arrow lava glitter; trend=memphis; motif=cassette; btn=THINGS THAT/WERE COOL; line=R.I.P. YO-YO SUMMER; words=pop culture trends fads nineties
+! center
+! big 36 THINGS THAT WERE COOL
+! left
++ Thing ; Cool from ; Until ; Killed by
++ round cardboard discs ; Sep 94 ; Feb 95 ; the principal
++ yo-yos ; May 95 ; Aug 95 ; my dad was good at it
++ that dance ; Jun 96 ; Jun 96 ; weddings
++ pants, wide ; Jan 96 ; still? ; wind
++ saying "booyah" ; 94 ; 95 ; the weatherman
++ egg you have to feed ; May 97 ; Jul 97 ; it died in gym class. There was a service
++ frosted hair ; now ; tomorrow ; me, I just got it
+I am 24 and a boy on the bus called me "sir". He had a thing in his hand. I did not know what the thing was. It lit up. I said "booyah".
+The whole bus was quiet, and he patted my arm.
+
+@@@ www.weird-links-dot-com.com | rerun | A HEAP OF LINKS | Otto
+look bg=FFFFFF; fg=000000; link=0000EE; font=times; trend=homepage 96; motif=chain; btn=A HEAP/OF LINKS; line=I CLICKED THEM SO YOU CAN TOO; words=weird websites links strange cool pages
+# A heap of links
+No order. I found them at night.
+{www.the-curb.com|a curb}, {www.the-moon-is-a-lid.com|a lid}, {www.under-construction-since-94.com|many cones}, {www.guestbook-only.com|just the guestbook}, {www.buy-nothing-shop.com|a shop}, {www.dinner-is-ready-warren.com|a dinner}, {www.steven-has-a-boat.com|a boat with a spoon missing}, {www.the-boat-was-fine.org|another boat (it is fine)}, {www.nobody-reads-this.com|nobody}, {www.one-lamp-is-on.com|a lamp}, {www.i-quit-everything.com|a quitter}, {www.my-room-is-a-spaceship.org|a captain}, {www.glow-hamster-lab.org|a bright hamster}, {www.ping-husband.net|an onion}, {www.message-to-anybody.net|hello}.
+{?|I do not know what this one is.}
+{?|Or this.}
+{?|My mother sent me this one. I think it was a mistake.}
+{?|DO NOT} {?|(ok)}
+! gap 6
+<small>If your page is on here it is a compliment. If you want to be taken off, write to me, and I will put you on twice.</small>
+
+@@@ www.route-9-hitchhiker.com | deadend | THE LADY OF ROUTE 9 (true) (it happened to my cousin) | Duane
+look bg=080808; fg=C8C8C8; link=FF3030; font=georgia; width=560; cur=flashlight paper; trend=halloween; motif=ghost; music=1; btn=THE LADY OF/ROUTE 9; line=IT HAPPENED TO MY COUSIN; words=urban legends ghost story hitchhiker scary
+! center
+! word the lady of route 9
+! left
+My cousin drives a truck for a mattress company and he does not lie, he has not got the imagination.
+It was raining, it was about 2 am, and there was a woman at mile 31 in a white dress. He stopped. She got in. She did not say anything. She was completely dry.
+At the cemetery she said, "Here, please". He turned around to get her an umbrella, and when he turned back she was still sitting there. She said, "I don't want to be any trouble, but is that a mattress?"
+She had been standing there since 1951.
+He opened the back. She lay down. He says that he has never heard a person sigh like that. He turned the radio down, and he drove the long way.
+In the morning the plastic was still on, but it was warm.
+! gap 8
+If you stop at mile 31 now there is nobody there. There is a sign, somebody made it by hand. It says <b>THANK YOU, I AM ALL RIGHT NOW</b>.
+{www.chain-letter-of-doom.com|send this to ten people}
+
+@@@ www.chain-letter-of-doom.com | deadend | !!! DO NOT CLOSE THIS PAGE !!! | (forwarded)
+look bg=800000; fg=FFFF00; link=FFFFFF; font=times; width=600; trend=halloween; motif=skull; cur=arrow blood with skull; btn=DO NOT CLOSE/THIS PAGE; line=BARBARA DID; words=chain letter curse email forward urban legend
+! center
+! blink !!! THIS IS NOT A JOKE !!!
+<b>THIS LETTER HAS GONE AROUND THE WORLD 9 TIMES. IT IS TIRED.</b>
+! left
+You must send this to TEN people in the next hour.
+A man in Peru sent it to ten people. He found a wallet. It was his own, but still.
+Barbara T. in Ohio laughed and did NOT send it. The next day she was a bit late.
+A boy in France sent it to nine. He is now nine tenths happy.
+A general lost it, and then he found it, and then he lost 400 dollars, and then he found it.
+Doctor Lionel P. sent it to his own ten patients. They are fine. He is a dentist now and nobody knows why.
+<b>IF YOU SEND IT TO:</b>
+| 10 people ..... luck
+| 20 people ..... love
+| 30 people ..... your friends will ask you to stop
+|  0 people ..... I understand. It was 1 am, I was alone
+|                 and I wanted to write to somebody and
+|                 this is the only kind of letter I know
+! center
+! btn SEND IT TO 10 | mail
+
+@@@ www.the-cuckoo-clock-killer.com | deadend | THE CUCKOO CLOCK KILLER: my investigation | Gwendolyn (amateur)
+look bg=E8E0D0; fg=201010; link=800000; font=courier; width=620; tile=cork; box=F8F4E8; edge=1; cur=pencil blood; trend=risograph; motif=clock; btn=CUCKOO CLOCK/KILLER; line=IT IS ALWAYS THE UNCLE; words=serial killers true crime murder mystery unsolved
+! center
+# THE CUCKOO CLOCK KILLER
+<i>Vogelsberg, 1911. Five clockmakers. One bird.</i>
+! left
+Between March and November of 1911 five clockmakers of the village of Vogelsberg were found in their own workshops. In all five the clocks had been stopped. In all five <b>one clock was missing its bird.</b>
+I am a school nurse. I have worked on this for 19 years.
+## THE SUSPECTS
+- <b>Uncle Anton.</b> He had a key to all five. He also was number four
+- <b>The bird seller.</b> Too obvious. I like him
+- <b>The mayor</b>, who came late to everything in 1911. HOW DID HE KNOW THAT HE WAS LATE
+- <b>Frau Kessel</b>, the sixth clockmaker, whom nobody had ever mentioned. Not the police and not the paper. She wrote to them in 1912. The letter says: "I would like to be asked."
+## THE EVIDENCE BOARD
+| anton ------- key ------ workshop 1
+|   |                          |
+|   +--- (dead) ----- no. 4    |
+|                              |
+| kessel ---- letter ---- "ask me" ---- why did nobody ask
+|                              |
+| mayor ------ late -----------+
+! center
+<b>UPDATE 1997:</b> In her house they found a box with five small wooden birds, and next to each of them a bit of bread.
+{?|I have to sit down}
+
+@@@ www.photos-of-closed-malls.org | deadend | CLOSED | Yusuf
+look bg=303438; fg=D8DCE0; link=80B0D0; font=arial; width=640; trend=weirdcore; motif=key; cur=flashlight chrome; btn=CLOSED/PLACES; line=THE FOUNTAIN IS STILL ON; words=abandoned places urban exploration mall empty
+! center
+! gap 10
+! big 30 CLOSED
+I go to places that are over. I take nothing, I break nothing. I say hello when I go in.
+! gap 10
+! cam museum | <b>City gallery.</b> 1974 - 1995. The paintings are still up. Nobody wanted to be the one who takes them down. | 3 | 2/nobody
+! gap 14
+! cam fairground | <b>Wonder Park, the last afternoon.</b> The last ticket was number 88,214. I went back a week later and it was on the ground. I put it back on the roll. | 3 | 0/nobody/overcast
+! gap 14
+! cam hotel room | <b>Hotel Bellevue, room 9.</b> The bed was made. The chair was still outside, where somebody had put it for the view. | 3 | 1/nobody
+! gap 14
+! cam road trip | <b>The old highway.</b> They built a new one next to it. This one still goes to all the same places. | 3 | 3/nobody/fog
+! gap 10
+! left
+People think it is sad. When I was small my father cleaned the gallery at night and I came with him. I slid across the big hall in my socks with nobody there. To me this is how it is <i>supposed</i> to look.
+
+@@@ www.gone-but-on-the-web.org | deadend | A small cemetery for pets and one lawnmower | Lydia
+look bg=003020; fg=E0F0E0; link=FFE0A0; tile=meadow; box=002818; font=times; width=580; edge=3; cur=candle white; trend=cottagecore; motif=rose; music=1; btn=A SMALL/CEMETERY; line=PLEASE CLOSE THE GATE; words=death memorial grief pets rest in peace
+! center
+! word at rest
+! row rose 7 32
+[[cols
+! center
+[[box C8C8C8 150 2 101010
+! center
+<b>PEPPER</b>
+<small>1981 - 1996</small>
+<i>She knew the car.</i>
+]]
+||
+! center
+[[box C8C8C8 150 2 101010
+! center
+<b>MR. FINS</b>
+<small>Tuesday - Friday</small>
+<i>We did not know that he needed air.</i>
+]]
+||
+! center
+[[box C8C8C8 150 2 101010
+! center
+<b>THE TORO</b>
+<small>1969 - 1997</small>
+<i>He started every time.</i>
+]]
+]]
+[[cols
+! center
+[[box C8C8C8 150 2 101010
+! center
+<b>OLD TOM</b>
+<small>? - 1993</small>
+<i>He belonged to the whole street.</i>
+]]
+||
+! center
+[[box C8C8C8 150 2 101010
+! center
+<b>(empty)</b>
+<small>for Biscuit</small>
+<i>Not yet!!</i>
+]]
+||
+! center
+[[box C8C8C8 150 2 101010
+! center
+<b>A MOTH</b>
+<small>one evening</small>
+<i>My son insisted.</i>
+]]
+]]
+You can write to me and I will put up a stone. I do not ask if it was "only" a hamster.
+! sign Leave a flower
+? the_toro_guy | thank you for this. it is a joke and it is not a joke
+? Marcus, 8 | hi mr fins i have a new one but i told him about you
+
+@@@ www.my-uncles-last-email.org | deadend | Re: Re: Re: the shelf | Jonah
+look bg=FFFFFF; fg=202020; link=305080; font=courier; width=560; trend=swiss; motif=envelope; btn=RE: RE:/THE SHELF; line=IT IS STILL LEVEL; words=death grief uncle email loss
+| From:     Uncle Ray
+| To:       Jonah
+| Subject:  Re: Re: Re: the shelf
+| Date:     Thu, 6 Mar 1997 21:14
+|
+| J.,
+|
+| No you do NOT need the long screws. Everybody thinks
+| that they need the long screws. Use the short ones and
+| find the stud. Knock. It sounds different when there is
+| something behind it.
+|
+| Call me when it is up, I want to hear what you put on it
+|
+| Ray
+| ---
+| this message was sent with 100% recycled electrons
+! gap 14
+That was a Thursday. He died on Sunday, in his chair, with the game on. I read it on Monday, because I had been busy.
+I have never deleted it. When the computer broke I had one question for the man in the shop.
+The shelf is up. I used the short ones. There is a radio on it, a plant, his level, and a printed e-mail.
+! gap 8
+{re.html|Reply}
+*** re.html | Re: Re: Re: Re: the shelf
+! gap 20
+| To:       Uncle Ray
+| Subject:  Re: Re: Re: Re: the shelf
+|
+| It is up.
+|
+| ---
+| Mail could not be delivered. It will be kept.
+! gap 20
+
+@@@ www.haunted-vending-machine.com | deadend | THE MACHINE IN THE BASEMENT OF ST. LUKE'S | Night porter
+look bg=400000; fg=FFE8D0; link=FFA0A0; font=verdana; width=540; trend=glitch; motif=sodacan; cur=corner blood; btn=THE MACHINE/SLOT E9; line=THERE IS NO E9; words=urban legend haunted hospital vending machine
+! center
+! word slot E9
+! left
+There is a drinks machine in the basement of the hospital. It has A1 to E8. If you press E9 you get something anyway.
+<b>What people got from E9:</b>
+- a warm can with no label. It was hot chocolate. It was July, but she needed it
+- a key (it was his)
+- 75 cents, in coins from 1962
+- a sandwich with the name of a boy on it, and the boy was upstairs, and he woke up hungry
+- nothing, and a sort of a cough
+The company says that the machine was taken out in 1988. They have a receipt.
+I take my break down there. I press B2 like a normal person. One time I stood there for a long time without pressing anything, it was a bad night, we had lost one. And it dropped a can. I had not put in any money.
+I said "thank you". It hummed. They all hum, I know that.
+
+@@@ www.one-lamp-is-on.com | nightshift | one lamp is on | Ingrid
+look bg=0A0A14; fg=E8D8B0; link=FFD070; font=georgia; width=460; trend=coffeehouse; motif=bulb; cur=candle gold; btn=ONE LAMP/IS ON; line=COME IN, IT IS LATE; words=loneliness insomnia night can't sleep
+! center
+! gap 30
+! pic icon bulb 80
+! gap 10
+If you are here it is late where you are.
+I have looked at the numbers, and between 2 and 4 about nine people come to this page. They do not know about each other. I do.
+One of you is a baker. One has a baby who only sleeps when the computer hums. Somebody in Perth, for whom it is lunch, hello.
+There is nothing to do here. It is only a lamp. I leave it on.
+! gap 20
+! sign I am up
+? 02:14 | also up
+? 02:31 | baker here. the bread is in
+? 02:32 | what kind
+? 02:33 | rye
+? 03:05 | he is asleep. i am typing with one hand. good night all of you
+
+@@@ www.night-bus-n9.com | nightshift | WHAT PEOPLE SAY ON THE N9 | the driver
+look bg=182848; fg=F0F0F0; link=FFD040; font=arial; width=560; tile=bus seat; box=182848; edge=2; cur=arrow gold stripes; trend=brutalist; motif=steamtrain; btn=OVERHEARD/ON THE N9; line=HOLD ON PLEASE; words=human nature night bus overheard strangers
+! center
+! big 34 N9  CITY - HOSPITAL - DEPOT
+! left
++ Stop ; Time ; Overheard
++ Main Square ; 0:40 ; "I did not say it was your fault, I said that you were there."
++ Theater ; 0:46 ; "He died in the first act and he was still the best one."
++ Bridge ; 0:55 ; "If you had to be a vegetable." "I am 58, Colin."
++ Bridge ; 0:56 ; "Leek."
++ Hospital ; 1:10 ; "It's a girl. IT'S A GIRL. Sorry. Sorry everybody. It's a girl."
++ Hospital ; 1:11 ; (the whole bus) (clapping)
++ University ; 1:20 ; "What is the word for when you want to go home but you are at home?"
++ Depot ; 1:45 ; (nobody. a hat)
+I have 31 hats. They are on the seats behind me. On the last trip it looks like I am bringing somebody home.
+
+@@@ www.truck-stop-tina.com | nightshift | Tina's Truck Stop, booth 4 | Tina
+look bg=F03030; fg=FFFFFF; link=FFFF80; tile=checker; box=901010; font=comic; width=600; edge=4; cur=fork chrome; trend=western; motif=coffee; music=1; btn=TINA'S/BOOTH 4; line=REFILLS UNTIL THE SUN; words=diner truck stop night coffee people
+! center
+! word tina's
+! ascii mug
+<b>OPEN 24 HOURS (I do 11)</b>
+! left
+## THE REGULARS
+- <b>Big Leon</b> - eggs, always four, and says good night to each of them
+- <b>The professor</b> - comes at 3 to correct tests. Orders pie when they are bad. We sell a lot of pie in June
+- <b>Booth 4</b> - reserved. A couple has their first date there each year. It is always the same date. They ask each other what they do for a living
+- <b>A man who orders coffee and draws the other people.</b> He leaves the drawing as a tip. I have never looked so good as I did on October 2
+## THE BOARD
+| SOUP ........ yes
+| PIE ......... two kinds: pie, other pie
+| ADVICE ...... free with toast
+! center
+{www.one-lamp-is-on.com|for when we are too far away}
+
+@@@ www.the-lighthouse-log.net | nightshift | LOG OF THE LIGHT | keeper, third shift
+look bg=001828; fg=B0D8E8; link=FFF0A0; font=courier; width=560; cur=flashlight gold; trend=nautical; motif=lighthouse; btn=LOG OF/THE LIGHT; line=ALL IS WELL (FOG); words=lighthouse alone solitude sea night
+! center
+! pic icon lighthouse 100
+! left
+| 00:00  lit. all is well
+| 01:00  lit. fog
+| 02:00  lit. fog. could not see the light from under
+|        the light
+| 03:00  lit. a ship. it said "thank you" with its lamp.
+|        i answered: "you are welcome". it took four min
+| 04:00  lit. counted the stairs. 211. yesterday 212
+| 05:00  lit
+| 06:00  212. all right
+| 06:40  out. sun
+! gap 8
+They are going to put in a computer next year. It will turn on the light and it will turn off the light. A man came and explained it to me, he was very friendly. I asked him, "Will it say you are welcome?"
+He wrote that down. I saw it. He wrote it on his hand.
+
+@@@ www.wrong-number-club.com | nightshift | THE WRONG NUMBER CLUB | (555) 0148 and friends
+look bg=FFF0E0; fg=382818; link=C04020; font=verdana; width=580; tile=win daisies; box=FFFFFF; edge=2; cur=hook gold; trend=office clipart; motif=phone; btn=WRONG NUMBER/CLUB; line=DO NOT HANG UP; words=friendship wrong number phone strangers
+! center
+! ascii old phone
+# The Wrong Number Club
+! left
+My number has one digit different from the pizza place. For nine years I said "wrong number" and hung up. Then one evening I was making pizza.
+Since then:
+| pizzas made .................. 214
+| people who noticed ........... 9
+| people who noticed and
+|   ordered again .............. 9
+| proposals of marriage ........ 1  (extra cheese)
+In 1995 the real pizza place called me up, very angry. It was the owner. He had not had a day off in 11 years. We talked until half past two. On Mondays now he puts a sign on his door and I do Mondays.
+! center
+! gap 6
+{www.boilerdale.com|Dale is a member} - {www.nobody-reads-this.com|we think this one should be}
+
+@@@ www.how-many-ceiling-tiles.org | nightshift | GUARDING A PARKING GARAGE: THE NOVEL | Officer Bernard
+look bg=B8B8B0; fg=181818; link=203080; font=arial; width=560; tile=win gray; box=D8D8D0; edge=1; cur=key chrome; trend=win95; motif=key; btn=I GUARD A/GARAGE; line=LEVEL P3. IT IS QUIET; words=night guard boredom work parking garage
+# Guarding a parking garage: the novel
+! left
+## Chapter 1
+It is 11 pm. There are 212 cars.
+## Chapter 2
+There are 211 cars.
+## Chapter 3
+I heard about it from the ramp. Somebody was singing. It was Mr. Oduya from accounting, in his car, windows up, everything he had, and it was opera. He thought he was alone. I sat down on the stairs behind the pillar. He was <i>terrible</i>. He was wonderful.
+## Chapter 4
+He does it every Thursday. I turn off my radio at 9:50.
+## Chapter 5
+Last Thursday he was not there. Nor the next one. There were 212 cars, and it was so quiet on P3 that you could hear the lights.
+## Chapter 6
+I am a big man and I have a uniform. I went to the third pillar, I looked around, and I sang the bit that I knew.
+And from P2, one floor up, through the concrete, somebody came in on the second line.

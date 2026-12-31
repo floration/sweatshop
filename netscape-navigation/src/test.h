@@ -8,7 +8,7 @@ static FILE* g_log; static int g_bad = 0;
 static void LOGT(const char* f, ...) { va_list a; va_start(a, f); vfprintf(g_log, f, a); fputc('\n', g_log); fflush(g_log); va_end(a); }
 static void check(bool ok, const str& s) { if (!ok) { g_bad++; LOGT("FAIL %s", s.c_str()); } }
 static void forget() { std::lock_guard<std::mutex> l(POOL.m); for (auto& j : POOL.jobs) j->queued = false; POOL.jobs.clear(); }
-static void allText(const std::vector<Blk>& v, str& t, std::vector<str>& links) { for (auto& b : v) { for (auto& n : b.in) { t += n.s + " "; if (!n.href.empty()) links.push_back(n.href); } for (auto& r : b.rows) for (auto& c : r) allText(c.b, t, links); } }
+static void allText(const std::vector<Blk>& v, str& t, std::vector<str>& links) { for (auto& b : v) { for (auto& n : b.in) { t += (n.pre ? swapAll(swapAll(n.s, "{", "("), "<", "(") : n.s) + " "; if (!n.href.empty()) links.push_back(n.href); } for (auto& r : b.rows) for (auto& c : r) allText(c.b, t, links); } }
 static double T_ = 0;
 static void frames(int n, float dt = 1 / 30.f) { for (int i = 0; i < n; i++) { T_ += dt * 1000; desktop(T_); } }
 static void shot(const char* n) { frames(2); POOL.wait(); frames(3, .01f); writePng(L"test_results\\" + widen(n) + L".png", g_scr.data(), SW, SH); }
@@ -21,6 +21,7 @@ static void linkedPics(const std::vector<Blk>& v, std::vector<std::pair<PicP, st
 // a picture that leads to another site must be about that site, and say its name
 static bool fits(const PicP& p, const str& href) {
     const Site s = siteOf(href); int want = s.motif; if (has(href, "www.webring.net/ring/")) want = motifId(split(TOPICS[atoi(href.substr(21).c_str())].motifs, ',')[0]);
+    if (const Hood* h = has(href, "www.ggeocities.com/") ? hoodAt(href.substr(19)) : nullptr) want = motifId(h->icon);   // a street has its own sign
     const int k = p->r[R_KIND]; const bool name = k == KD_BUTTON ? upper(p->r.text) == upper(s.b1) : k == KD_BANNER || k == KD_POSTER || k == KD_POPUP ? has(upper(s.title), upper(p->r.text).c_str()) : true;
     return p->r[R_MOTIF] == want && name;
 }
@@ -28,6 +29,7 @@ static void walkWeb() {   // read the web without looking at the pictures
     const double t0 = nowMs(); std::vector<str> q; std::map<str, int> seen;
     for (auto& s : SPECIALS) q.push_back(s.url);
     for (auto& w : webSites()) { q.push_back(w.url); if (w.blog()) { q.push_back(w.url + "/notes.html"); for (size_t i = 0; i < w.posts.size(); i++) q.push_back(postUrl(w, (int)i)); } if (w.game) for (size_t i = 1; i < w.posts.size(); i++) q.push_back(gamePageUrl(w, (int)i)); }
+    for (auto& z : zoneSites()) q.push_back(z.url); for (auto& h : HOODS) q.push_back(str("www.ggeocities.com/") + h.key);
     q.push_back(MY_URL); for (int i = 0; i < threadCount(); i++) q.push_back("www.forumz.net/t/" + num(i));
     for (int t = 0; t < NTOPIC; t++) for (int i = 0; i < 3; i++) q.push_back(lowUrl(t, i));
     int n = 0, dead = 0, pics = 0, wrong = 0; size_t nl = 0;
@@ -39,7 +41,7 @@ static void walkWeb() {   // read the web without looking at the pictures
         for (const char* k : { "</b>", "<b>", "<br>", "</i>", "<i>", "<small>" }) check(!has(t, k), str("raw tag on ") + u);
         std::vector<std::pair<PicP, str>> P; linkedPics(d->b, P); const str home = siteOf(u).root;
         for (auto& p : P) if (siteOf(p.second).root != home) { pics++; if (!fits(p.first, p.second) && ++wrong < 20) check(false, "on " + u + " a picture of " + MOTIFS[p.first->r[R_MOTIF]].name + " saying " + p.first->r.text + " leads to " + p.second); }
-        View v; v.set(d); v.layout(864); check(v.H > 100 && v.H < 14000, "odd height " + num(v.H) + " of " + u);
+        View v; v.set(d); v.layout(864); check(v.H > 30 &&v.H < 14000, "odd height " + num(v.H) + " of " + u);
         if (q.size() < 6000) for (auto& l : L) if (l.compare(0, 4, "act:") && !has(l, ".exe") && (!has(l, "photo.html") || l.size() % 9 == 0)) q.push_back(l);   // not every photo
         if (d->error) check(has(u, "the-end"), "dead link " + u);
         forget();
@@ -628,6 +630,7 @@ static Win* openGame(const str& icon); static void closeAll();   // test_shots.h
 #include "test_hoover_times.h"
 #include "test_achieve.h"
 #include "test_music.h"
+#include "test_zone.h"
 // A crash writes down where it was; obj\doorways97.map tells which function that is (Rva+Base, the base is 140000000)
 static LONG WINAPI crashed(EXCEPTION_POINTERS* e) {
     void* at[24]; const int n = RtlCaptureStackBackTrace(0, 24, at, nullptr); const u64 base = (u64)GetModuleHandleW(0);
@@ -654,6 +657,10 @@ static int runTest(HINSTANCE hi) {
         const bool jugo_ = strstr(b, "jugo") != nullptr;     // "jugo": his five games
         const bool mong_ = strstr(b, "mong") != nullptr;     // "mong": the argument
         const bool glizzy_ = strstr(b, "glizzy") != nullptr;   // "glizzy": Glizzy's World, played by two bots
+        if (!strncmp(b, "zone", 4)) {                        // "zone": the sites written by hand, see test_zone.h
+            while (!g_bootOk) Sleep(10); str only = trim(swapAll(swapAll(str(b + 4), "\n", ""), "\r", "")); POOL.start(8); g_boot = -9999; GS.started = true; GS.nick = "usb_wizard"; T_ = 1500; frames(20, .2f); while (!g_bnOk) Sleep(10); frames(20); bnQuiet();
+            zoneTest(); zoneShots(only); if (only.empty()) demoTest(); POOL.stop(); LOGT("%s, only the streets, %.1f s", g_bad ? "NOT GOOD" : "ALL GOOD", (nowMs() - t0) / 1000); fclose(g_log); return g_bad ? 1 : 0;
+        }
         if (strstr(b, "jugoart")) { jugoArt(); LOGT("%s, only Jugo", g_bad ? "NOT GOOD" : "ALL GOOD"); fclose(g_log); return g_bad ? 1 : 0; }      // "jugoart": pictures of him, of her, and of the packs
         if (glizzy_ || mong_ || jugo_ || beak || calc || quarter || epen || simp || bios || record_ || mouse || times || bag || hoover || room || leaders || cards || wagon || achieve_ || shots || music) {   // "bag", "hoover", "room" or "leaders" in obj\autotest: only that game. "shots": new pictures for the sites of the games
             while (!g_bootOk) Sleep(10);

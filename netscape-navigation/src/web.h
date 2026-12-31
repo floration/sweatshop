@@ -37,7 +37,8 @@ static const std::vector<WebSite>& webSites() {
     int under = -1;                                        // the post whose letters we are reading
     bool talking = false;                                  // conversations are for talk.h
     for (auto& l : split(webText(), '\n')) {
-        if (l.compare(0, 4, "%%% ") == 0) talking = true; else if (l.compare(0, 4, "=== ") == 0 || l.compare(0, 4, "~~~ ") == 0) talking = false;
+        if (l.compare(0, 4, "%%% ") == 0 || l.compare(0, 4, "@@@ ") == 0) talking = true;   // @@@: a site of zone.h
+        else if (l.compare(0, 4, "=== ") == 0 || l.compare(0, 4, "~~~ ") == 0) talking = false;
         if (talking) continue;
         if (l.compare(0, 4, "~~~ ") == 0) { guests = &g_guestLines[trim(l.substr(4))]; continue; }
         if (l.compare(0, 4, "=== ") == 0) guests = nullptr, under = -1;

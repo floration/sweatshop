@@ -13,7 +13,7 @@ static void homeFacts(Frame1& f, int from, int n) {        // five ways to know 
     if (look == 0) return facts(p, s, f.g, from, n);
     if (look == 4) { const PicP q = art(f.g, KD_PICTURE, s); p.left().beg(-100, 6).cell(q->w + 14).pic(q).cell(0); for (int i = 0; i < n; i++) p.t(factOn(s, from + i)).br(), p.gap(8); p.end(); return; }
     static const char* const HEAD = "Did you know|What I know|The facts|Listen|Things nobody asks me|For beginners|Important"; Rng h(s.seed + 910);
-    if (look == 3) { p.left().beg(-98, 10, 1, s.acc); for (int i = 0; i < n; i++) p.cell(0, (int)shade(s, i % 2 ? .05f : .12f)).t(factOn(s, from + i)); p.end().p(); return; }
+    if (look == 3) { for (int i = 0; i < n; i++) { if (i % 2) p.right(); else p.left(); p.h(factOn(s, from + i), i ? 17 : 24); p.gap(8); } p.left(); return; }   // only the words, and they are large
     p.left().h(pick(HEAD, h), 20);
     for (int i = 0; i < n; i++) p.t((look == 1 ? str("- ") : "<b>" + num(i + 1) + ".</b> ") + factOn(s, from + i)).br(), p.gap(7);
 }
@@ -56,6 +56,7 @@ static void homeEnd(Frame1& f) {
         p.gap(6); break;
     }
     ringStrip(p, s, g);
+    if (showsFolder(s)) { const str d = folderOf(s); p.gap(4).t("<small>{" + s.root + "/" + d + "|/" + d + "/}</small>").br(); }   // forgotten there
     if (siteVoice(s).on() && h.ch(.6f)) { p.gap(6); if (typedLines(s)) decoLine(p, s, 60); byHand(p, "<b>" + sceneOn(s, "bye") + "</b>"); p.br(); if (typedLines(s)) decoLine(p, s, 60); }
     p.gap(4).t("<small>" + lineOn(s, "closing") + " (c) 1997 " + s.owner + ". Mail: {act:mail|" + lower(s.owner) + "@" + s.root.substr(0, s.root.find('/')) + "}</small>");
 }
@@ -142,14 +143,65 @@ static void homePaper(Frame1& f) {                         // a homepage that be
     Pg& p = f.p; const Site& s = f.s; const int n = factsHome(s); p.center().h(lineOn(s, "headlines"), 30); p.left().t("<b>" + placeOf(s) + ".</b> " + factOn(s, 0)); p.p(); homePhoto(f); p.beg(-100, 10);
     for (int i = 1; i < n; i++) { p.cell(0).h(lineOn(s, "headlines", i), 18); p.t(factOn(s, i)); } p.cell(0, (int)shade(s, .08f)).h("THE EDITOR", 18); p.t(lineOn(s, "hello me") + " " + onSite(s, ON_ABOUT, ABOUT, ABOUT_N).t); p.end().p(); homeNews(f);
 }
-static void homePerson(Frame1& f) {                        // everybody else: who I am, what I know, and what else there is, in some order
+// a drawing for the subject, if somebody has typed one, or its clipart in letters
+static void homeTyped(Frame1& f, int salt, int wide) {
+    static const char* const ANY[] = { "goose", "cat", "cow", "robot", "ghost", "computer", "mug", "owl", "fish", "skull", "mushroom", "snail", "rocket", "cactus", "penguin", "spider", "alien", "frog", "wizard", "whale", "flower", "cassette", "floppy", "teapot", "castle", "cake", "guitar", "house", "beetle", "old phone", "television", "octopus", "duck pond", "bus", "telescope" };
+    Pg& p = f.p; const Site& s = f.s; Rng g(s.seed + 1300 + salt); const str key = lower(s.key()), m = MOTIFS[s.motif].name; p.center();
+    if (salt == 0 && typeArtKnown(key)) typeOut(p, typeDrawing(key)); else if (salt == 0 && typeArtKnown(m)) typeOut(p, typeDrawing(m)); else if (salt % 2 == 0) typeOut(p, typePicture(m, wide, lumu(s.panel) < .45f)); else typeOut(p, typeDrawing(ANY[g.i(cnt(ANY))]));
+    p.gap(8);
+}
+// How a page begins. Only some people begin with themselves
+enum { OP_FACT = 3, OP_NEWS = 7, OP_QUOTE = 8 };
+static int opening(Frame1& f, const str& me) {
+    Pg& p = f.p; const Site& s = f.s; Rng h(s.seed + 942); const int look = h.i(10); const bool pics = !pictureless(s);
+    auto top = [&](const str& t) { homeTop(f, t); p.left().gap(4); };
+    switch (look) {
+    case 0: case 1: top("<i>" + hello(s, f.g) + "</i>"); p.t(me); break;
+    case 2: top("<i>" + hello(s, f.g) + "</i>"); homePhoto(f, 3); break;
+    case OP_FACT: top(""); p.center().h(factOn(s, factsHome(s) + factsAbout(s)), 30); break;
+    case 4: top(""); homeTyped(f, 0, 54); p.center().t(hello(s, f.g)).br(); break;
+    case 5: top(""); p.beg(-80, 10).cell(0).t("<i>" + onSite(s, ON_DIARY, DIARY, 5).t + "</i>"); p.end(); break;
+    case 6: top(""); p.center().t("<i>" + swapAll(onSite(s, ON_POEM, POEMS, 3).t, " / ", "<br>") + "</i>").br(); break;
+    case OP_NEWS: top("<b>" + lineOn(s, "headlines") + "</b>"); homeNews(f); break;
+    case OP_QUOTE: top(""); homeQuote(f); break;
+    default: welcomeSign(p, s); if (pics) { p.center().pic(art(f.g, KD_PICTURE, s, "", "", 3, true)).br(); } p.center().t(hello(s, f.g)).br(); nav(p, s, f.g, false);
+    }
+    p.left().p(); return look;
+}
+static void homeAscii(Frame1& f) {                         // somebody who does not trust pictures
+    Pg& p = f.p; const Site& s = f.s; Rng h(s.seed + 943); const str word = upper(s.key()).substr(0, 11); p.center(); typeOut(p, typeWord(word, h.i(NTYPEWORD), 74)); p.gap(10);
+    if (!p.navDone) nav(p, s, f.g, false); p.gap(10);
+    static const char* const SAY = "Drawn by hand with the keyboard. No pictures were loaded.|This page is 4 KB. Your page is not.|Please use a font where every letter is equally wide. We are all equal here.|I started with a smiley and could not stop.|The G key is worn out, so this one has fewer.|Took 3 evenings. Mom asked what I was typing. All of it, I said.|Print it. Hang it up. Step back 2 meters.|If it looks broken, you are standing wrong.";
+    const auto say = split(SAY, '|'); const int n = 2 + h.i(3);
+    for (int i = 0; i < n; i++) { homeTyped(f, i, 46 + h.i(30)); p.center().t("<small>" + say[siteOrder(s.seed + 944, (int)say.size(), i)] + "</small>").br(); p.gap(18); }
+}
+static void homeOne(Frame1& f) {                           // one picture, one line, and nobody explains it
+    Pg& p = f.p; const Site& s = f.s; Rng h(s.seed + 945); f.d->bg = h.ch(.5f) ? 0x000000 : h.ch(.5f) ? 0xFFFFFF : s.panel; f.d->fg = p.col = lumu(f.d->bg) < .5f ? 0xD0D0D0 : 0x202020; f.d->link = f.d->vlink = p.col; p.center().gap(60);
+    static const char* const LINE = "it was like this when I got here|do not scroll down|thank you for coming|this is the whole page|you are early|more is not coming|I look at this when the phone does not ring|please do not mail me about it|this one stays|he does not know that he is on the internet|be quiet|found, not made|I took everything else down|one is enough|yes";
+    const auto say = split(LINE, '|'); const str to = s.root + "/" + subsOf(s)[h.i((int)subsOf(s).size())].file;
+    switch (h.i(4)) {
+    case 0: { const auto& life = personOf(s).cams; p.pic(camPic(camRecipe(s, std::max<int>(KD_CAM, camKindOf(life[h.i((int)life.size())])), s.seed + 946), false, 4), to); break; }
+    case 1: p.pic(art(h, KD_ICON3D, s, "", "", 6, true), to); break;
+    case 2: typeOut(p, typePicture(MOTIFS[s.motif].name, 60, lumu(f.d->bg) < .45f)); break;
+    default: p.pic(art(h, KD_ICON, s, "", "", 9, true), to);
+    }
+    p.br(); p.gap(16); p.a(to, say[h.i((int)say.size())]); p.gap(80);
+}
+static str demoSlug(Rng& g) { str n = KD_NAMES[KD_SAVER + g.i(KD_CAM - KD_SAVER)]; for (char& c : n) if (!isalnum((u8)c)) c = '_'; return "demo_" + lower(n) + (g.ch(.4f) ? num(2 + g.i(8)) : "") + ".exe"; }
+static void homeDemos(Frame1& f) {                         // programs that show what the machine can do, and what the author can do
+    Pg& p = f.p; const Site& s = f.s; Rng h(s.seed + 947); homeTop(f, "<b>" + pick("64 KB. No excuses.|Coded at night, shown to nobody, until now.|Your computer can do this. It never told you.|Third place at a party with four entries.", h) + "</b>"); p.left();
+    static const char* const ABOUT_ = "Runs for one minute. The full version does not stop.|My mother says it is very colorful.|Needs a fast computer or a slow evening.|There is music, but not yet.|I wrote this instead of going to the wedding.|Look at the middle. Then look at the wall.|The colors are from memory.|The math is wrong and that is why it looks good.|Do not run two of them.";
+    const auto say = split(ABOUT_, '|'); std::set<str> had;
+    for (int i = 0; i < 12 && had.size() < 5; i++) { const str q = demoSlug(h); if (!had.insert(q).second) continue; const str u = s.root + "/files/" + q; p.t("<b><big>{" + u + "|" + q + "}</big></b> <small>(" + num(gameOf(q).kb) + " KB)</small>").br(); p.t(say[siteOrder(s.seed + 948, (int)say.size(), i)]).br(); p.gap(12); }
+}
+static void homePerson(Frame1& f) {                      // everybody else: who I am, what I know, and what else there is, in some order
     Pg& p = f.p; const Site& s = f.s; Rng& g = f.g; Rng h(s.seed + 940); const bool letter = s.lay == LAY_LETTER || s.lay == LAY_TERM; const str me = lineOn(s, "hello me") + " " + onSite(s, ON_ABOUT, ABOUT, ABOUT_N).t;
     if (!pictureless(s) && h.ch(.2f)) p.marq(upper(hello(s, g)) + "   ***   " + fillIn(pick(UPDATES, g), g, &s), s.link);
-    if (letter) { p.left().t(me); p.p(); p.t(hello(s, g)); p.p(); } else { homeTop(f, "<i>" + hello(s, g) + "</i>"); p.left().p().t(me); p.p(); }
+    int began = -1; if (letter) { p.left().t(me); p.p(); p.t(hello(s, g)); p.p(); } else began = opening(f, me);
     if (s.kind == SK_DIARY) { p.left().h("From my diary", 20); for (int i = 0; i < 3; i++) p.t(onSite(s, ON_DIARY, DIARY, i).t), p.p(); p.t("{" + subUrl(s, ST_DIARY) + "|More of my days >>}").br(); }
     if (s.kind == SK_POEMS) { p.center().t("<i>" + swapAll(onSite(s, ON_POEM, POEMS, 0).t, " / ", "<br>") + "</i>").br(); p.p().t("{" + subUrl(s, ST_POEMS) + "|I have written more >>}").br(); p.p(); }
-    if (s.kind >= SK_BODY) { homeFacts(f, 0, factsHome(s)); p.p(); drawBody(f, s.kind - SK_BODY, s.root); p.p(); if (h.ch(.3f)) homeNews(f); return; }
-    const bool photo = h.ch(.5f) && s.lay != LAY_TERM, news = h.ch(.45f), quote = h.ch(.25f);
+    if (s.kind >= SK_BODY) { homeFacts(f, 0, factsHome(s)); p.p(); drawBody(f, s.kind - SK_BODY, s.root); p.p(); if (h.ch(.3f) && began != OP_NEWS) homeNews(f); return; }
+    const bool photo = h.ch(.5f) && s.lay != LAY_TERM, news = h.ch(.45f) && began != OP_NEWS, quote = h.ch(.25f) && began != OP_QUOTE;
     for (int i = 0; i < 4; i++) switch (siteOrder(s.seed + 941, 4, i)) {
     case 0: homeFacts(f, 0, factsHome(s)); p.gap(6); break;
     case 1: if (photo) homePhoto(f); break;
@@ -167,13 +219,15 @@ static DocP splashPage(const Site& s, const str& url) {    // a door in front of
     p.br(); p.gap(12).t("<small>" + lineOn(s, "closing", 2) + "</small>"); if (look) p.end(); return f.d;
 }
 static DocP homePage(const Site& s, const str& url) {
+    if (s.kind == SK_INDEX) return homeFolder(s, url);
+    if (s.kind == SK_ONE) { Frame1 f(s, url, s.title); homeOne(f); return f.d; }
     if (s.lay == LAY_SPLASH && s.path.empty()) return splashPage(s, url);
     Frame1 f(s, url, s.title); Pg& p = f.p; openPage(f);
     const bool person = s.kind == SK_HOME || s.kind == SK_DIARY || s.kind == SK_POEMS || s.kind >= SK_BODY, side = person && s.lay == LAY_SIDE;
     if (side) { p.left().beg(-100, 6).cell(136, -1, 1); nav(p, s, f.g, true); p.gap(8).pic(art(f.g, KD_COUNTER, s, "", "", 2)); p.cell(0); p.navDone = true; }
     switch (s.kind) {
     case SK_SHOP: homeShop(f); break; case SK_BUILD: homeBuild(f); break; case SK_TOP: homeTop10(f); break; case SK_TRUTH: homeTruth(f); break; case SK_MUSEUM: homeMuseum(f); break;
-    case SK_CLUB: homeClub(f); break; case SK_FILES: homeFiles(f); break; case SK_NOTES: homeNotes(f); break;
+    case SK_CLUB: homeClub(f); break; case SK_FILES: homeFiles(f); break; case SK_NOTES: homeNotes(f); break; case SK_ASCII: homeAscii(f); break; case SK_DEMOS: homeDemos(f); break;
     default: if (s.lay == LAY_PAPER && s.kind == SK_HOME) homePaper(f); else homePerson(f);
     }
     if (side) p.end(); homeEnd(f); closePage(f); return f.d;

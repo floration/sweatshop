@@ -17,6 +17,10 @@ THE INTERNET
   People in the forums argue about the subject of the thread until a moderator has had
   enough. People in the chat rooms talk to each other, come and go, and notice you.
   Every game has level 1. The rest is in the mail.
+  112 sites in the 13 streets of www.ggeocities.com were written by hand, one at a time:
+  diaries, love letters, sighting reports, manifestos, tape lists, a cemetery. Many of
+  the people know each other. Some servers only have a bare "Index of /" with files in
+  it. Many pages bring their own mouse pointer, and the demos run for one minute.
 
   Somewhere out there is the last page of the internet. Read STARLA.TXT.
 
@@ -330,6 +334,14 @@ THE TELEVISION (src\crt*.h, shaders\crt_*)
 WHERE THINGS ARE
   src\words.h      the lists behind the pages, mail and search. Add a row and it shows
                    up there. A new subject also needs two arguments in web\forum.txt
+  web\zone*.txt    the sites written by hand. Add a block that begins with @@@ and build;
+                   src\zone.h explains the format and has the streets, src\zonepage.h has
+                   the commands (! cam, ! ascii, ! word...). Test: zone in obj\autotest, or
+                   "zone boat" for pictures of the sites with boat in the address
+  web\zonefiles.txt  the text files that lie in open folders (src\folders.h)
+  src\sitecur.h    the pointers of the pages: a thing or an arrow, a color, a pattern
+  src\typeart.h    pictures made of characters, from ggeocities or from any gif
+  src\demo.h       the demos: any screen saver as demo_<name>.exe, for 60 seconds
   web\threads*.txt whole forum threads, written by hand. A new one goes to the end of the
                    last file. The boards "upstairs" (BOARDS in src\forum.h) have only these
   web\stories.txt  the long part of the first post for older threads and titles, and what

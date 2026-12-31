@@ -55,7 +55,7 @@ static int factsHome(const Site& s) {
     case SK_TOP: return 4;
     case SK_TRUTH: return 3;
     case SK_SHOP: return 1;
-    case SK_BUILD: case SK_FILES: case SK_CLUB: case SK_MUSEUM: case SK_NOTES: return 0;
+    case SK_BUILD: case SK_FILES: case SK_CLUB: case SK_MUSEUM: case SK_NOTES: case SK_INDEX: case SK_ASCII: case SK_ONE: case SK_DEMOS: return 0;
     default: return 1;                                     // a page of bodies.h
     }
 }
@@ -117,9 +117,10 @@ static std::vector<Guest> guestsOf(const Site& s) {
         if (hasMusic(s) && g.ch(.5f)) anyOf("music", "*");
     }
     if (hasSub(s, "gallery.html")) { int n = 0; for (auto& q : albumOf(s)) if (!q.reply.empty() && n++ < 6) v.push_back({ q.reply, q.cap, "Photo: " + shortOf(q.cap) }); }
-    if (g.ch(.5f)) anyOf("counter", "*");
-    if (g.ch(.5f)) anyOf("ring", "*");
-    if (hasButton(s) && g.ch(.5f)) anyOf("button", "*");
+    const bool bare = s.kind == SK_INDEX || s.kind == SK_ONE;   // these have nothing of the kind
+    if (!bare && g.ch(.5f)) anyOf("counter", "*");
+    if (!bare && g.ch(.5f)) anyOf("ring", "*");
+    if (!bare && hasButton(s) && g.ch(.5f)) anyOf("button", "*");
     if (hasNotes(s)) { const int n = notesOf(s) - g.i(3); anyOf("research", noteHead(s, n), noteHead(s, n), num(n)); }
     if (hasFiles(s) || s.kind == SK_FILES) for (int i = 0; i < 2; i++) { const str f = gameOf(fileOn(s, i)).name; anyOf("files", f, f); }
 

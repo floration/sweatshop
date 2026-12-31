@@ -32,7 +32,7 @@ static const std::vector<TalkSection>& talkSections() {
     bool in = false;
     for (auto& l : split(webText(), '\n')) {
         if (l.compare(0, 4, "%%% ") == 0) { v.push_back({ trim(l.substr(4)), {} }); in = true; continue; }
-        if (l.compare(0, 4, "=== ") == 0 || l.compare(0, 4, "~~~ ") == 0) in = false;
+        if (l.compare(0, 4, "=== ") == 0 || l.compare(0, 4, "~~~ ") == 0 || l.compare(0, 4, "@@@ ") == 0) in = false;
         if (in && !trim(l).empty()) v.back().lines.push_back(trim(l));
     }
     return v;

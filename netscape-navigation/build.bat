@@ -13,6 +13,7 @@ rem The picture generator is ggeocities. A copy is kept in src\geo so this folde
 set "TAKE="
 if not exist src\geo\iconroll.h set "TAKE=1"
 for %%f in (base bgs2 clip clip2 clip3 digicam digidata digipeople digiprops digirender digiroll digiscene draw fills2 gen gif icondata icons kinds2 motifs renders saverdata saverroll savers savers2 sig sigdata smiledata smileroll smilescenes smiley solid solids2 styles styles2 styles3 winbgs iconroll) do if defined TAKE copy /y ..\ggeocities\src\%%f.h src\geo\%%f.h >nul
+if not exist src\geo\asciiart.h if exist ..\ggeocities\src\asciiart.h copy /y ..\ggeocities\src\asciiart.h src\geo\asciiart.h >nul
 if not exist src\geo\gen.h (echo BUILD FAILED: src\geo is missing & exit /b 1)
 rem Its lettering fonts. WantedPoster and Postmark (580 KB) are left out to keep the exe small.
 set "FONTS=Hardpoint Runecarver Elderglyph Grimoire ArcaneSigil Cryptwick Dragonscale Starlane Ionframe Stitchface Bloodletter Voidrunner Nightcrawl NebulaSoft QuasarGrid Clawmark Telemetry ExoPanel Glitchmarket Synthskin Megacorp Chromejack BlackIce ApexLine BouncyCastle Tangram Toybox Jellybean Gumdrop NitroBurst InsertCoin HiScore GameOver SaloonDoor CommonGround VelvetRope SodaFountain CastIron NeonDiner FreshPaint Marshmallow Dumpling Chrysanthemum JazzCellar Skyscraper RevolvingDoor TightSqueeze MidnightRevue Heartstrings TallBit NameTile FlatBit PotatoStamp CutPaper TornPaper HighNoon DearFriend CrossStitch Thornbush VarsityBlock Lollipop KowloonRain Blueprint PokerChip GrandLobby Kingsmark"

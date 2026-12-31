@@ -796,7 +796,7 @@ All the letters are about Dragana.
 kind game
 game glizzy
 title Rizz & Holes
-button RIZZ & HOLES
+button RIZZ/& HOLES
 line 9 HOLES, 1 JACKET
 motif sneaker,cellphone,moon,crown
 trend casino
