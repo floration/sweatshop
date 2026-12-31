@@ -53,7 +53,7 @@ struct SlideTrack {
 
     void takes(Slider& b) const {      // coins and the star
         const vec3 me = b.p + (b.rail ? b.n : V(0, 1, 0)) * 0.62f; b.took = -1; for (int i = 0; i < (int)coins.size(); i++) if (!(b.coins >> coinSlot[i] & 1)) { const vec3 d = coins[i] - me; if (dot(d, d) < SL_REACH * SL_REACH) { b.coins |= 1 << coinSlot[i]; b.took = i; } }
-        if (secret >= 0 && !b.star) { const vec3 d = star - me; if (dot(d, d) < 1.5f * 1.5f) b.star = b.gotStar = true; } }
+        if (secret >= 0 && !b.star && b.broke) { const vec3 d = star - me; if (dot(d, d) < 1.5f * 1.5f) b.star = b.gotStar = true; } }
     // ---- what throws one off course
     float shoveK() const { return 5.4f + 0.45f * slideDef(id).level; }
     static void shove(Slider& b, vec3 r, float side, float k, float keep, float hop) { b.v = (b.v - r * dot(b.v, r)) * keep + r * (side * k); b.shoved = 0.28f; b.bonk = tmax(b.bonk, k); if (hop > 0) { b.v.y = tmax(b.v.y, 0.0f) + hop; b.ground = false; b.air = 0; b.p.y += 0.05f; } }
@@ -120,7 +120,7 @@ struct SlideTrack {
         goal = sOf((int)D.way.size() - 1, 0.18f); strips.push_back(std::move(m)); }
     void road_(const SlRoad& R) {      // one of the other ways
         SlStrip o; o.kind = R.kind; auto& M = strips[0].q; const int n = (int)R.v.size(); std::vector<float> S(n), H(n); std::vector<int> E(n); /* 1 or -1: edge to edge there */ for (int i = 0; i < n; i++) { const SlVia& v = R.v[i]; S[i] = sOf(v.p, v.at); E[i] = fabsf(v.u) >= BESIDE ? (v.u < 0 ? -1 : 1) : 0; H[i] = v.h; }
-        auto put = [&](vec3 c, float s, float hw, float with) { SlPoint q = {}; q.c = c; q.up = V(0, 1, 0); q.hw = hw; q.with = with; q.cup = R.kind == WAY_ISLE ? 0.04f : 0.12f * (1 - with) * (R.open > 0 ? smooth(3, 12, s - S[0]) : 1.0f); /* a plank begins flat, inside the ground of the way it leaves */ q.s = s; o.q.push_back(q); };
+        auto put = [&](vec3 c, float s, float hw, float with) { SlPoint q = {}; q.c = c; q.up = V(0, 1, 0); q.hw = hw; q.with = with; q.cup = R.kind == WAY_ISLE ? 0.04f : 0.12f * (1 - with); q.s = s; o.q.push_back(q); };
         // where a way belongs to the course its inner edge is exactly the course's edge and its ground goes on with the same slope. It starts as nothing, gets wide, leaves, comes back and gets narrow again
         auto beside = [&](int k, float from_, float to_) { for (int i = (int)(from_ / SL_STEP); i <= (int)(to_ / SL_STEP); i++) { const float s = i * SL_STEP; while (k + 2 < n && s > S[k + 1]) k++; const float t = smooth(S[k], S[k + 1], s), lin = clampf((s - S[k]) / (S[k + 1] - S[k]), 0, 1), with = lerpf((float)abs(E[k]), (float)abs(E[k + 1]), t); const SlPoint& q = M[i]; float hw = R.hw; if (R.kind != WAY_ISLE) hw *= smooth(0, SL_TAPER, S[n - 1] - s); if (R.kind == WAY_FORK) hw *= smooth(0, SL_TAPER, s - S[0]); hw = tmax(0.03f, hw);
             auto uOf = [&](int j) { return E[j] ? E[j] * (q.hw + hw) : R.v[j].u; }; const float u = lerpf(uOf(k), uOf(k + 1), t); vec3 c = q.c + q.r * u; c.y += (across(q, clampf(u, -q.hw, q.hw)) + with * q.bank * (u - clampf(u, -q.hw, q.hw))) * (q.gap ? 0 : 1) + lerpf(H[k], H[k + 1], R.kind == WAY_ISLE ? lin : t); put(c, s, hw, with);
