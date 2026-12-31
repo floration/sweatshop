@@ -299,7 +299,12 @@ struct MeshBuilder {
               if (k < .05f) mat(.30f, .24f, .18f, 0); else if (k < .20f) mat(sh * .72f, sh * .80f, sh * .95f, 0); else mat(sh * .96f, sh * .98f, sh, 0);   // dirt, blue ice, snow
               if (i == 0) tri(a, c, d, m); else if (i == NR - 1) tri(a, b, c, m); else quad(a, b, c, d, m); }
           for (int k = 0; k < 9; k++) { vec3 n = norm(V(rr(-1, 1), rr(-1, 1), rr(-1, 1))), s = norm(cross(n, V(.3f, 1, .2f))); mat(.22f, .15f, .09f, 0); cyl(n * .9f, n * 1.13f + s * rr(-.18f, .18f), .03f, .012f, 5); } }   // broken branches sticking out
-        end(M_SNOWBALL); roomProps();
+        end(M_SNOWBALL); roomProps(); yardProps();
     }
 #include "propmesh.h"
+#include "yardmesh.h"
 };
+static bool standsAround(int m) { return (m >= M_TREE0 && m <= M_PYLON) || m == M_CRATE || m == M_DISH || m >= M_DECKRAIL; }
+static bool twigs(int m) { return (m >= M_TREE0 && m <= M_TREE2) || m == M_PYLON || (m >= M_STEPS1 && m <= M_STEPS3); }   // these have parts too thin to stop anything: twigs, old wires, handrails
+static void bakeHulls(const MeshBuilder& mb) {   // what bullets, eyes and bodies hit (hull.h). A new mesh that stands around is in it by itself
+    size_t n = 0; for (int m = 0; m < M_COUNT; m++) { Hull& h = HULL[m]; h = Hull(); if (!standsAround(m) || !mb.range[m].count) continue; for (u32 i = mb.range[m].first; i + 2 < mb.range[m].first + mb.range[m].count; i += 3) { vec3 p[3]; for (int k = 0; k < 3; k++) p[k] = V(mb.v[i + k].p[0], mb.v[i + k].p[1], mb.v[i + k].p[2]); if (twigs(m)) { const float A = len(cross(p[1] - p[0], p[2] - p[0])), L = tmax(len(p[1] - p[0]), tmax(len(p[2] - p[1]), len(p[0] - p[2]))); if (L < 1e-6f || A / L < .05f) continue; } h.t.insert(h.t.end(), p, p + 3); } h.build(); if (!h.t.empty()) h.footprint(); n += h.t.size() / 3; } LOG("solid: %u triangles", (u32)n); }

@@ -176,7 +176,7 @@ struct Renderer {
 
         VkDeviceSize al = props.limits.minUniformBufferOffsetAlignment; uboStride = (sizeof(ViewUbo) + al - 1) / al * al;
         for (int i = 0; i < FIF; i++) { ubo[i] = makeBuf(uboStride * 2, VK_BUFFER_USAGE_UNIFORM_BUFFER_BIT, true); instb[i] = makeBuf(INST_BYTES, VK_BUFFER_USAGE_STORAGE_BUFFER_BIT, true); dyn[i] = makeBuf(DYN_BYTES, VK_BUFFER_USAGE_VERTEX_BUFFER_BIT, true); }
-        MeshBuilder mb; mb.build(); memcpy(range, mb.range, sizeof range); LOG("models: %u triangles", (u32)mb.v.size() / 3); upload(verts, mb.v.data(), mb.v.size() * sizeof(Vtx), VK_BUFFER_USAGE_VERTEX_BUFFER_BIT);
+        MeshBuilder mb; mb.build(); bakeHulls(mb); memcpy(range, mb.range, sizeof range); LOG("models: %u triangles", (u32)mb.v.size() / 3); upload(verts, mb.v.data(), mb.v.size() * sizeof(Vtx), VK_BUFFER_USAGE_VERTEX_BUFFER_BIT);
         // Terrain cells ordered in square rings from the eye outward, so the fogged view can draw just the first few rings.
         std::vector<u32> ix; ix.reserve(HN * HN * 6); ringIndex[0] = 0;
         for (int r = 0; r < HN / 2; r++) { for (int z = -r - 1; z <= r; z++) for (int x = -r - 1; x <= r; x++) { if (x != -r - 1 && x != r && z != -r - 1 && z != r) continue; u32 a = (z + HN / 2) * (HN + 1) + (x + HN / 2); u32 t[6] = { a, a + 1, a + HN + 1, a + 1, a + HN + 2, a + HN + 1 }; ix.insert(ix.end(), t, t + 6); } ringIndex[r + 1] = (u32)ix.size(); }

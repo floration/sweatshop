@@ -26,6 +26,7 @@ void shade() {
         if (m < 20) { built = true; q = roomSet(m - 5, wp, N, wet); }
         else if (m == 21) { vec2 g = abs(fract(wp.xz/vec2(0.034, 0.10)) - 0.5); float k = near_(wp.xz, 0.034); if (abs(n.y) > 0.5 && k > 0.35 && g.x < 0.33 && g.y < 0.42) discard; q = steel(wp, N, c.rgb, wet)*mix(0.62, 1.0, k); }
         else q = m == 20 ? steel(wp, N, c.rgb, wet) : grimy(wp, N, c.rgb, c.a, wet);
+        if (!dark()) { vec3 V_ = -rel/d; float dl = daylight(N), sh = pow(max(dot(reflect(-V_, N), normalize(vec3(-0.30, 0.90, -0.30))), 0.0), 14.0); if (v.air.g < 0.0055) q *= 0.45; q *= 1.5; q = q*dl + q*lights(rel, N)*3.0 + vec3(0.05, 0.055, 0.055)*sh*wet*max(dl, 0.0); o = vec4(mix(q, skyCol(rel/d), fogAmt(rel, 1.0)), 1); return; }   // outside (yard.h): the same things by daylight
         vec3 li = darkLights(rel, N, mix(10.0, 46.0, wet), sp); o = vec4(mix(expose(q*(li*3.0 + daylight(N)*DIM) + sp*(0.03 + 0.55*wet*wet)), vec3(0.0), fogAmt(rel, 1.0)), 1); return; }
     if (misc.w < -4.5) {   // what's dug out under the ground: dirt with stones in it, eaten smooth and shiny by the acid. c.a: how much daylight gets there
         vec3 w = v.cam.xyz + rel, p = vec3(w.x, w.y, w.z); float l0 = lump(p*0.55), l1 = lump(p*1.9 + 7.0), l2 = lump(p*6.5 + 21.0), g = hash(ivec3(floor(p*9.0)) + 4096), st = smoothstep(0.58, 0.66, l1*0.6 + l2*0.4), lay = 0.5 + 0.5*sin(w.y*5.0 + l0*7.0);

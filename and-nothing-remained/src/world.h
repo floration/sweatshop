@@ -40,6 +40,9 @@ enum MeshId {
     M_XSKULL, M_XSKULLS, M_XBONES, M_XSKELETON, M_XBODYBAG, M_XHUNG, M_XFIREBARREL, M_XFIREPILE, M_XCANDLES,
     M_XLAMP, M_XTUBE, M_XCAGE, M_XWORK, M_XALARM, M_XWINDOW, M_XHOLE,
     M_XBARS, M_XCONVEYOR, M_XVAT, M_XHOIST, M_XOUTFALL, M_XDRAIN, M_XNEST, M_XSTUB, M_XDRIP,
+    M_XPIPEEND0, M_XPIPEEND1, M_XPIPESEND0, M_XPIPESEND1, M_XTRAYEND0, M_XTRAYEND1, M_XDUCTEND,
+    M_OCAR, M_OHEDGEHOG, M_OBAGS, M_OBARRIER, M_OCULVERT, M_OLOG, M_OSTUMP, M_OTOWER, M_OSIGN, M_OLAMP, M_OGRAVE, M_OCART, M_OFENCE, M_OCHIMNEY,   // outside (yardmesh.h), listed in yard.h
+  // what comes by itself where a pipe, a tray or a duct stops. 0: on its left side, 1: on its right
     M_COUNT
 };
 static_assert(M_COUNT < 255, "Prop::mesh is a byte");
@@ -50,8 +53,11 @@ static const int M_NONE = 255;  // there, but nothing to see: the slope under so
 enum MapId { MAP_HILLS, MAP_FROST, MAP_SKY, MAP_COUNT };   // MAP_SKY: no ground at all, only what's built (skyzone.h)
 static const char* MAP_NAME[MAP_COUNT] = { "hills", "frost", "sky" };
 
+#include "hull.h"
+static Hull HULL[M_COUNT];   // of everything that stands around, by its mesh. Where there is one, only what you can see of it stops bullets, looks and (shape 3) bodies: the sizes in the Prop are only for the rest
+enum { TR_ALL, TR_SIGHT, TR_BULLET };   // what's flying in World::trace. A look and a bullet go through the holes in a grating, a grenade doesn't. Only a look gets stuck in the reeds
 struct Prop {
-    u8 mesh; u8 shape;      // shape: 0 none, 1 upright cylinder, 2 sphere, 3 oriented box, 4 soft (blocks sight, not bullets), 6 ramp (a box you can ski up), 7 a railing (stops bodies, not looks or bullets)
+    u8 mesh; u8 shape;      // shape: 0 none, 1 upright cylinder, 2 sphere, 3 oriented box, 4 soft (blocks sight, not bullets), 6 ramp (a box you can ski up), 7 a railing (stops bodies, not looks or bullets), 8 only stops looks and bullets
     vec3 pos; float yaw, scale, tilt;
     float r, h;             // cylinder / sphere / soft; ramp: rise
     vec3 half;              // box half extents, centre at pos + (0,half.y,0)
@@ -247,8 +253,13 @@ struct World {
     }
 
     // Segment a->a+d against one prop. Returns hit fraction or 2.
-    static float hitProp(const Prop& p, vec3 a, vec3 d, bool soft) {
-        vec3 o = -delta(p.pos, a);   // ray start relative to prop
+    static vec3 sized(const Prop& p) { return p.mesh == M_DISH ? V(p.half.x, p.half.y * 2, p.half.z) : V(p.scale, p.scale, p.scale); }   // how big it's drawn (drawWorld in main.cpp)
+    static vec3 into(const Prop& p, vec3 v) {   // a direction, or a place seen from p.pos, as its mesh sees it
+        const float c = cosf(p.yaw), s = sinf(p.yaw); vec3 q = V(v.x * c + v.z * s, v.y, -v.x * s + v.z * c); if (p.tilt != 0) { const float C = cosf(p.tilt), S = sinf(p.tilt); q = V(q.x, q.y * C + q.z * S, q.z * C - q.y * S); } const vec3 k = sized(p); return V(q.x / k.x, q.y / k.y, q.z / k.z); }
+    static bool real(const Prop& p) { return p.mesh < M_COUNT && HULL[p.mesh].made; }
+    static float hitProp(const Prop& p, vec3 a, vec3 d, int how) {
+        const bool soft = how == TR_SIGHT; vec3 o = -delta(p.pos, a);   // ray start relative to prop
+        if (p.shape == 7 || (p.shape == 4 && !soft)) return 2; if (real(p)) return HULL[p.mesh].hit(into(p, o), into(p, d)); if (p.mesh == M_NONE || (p.look == MT_DECK && how != TR_ALL)) return 2;   // the slope you walk on under some stairs, or a grating
         if (p.shape == 2) {
             float A = dot(d, d), B = dot(o, d), C = dot(o, o) - p.r * p.r; if (C < 0) return 0; float D = B * B - A * C;
             if (D < 0 || B > 0 || A < 1e-9f) return 2; float t = (-B - sqrtf(D)) / A; return t <= 1 ? t : 2;
@@ -256,9 +267,9 @@ struct World {
         if (p.shape == 1 || (p.shape == 4 && soft)) {
             float A = d.x * d.x + d.z * d.z, B = o.x * d.x + o.z * d.z, C = o.x * o.x + o.z * o.z - p.r * p.r; float t;
             if (C < 0) { if (p.shape == 4) return 2; t = 0; } else { float D = B * B - A * C; if (D < 0 || B > 0 || A < 1e-9f) return 2; t = (-B - sqrtf(D)) / A; }
-            if (t > 1) return 2; float y = o.y + d.y * t; return (y >= -0.5f && y <= p.h) ? t : 2;
+            if (t > 1) return 2; float y = o.y + d.y * t; return (y >= -0.02f && y <= p.h) ? t : 2;
         }
-        if (p.shape == 3 || p.shape == 6) {
+        if (p.shape == 3 || p.shape == 6 || p.shape == 8) {
             float c = cosf(p.yaw), s = sinf(p.yaw);
             float O[3] = { o.x * c + o.z * s, o.y - p.half.y, -o.x * s + o.z * c }, D[3] = { d.x * c + d.z * s, d.y, -d.x * s + d.z * c }, H[3] = { p.half.x, p.half.y, p.half.z };
             float t0 = 0, t1 = 1;
@@ -276,7 +287,7 @@ struct World {
     }
 
     // First solid thing along a->a+d (fraction, or 2). prop=-1 for ground.
-    float trace(vec3 a, vec3 d, bool soft, bool* ground) const {
+    float trace(vec3 a, vec3 d, int how, bool* ground, const Prop* but = 0) const {   // but: one that doesn't count
         float L = len(d), best = 2; if (ground) *ground = false;
         int n = tmax(1, (int)ceilf(L / (hasCaves() ? .5f : 1.0f))); float prev = 0;
         for (int i = 1; i <= n; i++) {
@@ -290,7 +301,7 @@ struct World {
         float lim = tmin(best, 1.0f); int steps = tmax(1, (int)ceilf(L * lim / 14));
         for (int i = 0; i < steps; i++) {       // walk the buckets along the segment
             vec3 s0 = a + d * (lim * i / steps), sd = d * (lim / steps); float hit = 2;
-            nearby(s0 + sd * 0.5f, 8, [&](const Prop& p) { hit = tmin(hit, hitProp(p, s0, sd, soft)); });
+            nearby(s0 + sd * 0.5f, 8, [&](const Prop& p) { if (&p != but) hit = tmin(hit, hitProp(p, s0, sd, how)); });
             if (hit <= 1) { float t = lim * (i + hit) / steps; if (t < best) { best = t; if (ground) *ground = false; } break; }
         }
         for (size_t k = 0; k < isl.size(); k++) {   // islands: march through the ones the segment passes near, then bisect
@@ -300,19 +311,26 @@ struct World {
         }
         return best;
     }
-    bool sees(vec3 a, vec3 b) const { return trace(a, delta(b, a), true, 0) > 1; }
+    bool sees(vec3 a, vec3 b) const { return trace(a, delta(b, a), TR_SIGHT, 0) > 1; }
 
     // Push an upright body out of props.
     void collide(vec3& p, float rad) const {
-        nearby(p, 4, [&](const Prop& q) {
+        nearby(p, 4, [&](const Prop& q) { bump(q, p, rad); }); }
+    void bump(const Prop& q, vec3& p, float rad) const {   // out of one of them
             vec3 d = -delta(q.pos, p);
             if (q.shape == 1 || q.shape == 2) {
-                if (q.shape == 2 ? d.y > q.r * 0.9f || d.y < -2 : d.y < -3) return;   // way under it
-                float r = q.r + rad, l2 = d.x * d.x + d.z * d.z; if (l2 < r * r && l2 > 1e-6f) { float l = sqrtf(l2), k = (r - l) / l; p.x += d.x * k; p.z += d.z * k; }
+                if (q.shape == 2 ? d.y > q.r * 0.9f || d.y + 1.7f < -q.r : d.y > q.h - .05f || d.y + 1.7f < 0) return;   // over it, or way under it
+                const float off = clampf(0, d.y, d.y + 1.7f), wide = q.shape == 2 ? sqrtf(tmax(0.0f, q.r * q.r - off * off)) : q.r;   // a ball is only as wide as it is at that height
+                float r = wide + rad, l2 = d.x * d.x + d.z * d.z; if (l2 < r * r && l2 > 1e-6f) { float l = sqrtf(l2), k = (r - l) / l; p.x += d.x * k; p.z += d.z * k; }
+            } else if (q.shape == 3 && real(q)) {   // what you see of it, from above. Low enough: a step
+                const Hull& H = HULL[q.mesh]; const vec3 k = sized(q); const float step_ = map == MAP_SKY ? .34f : tmax(ledge, .25f), r = rad / k.x; if (d.y > H.hi.y * k.y || d.y + 1.7f < H.lo.y * k.y || H.top.empty()) return; vec3 l = into(q, d); if (l.x < H.lo.x - r || l.x > H.hi.x + r || l.z < H.lo.z - r || l.z > H.hi.z + r) return;
+                const float feet = (d.y + step_) / k.y, head = (d.y + 1.7f) / k.y, on = H.under(l.x, l.z, 0, (d.y + .9f) / k.y); if (on * k.y > d.y + step_) { p.y = q.pos.y + on * k.y; return; }   // dropped in through the top (a fast fall skips the step): land on it, never get shoved out the side
+                if (H.push(l.x, l.z, r, feet, head)) { const float c = cosf(q.yaw), s = sinf(q.yaw), x = l.x * k.x, z = l.z * k.z; p.x = q.pos.x + (x * c - z * s) + (p.x - q.pos.x - d.x); p.z = q.pos.z + (x * s + z * c) + (p.z - q.pos.z - d.z); }
             } else if (q.shape == 3 || q.shape == 6 || q.shape == 7) {
-                if (d.y > q.half.y * 2 - (q.shape != 3 ? .05f : map == MAP_SKY ? .34f : ledge) || d.y < -1.8f) return;   // in the sky stairs end at a floor: its edge is a step, not a wall
+                if (d.y > q.half.y * 2 - (q.shape != 3 ? .05f : map == MAP_SKY ? .34f : ledge) || d.y + 1.7f < 0) return;   // in the sky stairs end at a floor: its edge is a step, not a wall
                 float c = cosf(q.yaw), s = sinf(q.yaw), lx = d.x * c + d.z * s, lz = -d.x * s + d.z * c, hx = q.half.x, hz = q.half.z;
                 if (q.shape == 6 && d.y > q.h * (hz - clampf(lz, -hz, hz)) / (2 * hz) - .45f) return;   // on the slope, not against it
+                if (q.shape == 6 && d.y + 1.68f < q.h) { const float z0 = tmax(-hz, hz - 2 * hz * (d.y + 1.68f) / q.h), m = (z0 + hz) * .5f; lz -= m; hz -= m; }   // under some stairs: only where they're too low to stand
                 float cx = clampf(lx, -hx, hx), cz = clampf(lz, -hz, hz), ex = lx - cx, ez = lz - cz, l2 = ex * ex + ez * ez, mx = 0, mz = 0;
                 if (l2 > rad * rad) return;
                 if (l2 <= 1e-8f && q.shape == 3 && d.y > q.half.y * 2 - 0.9f) { p.y = q.pos.y + q.half.y * 2; return; }   // dropped in through the top (a fast fall skips the ledge check): land on it, never get shoved out the side
@@ -320,7 +338,6 @@ struct World {
                 else if (hx - fabsf(lx) < hz - fabsf(lz)) mx = (lx > 0 ? 1 : -1) * (hx - fabsf(lx) + rad); else mz = (lz > 0 ? 1 : -1) * (hz - fabsf(lz) + rad);
                 p.x += mx * c - mz * s; p.z += mx * s + mz * c;
             }
-        });
     }
     // Keep a 1.7 m body (feet at p) out of island rock: slide it sideways off the edge, or down out of the underside,
     // whichever is shorter. Feet within 0.9 m of a top are left alone: floorAt lifts them onto it (a ledge grab).
@@ -350,7 +367,9 @@ struct World {
         float f = ground(p);
         nearby(p, 4, [&](const Prop& q) {
             vec3 d = -delta(q.pos, p);
-            if (q.shape == 3) {
+            if (q.shape == 3 && real(q)) {
+                const Hull& H = HULL[q.mesh]; const vec3 k = sized(q), l = into(q, d); if (d.y > H.lo.y * k.y - .3f && !H.top.empty()) { const float t = H.under(l.x, l.z, .12f / k.x, (d.y + .25f) / k.y); if (t > -1e8f) f = tmax(f, q.pos.y + t * k.y); }
+            } else if (q.shape == 3) {
                 float c = cosf(q.yaw), s = sinf(q.yaw), lx = d.x * c + d.z * s, lz = -d.x * s + d.z * c, top = q.half.y * 2;
                 if (fabsf(lx) < q.half.x + 0.15f && fabsf(lz) < q.half.z + 0.15f && d.y > top - 0.25f) f = tmax(f, q.pos.y + top);
             } else if (q.shape == 6) {

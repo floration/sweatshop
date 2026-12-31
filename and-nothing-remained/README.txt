@@ -162,6 +162,11 @@ that world. Delete world.txt to get the first one back.
 zone     Where it opens: the map of one zone. Pick something on the right and click the map to place it (with Shift
          several): buildings, acid, items, every kind of enemy, the start. What's selected is on the left: name,
          description and everything about it. An enemy that's selected shows what they see and hear on the map.
+         "prop" puts something down outside: 24 kinds in four groups (war, ruins, wood, junk), each with a color, a
+         size, a height and a direction. The ones that lie around by themselves are the small colored marks on the map.
+         "show" (top left of the map) hides whatever you don't need to see while you work: buildings, enemies, items,
+         every group of props, trees, rocks, wire and so on. What's hidden can't be clicked either. The game always has
+         everything. Building mode has the same button, for its groups of props, enemies and items.
          With nothing selected the left side is about the zone: size (128 to 4096 m), theme, "different land".
          An orange frame means two buildings or huts are too close together.
          Npcs, quests, quest items and notes are only marks on the map so far, the game doesn't show them.
@@ -194,13 +199,14 @@ building Click a building or a tunnel on the map or the graph to go into it. Unt
                     machinery, pipes, cables, furniture, utensils and tools, trash, the dead, burning, lights. Pipes,
                     valves, windows and the like stick to the closest wall, others hang from the ceiling, and small
                     things put on a table lie on it. Every one that's placed has a color, a size, a height, and lights
-                    and fires how strong they are. Burning trash hurts when you stand in it.
+                    and fires how strong they are. Burning trash hurts when you stand in it. Pipes, cable trays and air
+                    ducts that are put next to each other join, and where a run stops it goes into the wall.
          light      what a placed lamp does: as it comes, steady, flickers, failing, slow pulse or broken.
          Buildings and tunnels nobody has changed get a mix of the texture sets and props on their own. What they're
          made of, how much stands around in them, how bright their lamps are, how far they reach, how dark the
          corners are, and how many lamps are colored, flicker or are broken is on the game page.
 themes   The land (hills, or a concrete structure in the sky). Weather (clear, rain or snow up to 2000%), wind and the direction it blows in, thunder, hazards
-         (barbed wire, lightning strikes, rock hail, deep acid, rats outside and rats inside up to 500%, up to 12 drones hunting you), fog color, how far you see into it and where it starts.
+         (barbed wire, how many props stand around outside, lightning strikes, rock hail, deep acid, rats outside and rats inside up to 500%, up to 12 drones hunting you), fog color, how far you see into it and where it starts.
          Copy murk to make another one.
 enemies  The kinds of enemies. Make as many as you like: the model (soldier, orange hazmat, white hazmat, masked
          man, iron warden, enforcer, flying torso, bone centipede, infant spider, burning man) is only one of their properties, and so is the way they fight (soldier or phasing).
@@ -262,6 +268,8 @@ build.bat finds the Visual Studio Build Tools, or g++. No libraries needed.
                     arms black acid deaths big sky beasts goggles burner rooms diver caves rats
                     plans (600 made up buildings and tunnels: can everything in them be reached)
                     sets props (every texture set, every prop close up) lights (shoots out every light there is)
+                    yard (every outdoor prop close up) solid (nothing may stop a shot, a look or a body where there is
+                    nothing to see: goes through every prop and the whole world. Run it after adding or changing a prop)
                     trailer: films the trailer again (src\trailer.h) into trailer\, needs ffmpeg and ..\logo\intro
 Every number of the game is in src\props.h (enemies, weapons, items, recipes, game). A line in one of its tables
 puts it into the editor, the world file and the layout.
