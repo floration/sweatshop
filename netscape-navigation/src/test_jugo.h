@@ -8,6 +8,7 @@ static void jugoTest() {
     // the sheet: him, his faces, and what he collects
     Canvas s(400, 330, 1); s.dos = true; box(s, 0, 0, s.w, s.h, 0x5890A8); Pose stand; stand.elbow = { 380, 362 }; stand.hand = { 364, 296 }; Pose swig; swig.face = GULP; swig.drink = true; swig.elbow = { 392, 322 }; swig.hand = { 292, 205 }; swig.bottle = -2.10f; stick(s, dosJugo(stand, .40f), 2, 6); stick(s, dosJugo(swig, .40f), 172, 6);
     static const Look* F[] = { &SHOUT, &DRUNK, &SHOCK, &SULK }; for (int i = 0; i < 4; i++) stick(s, dosHead(*F[i], .17f), 342, 6 + i * 55); cevapi(s, 14, 312); rakija(s, 94, 312); marlburek(s, 144, 312); vegetic(s, 212, 312); for (int i = 0; i < 3; i++) stick(s, dosHead(GRIN, .11f), 276 + i * 40, 272); jugoPng(L"jugo_dos", toVga(s, 0, 256), s.w, 3);
+    { const Canvas g = packSheet(); jugoPng(L"marlburek_packs", toVga(g, 0, 256), g.w, 2); }
     for (int k = 0; k < 2; k++) { const Canvas g = draganaSketches(k == 0); jugoPng(k ? L"dragana_faces" : L"dragana_sketches", toVga(g, 0, 256), g.w, 3); }
     LOGT("Jugo: %.0f ms for all his pictures", nowMs() - t0);
 }

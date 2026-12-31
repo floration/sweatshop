@@ -29,11 +29,9 @@ static int tiny(Pic& p, int x, int y, const char* s, u32 c) {
 
 // ------------------------------------------------------------------ what he collects. x: left, y: the row they stand on
 static const Dye MEAT = { rgb(0x2C1008), rgb(0x7C3C1C), rgb(0xB46C38), rgb(0xF0B070), .5f }, BREAD = { rgb(0x9C5820), rgb(0xE0A458), rgb(0xF8D898), rgb(0xFFF0C8), 0 }, AJVAR = { rgb(0x901808), rgb(0xD84018), rgb(0xF87840), rgb(0xFFD0A0), .9f }, PLUM = { rgb(0x201048), rgb(0x483090), rgb(0x8070D0), rgb(0xE0E0FF), 1 }, CLEAR = { rgb(0x8C7038), rgb(0xE8D088), rgb(0xFFF4C0), rgb(0xFFFFFF), 1 }, LEAF = { rgb(0x104018), rgb(0x309030), rgb(0x90D850), rgb(0xE0FFA0), 0 }, CARROT = { rgb(0xA84008), rgb(0xF07818), rgb(0xFFB048), rgb(0xFFE8A0), 0 };
-static void marlburek(Pic& p, int x, int y) {               // a soft roof of red, and the round burek as a coat of arms
-    const int w = 42, h = 46, t = y - h; for (int k = 0; k < 3; k++) { const int cx = x + 9 + k * 9, up = k == 1 ? 11 : 6; box(p, cx - 1, t - up - 1, 7, up + 2, 0x000000); box(p, cx, t - up, 5, up, 0xF8F8F8); box(p, cx + 4, t - up, 1, up, 0xB0B0C0); box(p, cx, t - up, 5, std::min(up, 6), 0xE89840); box(p, cx + 4, t - up, 1, std::min(up, 6), 0xA86020); }
-    box(p, x - 1, t - 1, w + 7, h + 2, 0x000000); for (int j = 0; j < h; j++) { for (int i = 0; i < w; i++) { const float u = fabsf(i - 20.5f); const bool red = j < 15 + u * .55f; const bool lit = i < 2, dim = i > w - 9 && ((i + j) & 1); dotAt(p, x + i, t + j, rgb(red ? (lit ? 0xFF6048 : dim ? 0xB01010 : 0xE01818) : (lit ? 0xFFFFFF : dim ? 0xD0D0DC : 0xF8F8F8))); } for (int i = 0; i < 5; i++) dotAt(p, x + w + i, t + j, rgb(j < 26 ? ((i + j) & 1 ? 0x780808 : 0x8C0C0C) : ((i + j) & 1 ? 0x9898AC : 0xA8A8BC))); }
-    box(p, x, t + 6, w, 1, 0x780808); const Oval pie(x + 20.5f, t + 24.f, 8, 6.5f); p.put(pie, BREAD, .8f); Path s; for (int k = 0; k < 15; k++) { const float a = k * .85f, r = 6.2f - k * .40f; s.push_back({ x + 20.5f + cosf(a) * r, t + 24.f + sinf(a) * r * .8f }); } p.hair(s, .5f, .5f, rgb(0x8C4818)); tiny(p, x + 3, t + 34, "MARLBUREK", 0x101010); tiny(p, x + 16, t + 40, "RED", 0xD01010);
 }
+#include "marlburek.h"
+namespace jugo {
 static void vegetic(Pic& p, int x, int y) {                 // goes into everything
     const int w = 38, h = 48, t = y - h; const Blob bag({ { x + 1.f, t + 3.f }, { x + w - 1.f, t + 3.f }, { x + w - 2.f, t + 16.f }, { x + w + 1.f, t + 34.f }, { x + w - 2.f, y - .5f }, { x + 19.f, y + .5f }, { x + 2.f, y - .5f }, { x - 1.f, t + 34.f }, { x + 2.f, t + 16.f } }, 13, false); static const Dye BLUE = { rgb(0x081058), rgb(0x1840C0), rgb(0x4888F8), rgb(0xC8E8FF), 0 }; p.put(bag, BLUE, .8f);
     for (int i = 0; i < w; i++) { dotAt(p, x + i, t + 1 + (i & 1), rgb(0x000000)); dotAt(p, x + i, t + 2 + (i & 1), rgb(0x88B8FF)); if (i > 1 && i < w - 2) dotAt(p, x + i, t + 6, rgb(i & 1 ? 0x081058 : 0x4888F8)); }
@@ -65,6 +63,7 @@ static void house(Pic& p, int x, int y, int w, int h, bool turned) {      // y: 
 }
 static const int SEE = 122;                                 // the horizon
 static float shore(float x) { return 172 - 12 * sat((x - 120) / 200) + 4 * sinf(x * .035f + .6f) + 1.6f * sinf(x * .11f); }
+static void stick(Pic& to, const Pic& from, int x0, int y0);
 static void beach(Pic& p) {
     static const u32 SKY[] = { 0x2858B8, 0x3C74D0, 0x5890E4, 0x78ACF0, 0x9CC8F8, 0xC4E0F8 }, SEA_[] = { 0x0C2C70, 0x10448C, 0x1060A4, 0x1488B8, 0x28B0C4, 0x60D0CC, 0xA8E8D8 }, SAND[] = { 0x5C3C28, 0x8C6038, 0xB88850, 0xD8AC6C, 0xF0CC8C, 0xFCE8B4 }, WETS[] = { 0x503828, 0x6C5038, 0x8C6C4C, 0xA88C68 };
     for (int y = 0; y < SEE; y++) for (int x = 0; x < DW; x++) dotAt(p, x, y, ramp(SKY, powf(y / (float)SEE, 1.1f) + (fog(x * .006f, y * .05f, 4, 2) - .5f) * .12f, x, y, .9f));
@@ -83,8 +82,8 @@ static void beach(Pic& p) {
     // the village
     static const int VIL[][4] = { { 2, 121, 9, 7 }, { 12, 119, 8, 6 }, { 20, 121, 10, 8 }, { 7, 112, 8, 6 }, { 30, 118, 9, 7 }, { 40, 121, 9, 6 }, { 17, 111, 7, 5 }, { 50, 120, 8, 6 }, { 59, 121, 9, 7 }, { 70, 121, 7, 5 }, { 28, 109, 8, 5 }, { 80, 121, 8, 6 } }; int order[] = { 10, 6, 3, 4, 1, 7, 0, 2, 5, 8, 9, 11 }; for (int k : order) house(p, VIL[k][0], VIL[k][1], VIL[k][2], VIL[k][3], k % 3 == 1);
     box(p, 43, 95, 6, 18, 0xF0E4C8); box(p, 48, 95, 2, 18, 0x9C8878); box(p, 45, 98, 2, 4, 0x304058); for (int j = 0; j < 7; j++) for (int i = -(6 - j) / 2; i <= (6 - j) / 2; i++) dotAt(p, 46 + i, 94 - j, rgb(i > 0 ? 0x803020 : 0xD85830)); box(p, 46, 85, 1, 3, 0x302828); for (int x = 0; x < 92; x++) { dotAt(p, x, 121, rgb(x % 7 < 5 ? 0xB0A090 : 0x584C54)); if (bNoise(x * .3f, 1, 5) > .3f) dotAt(p, x, 122 + (x * 7 % 4), rgb(0xD0B8A0)); }
-    // a boat that has never been out
-    p.put(Blob({ { 104, 137 }, { 117, 140 }, { 134, 140 }, { 146, 136 }, { 141, 146 }, { 128, 148 }, { 111, 147 } }, 5), WHITE, .8f); for (int x = 107; x < 144; x++) { const int y = 141 + (x > 134 ? -(x - 134) / 4 : x < 113 ? -(113 - x) / 4 : 0); dotAt(p, x, y, rgb(0x2050C0)); dotAt(p, x, y + 1, rgb(0x103080)); } box(p, 128, 131, 9, 8, 0x000000); box(p, 129, 132, 7, 7, 0xD84028); box(p, 134, 132, 2, 7, 0x801810); box(p, 130, 133, 3, 3, 0x88C8E8); for (int i = 0; i < 26; i++) { dotAt(p, 111 + i, 149 + (i * 5 % 3), rgb(i & 1 ? 0x0C2C70 : 0xA8E8D8)); }
+    Pic sea(DW, DH, 1); sea.dos = true; [](Pic& p) {        // a boat that has never been out
+    p.put(Blob({ { 104, 137 }, { 117, 140 }, { 134, 140 }, { 146, 136 }, { 141, 146 }, { 128, 148 }, { 111, 147 } }, 5), WHITE, .8f); for (int x = 107; x < 144; x++) { const int y = 141 + (x > 134 ? -(x - 134) / 4 : x < 113 ? -(113 - x) / 4 : 0); dotAt(p, x, y, rgb(0x2050C0)); dotAt(p, x, y + 1, rgb(0x103080)); } box(p, 128, 131, 9, 8, 0x000000); box(p, 129, 132, 7, 7, 0xD84028); box(p, 134, 132, 2, 7, 0x801810); box(p, 130, 133, 3, 3, 0x88C8E8); for (int i = 0; i < 26; i++) { dotAt(p, 111 + i, 149 + (i * 5 % 3), rgb(i & 1 ? 0x0C2C70 : 0xA8E8D8)); } }(sea); stick(p, sea, -94, 2);
 }
 static void pine(Pic& p) {                                  // on the right, it leans away from the wind
     static const Dye BARK = { rgb(0x20100C), rgb(0x6C4430), rgb(0xB08058), rgb(0xE0B890), 0 }; const Limb a({ { 330, 214 }, { 313, 160 }, { 311, 104 }, { 298, 52 }, { 284, 22 } }, { 14, 9, 7.5f, 6, 4 }); p.put(a, BARK, 1); p.put(Limb({ { 308, 78 }, { 318, 58 }, { 330, 44 } }, { 4, 3, 2.5f }), BARK, 1); p.put(Limb({ { 300, 58 }, { 282, 46 }, { 262, 38 } }, { 3.4f, 2.4f, 1.4f }), BARK, 1); Rng g(77);
@@ -107,6 +106,6 @@ static Pic dosJugo(const Pose& q, float s) { Pic c((int)(440 * s), (int)(565 * s
 static Pic dosHead(const Look& f, float s) { Pic c((int)(330 * s), (int)(300 * s), s, 45, 0); c.dos = true; head(c, f); return c; }
 static Pic titlePicture() {
     Pic p(DW, DH, 1); p.dos = true; beach(p); pine(p); logo(p, 6, 10); shadowOn(p, 236, 231, 74, 7); Pose q; q.elbow = { 380, 362 }; q.hand = { 364, 296 }; stick(p, dosJugo(q, .40f), 138, 15);
-    shadowOn(p, 80, 238, 80, 8); crate(p, -4, 206, 148, 40); shadowOn(p, 34, 211, 29, 3.5f); shadowOn(p, 76, 211, 17, 3); shadowOn(p, 100, 211, 14, 3); vegetic(p, 9, 209); cevapi(p, 1, 214); rakija(p, 53, 213); marlburek(p, 84, 213); return p;
+    shadowOn(p, 80, 238, 80, 8); crate(p, -4, 206, 148, 40); shadowOn(p, 34, 211, 29, 3.5f); shadowOn(p, 76, 211, 17, 3); shadowOn(p, 118, 211, 24, 3); vegetic(p, 9, 209); cevapi(p, 1, 214); rakija(p, 53, 213); marlburek(p, 84, 208); return p;
 }
 }
