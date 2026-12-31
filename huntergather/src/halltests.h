@@ -35,6 +35,19 @@ static void hallTests(Game& G) {
     G = *keep;
 }
 
+// ------------------------------------------------------------------ the tanks and the landscapes: "habitat" in obj\autotest is only this, "habitat 4" only wing 4
+static bool hbAsked(int w) { char what[16] = {}; int n = -1; if (FILE* o = fopen("obj\\autotest", "r")) { if (fscanf(o, "%15s %d", what, &n) != 2 || strcmp(what, "habitat")) n = -1; fclose(o); } return n < 0 || n == w; }
+static void habitatTests(Game& G) {
+    const float was = G.time; for (int w = 0; w < WINGS; w++) { if (HAB[w][0] == HB_ROW) continue; int out = 0, close_ = 0, lost = 0, n_ = 0; for (int i : HALL[w]) G.inCase[i] = 1;
+        for (int c = 0; c < CASES; c++) { if (!usedCase(w, c)) continue; const bool tank = isTank(HAB[w][c / GAL_CASES]); for (float t : { 0.0f, 3.7f, 11.3f, 40.1f, 333.0f }) { G.time = t; vec3 at_[PER_CASE]; int who[PER_CASE], n = 0; for (int s = 0; s < PER_CASE; s++) { const int it = AT[w][c * PER_CASE + s]; if (it < 0) continue; const vec3 q = G.exhibitMid(w, c * PER_CASE + s) - caseAt(c); if (!t) n_++; const float half = tmin(G.longOf(it), 0.5f) * 0; if (fabsf(q.x) > 2.62f || fabsf(q.z) > 0.70f || q.y < 0.45f || q.y > (tank ? TANK_SEA : 2.1f) + half) { out++; LOG("%s in %s at %.2f %.2f %.2f", ITEM[it].name, GAL[w][c / GAL_CASES].name, q.x, q.y, q.z); } at_[n] = q; who[n++] = it; } for (int a = 0; a < n; a++) for (int b = 0; b < a; b++) if (len(at_[a] - at_[b]) < 0.30f) { close_++; LOG("%s and %s in %s are %.2f apart", ITEM[who[a]].name, ITEM[who[b]].name, GAL[w][c / GAL_CASES].name, len(at_[a] - at_[b])); } } lost += G.exhibit[w][c].body < 0; }
+        check(!out && !close_ && !lost, "%s: %d pieces live in there, %d outside of it, %d in each other", WING[w].name, n_, out, close_); for (int i : HALL[w]) G.inCase[i] = 0; } G.time = was;
+}
+template<class S, class W, class T> static void habitatShots(Game& G, S snap, W view, T settle) {
+    G.testMuseum(); G.breaks = false; when(G, 1, 12); G.started = true; G.menu = Game::M_NONE; char b[60]; const int tilt = G.tilt; for (int w = 0; w < WINGS; w++) { if (HAB[w][0] == HB_ROW || !hbAsked(w)) continue; for (int i : HALL[w]) G.inCase[i] = 1; G.decorRoom = -1; G.go(3 + w); const float X = G.roomX(1 + w); auto here = [&](float x, float z, float ya) { G.pos = V(X + x, 0, z); G.yaw = ya; G.speed = 0; G.look = G.pos; G.fade = 0; G.fadeTo = 0; G.toasts.clear(); G.act = Game::A_NONE; G.menu = Game::M_NONE; G.guests.clear(); };
+        for (int g = 0; g < GALS; g++) { for (int c = g * GAL_CASES; c < (g + 1) * GAL_CASES; c++) { if (!usedCase(w, c) || (c % GAL_CASES == 1)) continue; const vec3 q = caseAt(c); here(q.x, q.z + 3, PI); settle(0.4f); G.menu = Game::M_CASE; G.caseN = c; G.caseW = w; G.tilt = 0; G.noHud = true; G.freeCam = true; G.camP = V(X + q.x, 2.45f, q.z + 4.1f); G.aimAt(V(X + q.x, 1.10f, q.z)); G.lens = 0.40f; G.focusNow = 4.3f; snprintf(b, sizeof b, "hab%02d_%d_%d", w, g, c % GAL_CASES); snap(b); G.menu = Game::M_NONE; G.freeCam = false; G.noHud = false; G.tilt = tilt; } if (g % 3 == 0) { here(galX(g) + (g & 1 ? -1.5f : 1.5f), galN(g) + 3.6f, PI); G.cy = 0; settle(2); G.guests.clear(); G.galT = 9; snprintf(b, sizeof b, "hab%02d_%d_play", w, g); snap(b); } } }
+    G.leaveTrial(); G.trial = false; (void)view;
+}
+
 // ------------------------------------------------------------------ pictures
 template<class S, class W, class T> static void hallShots(Game& G, S snap, W view, T settle) {
     G.testMuseum(); G.breaks = false; when(G, 1, 12); G.started = true; G.menu = Game::M_NONE; char b[60]; auto name = [&](const char* f, int k) { snprintf(b, sizeof b, f, k); return (const char*)b; }; auto here = [&](vec3 p, float ya) { G.pos = p; G.yaw = ya; G.speed = 0; G.look = p; G.fade = 0; G.fadeTo = 0; G.toasts.clear(); G.act = Game::A_NONE; G.menu = Game::M_NONE; };

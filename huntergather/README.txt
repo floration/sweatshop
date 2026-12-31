@@ -194,6 +194,11 @@ Every wing is decorated with what it shows: bare at first, then more at 25, 50 a
 75 percent of its pieces on display, and all of it at 100. Vines and flowers for the
 plants, a coral reef, a forest, dinosaur bones, a crystal mine, an ancient temple, a
 stately home, a studio full of paint, a laboratory, a cabinet that looks back.
+The living things are at home in there. Fish swim around in tanks: a pond, a river,
+the open sea, a reef, the deep. Butterflies fly over a meadow, bees around their hive,
+beetles sit on stumps, frogs on lily pads, birds on branches, lizards on warm stones.
+Plants grow in beds, rocks lie on an outcrop of stone, fossils in a dig. Artifacts,
+history, art, science and oddities stand in rows in their cases.
 Walk up to any case and all the new pieces from your bag go where they
 belong; doubles stay in the bag, for the stall. With nothing new to put away you
 look into the case instead: see what is missing, read about a piece, take it out
@@ -392,6 +397,9 @@ compiled again; otherwise the committed ones in src\spv are used.
               guidetests.h goes to all of them and back
               decor.inc hangs up and puts down the decorations of the wings
               in five stages, decortests.h walks between them
+              habitat.h makes the tanks, beds, digs and outcrops at the start
+              and says which room has which, habitat.inc fills them, seats
+              every piece and moves the ones that swim, fly or hop
   shaders\    GLSL. skins.glsl paints the colors and patterns onto the families,
               fx.glsl has the scrolling ripples and the sphere map reflections,
               grass.vert the grass, glint.vert the twinkles, water.frag the water,
@@ -433,7 +441,8 @@ with "village" only those of the cave, the city and the growing village, with
 "alien" only those of the saucer, Ollo and his tools. "slide" checks and draws
 only the slides, which takes a minute, "guide" only Atlas, "decor" only the
 decorations of the wings in all five stages ("decor 4" only those of wing 4,
-counted from 0 for the bugs). "info" draws two posters
+counted from 0 for the bugs), "habitat" only the tanks, beds and rocks the pieces
+live in ("habitat 1" only the sea). "info" draws two posters
 about the game, info_world.png and info_game.png, from its current numbers.
 "all" takes all.
 Pacing test: put any text into bot.req as well. A bot (src\bot.h) then plays

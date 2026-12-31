@@ -1,7 +1,7 @@
     // halls.inc - part of struct Game: the big halls behind every wing with their cases, the finds that come in families, the big skeleton.
     int inCase[MAXK] = {}; u32 parts = 0;      // which finds stand in their wing's cases (one of each kind), and which parts of the skeleton are there. Both get saved
     std::vector<int> pool[PLACES][WAYS]; int caseW = 0, caseN = 0, caseSel = 0; float caseIn = 0;      // the case one looks at up close: wing, number, chosen slot
-    void initHalls() { for (int w = 0; w < WINGS; w++) { static const char* N[WINGS] = { "bugs", "sea", "animals", "plants", "fossils", "rocks", "artifacts", "history", "art", "science", "oddities" }; const std::string n = std::string("_") + N[w]; mCase[w] = P->model(("c" + n).c_str()); mBetween[w] = P->model(("gp" + n).c_str()); mAlong[w] = P->model(("gs" + n).c_str()); mSeat[w] = P->model(("gb" + n).c_str()); mCorner[w] = P->model(("gc" + n).c_str()); } initDecor(); for (int i = ITEMS; i < KN; i++) for (int p = 0; p < PLACES; p++) for (int y = 0; y < WAYS; y++) if (kind(i).ways[p] >> y & 1) pool[p][y].push_back(i); }
+    void initHalls() { for (int w = 0; w < WINGS; w++) { static const char* N[WINGS] = { "bugs", "sea", "animals", "plants", "fossils", "rocks", "artifacts", "history", "art", "science", "oddities" }; const std::string n = std::string("_") + N[w]; mCase[w] = HAB[w][0] == HB_ROW ? P->model(("c" + n).c_str()) : -1; mBetween[w] = P->model(("gp" + n).c_str()); mAlong[w] = P->model(("gs" + n).c_str()); mSeat[w] = P->model(("gb" + n).c_str()); mCorner[w] = P->model(("gc" + n).c_str()); } initHabitats(); initDecor(); for (int i = ITEMS; i < KN; i++) for (int p = 0; p < PLACES; p++) for (int y = 0; y < WAYS; y++) if (kind(i).ways[p] >> y & 1) pool[p][y].push_back(i); }
     void clearHalls() { memset(inCase, 0, sizeof inCase); parts = 0; for (auto& l : layers) l = { -1, 0, false }; }
 
     // ------------------------------------------------------------------ finding them
@@ -60,12 +60,13 @@
         const int w = room - 1; const vec3 o = V(roomX(room), 0, 0);
         for (int k = 0; k < WALLS; k++) { const Mat M = mT(o + wallAt(k)); d.push_back({ k < 6 ? mBetween[w] : mAlong[w], k >= 6 && k & 1 ? M * mY(PI) : M, 0, 0, 0, 1 }); d.back().unseen = k < 6 && inFront(wallAt(k)); }
         for (int g = 0; g < GALS; g++) d.push_back({ mCorner[w], mT(o + V(g & 1 ? GAL_W : -GAL_W, 0, galN(g) + GAL_D)), 0, 0, 0, 1 });
-        for (int c = 0; c < CASES; c++) { if (inFront(caseAt(c))) continue; const float cut = south(caseAt(c)) ? 1.0f : 0.0f; if (usedCase(w, c)) d.push_back({ mCase[w], mT(o + caseAt(c)), 0, 0, 0, cut }); else if (c % GAL_CASES == 2) d.push_back({ mSeat[w], mT(o + caseAt(c)), 0, 0, 0, cut }); }
+        for (int c = 0; c < CASES; c++) { if (inFront(caseAt(c))) continue; const float cut = south(caseAt(c)) ? 1.0f : 0.0f; if (exhibit[w][c].body >= 0) drawHabitat(d, w, c); else if (usedCase(w, c)) d.push_back({ mCase[w], mT(o + caseAt(c)), 0, 0, 0, cut }); else if (c % GAL_CASES == 2) d.push_back({ mSeat[w], mT(o + caseAt(c)), 0, 0, 0, cut }); }
         for (int g = 0; g < GALS; g++) { const int it = GALLERY[w][g][0]; const vec3 q = V(galX(g), 2.33f, galN(g) + 0.55f); d.push_back({ rModel[it], mT(o + q) * standing(it, 1.12f, 1.12f), 0, 0, 0, 1, 0.2f }); d.back().unseen = inFront(q); }      // the big one on the shelf
         drawDecor(d);
     }
     int mCase[WINGS] = {}, mBetween[WINGS] = {}, mAlong[WINGS] = {}, mSeat[WINGS] = {}, mCorner[WINGS] = {};
 #include "decor.inc"
+#include "habitat.inc"
     int shownInGal(int w, int g) const { int n = 0; for (int i : GALLERY[w][g]) n += onShow(i); return n; }
     bool inHall() const { return inWing() && pos.z > HALL_N; }
     int nearCase(vec3 p, float reach_) const { int best = -1; float bd = reach_; for (int c = 0; c < CASES; c++) { if (!usedCase(room - 1, c)) continue; const vec3 q = caseAt(c); const float x = p.x - roomX(room) - q.x, z = p.z - q.z, d = hypotf(tmax(0.0f, fabsf(x) - CASE_L / 2), tmax(0.0f, fabsf(z) - CASE_D / 2)); if (d < bd) { bd = d; best = c; } } return best; }

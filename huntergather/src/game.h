@@ -8,6 +8,7 @@
 #include "sky.h"
 #include "slide.h"
 #include "crust.h"
+#include "habitat.h"
 static const char UNKNOWN_CRUST[] = "Nobody can tell what that is. Clean it at the workbench first";
 
 struct In { float mx = 0, my = 0, lx = 0, ly = 0, zoom = 0; bool act = false, use = false, sneak = false; int tool = -1, step = 0; bool bag = false, book = false, esc = false, bike = false, skills = false, again = false /* start a slide over */, dev = false /* F1, the panel of the swamp water */; int nx = 0, ny = 0; bool ok = false, back = false; float px = -1, py = -1; bool moved = false, click = false, pad = false, hold = false; /* the mouse button or A stays down */ };

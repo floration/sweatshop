@@ -79,6 +79,8 @@ RULES THAT DO NOT CHANGE
     Plants wing gets greener in five stages the more is on display there
 [x] Decorations for the other ten wings, each with its own theme, in the same
     five stages
+[x] Bugs, sea life, animals, plants, rocks and fossils live in tanks, meadows,
+    ponds, stone and digs, and move. The other five wings keep their rows
 
 7. DOWN THE HOLES
 [x] One hole next to the museum, three slides: wood, swamp cave, ice. Time,
