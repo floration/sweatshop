@@ -2,6 +2,8 @@
 #pragma once
     // ---- the clipboard and codes
     static bool setClip(const std::string& s) { const std::wstring w = widen(s); HGLOBAL h = GlobalAlloc(GMEM_MOVEABLE, (w.size() + 1) * 2); if (!h) return false; memcpy(GlobalLock(h), w.c_str(), (w.size() + 1) * 2); GlobalUnlock(h); bool ok = false; if (OpenClipboard(0)) { EmptyClipboard(); ok = SetClipboardData(CF_UNICODETEXT, h) != 0; CloseClipboard(); } if (!ok) GlobalFree(h); return ok; }
+    static std::string textOf(const Recipe& r, bool fence) { const std::string s = asPlain(r); return fence ? "```\r\n" + s + "```\r\n" : s; }
+    void copyText(bool fence) { if (!sel || kindMode(sel->r[R_KIND]) != 21) { say("Click a piece of ASCII first"); return; } const std::string s = textOf(sel->r, fence); int n = 0; for (char c : s) n += c != '\r' && ((u8)c & 0xC0) != 0x80; say(!setClip(s) ? "The clipboard was busy, try again" : fence && n > 2000 ? "Copied, but it has " + std::to_string(n) + " characters and Discord takes 2000" : "Copied " + std::to_string(n) + " characters. Paste them somewhere with a fixed width font"); }
     void copyCode() { if (!sel) { say("Click one first"); return; } say(setClip(codeOf(sel->r)) ? "Copied its code. Anybody who pastes it into ggeocities gets the same one" : "The clipboard was busy, try again"); }
     void openRecipe(const Recipe& r, const char* how) {   // on the wall it belongs to, first in line, selected
         setPage(0); setMode(kindMode(r[R_KIND])); auto it = std::make_shared<Item>(); it->r = r; it->keep = true; std::vector<ItemP> n = wall; n.insert(n.begin(), it); setWall(n); sel = it; memset(lock, 0, sizeof lock); queue(it, true); say(how);

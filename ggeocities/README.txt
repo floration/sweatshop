@@ -6,7 +6,7 @@ technology does not: it stops at 1998.
 
 Run ggeocities_prebuilt.exe. Windows, no install.
 
-Twenty-one modes, on the tabs at the top or with M: Web gifs; Signatures, a wall of
+Twenty-two modes, on the tabs at the top or with M: Web gifs; Signatures, a wall of
 early 2000s forum signatures, userbars and avatars; Screensavers, a wall of
 screensavers that run full screen or become real .scr files; Digicam, a wall of
 low-res photos of people and places that do not exist; Smileys, a wall of
@@ -18,7 +18,8 @@ worlds with random laws that nobody drew; Logos, the 72 x 14 pictures people
 paid money for to have on their phone; Homepages, whole ones; Players, music
 player skins that really play; Boxes, games and programs that were never sold;
 Flyers for raves; TV, idents and tape recorder menus; Ads that lie; Desktops,
-themes Windows can put on; and Your pictures, anything of yours as a 90s gif.
+themes Windows can put on; Your pictures, anything of yours as a 90s gif; and
+ASCII, art and lettering made of characters.
 Four more tabs are not walls: Shaders, a node editor for effects with 3D props to
 put into the picture; Demos, where demoscene productions are rolled, taken apart,
 played and saved; Music, where you edit tunes; and the Shelf, which remembers what
@@ -343,6 +344,22 @@ YOUR PICTURES
   cube: 19 ways. "Random" goes back to pictures the program makes up. What you opened
   is remembered in pictures\, small.
 
+ASCII
+  Art and lettering made of characters, 16 kinds: big words, words drawn from any
+  of the outline fonts, clip art, photos, mail signatures, talking animals, little
+  drawings, scenes, things that move, frames, dividers, patterns, word toys, whole
+  text files and one-liners.
+  ascii font    296 real FIGlet fonts, put together the way FIGlet does it, letters
+                sharing their edges. More .flf files go into the folder fonts next to
+                the program and show up at the end of the list with a *.
+  made of       which characters a picture may use: whatever fits best, $dbP and
+                corners, a classic ramp, slashes, blocks, your own words...
+  letter size   in the small and medium ones slashes touch, as on an Amiga
+  T, Copy as text       the characters themselves, for any fixed width font
+  Copy for Discord      the same between code fences. Discord takes 2000 characters
+  Save          a .gif and a .txt
+  Photos use what is open in Your pictures, or something the program makes up.
+
 MUSIC
   Eight bars and four voices: lead, chords, bass, drums.
   ROLL A TUNE or R     a new one of 64 kinds; "Only the" rolls one voice
@@ -466,7 +483,7 @@ BUILD
   src\emerge.h   the worlds and their laws; emerge2.h has their looks, colors,
                  dice and the search for laws worth watching
   src\logos.h    the operator logos; logofigs.h has their figures as rows of dots
-  src\xmode.h    what the fifteen newest modes have in common; xlist.h lists them,
+  src\xmode.h    what the sixteen newest modes have in common; xlist.h lists them,
                  xtable.h has the table each one fills in
   src\phone.h, keygen.h, ansi.h, teletext.h, cursors.h  one mode each, with its
                  words, choices, dice, drawing and files. A number at the end of
@@ -475,6 +492,8 @@ BUILD
   src\homepage.h, skins.h, boxes.h, flyers.h, tvident.h, ads.h, themes.h, userpic.h
                  the eight after the logos; pieces.h has what they share, and the
                  codes
+  src\ascii.h    FIGlet, the shape matcher and everything in the ASCII tab;
+                 asciiart.h has the little drawings, words, tiles and borders
   src\tuner.h    tunes you can edit and the .mod writer; musictab.h is the tab
   src\shelf.h    shelf, codes, breeding, dreaming, opening pictures
   src\demo.h    what a demo is made of, its dice, files and music; demofx.h draws
@@ -490,6 +509,16 @@ BUILD
   camsub0 to camsub5 cambig camwall camopts camfiles smileopts smileplay
   smilewall smilefiles icobj icomp icwall icfile xfiles emergentgenes
   logosfigures demos shaders allshaders, hidwindow by itself, gapcodes
-  gapbreed gapshelf gapdream gappics gapmusic, and phones, keygens, ansi,
+  gapbreed gapshelf gapdream gappics gapmusic, figlet, and phones, keygens, ansi,
   teletext, cursors, emergent, logos, homepages, players, boxes, flyers, idents,
-  ads, desktops or yours followed by kinds, opts, wall or files) and puts pictures and a log in test_results\.
+  ads, desktops, yours or asciiart followed by kinds, opts, wall or files) and puts
+  pictures and a log in test_results\.
+
+CREDITS
+  The FIGlet fonts in assets\figlet are the collection of figlet.js by patorjk
+  (github.com/patorjk/figlet.js, MIT, see LICENSE.txt there). FIGlet is by Glenn
+  Chappell, Ian Chai, John Cowan, Christiaan Keet and Claudio Matsuoka. Every font
+  file still has the comments of whoever made it. Many are from the 1990s and say
+  nothing about a license. Five that ask not to be passed on were left out:
+  Nipples, Tombstone, Santa Clara, 3x5 and Letters.
+  All the little drawings were typed for this program.

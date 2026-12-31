@@ -15,6 +15,11 @@ if exist assets\fonts\Newsprint.ttf del /q assets\fonts\Newsprint.ttf
 break > obj\fonts.rc
 for %%f in (%FONTS% Determination) do echo %%f RCDATA "obj/fonts/%%f.z">> obj\fonts.rc
 for %%f in (%FONTS% Determination) do if not exist "assets\fonts\%%f.ttf" echo MISSING FONT %%f
+rem The ASCII tab has the FIGlet fonts of github.com/patorjk/figlet.js, credits and all. Five of them say they may not be passed on, so those stay out.
+if not exist assets\figlet if exist ascii_src\figletjs\fonts (mkdir assets\figlet & copy /y ascii_src\figletjs\fonts\*.flf assets\figlet\ >nul & copy /y ascii_src\figletjs\LICENSE.txt assets\figlet\LICENSE.txt >nul)
+for %%f in (Nipples Tombstone "Santa Clara" 3x5 Letters) do if exist "assets\figlet\%%~f.flf" del /q "assets\figlet\%%~f.flf"
+if exist assets\figlet\LICENSE.txt if exist ascii_src rmdir /s /q ascii_src
+echo FIGLET RCDATA "obj/fonts/FIGLET.z">> obj\fonts.rc
 rem The Shaders tab grew out of ..\ggshaders. Its files are copied here once and have a life of their own since then.
 for %%d in (src\ggs src\ggs\spv shaders shaders\lib shaders\imported nodes vkheaders) do if not exist %%d mkdir %%d
 for %%f in (base glsl lib gen font_trace preset files export render ui app ggfx) do if not exist src\ggs\%%f.h if exist ..\ggshaders\src\%%f.h copy /y ..\ggshaders\src\%%f.h src\ggs\%%f.h >nul

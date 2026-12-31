@@ -30,7 +30,8 @@
         case 13: ok = put(b + L".html", hpHtml(r)); s = "a real .html"; break;
         case 14: if (r[R_X6]) { ok = writeFile(b + L".wav", tuneWav(makeTune(r[R_X6], r[R_SEED]))); s = "its tune as .wav"; } break;
         case 19: ok = thSave(r, b, themeName(r)); s = "a folder Windows can install"; break;
-        case 20: if (r[R_KIND] == KD_UP + 1) { ok = writeFile(b + L".ngg", upNgg(r)); s = ".ngg"; } break; } return ok ? s : "!";
+        case 20: if (r[R_KIND] == KD_UP + 1) { ok = writeFile(b + L".ngg", upNgg(r)); s = ".ngg"; } break;
+        case 21: ok = put(b + L".txt", asPlain(r)); s = "the characters as .txt"; break; } return ok ? s : "!";
     }
     static std::string cuFolder(const Recipe& r) { std::string o; for (char c : r.text) if (isalnum((u8)c) || c == ' ' || c == '-') o += c; o = trim(o.substr(0, 40)); return o.empty() ? "ggeocities" : o; }
     static std::string themeName(const Recipe& r) { return cuFolder(r); }
