@@ -2,10 +2,11 @@
 // A step is decided at once and then shown. Everything in it moves together, on the clock and not on frames.
 #pragma once
 #include "levels.h"
+#include "room.h"
 #include "ui.h"
 #include "audio.h"
 
-enum { ST_TITLE, ST_PLAY };
+enum { ST_TITLE, ST_PLAY, ST_ROOM };   // ST_ROOM: the test room, which has rules of its own (room.h, roomview.h)
 enum { C_SLIDE = 100, C_WHEEL_UP = 110, C_WHEEL_DOWN = 111, C_SWAP = 120 };   // C_SLIDE + direction
 struct Pose { float x, z, y; float lx, lz, lh, ang; float g; float dip, held; };   // the man; the ladder's blue end, height and direction; g: grip from the blue end
 
@@ -94,6 +95,7 @@ struct Game {
     // ---- one frame
     void update(float dt, float W, float H) {
         time += dt; fi.clear(); fi.W = W / (H / 720); fi.H = 720; const float S = H / 720; Input raw = in; in.mx /= S; in.my /= S; ui.begin(&fi.ui, &r->font, &in, fi.W, S); badT += dt; fade = tmax(0.0f, fade - dt * 3.2f); slideIn += dt;
+        auto done = [&]() { if (ui.clicked) play(S_CLICK, .4f); in.mx = raw.mx; in.my = raw.my; memset(in.hit, 0, sizeof in.hit); in.lh = false; in.wheel = 0; }; if (st == ST_ROOM) { roomFrame(dt, W, H); fi.tilt = 0; fi.fade = fade * fade; done(); return; }
         if (in.hit[VK_ESCAPE]) { if (st == ST_PLAY) { menu = !menu; play(S_CLICK, .4f); queue.clear(); save(); } }
         // two minutes without a step don't count as thinking any more
         const bool active = st == ST_PLAY && !menu; idle += dt; if (active && !won && !bestOf[lv] && idle < 120) spent[lv] += dt; if (active && !won) control(dt); else animT = tmin(dur, animT + dt);
@@ -104,8 +106,9 @@ struct Game {
         for (int w = 0; w < 2; w++) { const int at = w == me ? cur.p : cur.p2, his = w == me ? cur.held : cur.held2, other = w == me ? cur.held2 : cur.held; const float low = at != NOBODY && !his && other && cur.on(b, other - 1, at) >= 0 ? 1.f : 0.f; duckM[w] += (low - duckM[w]) * (1 - expf(-dt * 22)); if (w != me) holdM[w] += ((his ? 1.f : 0.f) - holdM[w]) * (1 - expf(-dt * 16)); }
         { const bool wk = working(); bool cut = false, weld = false; for (const Job& j : last.job) (j.weld ? weld : cut) = true; sawUp += ((wk && cut ? 1.f : 0.f) - sawUp) * (1 - expf(-dt * (wk ? 16 : 5))); sawTurn += dt * (.35f + 34 * sawUp); weldGlow += ((wk && weld ? 1.f : 0.f) - weldGlow) * (1 - expf(-dt * (wk ? 14 : 4))); }
         float& yaw = yawM[me]; float want = cur.held ? PI / 2 - now().ang : mv < 4 && moved ? atan2f((float)DX[mv], (float)DY[mv]) : yaw; moved = !hist.empty(); if (cur.held && mv >= 6 && mv < 8 && animT < dur) yaw = want; else yaw += wrapAngle(want - yaw) * (1 - expf(-dt * 20)); for (size_t i = 0; i < puff.size();) { Puff& p = puff[i]; p.t += dt; if (p.t > 0) { p.p = p.p + p.v * dt; if (p.wet) p.v.y -= 5 * dt; } if (p.t > .5f) { puff[i] = puff.back(); puff.pop_back(); } else i++; }
-        camera(dt, W, H); draw(); screens(); fi.tilt = st == ST_TITLE ? 0 : menu ? 1.f : 0; fi.fade = fade * fade; if (ui.clicked) play(S_CLICK, .4f); in.mx = raw.mx; in.my = raw.my; memset(in.hit, 0, sizeof in.hit); in.lh = false; in.wheel = 0;
+        camera(dt, W, H); draw(); screens(); fi.tilt = st == ST_TITLE ? 0 : menu ? 1.f : 0; fi.fade = fade * fade; done();
     }
 #include "draw.h"
+#include "roomview.h"
 #include "screens.h"
 };

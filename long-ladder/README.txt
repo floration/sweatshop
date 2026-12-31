@@ -51,6 +51,21 @@ KEYS
   The last row, Discoveries, has seven jobs that each show one thing which follows from the rules and which no job before needed.
   They aren't meant to be hard. DISCOVERIES.md explains them and gives their solutions away.
 
+THE TEST ROOM (on the title and in the list of jobs)
+  A try-out with rules of its own. The jobs don't know about it and nothing in it is saved.
+  Two men who can do exactly the same, one ladder of four tiles, and blocks that never move: 0.5 (green, one dot), 1.0 (yellow, two)
+  and 1.5 high (pink, three).
+    W / S            walk forward / back, the way he looks; hold to keep walking
+    A / D            turn a quarter circle on the spot, with the ladder if he holds it
+    Space            pick the ladder up from inside it / put it down
+    Up / Down        the ladder in his hands: hip (0.5), shoulder (1.0), above the head (1.5)
+    Tab              be the other man
+    Z, R, Esc        undo, start again, leave
+  The ladder passes over every block that isn't higher than itself. Put down, it comes to rest on the highest block under it.
+  At 0.5 above his feet he is stuck inside it until somebody lifts it. At 1.0 he ducks and walks out, at 1.5 he just walks out.
+  A step goes 0.5 up or down at most. A man can step onto a ladder that rests on a block, and is lifted and carried along with it.
+  A ladder in hand can't be let down onto the other man, and at hip height he is in its way.
+
 BUILDING
   build.bat needs the Visual Studio Build Tools (or g++) and nothing else. With the Vulkan SDK installed it recompiles the shaders,
   otherwise it uses the ones in src\spv. Every build runs long-ladder.exe --selftest, which solves all 121 jobs, proves that
@@ -75,6 +90,7 @@ FILES
   src\lab.h      the experiments: random rooms, explored completely, kept when a discovery can't be avoided there
   src\levels.h   the 121 jobs as text; add new ones at the end, since progress is kept by their place in the list.
                  CH below them says which jobs make up a chapter and in what order they are played
+  src\room.h     the rules of the test room, its map and the checks for it; src\roomview.h is how it looks and plays
   src\game.h draw.h screens.h ui.h audio.h render.h    the game
   src\models.h   every model, built in code at start-up with the shapes in src\mold.h
   assets\        the typefaces, Warroom and Tactician
