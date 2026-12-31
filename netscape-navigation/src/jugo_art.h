@@ -134,12 +134,15 @@ static void leftArm(Canvas& c) {                            // the hand that lie
 }
 static Limb rightArm(const Pose& p) { return Limb({ { 298, 296 }, { (298 + p.elbow.x) / 2 + 7, (296 + p.elbow.y) / 2 - 5 }, p.elbow, { (p.hand.x + p.elbow.x) / 2 + 8, (p.hand.y + p.elbow.y) / 2 + 2 }, { p.hand.x + 22 * cosf(p.bottle), p.hand.y + 14 * cosf(p.bottle) + 22 * sinf(p.bottle) } }, { 24, 23, 21, 18, 15 }); }
 
+static void cigarette(Canvas& c, bool back) {               // one for later. It stands between his head and his right ear, so what hides it has to be painted after it
+    auto P = [&](float x, float y) { return Pt{ back ? 420 - x : x, y }; }; c.put(Limb({ P(116, 164), P(86, 64) }, { 5.6f, 5.6f }), WHITE, 2); c.fill(Limb({ P(90.8f, 80), P(86, 64) }, { 5.6f, 5.6f }), CIG);
+}
 static void head(Canvas& c, const Look& f, bool ends = true) {
     // everything behind the face
     static const float LOCK[][3] = { { 306, 82, 13 }, { 318, 98, 15 }, { 303, 104, 15 }, { 325, 118, 13 }, { 309, 126, 14 }, { 297, 74, 10 }, { 320, 206, 11 }, { 311, 196, 11 } };
     if (ends) { const Oval chin(210, 266, 74, 26); c.put(chin, SKIN, 2.6f); c.air(210, 262, 84, 22, rgb(0x7C3424), .6f, chin); }
     for (int k = 0; k < 2; k++) {
-        auto X = [&](float x) { return k ? 420 - x : x; }; curls(c, LOCK, 8, k == 1); const Blob ear({ { X(294), 142 }, { X(318), 116 }, { X(346), 102 }, { X(361), 112 }, { X(355), 146 }, { X(334), 180 }, { X(312), 194 }, { X(294), 192 } }, 17); c.put(ear, SKIN, 3);
+        auto X = [&](float x) { return k ? 420 - x : x; }; curls(c, LOCK, 8, k == 1); if (k) cigarette(c, false); const Blob ear({ { X(294), 142 }, { X(318), 116 }, { X(346), 102 }, { X(361), 112 }, { X(355), 146 }, { X(334), 180 }, { X(312), 194 }, { X(294), 192 } }, 17); c.put(ear, SKIN, 3);
         const Blob hole({ { X(305), 152 }, { X(326), 130 }, { X(345), 119 }, { X(343), 140 }, { X(326), 166 }, { X(308), 176 } }, 10); c.fill(hole, { rgb(0x702818), rgb(0xA84C38), rgb(0xD07C5C), rgb(0xE09070), 0 }); for (int i = 0; i < 9; i++) c.hair({ { X(306.f + i), 158.f + i * 1.5f }, { X(314.f + i), 154.f + i * 2.4f }, { X(321.f + i % 4 * 3), 153.f + i * 4 } }, 1.1f, .3f);
     }
     const Blob skull(mirrored({ { 210, 46 }, { 254, 54 }, { 288, 88 }, { 298, 130 }, { 306, 176 }, { 311, 214 }, { 296, 250 }, { 256, 274 }, { 210, 280 } }), 74); c.put(skull, SKIN, 3);
@@ -170,7 +173,6 @@ static void head(Canvas& c, const Look& f, bool ends = true) {
     const Oval wl(183, 201, 15, 13), wr(237, 201, 15, 13), tip(210, 192, 34, 29); c.group({ &wl, &wr, &tip }, NOSE, 2.8f); for (int k = 0; k < 2; k++) { auto X = [&](float x) { return k ? 420 - x : x; }; c.fill(Oval(X(193), 214, 7, 4, k ? .3f : -.3f), { rgb(0x300C0C), rgb(0x401010), rgb(0x501818), rgb(0x501818), 0 }); c.hair({ { X(176), 191 }, { X(171), 200 }, { X(175), 210 } }, 1.2f, .4f, rgb(0x9C3428)); for (int i = 0; i < 3; i++) c.hair({ { X(191.f + i * 3), 215 }, { X(190.f + i * 3), 220 }, { X(188.f + i * 3), 223 } }, .8f, .3f); }
     for (int i = 0; i < 4; i++) { static const float V[][6] = { { 226, 183, 231, 188, 230, 194 }, { 231, 188, 236, 187, 238, 183 }, { 192, 199, 197, 203, 203, 202 }, { 222, 204, 227, 203, 231, 206 } }; c.hair({ { V[i][0], V[i][1] }, { V[i][2], V[i][3] }, { V[i][4], V[i][5] } }, .7f, .3f, rgb(0xB83440)); }
     c.fill(Oval(280, 178, 4, 3.6f), { rgb(0x401810), rgb(0x6C3020), rgb(0x8C4830), rgb(0xFFFFFF), .3f }); c.hair({ { 281, 177 }, { 285, 172 }, { 289, 173 } }, .8f, .3f);      // his mother has the same one
-    const Limb cig({ { 82, 134 }, { 110, 122 }, { 136, 112 } }, { 4.4f, 4.4f }), filter({ { 116, 119.5f }, { 126, 116 }, { 136, 112 } }, { 4.5f, 4.5f }); c.put(cig, WHITE, 1.8f); c.fill(filter, CIG);      // for later
 }
 static void drawJugo(Canvas& c, const Pose& p) {
     foot(c, false); foot(c, true); legs(c); trunk(c); leftArm(c); const Limb arm = rightArm(p);
