@@ -6,7 +6,7 @@ technology does not: it stops at 1998.
 
 Run ggeocities_prebuilt.exe. Windows, no install.
 
-Twenty-two modes, on the tabs at the top or with M: Web gifs; Signatures, a wall of
+Twenty-four modes, on the tabs at the top or with M: Web gifs; Signatures, a wall of
 early 2000s forum signatures, userbars and avatars; Screensavers, a wall of
 screensavers that run full screen or become real .scr files; Digicam, a wall of
 low-res photos of people and places that do not exist; Smileys, a wall of
@@ -18,8 +18,9 @@ worlds with random laws that nobody drew; Logos, the 72 x 14 pictures people
 paid money for to have on their phone; Homepages, whole ones; Players, music
 player skins that really play; Boxes, games and programs that were never sold;
 Flyers for raves; TV, idents and tape recorder menus; Ads that lie; Desktops,
-themes Windows can put on; Your pictures, anything of yours as a 90s gif; and
-ASCII, art and lettering made of characters.
+themes Windows can put on; Your pictures, anything of yours as a 90s gif;
+ASCII, art and lettering made of characters; Backgrounds, seamless tiles like the
+ones that came with Windows 98; and Wallpapers, in any resolution.
 Four more tabs are not walls: Shaders, a node editor for effects with 3D props to
 put into the picture; Demos, where demoscene productions are rolled, taken apart,
 played and saved; Music, where you edit tunes; and the Shelf, which remembers what
@@ -360,6 +361,36 @@ ASCII
   Save          a .gif and a .txt
   Photos use what is open in Your pictures, or something the program makes up.
 
+BACKGROUNDS
+  Seamless tiles, 24 kinds in 187 patterns: greek keys, cubes, studs, rings, chrome
+  balls, weaves, tartans, bricks, stone, cloth, metal, circuits, night skies, 8 x 8
+  dot patterns, mazes, kaleidoscopes, side borders, two mixed...
+  The wall shows swatches of several tiles, the file is one tile.
+  knobs         18 tile sizes from 8 x 8 to 256 x 256, 58 sets of colors or any
+                palette, repeats, line weight, arrangement (half drop, mirrored...),
+                16 finishes (embossed, carved, chrome, foil, one bit...), relief,
+                where the light comes from, contrast (faint, for text), texture,
+                edges, 2 to 256 colors, palette, dither, movement
+  Save               the tile as .gif and .bmp, the way old Windows wants it
+  Behind the wall    fills the page behind every wall with it
+  Put on desktop     tiles your Windows desktop with it
+
+WALLPAPERS
+  True color pictures at any size, 24 kinds in 131 scenes: hills, clouds, silk,
+  space, chrome shapes, mountains, sea, underwater, deserts, cities, low poly, lines,
+  fractals, lights, aurora, circuits, tiled patterns, one big picture, big words,
+  plasma, rain on glass, tunnels, materials, retro shapes.
+  Size          32 resolutions from 320 x 240 to 8K, wide screens, two and three
+                screens, phones. Or type your own, 64 to 8192 each way. "Mine" takes
+                the size of this screen. It goes for the whole wall and later rolls.
+  Save as       png, jpg or bmp
+  F, See it big      as large as fits into the window
+  Save, Save all     draw the full size in the background; Stop ends it
+  Put on desktop     draws it, saves it and makes it your Windows wallpaper
+  knobs         32 moods or any palette, land, distance, mirrored or tilted,
+                brightness (darker, for icons), corners, film, 16 bit to two colors,
+                chunky pixels from 480 down to 60 lines
+
 MUSIC
   Eight bars and four voices: lead, chords, bass, drums.
   ROLL A TUNE or R     a new one of 64 kinds; "Only the" rolls one voice
@@ -483,7 +514,7 @@ BUILD
   src\emerge.h   the worlds and their laws; emerge2.h has their looks, colors,
                  dice and the search for laws worth watching
   src\logos.h    the operator logos; logofigs.h has their figures as rows of dots
-  src\xmode.h    what the sixteen newest modes have in common; xlist.h lists them,
+  src\xmode.h    what the eighteen newest modes have in common; xlist.h lists them,
                  xtable.h has the table each one fills in
   src\phone.h, keygen.h, ansi.h, teletext.h, cursors.h  one mode each, with its
                  words, choices, dice, drawing and files. A number at the end of
@@ -494,6 +525,9 @@ BUILD
                  codes
   src\ascii.h    FIGlet, the shape matcher and everything in the ASCII tab;
                  asciiart.h has the little drawings, words, tiles and borders
+  src\bgtile.h   the tiling backgrounds: patterns, colors, finishes
+  src\wallpaper.h  the wallpaper scenes and the full size files; wallapp.h is what
+                 the program does with them
   src\tuner.h    tunes you can edit and the .mod writer; musictab.h is the tab
   src\shelf.h    shelf, codes, breeding, dreaming, opening pictures
   src\demo.h    what a demo is made of, its dice, files and music; demofx.h draws
@@ -511,8 +545,9 @@ BUILD
   logosfigures demos shaders allshaders, hidwindow by itself, gapcodes
   gapbreed gapshelf gapdream gappics gapmusic, figlet, and phones, keygens, ansi,
   teletext, cursors, emergent, logos, homepages, players, boxes, flyers, idents,
-  ads, desktops, yours or asciiart followed by kinds, opts, wall or files) and puts
-  pictures and a log in test_results\.
+  ads, desktops, yours, asciiart, tiles or wallpapers followed by kinds, opts, wall
+  or files, and asciiphotos, tilesseam, wallpapersbig, wallapp)
+  and puts pictures and a log in test_results\. Run ui by itself.
 
 CREDITS
   The FIGlet fonts in assets\figlet are the collection of figlet.js by patorjk

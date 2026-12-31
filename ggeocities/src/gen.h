@@ -402,6 +402,7 @@ static Frames renderFrames(const Recipe& r, int& W, int& H, int nf) {
 }
 static Gif makeGif(const Recipe& r, int weight = 0, int cores = 1) {   // cores: only for large photos
     if (camKind(r[R_KIND])) { Size z = recipeSize(r); Photo p = takePhoto(r, z.w, z.h, z.w * z.h > 50000 ? cores : 1, weight); Gif g; g.w = z.w; g.h = z.h; g.fr.resize(1); g.pic.swap(p.px); g.file.swap(p.file); g.note = p.date; return g; }
+    if (kindMode(r[R_KIND]) == 22) return btGif(r); if (kindMode(r[R_KIND]) == 23) return wpGif(r);
     int w, h, nf = FRAMES[r[R_FRAMES]], col = COLORS[r[R_COLORS]], di = r[R_DITHER], del = DELAYS[r[R_DELAY]]; if (icKind(r[R_KIND]) || xKind(r[R_KIND])) { col = 256; di = 0; } if (xKind(r[R_KIND])) weight = 0; Frames f = renderFrames(r, w, h, nf); Gif g = encodeGif(f, w, h, del, col, r[R_PALM], di);
     for (int i = 0; weight && i < 9 && (int)g.file.size() > weight; i++) {   // the diet: lose the dither, then colors, then every other frame
         if (di) di = 0; else if (col > 32) col = 32; else if (f.size() > (svKind(r[R_KIND]) ? 12 : 6)) { Frames q; for (size_t k = 0; k < f.size(); k += 2) q.push_back(f[k]); f = q; del = std::min(50, del * 2); } else if (col > 8) col /= 2; else if (f.size() > 2) { Frames q; for (size_t k = 0; k < f.size(); k += 2) q.push_back(f[k]); f = q; del = std::min(50, del * 2); } else if (col > 2) col /= 2; else break; g = encodeGif(f, w, h, del, col, r[R_PALM], di);

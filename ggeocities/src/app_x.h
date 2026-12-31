@@ -6,7 +6,7 @@
     static std::string groupName(const XMode& m, int i) { if (m.gf == R_OBJ) return IC_NAMES[i]; for (auto& q : m.f) if (q.f == m.gf) return q.v[i]; return ""; }
     std::vector<u8>& xticks() { auto& v = xgrp[mode - 6]; if (v.empty()) v.assign(groupN(xx()), 1); return v; }
     void xLeft(int x, int y, int iw, int bottom, const std::function<void(std::vector<u8>&, int, int, int)>& all) {
-        if (mode == 20) { y = picHead(x, y, iw); if (mode != 20) return; }
+        if (mode == 20) { y = picHead(x, y, iw); if (mode != 20) return; } if (mode == 23) y = wpHead(x, y, iw);
         const XMode& m = xx(); const int k0 = this->k0(), k1 = this->k1(), gn = groupN(m); auto& gv = xticks(); rowH = clampv((bottom - y - leftScroll - 195) / ((k1 - k0 + 1) / 2 + (gn + 1) / 2), 11, 16); int yy = y; head(x, y, iw, "Kinds"); all(opt.kinds, yy, k0, k1); toggles(x, y, iw, opt.kinds, [](int i) { return std::string(KD_NAMES[i]); }, "kind", k0, k1);
         yy = y; head(x, y, iw, m.group); all(gv, yy, 0, gn); toggles(x, y, iw, gv, [&](int i) { return groupName(m, i); }, "one", 0, gn); head(x, y, iw, "Your words"); field(1, x, y, iw, words, m.hint); y += 23; head(x, y, iw, "The dice");
         for (int i = 0; i < 5; i++) { static std::vector<std::string> L[NMODE - 6][5]; static std::string N[NMODE - 6][5]; auto& l = L[mode - 6][i]; if (l.empty()) { l.push_back("mixed"); for (auto& q : m.f) if (q.f == m.sel[i]) { for (auto& s : q.v) l.push_back(s); std::string n = *q.name ? q.name : R_NAMES[q.f]; n[0] = (char)toupper((u8)n[0]); N[mode - 6][i] = n; } } select(i, x, y, 78, iw, N[mode - 6][i].c_str(), xsel[mode - 6][i], l); y += 17; }
@@ -31,7 +31,8 @@
         case 14: if (r[R_X6]) { ok = writeFile(b + L".wav", tuneWav(makeTune(r[R_X6], r[R_SEED]))); s = "its tune as .wav"; } break;
         case 19: ok = thSave(r, b, themeName(r)); s = "a folder Windows can install"; break;
         case 20: if (r[R_KIND] == KD_UP + 1) { ok = writeFile(b + L".ngg", upNgg(r)); s = ".ngg"; } break;
-        case 21: ok = put(b + L".txt", asPlain(r)); s = "the characters as .txt"; break; } return ok ? s : "!";
+        case 21: ok = put(b + L".txt", asPlain(r)); s = "the characters as .txt"; break;
+        case 22: ok = writeFile(b + L".bmp", btBmp(r)); s = ".bmp"; break; } return ok ? s : "!";
     }
     static std::string cuFolder(const Recipe& r) { std::string o; for (char c : r.text) if (isalnum((u8)c) || c == ' ' || c == '-') o += c; o = trim(o.substr(0, 40)); return o.empty() ? "ggeocities" : o; }
     static std::string themeName(const Recipe& r) { return cuFolder(r); }
