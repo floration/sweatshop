@@ -12,7 +12,7 @@ layout(set = 0, binding = 0) uniform Frame {
 } g;
 #ifdef FRAG
 layout(set = 0, binding = 2) uniform sampler2DShadow shadowMap;
-#endif
+layout(set = 0, binding = 3) uniform sampler3D grain; // 128 random numbers a side; one look into it is one noise()
 
 float hash(vec3 p) {
     p = fract(p * vec3(.1031, .1030, .0973));
@@ -22,12 +22,10 @@ float hash(vec3 p) {
 float noise(vec3 p) {
     vec3 i = floor(p), f = p - i;
     f = f * f * (3. - 2. * f);
-    return mix(mix(mix(hash(i), hash(i + vec3(1, 0, 0)), f.x), mix(hash(i + vec3(0, 1, 0)), hash(i + vec3(1, 1, 0)), f.x), f.y),
-               mix(mix(hash(i + vec3(0, 0, 1)), hash(i + vec3(1, 0, 1)), f.x), mix(hash(i + vec3(0, 1, 1)), hash(i + vec3(1, 1, 1)), f.x), f.y), f.z);
+    return textureLod(grain, (i + f + .5) / 128., 0.).r;
 }
 float fbm(vec3 p) { return noise(p) * .5 + noise(p * 2.03 + 7.1) * .27 + noise(p * 4.1 + 3.7) * .15 + noise(p * 8.3) * .08; }
 
-#ifdef FRAG
 bool studio() { return g.fwd.w > 2.5; }
 // the sky without its clouds; haze and reflections use it too
 vec3 skyBase(vec3 d) {
@@ -42,22 +40,24 @@ float shadowIn(int k, vec3 p, vec3 n, float push) {
     vec2 uv = q.xy * .5 + .5;
     float s = 0.;
     const float t = 1. / 2048.;
-    for (int y = -1; y <= 1; y++)
-        for (int x = -1; x <= 1; x++) {
-            vec2 o = clamp(uv + vec2(x, y) * t * 1.1, t * 2., 1. - t * 2.);
-            s += texture(shadowMap, vec3((o.x + float(k)) * .5, o.y, q.z - (k == 0 ? .0002 : .0007)));
-        }
-    return s / 9.;
+    for (int j = 0; j < 4; j++) { // each look already blends four texels
+        vec2 o = clamp(uv + (vec2(j & 1, j >> 1) - .5) * t * 1.9, t * 2., 1. - t * 2.);
+        s += texture(shadowMap, vec3((o.x + float(k)) * .5, o.y, q.z - (k == 0 ? .0002 : .0007)));
+    }
+    return s * .25;
 }
 float shadowAt(vec3 p, vec3 n) {
-    vec4 a = g.sh[0] * vec4(p, 1.), b = g.sh[1] * vec4(p, 1.);
-    float ea = max(abs(a.x), abs(a.y)), eb = max(abs(b.x), abs(b.y));
+    vec4 a = g.sh[0] * vec4(p, 1.);
+    float ea = max(abs(a.x), abs(a.y));
+    if (ea < .80) return shadowIn(0, p, n, .05);
+    vec4 b = g.sh[1] * vec4(p, 1.);
+    float eb = max(abs(b.x), abs(b.y));
     float far_ = eb < .985 && b.z < 1. ? mix(shadowIn(1, p, n, .35), 1., smoothstep(.86, .985, eb)) : 1.;
     if (ea > .97) return far_;
     return mix(shadowIn(0, p, n, .05), far_, smoothstep(.80, .97, ea));
 }
 vec3 lightAt(vec3 p, vec3 n, float occ, out float sunK) {
-    sunK = shadowAt(p, n);
+    sunK = dot(n, g.sun.xyz) > 0. ? shadowAt(p, n) : 0.;
     float hemi = .5 + .5 * n.y;
     vec3 c = g.sunCol.rgb * (max(dot(n, g.sun.xyz), 0.) * sunK * 1.55);
     c += mix(vec3(.30, .25, .20), vec3(.36, .47, .54), hemi) * occ * (studio() ? 1.3 : .92);

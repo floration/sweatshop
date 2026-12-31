@@ -32,8 +32,9 @@ void main() {
         float R = .9 + z * .012, sr = R / (z * pc.proj.y * 2.), occ = 0.;
         ivec2 q = ivec2(gl_FragCoord.xy) & 3;
         float rot = float((q.x * 4 + q.y * 7) & 15) / 16. * 6.2832;
-        for (int i = 0; i < 12; i++) {
-            float f = (float(i) + .5) / 12., an = rot + float(i) * 2.399;
+        float step_ = float((q.x * 5 + q.y * 3) & 3) * .25; // six looks a pixel; the next pass puts sixteen pixels together
+        for (int i = 0; i < 6; i++) {
+            float f = (float(i) + .125 + step_) / 6., an = rot + float(i) * 2.399;
             vec2 of = vec2(cos(an) * pc.proj.y / pc.proj.x, sin(an)) * f * sr, w = U + of;
             if (any(lessThan(w, vec2(0))) || any(greaterThan(w, vec2(1)))) continue;
             float zz = zAt(pc.rect.xy + w * pc.rect.zw);
@@ -41,7 +42,7 @@ void main() {
             float l = length(e);
             occ += max(dot(n, e / max(l, 1e-3)) - .12, 0.) * smoothstep(R * 1.6, R * .3, l);
         }
-        ao = clamp(1. - occ / 12. * 2.1, .25, 1.);
+        ao = clamp(1. - occ / 6. * 2.1, .25, 1.);
         ao = mix(ao, 1., smoothstep(120., 220., z));
     }
     vec3 glow = textureLod(col, uv, 2.).rgb * .4 + textureLod(col, uv, 3.).rgb * .35 + textureLod(col, uv, 4.).rgb * .25;

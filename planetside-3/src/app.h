@@ -28,6 +28,8 @@ struct App {
     std::vector<u32> base, map; // the bare map, and the one with the crews' colors
     int owners[SITES], page = PG_TITLE, from = PG_TITLE, job = J_KITE, prim[JOBS] = {}, pick = -1, ride = -1, lives = 0;
     bool quit = false, save = false, cfgDirty = false, paused = false, mapOpen = false, watch = true, newMap = true, mapSent = false, playing = false, tapFire = false, tapJump = false, hush = false;
+    double cost[3] = {}; // milliseconds spent on the war, on posing it and on the interface: for the speed test
+    int ticks = 0;
     float time = 0, acc = 0, yaw = 0, pitch = 0, fovNow = 90, camD = 0, warm = 0, lowT = 0;
     Ctl my;
 
@@ -781,6 +783,13 @@ struct App {
         if (u.button(x, y, 420, 66, "LEAVE THE WAR")) bank(), save = true, title();
     }
 
+    std::vector<Man> men;
+    u64 menKey = 0;
+    void crowd(float a, int hide) {
+        const u64 key = (u64)g.tick << 24 ^ (u64)g.wars << 14 ^ (u64)(hide + 1) ^ (u64)1 << 63;
+        if (key != menKey) menKey = key, Stage::men(g, hide, men);
+        f.men = &men, f.menKey = key, f.mixed = a;
+    }
     void draw() {
         R->draw(f);
         if (f.map) mapSent = true;
@@ -809,10 +818,11 @@ struct App {
             z.yaw = yaw, z.pitch = pitch, my = z;
             tapFire = tapJump = false, hush = true;
         }
+        const double c0 = clockMs();
         if (!still) {
             acc = tmin(acc + dt, .10f);
             while (acc >= DT) {
-                g.step(my), acc -= DT;
+                g.step(my), acc -= DT, ticks++;
                 my.reload = my.power = my.nade = tapFire = tapJump = false, my.slot = -1;
             }
         }
@@ -820,6 +830,7 @@ struct App {
             bank();
             if (g.winner >= 0 && g.over > 15.9f) save = true;
         }
+        const double c1 = clockMs();
         const float a = still ? 1 : clampf(acc / DT, 0, 1);
         camera(a, dt);
         f.time = time;
@@ -827,9 +838,11 @@ struct App {
         Stage st;
         st.v = &f.view, st.time = time;
         const bool first = playing && alive() && g.f[g.me].ride < 0;
+        crowd(a, first ? g.me : -1);
         st.war(g, a, first ? g.me : -1);
         if (first) held.draw(st, g, g.f[g.me], dt, wrapAngle(yaw - y0), pitch - p0);
         f.view.hurt = playing && alive() ? tmin(1.0f, g.hurt + (g.f[g.me].hp < 35 && g.f[g.me].ride < 0 ? .35f : 0)) : 0;
+        const double c2 = clockMs();
         tintMap();
         if (page == PG_TITLE) titleScreen();
         else if (page == PG_SETTINGS) settings(k);
@@ -846,5 +859,6 @@ struct App {
         }
         if (page == PG_PLAY && deploying() && k.hit[VK_RETURN] && !paused) deploy();
         if (u.heard) g.tell(S_CLICK, .5f);
+        cost[0] += c1 - c0, cost[1] += c2 - c1, cost[2] += clockMs() - c2;
     }
 };

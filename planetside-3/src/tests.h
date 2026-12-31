@@ -8,13 +8,13 @@ struct Lab {
     models::Builder b;
     Renderer R;
     App a;
-    void open(int W, int H, bool gpu = true) {
+    void open(int W, int H, bool gpu = true, bool check = true) {
         w.make(8);
         if (!gpu) return;
         models::all(b, w);
         LOG("models: %d triangles", (int)b.v.size() / 3);
         R.W = W, R.H = H;
-        R.init(0, 0, true, false);
+        R.init(0, 0, check, false);
         a.init(&R, &w, &b);
     }
     void snap(const char* n) {
@@ -121,7 +121,7 @@ static int testModels() {
         v.f = aimDir(yaw, pitch), v.cam = at - v.f * dist, v.r = norm(cross(v.f, V(0, 1, 0))), v.u = cross(v.r, v.f);
         v.x = v.y = 0, v.w = L.R.W, v.h = L.R.H, v.tx = .45f, v.ty = v.tx * v.h / v.w, v.zn = .02f, v.zf = 400;
         Stage st;
-        st.v = &v, st.time = 1, st.list = v.near_;
+        st.v = &v, st.time = 1, st.list = v.lod[0];
         put(st);
         L.snap(n);
     };
@@ -246,6 +246,7 @@ static int testShots(int part) {
                 a.g.ear = c.cam;
                 Stage st;
                 st.v = &c, st.time = a.time;
+                a.crowd(1, -1);
                 st.war(a.g, 1, -1);
                 char n[32];
                 snprintf(n, sizeof n, "site%d_%d", i, v);
@@ -271,26 +272,115 @@ static int testShots(int part) {
             sim += nowMs() - s;
             L.R.draw(a.f);
         }
-        size_t full = 0, some = 0, tris = 0;
-        const View& v = a.f.view;
-        for (int m = 0; m < M_COUNT; m++) {
-            if (m <= M_SOLDIER2) full += v.near_[m].size(), some += v.mid_[m].size();
-            tris += v.near_[m].size() * L.R.range[m].count / 3 * 3 + (v.mid_[m].size() * 3 + v.wide_[m].size() * 2 + v.far_[m].size()) * L.R.lo[m].count / 3;
-        }
-        size_t tiny = 0;
-        for (int m = M_CROWD0; m < M_COUNT; m++) tiny += v.wide_[m].size() + v.far_[m].size();
-        LOG("speed: %.2f ms a frame, %.2f of it on the processor before drawing. Fighters in the picture: %d close, %d nearer, %d far. %.1f million triangles, %d sparks, %d letters", (nowMs() - t) / 120, sim / 120, (int)full, (int)some, (int)tiny, tris / 1e6, (int)v.fx.size() / 6, (int)a.f.ui.size() / 6);
+        LOG("speed: %.2f ms a frame, %.2f of it on the processor before drawing", (nowMs() - t) / 120, sim / 120);
         L.snap(j ? "speed1" : "speed0");
         }
     }
     LOG("shots %d done, %d validation errors", part, g_validationErrors);
     return g_validationErrors ? 4 : 0;
 }
+// "perf": pictures as fast as they come, without the checking layer, while the war runs in real time: what a player without vsync gets.
+// The same three places each time: over the front, on foot in the crowd, and looking across the basin
+static int testPerf(int W, int H) {
+    static Lab L;
+    L.open(W, H, true, false);
+    App& a = L.a;
+    Renderer& R = L.R;
+    Keys k;
+    a.title();
+    a.play(2);
+    for (int i = 0; i < 60 * 60; i++) a.g.step(Ctl());
+    R.openTiming();
+    static const char* const WHERE[3] = { "over the front", "in the crowd", "across the basin" };
+    for (int j = 0; j < 3; j++) {
+        Fighter& q = a.g.f[a.g.me];
+        if (j == 1) {
+            a.pick = -1, a.g.respawn = 0, k.next(), a.frame(DT, k, W, H), a.deploy();
+            int b = a.w->site[a.g.aim_[q.crew][0]].beacon0;
+            for (int n = 0; n < 400 && flat(q.p - a.w->beacon[b]) > 60; n++) q.p = a.w->toward(q.p, b, 1);
+            q.p.y = a.w->heightAt(q.p.x, q.p.z), q.old = q.p, a.yaw = aimYaw(a.w->beacon[b] - q.p), a.pitch = 0;
+        } else if (j == 2) {
+            int b = a.w->site[a.g.aim_[q.crew][0]].beacon0;
+            vec3 to = a.w->beacon[b], away = norm(V(q.p.x - to.x, 0, q.p.z - to.z));
+            q.p = to + away * 170.0f, q.p.y = a.w->heightAt(q.p.x, q.p.z), q.old = q.p, a.yaw = aimYaw(to - q.p), a.pitch = .02f;
+        }
+        const vec3 stay = q.p;
+        for (int warm = 0; warm < 2; warm++) {
+            for (double& c : a.cost) c = 0;
+            for (double& c : R.spent) c = 0;
+            for (double& c : R.hand) c = 0;
+            for (auto& c : R.part) c.clear();
+            R.each.clear(), R.whole = 0, R.counted = 0, a.ticks = 0;
+            std::vector<double> all;
+            double draw = 0, t0 = clockMs(), last = t0;
+            float dt = .004f;
+            while (last - t0 < (warm ? 5000 : 1000)) {
+                if (j) q.hp = 100, q.shield = 60, q.p = stay, q.v = V(0, 0, 0);
+                k.next(), a.frame(clampf(dt, .0001f, .1f), k, W, H), a.g.cue.clear();
+                double d = clockMs();
+                a.draw();
+                double e = clockMs();
+                draw += e - d, all.push_back(e - last), dt = (float)((e - last) / 1000), last = e;
+            }
+            if (!warm) continue;
+            const double n = (double)all.size(), g_ = tmax(1, R.counted);
+            double sum = 0;
+            for (double x : all) sum += x;
+            std::sort(all.begin(), all.end());
+            LOG("%-16s %4.0f fps, slowest hundredth %.2f ms, %.2f ms a frame", WHERE[j], 1000 * n / sum, all[(size_t)(n * .99)], sum / n);
+            std::sort(R.each.begin(), R.each.end());
+            auto at = [](const std::vector<double>& v, double k) { return v.empty() ? 0 : v[(size_t)((v.size() - 1) * k)]; };
+            LOG("    a frame: fastest tenth %.2f ms, middle %.2f; the card on one frame: fastest tenth %.2f, middle %.2f, nine of ten under %.2f (other programs on the card get in between)", at(all, .1), at(all, .5), at(R.each, .1), at(R.each, .5), at(R.each, .9));
+            LOG("    processor: %.2f a tick of the war (%.0f a second), a frame: %.2f posing, %.2f interface, %.2f drawing (%.2f waiting for the card, %.2f writing, %.2f handing over)", a.cost[0] / tmax(1, a.ticks), a.ticks * 1000 / sum, a.cost[1] / n, a.cost[2] / n, draw / n, R.hand[0] / n, R.hand[1] / n, R.hand[2] / n);
+            LOG("    card: %.2f = shadow %.2f, models %.2f, land %.2f, sky %.2f, sparks %.2f, mips %.2f, tone %.2f, smooth %.2f, interface %.2f", R.whole / g_, R.spent[0] / g_, R.spent[1] / g_, R.spent[2] / g_, R.spent[3] / g_, R.spent[4] / g_, R.spent[5] / g_, R.spent[6] / g_, R.spent[7] / g_, R.spent[8] / g_);
+            double own[Renderer::Q_PARTS], sumOwn = 0; // the middle frame of each part: a turn another program takes on the card does not count
+            for (int i = 0; i < Renderer::Q_PARTS; i++) std::sort(R.part[i].begin(), R.part[i].end()), own[i] = at(R.part[i], .5), sumOwn += own[i];
+            LOG("    card, undisturbed: %.2f = %.2f + %.2f + %.2f + %.2f + %.2f + %.2f + %.2f + %.2f + %.2f", sumOwn, own[0], own[1], own[2], own[3], own[4], own[5], own[6], own[7], own[8]);
+            const View& v = a.f.view;
+            size_t men[3] = {}, tris[3] = {}, parts = 0;
+            for (int l = 0; l < 3; l++)
+                for (int m = 0; m < M_COUNT; m++) {
+                    if (m <= M_SOLDIER2) men[l] += v.lod[l][m].size();
+                    tris[l] += v.lod[l][m].size() * R.range[l][m].count / 3, parts += v.lod[l][m].size();
+                }
+            LOG("    close by: %d + %d + %d fighters, %d pieces, %d + %d + %d thousand triangles; %d sparks, %d marks", (int)men[0], (int)men[1], (int)men[2], (int)parts, (int)(tris[0] / 1000), (int)(tris[1] / 1000), (int)(tris[2] / 1000), (int)v.fx.size() / 6, (int)a.f.ui.size() / 6);
+            { // the same picture again and again, so the card never runs dry: how much it can do
+                for (auto& c : R.part) c.clear();
+                R.each.clear(), all.clear();
+                for (double b0 = clockMs(), l0 = b0; l0 - b0 < 2000;) {
+                    a.draw();
+                    double e = clockMs();
+                    all.push_back(e - l0), l0 = e;
+                }
+                std::sort(all.begin(), all.end()), std::sort(R.each.begin(), R.each.end());
+                LOG("    only drawing: fastest tenth %.2f ms, middle %.2f; the card on one: fastest tenth %.2f, middle %.2f", at(all, .1), at(all, .5), at(R.each, .1), at(R.each, .5));
+                for (int i = 0; i < Renderer::Q_PARTS; i++) std::sort(R.part[i].begin(), R.part[i].end()), own[i] = at(R.part[i], .3);
+                LOG("    its passes: %.2f + %.2f + %.2f + %.2f + %.2f + %.2f + %.2f + %.2f + %.2f", own[0], own[1], own[2], own[3], own[4], own[5], own[6], own[7], own[8]);
+            }
+            char s[32];
+            snprintf(s, sizeof s, "perf%d", j);
+            L.snap(s);
+        }
+    }
+    { // the same with next to nothing in the picture: what is left is not the game's doing
+        a.f.view.clear(), a.f.ui.clear(), a.f.men = 0, a.f.map = 0, a.f.shape = 3, R.each.clear();
+        std::vector<double> all;
+        for (double t0 = clockMs(), last = t0; last - t0 < 3000;) {
+            a.draw();
+            double e = clockMs();
+            all.push_back(e - last), last = e;
+        }
+        std::sort(all.begin(), all.end()), std::sort(R.each.begin(), R.each.end());
+        LOG("empty frames      fastest tenth %.2f ms, middle %.2f, nine of ten under %.2f; the card on one: %.2f, %.2f, %.2f", all[all.size() / 10], all[all.size() / 2], all[all.size() * 9 / 10], R.each[R.each.size() / 10], R.each[R.each.size() / 2], R.each[R.each.size() * 9 / 10]);
+    }
+    return 0;
+}
 static int runTests(const char* cmd) {
     const char* p = strstr(cmd, "--") + 2;
     int a = 0, b = 1, c = PERS[4];
     if (sscanf(p, "war %d %d %d", &a, &b, &c) >= 1) return testWar(a, (u32)b, c);
     if (!strncmp(p, "models", 6)) return testModels();
+    if (!strncmp(p, "perf", 4)) return a = 1600, b = 900, sscanf(p, "perf %d %d", &a, &b), testPerf(a, b);
     if (sscanf(p, "shots %d", &a) == 1) return testShots(a);
     LOG("unknown test: %s", p);
     return 5;

@@ -9,9 +9,9 @@ enum Mesh {
     M_HANDR, M_HANDL,
     M_CRAB, M_CRABTUR, M_CRABGUN, M_LEGA, M_LEGB, M_SKIFF, M_SKIFFGUN, M_RAY, M_RAYWING, M_SHELL,
     M_BEACON, M_SENTRY, M_SENTRYGUN, M_NADE, M_ROCKET, M_DEBRIS,
-    M_PROP0, M_SITE0 = M_PROP0 + P_KINDS, M_CROWD0 = M_SITE0 + SITES, M_COUNT = M_CROWD0 + CREWS * 8 // a whole fighter in one piece: six steps, standing, fallen
+    M_PROP0, M_SITE0 = M_PROP0 + P_KINDS, M_COUNT = M_SITE0 + SITES
 };
-static const int STEPS = 6, POSES = 8;
+static const int STEPS = 12, POSES = 14, CROWD_LODS = 4; // a whole fighter in one piece, for the crowd: twelve steps, standing, fallen
 struct MeshRange {
     u32 first, count;
     float reach;
@@ -23,7 +23,7 @@ static const vec3 BONE = { .74f, .70f, .62f }, DARK = { .10f, .10f, .11f }, GRAY
 
 struct Builder {
     std::vector<Vtx> v;
-    MeshRange range[M_COUNT] = {};
+    MeshRange range[M_COUNT] = {}, crowd[CROWD_LODS][CREWS * POSES] = {};
     void add(int m, const Forge& f) {
         MeshRange r = { (u32)v.size(), (u32)f.v.size(), 0 };
         for (const Vtx& q : f.v) r.reach = tmax(r.reach, sqrtf(q.p[0] * q.p[0] + q.p[1] * q.p[1] + q.p[2] * q.p[2]));

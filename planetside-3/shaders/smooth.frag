@@ -20,14 +20,16 @@ void main() {
         float lb = L(b);
         c = lb < lo || lb > hi ? a : b;
     }
-    float z = textureLod(dep, U, 0.).r, s = m.a * .02, w = .02; // its own value counts too: a twig one pixel wide has no neighbors
-    for (int y = -2; y < 2; y++)
-        for (int x = -2; x < 2; x++) {
-            vec2 q = U + (vec2(x, y) + .5) * px;
-            float k = exp(-abs(textureLod(dep, q, 0.).r - z) * 30. / max(z, .00001));
-            s += textureLod(ldr, q, 0.).a * k, w += k;
+    float z = textureLod(dep, U, 0.).r;
+    if (z > .0002) { // nothing is darkened in the sky or beyond 220 m
+        float s = m.a * .02, w = .02; // its own value counts too: a twig one pixel wide has no neighbors
+        for (int i = 0; i < 4; i++) { // the sixteen pixels of one round of the pattern, four at a time
+            vec2 q = U + (vec2(i & 1, i >> 1) * 2. - 1.5) * px;
+            vec4 k = exp(-abs(textureGather(dep, q) - z) * 30. / z);
+            s += dot(textureGather(ldr, q, 3), k), w += dot(k, vec4(1));
         }
-    c *= mix(1., s / max(w, .001), .85);
+        c *= mix(1., s / w, .85);
+    }
     float r = fract(52.9829189 * fract(dot(gl_FragCoord.xy, vec2(.06711056, .00583715))));
     o = vec4(c + (r - .5) / 255., 1);
 }

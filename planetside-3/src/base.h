@@ -6,7 +6,10 @@
 #include <stdlib.h>
 #include <string.h>
 #include <stdarg.h>
+#include <chrono>
 #include <vector>
+
+static inline double clockMs() { return std::chrono::duration<double, std::milli>(std::chrono::steady_clock::now().time_since_epoch()).count(); }
 
 typedef uint8_t u8;
 typedef uint16_t u16;

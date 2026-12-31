@@ -179,7 +179,7 @@ struct Game {
     } crowd[CREWS];
     std::vector<int> hunted, fill;
     std::mutex pen; // sounds and sparks may come from several helpers
-    int stat[8] = {}, per = 0;
+    int stat[8] = {}, per = 0, wars = 0;
     long long tick = 0;
 
     static u32*& dice() { // the dice in use: a fighter's own while many think at once, else the war's
@@ -257,7 +257,8 @@ struct Game {
     }
     int many() const { return 1 + per / 750; } // machines and sentries grow slower than the crews
     void start(const World& world, u32 seed, int per_, int crew) { // crew: yours, or -1 to only watch
-        w = &world, r = seed | 1, per = per_;
+        w = &world, r = seed | 1, per = per_, wars++;
+        for (Crowd& c : crowd) c.first.clear(), c.b.clear(); // they point at people of the last war
         f.assign((size_t)per * CREWS, Fighter()), m.assign(48 * many(), Machine()), s.assign(64 * many(), Sentry());
         shot.clear(), puff.clear(), cue.clear(), feed.clear(), news.clear(), pop.clear(), nade.clear();
         post.assign(world.beacon.size(), Post());
@@ -585,6 +586,7 @@ struct Game {
                 if (fabsf(q.b[k].p.x - p.x) < rad + 1 && fabsf(q.b[k].p.z - p.z) < rad + 1) fn(q.b[k]);
     }
     template <class F> void each(vec3 p, float rad, F fn) const {
+        if (crowd[0].first.empty()) return; // before the first tick
         for (int c = 0; c < CREWS; c++) eachOf(c, p, rad, [&](const Body& b) { fn(b.k); });
     }
 

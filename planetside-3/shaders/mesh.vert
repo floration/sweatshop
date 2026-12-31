@@ -3,8 +3,7 @@
 #include "common.glsl"
 struct Inst {
     vec4 x, y, z; // columns of the turn and the scale, with the place in w
-    vec4 tint;
-    vec4 misc;    // x flash, y cloaked
+    uint tint, misc, a, b; // misc: flash, cloaked
 };
 layout(set = 0, binding = 1) readonly buffer Insts { Inst inst[]; };
 layout(location = 0) in vec3 pos;
@@ -22,7 +21,7 @@ void main() {
     oN = i.x.xyz / dot(i.x.xyz, i.x.xyz) * n.x + i.y.xyz / dot(i.y.xyz, i.y.xyz) * n.y + i.z.xyz / dot(i.z.xyz, i.z.xyz) * n.z;
     oP = p;
     oL = pos;
-    oC = vec4(col.a > .5 ? col.rgb : col.rgb * i.tint.rgb, nrm.w);
-    oM = i.misc.xy;
+    oC = vec4(col.a > .5 ? col.rgb : col.rgb * unpackUnorm4x8(i.tint).rgb, nrm.w);
+    oM = unpackUnorm2x16(i.misc);
     gl_Position = g.vp * vec4(p, 1);
 }

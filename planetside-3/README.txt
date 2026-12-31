@@ -78,12 +78,14 @@ Success prints BUILD OK and copies the exe to lowwater_prebuilt.exe.
   src/sites.h     the strongholds
   src/models.h    fighters, machines, weapons, sea growth
   src/scene.h     posing everything for the picture
-  src/render.h    Vulkan
+  src/render.h    Vulkan, and the crowd on the graphics card
   src/ui.h        letters and panels
   src/audio.h     sounds and music, all made at startup
   src/tests.h     checks without a window
 
 Checks: write lines into test.req and run build.bat. Each line is one run: "war 600 1 3000" (seconds, seed,
-fighters in every crew), "models", "shots 0" to "shots 4" (4 measures the speed), "sound", "window". Results are in obj, pictures in shots.
+fighters in every crew), "models", "shots 0" to "shots 4", "sound", "window". Results are printed, pictures are in shots.
+"perf" (or "perf 2560 1440") measures the speed, alone in the file. Everybody further off than 48 m is sorted out and drawn by the
+graphics card itself (shaders/cull.comp, crowd.vert); only the fighters close to you are posed limb by limb on the processor.
 
 Letters: Hardpoint and Tidepool, from ../fonts.

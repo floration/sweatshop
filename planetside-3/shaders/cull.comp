@@ -1,0 +1,40 @@
+#version 460
+#extension GL_GOOGLE_include_directive : require
+#include "common.glsl"
+#include "crowd.glsl"
+layout(local_size_x = 64) in;
+layout(set = 0, binding = 4) readonly buffer Men { Man men[]; };
+layout(set = 0, binding = 5) writeonly buffer Shows { Shown shown[]; };
+layout(set = 0, binding = 6) writeonly buffer Ids { uint ids[]; };
+layout(set = 0, binding = 7) buffer Args { uint args[]; }; // five numbers for every draw: the second is how many
+layout(push_constant) uniform Push {
+    float mixed, zoom, fine, close; // between the ticks; a scope brings them nearer; so does a big screen; closer than this they are drawn limb by limb
+    uint count;
+} pc;
+void draw(uint kind, uint who) {
+    uint n;
+    n = atomicAdd(args[kind * 5 + 1], 1);
+    ids[kind * CAP + n] = who;
+}
+void main() {
+    uint i = gl_GlobalInvocationID.x;
+    if (i >= pc.count) return;
+    Man m = men[i];
+    if (m.pose >= KINDS) return;
+    vec4 q = mix(m.a, m.b, pc.mixed);
+    vec3 d = q.xyz + vec3(0, 1, 0) - g.cam.xyz;
+    float far_ = length(q.xyz - g.cam.xyz), eye = far_ * pc.zoom;
+    if (eye < pc.close || eye > 1300.) return;
+    float e = eye * pc.fine;
+    uint lod = e < 80. ? 0 : e < 150. ? 1 : e < 320. ? 2 : 3;
+    const float R = 1.6;
+    float z = dot(d, g.fwd.xyz), tx = g.right.w, ty = g.up.w;
+    bool seen = z > -R && abs(dot(d, g.right.xyz)) < z * tx + R * sqrt(1. + tx * tx) && abs(dot(d, g.up.xyz)) < z * ty + R * sqrt(1. + ty * ty);
+    vec4 l = g.sh[1] * vec4(q.xyz, 1);
+    bool shade = far_ < 260. && max(abs(l.x), abs(l.y)) < 1.015 && (m.misc >> 16) == 0;
+    if (!seen && !shade) return;
+    shown[i].p = vec4(q.xyz, cos(q.w)), shown[i].s = sin(q.w);
+    shown[i].tint = m.tint, shown[i].misc = m.misc;
+    if (seen) draw(lod * KINDS + m.pose, i);
+    if (shade) draw((LODS + min(lod + 1, LODS - 1)) * KINDS + m.pose, i);
+}

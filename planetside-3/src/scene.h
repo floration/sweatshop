@@ -14,7 +14,7 @@ struct Stage {
     View* v = 0;
     const World* w = 0;
     float time = 0;
-    static Inst inst(const Xf& m, float s, vec3 t, float flash = 0, float cloak = 0) { return { { m.x.x * s, m.x.y * s, m.x.z * s, m.t.x, m.y.x * s, m.y.y * s, m.y.z * s, m.t.y, m.z.x * s, m.z.y * s, m.z.z * s, m.t.z }, { t.x, t.y, t.z, 0 }, { flash, cloak, 0, 0 } }; }
+    static Inst inst(const Xf& m, float s, vec3 t, float flash = 0, float cloak = 0) { return { { m.x.x * s, m.x.y * s, m.x.z * s, m.t.x, m.y.x * s, m.y.y * s, m.y.z * s, m.t.y, m.z.x * s, m.z.y * s, m.z.z * s, m.t.z }, packTint(t), packMisc(flash, cloak), {} }; }
     std::vector<Inst>* list = 0; // near, far or hands
     void put(int mesh, const Xf& m, vec3 tint, float s = 1, float flash = 0, float cloak = 0) { list[mesh].push_back(inst(m, s, tint, flash, cloak)); }
     static Xf hang(vec3 a, vec3 b, vec3 fwd) { // y from b up to a, for a limb that hangs from a
@@ -57,18 +57,18 @@ struct Stage {
     }
     // far away a fighter is one piece: six steps of a walk, standing, and fallen, melted together from the real parts
     static void crowd(models::Builder& b) {
-        std::vector<Inst> parts[M_COUNT];
-        Stage st;
-        st.list = parts;
-        int most = 0;
-        for (int c = 0; c < CREWS; c++)
-            for (int k = 0; k < POSES; k++) {
-                for (auto& l : parts) l.clear();
+        static const float CELLS[CROWD_LODS] = { 24, 12, 7.5f, 4.6f };
+        std::vector<std::vector<Vtx>> made(CREWS * POSES * CROWD_LODS);
+        gang().run(CREWS * POSES, 1, [&](int job) {
+                const int c = job / POSES, k = job % POSES;
+                std::vector<Inst> parts[M_COUNT];
+                Stage st;
+                st.list = parts;
                 Fighter q;
                 q.crew = c, q.job = J_RIGGER, q.alive = k < STEPS + 1;
                 if (k < STEPS) q.pace = 5.2f, q.v = V(0, 0, 5.2f), q.stride = 2 * PI * k / STEPS;
                 st.fighter(q, V(0, 0, 0), 0, M_G_RIFLE, k == POSES - 1 ? 1.0f : 0);
-                std::vector<Vtx> v, out;
+                std::vector<Vtx> v;
                 for (int m = 0; m < M_COUNT; m++)
                     for (const Inst& i : parts[m])
                         for (u32 n = b.range[m].first; n < b.range[m].first + b.range[m].count; n++) {
@@ -78,12 +78,12 @@ struct Stage {
                             for (int x = 0; x < 3; x++) a.p[x] = r[x] * p.x + r[4 + x] * p.y + r[8 + x] * p.z + r[3 + 4 * x], a.n[x] = (int8_t)(r[x] * e.x + r[4 + x] * e.y + r[8 + x] * e.z);
                             v.push_back(a);
                         }
+                for (int l = 0; l < CROWD_LODS; l++) {
                 MeshRange whole = { 0, (u32)v.size(), 1.9f }, r = {};
-                Renderer::coarse(v, whole, 24, out, r);
+                std::vector<Vtx> out, &to = made[job * CROWD_LODS + l];
+                Renderer::coarse(v, whole, CELLS[l], out, r);
                 // what was melted into the same three corners is drawn once
                 std::set<std::array<int, 9>> had;
-                MeshRange& to = b.range[M_CROWD0 + c * POSES + k];
-                to = { (u32)b.v.size(), 0, 1.9f };
                 for (size_t n = 0; n + 2 < out.size(); n += 3) {
                     std::array<int, 3> t[3];
                     for (int x = 0; x < 3; x++)
@@ -91,22 +91,38 @@ struct Stage {
                     std::sort(t, t + 3);
                     std::array<int, 9> key;
                     for (int x = 0; x < 9; x++) key[x] = t[x / 3][x % 3];
-                    if (had.insert(key).second) b.v.insert(b.v.end(), out.begin() + n, out.begin() + n + 3);
+                    if (had.insert(key).second) to.insert(to.end(), out.begin() + n, out.begin() + n + 3);
                 }
-                to.count = (u32)b.v.size() - to.first;
-                most = tmax(most, (int)to.count / 3);
+                }
+        });
+        int most[CROWD_LODS] = {};
+        for (int i = 0; i < CREWS * POSES; i++)
+            for (int l = 0; l < CROWD_LODS; l++) {
+                const std::vector<Vtx>& a = made[i * CROWD_LODS + l];
+                b.crowd[l][i] = { (u32)b.v.size(), (u32)a.size(), 1.9f };
+                b.v.insert(b.v.end(), a.begin(), a.end()), most[l] = tmax(most[l], (int)a.size() / 3);
             }
-        LOG("crowd: %d triangles for a fighter far away, %d close by", most, (int)(b.range[M_SOLDIER0].count + b.range[M_PACK3].count + b.range[M_G_RIFLE].count + 2 * (b.range[M_THIGH0].count + b.range[M_SHIN0].count)) / 3);
+        LOG("crowd: %d, %d, %d, %d triangles for a fighter further and further away, %d close by", most[0], most[1], most[2], most[3], (int)(b.range[M_SOLDIER0].count + b.range[M_PACK3].count + b.range[M_G_RIFLE].count + 2 * (b.range[M_THIGH0].count + b.range[M_SHIN0].count)) / 3);
     }
-    void farFighter(const Fighter& q, vec3 p, float yaw) {
-        int k = STEPS;
-        if (!q.alive) k = POSES - 1;
-        else if (q.pace > 1.2f && q.ground) {
-            float s = q.stride / (2 * PI);
-            k = (int)((s - floorf(s)) * STEPS + .5f) % STEPS;
-            if (flat(q.v) > 1) yaw += clampf(wrapAngle(aimYaw(q.v) - yaw), -.9f, .9f) * .5f;
-        }
-        put(M_CROWD0 + q.crew * POSES + k, aimXf(p, yaw), paintCol(q.crew), 1, q.flash > 0 ? .6f : 0, q.alive && q.job == J_SKIMMER && q.active > 0 ? 1.0f : 0);
+    static void men(const Game& g, int hide, std::vector<Man>& o) { // the crowd for the card, once a tick; it moves them between two ticks by itself
+        o.resize(g.f.size());
+        u32 tint[CREWS];
+        for (int c = 0; c < CREWS; c++) tint[c] = packTint(paintCol(c));
+        gang().run((int)o.size(), 512, [&](int i) {
+            const Fighter& q = g.f[i];
+            Man& m = o[i];
+            if (i == hide || (!q.alive && q.body <= 0) || q.ride >= 0) { m.pose = ~0u; return; }
+            int k = STEPS;
+            float turn = 0;
+            if (!q.alive) k = POSES - 1;
+            else if (q.pace > 1.2f && q.ground) {
+                float s = q.stride / (2 * PI);
+                k = (int)((s - floorf(s)) * STEPS + .5f) % STEPS;
+                if (flat(q.v) > 1) turn = clampf(wrapAngle(aimYaw(q.v) - q.yaw), -.9f, .9f) * .5f;
+            }
+            const float sink = q.alive ? 0 : smooth(1.5f, 0, q.body) * .5f, y = q.oldYaw + turn;
+            m = { { q.old.x, q.old.y - sink, q.old.z, y }, { q.p.x, q.p.y - sink, q.p.z, y + wrapAngle(q.yaw - q.oldYaw) }, (u32)(q.crew * POSES + k), tint[q.crew], packMisc(q.flash > 0 ? .6f : 0, q.alive && q.job == J_SKIMMER && q.active > 0 ? 1.0f : 0), 0 };
+        });
     }
     void machine(const Machine& o, vec3 p, float yaw) {
         const vec3 t = paintCol(o.crew);
@@ -165,11 +181,15 @@ struct Stage {
     void war(const Game& g, float a, int hide) {
         const World& W = *g.w;
         w = &W;
-        auto lit = [&](vec3 p, float far_) { return len(p - v->cam) < far_ ? v->near_ : v->far_; };
+        const float zoom = tmin(1.0f, v->tx), fine = zoom * 1600 / tmax(1, v->w); // a scope brings things closer, a big screen shows more of them
+        auto lit = [&](vec3 p, float a, float b) { // whole up to a, coarse up to b
+            const float e = len(p - v->cam) * fine;
+            return v->lod[e < a ? 0 : e < b ? 1 : 2];
+        };
         for (int i = 0; i < SITES; i++) {
             const Site& s = W.site[i];
             if (!v->sees(s.p + V(0, 10, 0), i ? 95.0f : 720.0f) && len(s.p - v->cam) > 260) continue;
-            list = lit(s.p, 520);
+            list = lit(s.p, 420, 760);
             put(M_SITE0 + i, aimXf(s.p, s.yaw), paintCol(g.hold[i].owner));
         }
         for (size_t b = 0; b < g.post.size(); b++) {
@@ -177,7 +197,7 @@ struct Stage {
             float d = len(p - v->cam);
             if (d > 900 || !v->sees(p + V(0, 2, 0), 60)) continue;
             vec3 c = crewCol(g.post[b].owner);
-            if (d < 420) list = lit(p, 90), put(M_BEACON, aimXf(p, time * .6f), c);
+            if (d < 420) list = lit(p, 60, 160), put(M_BEACON, aimXf(p, time * .6f), c);
             float k = .10f + .12f * g.post[b].hold;
             streak(p + V(0, 3.4f, 0), p + V(0, 34, 0), .30f, c * k), streak(p + V(0, 3.4f, 0), p + V(0, 24, 0), 1.3f, c * (k * .45f));
             glow(p + V(0, 3.15f, 0), 1.5f, c * .35f);
@@ -186,45 +206,39 @@ struct Stage {
             static const float SIZE[P_KINDS] = { 20, 8, 5, 5, 6, 8, 16, 9 };
             float r = SIZE[o.kind] * o.s, d = len(o.p - v->cam);
             if (d > 260 + r * 65 || (d > 60 && !v->sees(o.p + V(0, r * .4f, 0), r))) continue;
-            list = lit(o.p, 170);
+            list = lit(o.p, 14 * r, 45 * r);
             Xf m = aimXf(o.p, o.yaw);
             put(M_PROP0 + o.kind, m, NOBODY, o.s);
         }
-        for (size_t i = 0; i < g.f.size(); i++) {
+        // whoever is close moves limb by limb; the other thousands are the card's business
+        g.each(v->cam, Renderer::CLOSE / zoom + 3, [&](int i) {
             const Fighter& q = g.f[i];
-            if ((int)i == hide || (!q.alive && q.body <= 0) || q.ride >= 0) continue;
+            if (i == hide || (!q.alive && q.body <= 0) || q.ride >= 0) return;
             vec3 p = mix(q.old, q.p, a);
-            float d = len(p - v->cam);
-            const float eye = d * tmin(1.0f, v->tx); // a scope brings them closer
-            if (eye > 1300 || !v->sees(p + V(0, 1, 0), d < 60 ? 6.0f : 1.6f)) continue;
-            if (eye > 62) { // most of the thousands: one small piece each
-                if (!q.alive) p.y -= smooth(1.5f, 0, q.body) * .5f;
-                list = d < 260 ? v->wide_ : v->far_;
-                farFighter(q, p, q.oldYaw + wrapAngle(q.yaw - q.oldYaw) * a);
-                continue;
-            }
-            list = eye < 24 ? v->near_ : v->mid_;
+            const float d = len(p - v->cam);
+            if (d * zoom >= Renderer::CLOSE || !v->sees(p + V(0, 1, 0), d < 60 ? 6.0f : 1.6f)) return;
+            list = lit(p, 11, 26);
             if (q.alive) fighter(q, p, q.oldYaw + wrapAngle(q.yaw - q.oldYaw) * a, GUN[g.gunOf(q, q.slot)].mesh, 0);
             else {
                 p.y -= smooth(1.5f, 0, q.body) * .5f;
                 fighter(q, p, q.yaw, 0, clampf((14 - q.body) * 2.6f, .05f, 1));
                 if (q.revive > 0) glow(p + V(0, .5f, 0), .8f, V(.3f, 1, .8f) * q.revive);
             }
-        }
+        });
         for (const Machine& o : g.m) {
             vec3 p = mix(o.old, o.p, a);
             if (!o.alive || !v->sees(p + V(0, 2, 0), 9)) continue;
-            list = lit(p, 190);
+            list = lit(p, 60, 200);
             machine(o, p, o.oldYaw + wrapAngle(o.yaw - o.oldYaw) * a);
             if (o.kind == C_RAY)
                 for (int s = -1; s <= 1; s += 2) glow(mul(aimXf(p, o.yaw, o.pitch, o.roll), V(s * .5f, .12f, -2.45f)), .5f, V(.3f, .7f, 1) * .9f);
         }
         for (const Sentry& q : g.s) {
             if (!q.alive || !v->sees(q.p, 2)) continue;
-            list = lit(q.p, 85);
+            list = lit(q.p, 16, 50);
             put(M_SENTRY, aimXf(q.p, 0), paintCol(q.crew)), put(M_SENTRYGUN, aimXf(q.p + V(0, .75f, 0), q.yaw, q.pitch), paintCol(q.crew));
         }
-        list = v->near_;
+        list = v->lod[1];
         for (const Game::Nade& q : g.nade) put(M_NADE, aimXf(q.p, time * 9, time * 7), paintCol(q.crew)), glow(q.p, .16f, crewCol(q.crew) * .7f);
         for (const Shot& q : g.shot) {
             vec3 d = norm(q.v), c = crewCol(q.crew);
