@@ -319,7 +319,13 @@ The player asked for a job that takes 40 times the fewest steps, reasoned out in
 - **There is a decoy.** The second crate glides into the puddle and fills it by itself, which looks like progress. The solver needs no filled puddle.
 - **The start goes well.** Getting through the gate is quick, so the doubt falls on what you do on the ice and not on the gate.
 
-The solver confirms that it can't be done with a gate that never shuts. It says nothing about how hard that is to notice. What speaks against 40: the board is small (1617 positions), and somebody who tries everything on the ice may shut the gate by accident. Result: pending.
+The solver confirms that it can't be done with a gate that never shuts. It says nothing about how hard that is to notice. What speaks against 40: the board is small (1617 positions), and somebody who tries everything on the ice may shut the gate by accident.
+
+**Result: 4x, 58 seconds, 0 restarts.** Nowhere near 40, and below my own guess of 10 to 25. The reasoning about the hidden idea did not carry the job. Likely reasons, not confirmed by the player:
+
+- On the ice there are only a few things to try, so the idea can be found by trying instead of by understanding.
+- The ladder never has to turn. Four, Six and Eight (ratio 19 to 23) all need turning, pushing and changing grip in the same yard. Slipway left out what makes the ladder awkward.
+- There is one idea and nothing after it. Once it is seen, the job is over.
 
 ## 10. Proposals
 
