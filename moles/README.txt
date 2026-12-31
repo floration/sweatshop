@@ -54,6 +54,24 @@ THEMES
   Fonts: Unbalanced for the mole hill, Double Homicide for the skull spider, both 16px without smoothing (initFont in
   src\draw.h). They are baked in from assets\ by build.bat; delete src\font_*.inc to bake them again.
 
+ARCHIPELAGO
+  A movement test, to find out whether this would work as a multiplayer game. Start it from the main menu. You are the centipede,
+  there are no enemies, nothing costs health and nothing is locked. 3840x2560 pixels of open sky with about 85 ragged islands,
+  each made of one of the ten soils with its horrors, and with graves on top, above a dark lake that mirrors the sky.
+  Seven of the islands are long stripes, two level, two upright and three slanted, for picking up speed.
+    Space           in soil: hold it to eat toward the mouse
+                    in the air: press it to shoot the web, let go of it to let go
+    Left mouse      drill rocket, no limit, hold to keep firing
+    A D             walk, steer in the air, swing          W S     climb and lower yourself on the web; W also jumps
+  Speed: eating starts at 1.1 pixels a tick, as in the other modes, and every pixel of fresh soil adds to it, up to 6.6 (x6.0)
+  after about 600 pixels of tunnel, 3 seconds. The faster you are, the wider you turn. In a tunnel that is already eaten
+  you slowly lose speed again. Out of the soil you keep all of it; falls and swings can take you past x6.0.
+  Holding Space while you fly or swing into soil goes on eating at the speed you arrive with.
+  The drill rocket flies at 14 pixels a tick (1.6 to 11 in the other modes) and bores at 10 (2.6). Its blast pushes you.
+  The camera stops at the top of the map, an arrow shows how far above it you are. Falling into the lake drowns you, and
+  you start again on the island in the middle.
+  All of these numbers are at the top of src\isleplay.h. The map is made in src\isles.h.
+
 CONTROLS
   A D               walk
   Space             jump / let go of the rope
@@ -126,7 +144,7 @@ BUILDING
   With a file called obj\autotest present it also runs moles.exe --test: checks the bitmap code against a per-pixel
   version, digs into the caves, fights every enemy without a window and writes pictures and log.txt to test_results\.
   That takes minutes; with the word light in that file it only tests the light on the graves, with acid only the
-  acid and what things cost.
+  acid and what things cost, with isles only the archipelago.
 
 FILES
   src\terrain.h  masks, carving, fog, map maker     src\game.h   mole, weapons, enemies, HUD
@@ -140,4 +158,6 @@ FILES
                  the skulls up close where they lie: 90_skulls0-3.png
   src\humans.h   spider theme: humans, their rockets, grenades and camps
   src\acid.h     the acid spray                     src\acidtest.h its self-test
+  src\isles.h    archipelago: its map               src\isleplay.h  its movement, rocket, lake, HUD
+  src\isletest.h archipelago: its self-test
   src\audio.h    synthesized sounds                src\vk.h     Vulkan presenter

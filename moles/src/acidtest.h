@@ -26,7 +26,7 @@ static void acidTests() {
             Input k = aimAt(ax, ay); k.press = k.fire = i == 0; double a = nowUs(); tickGame(k); worst = tmax(worst, nowUs() - a); most = tmax(most, (int)g_acid.size()); if (i == 20) at40 =earth0 - count(g_solid); end = i;
             for (int p : { 14, 22, 32, 45, 110, 200, 330 }) if (i == p) { snapCam(g_me.x + 40, g_me.y); if (g_theme) shotB(fmt("99_acid%d_%03d", g_theme, i).c_str()); else shot(fmt("99_acid%d_%03d", g_theme, i).c_str()); crop6(fmt("99_acid%d_%03d_close", g_theme, i).c_str(), ax - 20, ay - 10); }
         }
-        int gone = earth0 - count(g_solid); bool rock = true; for (int j = 0; j < WH; j++) rock &= !memcmp(hard->r[j], g_hard.r[j], sizeof g_hard.r[j]); delete hard;
+        int gone = earth0 - count(g_solid); bool rock = true; for (int j = 0; j < WH; j++) rock &= !memcmp(hard->r[j], g_hard.r[j], RW * sizeof(u64)); delete hard;
         LOG("acid: %d drops, %d pixels melted after 20 ticks, %d in all, over after %.1f s, slowest tick %.1f ms", most, at40, gone, end / 60.f, worst / 1000); expect(most >= 100 && at40 < gone / 3&& gone > 1500 && end > 200 && end < 800, "acid sticks, then melts through the ground and stops"); expect(rock, "rock doesn't melt");
         // a hollow with a ceiling: it hangs there, drips and lands
         newGame(4); g_en.clear(); g_me.y += 260; g_me.x = 960; for (int k = -3; k <= 3; k++) discRows(g_me.x + k * 24, g_me.y, 44, [&](int j, int a, int b) { spanWords(a, b, [&](int w, u64 m) { g_hard.r[j][w] &= ~m; g_solid.r[j][w] &= ~m; g_fog.r[j][w] &= ~m; }); });

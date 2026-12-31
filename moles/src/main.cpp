@@ -48,6 +48,10 @@ static void lockCursor() {
 }
 
 static void startGame() { newGame(g_seed); g_mode = M_PLAY; }
+// The archipelago is always the graveyard's centipede. The main menu gets back whatever was picked there before
+static int g_wasTheme = 1, g_wasHero = 0;
+static void startIsles() { g_wasTheme = g_theme; g_wasHero = g_hero; g_theme = 1; g_hero = 1; g_isles = true; startGame(); }
+static void toTitle() { if (g_isles) { g_isles = false; g_theme = g_wasTheme; g_hero = g_wasHero; newGame(g_seed); } g_mode = M_TITLE; }
 static void nextSeed() { g_seed = g_seed * 1103515245u + 12345u + GetTickCount(); }
 static bool button(int y, const char* s) {
     int w = 190, x = W / 2 - w / 2; bool h = g_curX >= x && g_curX < x + w && g_curY >= y && g_curY < y + 22; barBox(x, y, w, 22); if (h) { rectFill(x + 1, y + 1, w - 2, 20, PURPLE); rectBlend(x + 1, y + 1, w - 2, 20, GRAPE, 0.5f); rectLine(x, y, w, 22, YELLOW); }
@@ -76,19 +80,26 @@ static void drawMenu(float time) {
         titleBars(W / 2, 48, !g_theme ? "MOLES" : g_hero ? "CENTIPEDE" : "SPIDER", 6, time);
         if (g_theme) for (int k = 0; k < 2; k++) heroCard(k, time);
         if (button(150, "Start digging")) startGame();
-        if (button(176, g_theme ? "Theme: Graveyard" : "Theme: Mole hill")) { g_theme ^= 1; newGame(g_seed); }
-        if (button(202, "New map")) { nextSeed(); newGame(g_seed); }
-        if (button(228, "How to play")) { g_back2 = g_mode; g_mode = M_HELP; }
-        if (button(254, "Quit")) g_quit = true;
+        if (button(176, "Archipelago")) { startIsles(); return; }
+        if (button(202, g_theme ? "Theme: Graveyard" : "Theme: Mole hill")) { g_theme ^= 1; newGame(g_seed); }
+        if (button(228, "New map")) { nextSeed(); newGame(g_seed); }
+        if (button(254, "How to play")) { g_back2 = g_mode; g_mode = M_HELP; }
+        if (button(280, "Quit")) g_quit = true;
     } else if (g_mode == M_PAUSE) {
         rectBlend(0, 0, W, H, INK, 0.5f); titleBars(W / 2, 80, "Paused", 3, time);
         if (button(150, "Resume")) g_mode = M_PLAY;
         if (button(176, "Restart this map")) startGame();
-        if (button(202, "How to play")) { g_back2 = g_mode; g_mode = M_HELP; }
-        if (button(228, "Main menu")) g_mode = M_TITLE;
+        if (button(202, "New map")) { nextSeed(); startGame(); return; }
+        if (button(228, "How to play")) { g_back2 = g_mode; g_mode = M_HELP; }
+        if (button(254, "Main menu")) toTitle();
     } else if (g_mode == M_HELP) {
         rectBlend(0, 0, W, H, INK, 0.5f); rectFill(60, 12, W - 120, 332, INK); rectLine(60, 12, W - 120, 332, PURPLE); textC(W / 2, 22, "How to play", YELLOW, 2);
         static const char* const L[][2] = { { "A D", "Walk" }, { "Space", "Jump, or let go of the rope" }, { "Mouse", "Aim and look around" }, { "Right mouse", "Dig with your claws, any direction. Climbs earth walls too" }, { "Left mouse", "Use the weapon or tool. Hold to throw harder" }, { "1 - 0, wheel", "Pick a weapon or tool" }, { "W S", "Climb or lower yourself on the rope" }, { "F11", "Full screen" } };
+        if (g_isles) {
+            static const char* const I[][2] = { { "Space, in soil", "Hold to eat toward the mouse" }, { "Space, in the air", "Shoot the web. Let go to let go" }, { "Left mouse", "Drill rocket" }, { "A D", "Walk, steer in the air, swing" }, { "W", "Jump, or climb the web" }, { "S", "Lower yourself on the web" } };
+            static const char* const TI[] = { "Every bite of fresh soil makes you faster, up to 6 times.", "Leave the soil and you keep all of that speed.", "Long stripes of soil are for picking it up.", "The faster you are, the wider you turn.", "The lake drowns you." };
+            int y = 62; for (auto& r : I) { text(236 - textW(r[0]), y, r[0], YELLOW); text(252, y, r[1], WHITE); y += 19; } y += 12; for (auto t : TI) { textC(W / 2, y, t, SKY); y += 16; } if (button(y + 14, "Back")) g_mode = g_back2; return;
+        }
         int y = 56; for (auto& r : L) { text(196 - textW(r[0]), y, r[0], YELLOW); text(212, y, r[1], WHITE); y += 17; }
         y += 8; static const char* const T[] = { "Get close to a cave and it shows up as a black patch. Dig in to see what is inside.", "What lives there sleeps until then, and comes after you right away.", "Digging costs 1 health, a shot 10, acid 50. Worms give some back. Crates hold ammo.", "Dug earth fills your bag. The Dirt Packer walls things off with it.", "Bright blue rock can't be dug or blown up." };
         static const char* const TB[] = { "Ten layers down to The Furnace. Caves show as black patches up close.", "Humans hide in them. Shoot or claw their rockets and grenades down.", "Digging costs 1 health, a shot 10, acid 50. Nothing gives it back.", "Dug earth fills your bag. The Bone Packer walls things off with it.", "Rock in a color its soil doesn't have can't be dug or blown up." };
@@ -116,19 +127,19 @@ int WINAPI WinMain(HINSTANCE hi, HINSTANCE, LPSTR cmd, int) {
         if (IsIconic(g_wnd)) { Sleep(20); QueryPerformanceCounter(&t0); continue; }
         QueryPerformanceCounter(&t1); double dt = tmin(0.1, (double)(t1.QuadPart - t0.QuadPart) / f.QuadPart); t0 = t1; time += dt; acc += dt;
         if (g_mode == M_DEV) { if (g_hit[VK_F1] || g_hit[VK_ESCAPE]) { g_mode = g_backDev; if (g_devDirty) devSave(); g_devDirty = false; g_hit[VK_ESCAPE] = false; } }
-        else if (g_hit[VK_F1] && g_theme) { g_backDev = g_mode; g_mode = M_DEV; }
+        else if (g_hit[VK_F1] && g_theme && !g_isles) { g_backDev = g_mode; g_mode = M_DEV; }
         if (g_hit[VK_ESCAPE]) { if (g_mode == M_PLAY) g_mode = M_PAUSE; else if (g_mode == M_PAUSE) g_mode = M_PLAY; else if (g_mode == M_HELP) g_mode = g_back2; }
         if (g_mode == M_PLAY) {
             // a click that closed a menu must not fire the weapon as well
             if (fromMenu && !g_lmb) fromMenu = false;
             if (g_lmbHit && !fromMenu) in.press = true;
-            in.mx = (g_down['D'] || g_down[VK_RIGHT]) - (g_down['A'] || g_down[VK_LEFT]); in.up = g_down['W'] || g_down[VK_UP]; in.down = g_down['S'] || g_down[VK_DOWN]; in.fire = (g_lmb && !fromMenu) || in.press; in.dig = g_rmb;
+            in.mx = (g_down['D'] || g_down[VK_RIGHT]) - (g_down['A'] || g_down[VK_LEFT]); in.up = g_down['W'] || g_down[VK_UP]; in.down = g_down['S'] || g_down[VK_DOWN]; in.fire = (g_lmb && !fromMenu) || in.press; in.dig = g_isles ? g_down[VK_SPACE] : g_rmb;
             if (g_hit[VK_SPACE]) in.jump = true; if (g_lmbUp) in.release = true;
             for (int i = 0; i < WEAPONS; i++) if (g_hit['0' + (i + 1) % 10]) in.sel = i;
             if (g_wheel) in.sel = ((in.sel >= 0 ? in.sel : g_wep) + g_wheel % WEAPONS + WEAPONS) % WEAPONS;
             while (acc >= 1 / 60.0) { acc -= 1 / 60.0; in.tx = g_curX + g_camX; in.ty = g_curY + g_camY; tickGame(in); in.press = in.jump = in.release = false; in.sel = -1; }
             g_seeAll = false; drawWorld((float)time); drawHud();
-            if (g_me.dead && g_deadT > 50) {
+            if (g_me.dead && g_deadT > 50 && !g_isles) {
                 textC(W / 2, 100, g_theme ? "Dust to dust" : "The hill got you", PINK, 3);
                 if (button(160, "Back to the surface")) { respawn(); fromMenu = true; in = Input(); }
                 if (button(186, "New map")) { nextSeed(); startGame(); fromMenu = true; in = Input(); }

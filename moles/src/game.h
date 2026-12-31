@@ -1,6 +1,7 @@
 #pragma once
 // The rules: one mole, its weapons and tools, and what lives in the caves. Everything runs in real time, 60 ticks a second.
-static const float G_MOLE = 0.18f, G_SHOT = 0.12f, ROPE_MAX = 280, REACH = 110;
+static float G_MOLE = 0.18f, ROPE_MAX = 280;   // the archipelago changes these two
+static const float G_SHOT = 0.12f, REACH = 110;
 static const int DIRT_MAX = 6000;
 
 struct Mole { float x, y, vx, vy; int hp, face; bool ground, knock, dead; float step, dig, ang, walk; int flash, inv; };
@@ -46,7 +47,7 @@ static void debris(float x, float y, float r, int n, float sp) {
 static void sparks(float x, float y, int n, u32 c) { for (int i = 0; i < n; i++) g_bits.push_back({ x, y, rnd(-1.6f, 1.6f), rnd(-2.2f, 0.4f), 12 + (int)rnd(0, 14), c, 1 }); }
 
 static void hurtMe(int d) {
-    Mole& m = g_me; if (m.dead || d <= 0) return; m.hp -= d; m.flash = 8; sfx(S_HURT, .8f); pop(m.x, m.y - 20, PINK, fmt("-%d", d).c_str());
+    Mole& m = g_me; if (m.dead || d <= 0 || g_isles) return; m.hp -= d; m.flash = 8; sfx(S_HURT, .8f); pop(m.x, m.y - 20, PINK, fmt("-%d", d).c_str());
     if (m.hp <= 0) { m.hp = 0; m.dead = true; g_deadT = 0; g_rope.on = g_auger.on = g_charging = g_packing = false; sfx(S_DIE); g_shake = 8; for (int i = 0; i < 40; i++) g_bits.push_back({ m.x, m.y, rnd(-2, 2), rnd(-3.4f, 0), 60, i % 3 ? BLUE : PEACH, 2 }); }
 }
 // Weapons and digging are paid for with health. That can't kill you: a shot you can't afford doesn't happen, and digging is free at 1
@@ -73,6 +74,7 @@ static void blast(float x, float y, float r, float dmg, float push) {
     g_booms.push_back({ x, y, r, 0 }); g_shake = tmin(14.f, g_shake + r * 0.2f); sfx(r > 40 ? S_BIGBOOM : S_BOOM, tclamp(r / 32, .35f, 1.f), tclamp(30 / r, .7f, 1.8f));
     float R = r * 1.6f + 8; auto hit = [&](float px, float py, float& dx, float& dy) { float d = dist(px, py, x, y); if (d >= R) return 0.f; dx = d > 0.5f ? (px - x) / d : 0; dy = d > 0.5f ? (py - y) / d : -1; return tmin(1.f, (1 - d / R) * 1.35f); };
     float dx, dy, k; Mole& m = g_me; swatShots(x, y, R); for (size_t i = 0; i < g_huts.size(); i++) if (dist(g_huts[i].x, g_huts[i].y, x, y) < R + 5) breakHut((int)i);
+    if (g_isles) { if (!m.dead && (k = hit(m.x, m.y, dx, dy)) > 0) { m.vx += dx * push * k; m.vy += dy * push * k - push * .2f * k; } return; }   // a shove, nothing more
     if (!m.dead && (k = hit(m.x, m.y, dx, dy)) > 0) { m.vx += dx * push * k; m.vy += dy * push * k - push * 0.35f * k; m.knock = true; m.ground = false; g_rope.on = false; hurtMe((int)(dmg * 0.45f * k + 0.5f)); }
     for (size_t i = 0; i < g_en.size(); i++) if (g_en[i].hp > 0 && (k = hit(g_en[i].x, g_en[i].y, dx, dy)) > 0) hurtEnemy(g_en[i], (int)(dmg * k + 1), dx * push * k * .7f, (dy - 0.35f) * push * k * .7f);
 }
@@ -259,7 +261,9 @@ static void explode(const Proj& p) {
     default: blast(p.x, p.y, 19, 32, 3.2f); break;
     }
 }
+static bool flyRocket(Proj& p); static void tickIsles(Input in); static void fxTick(); static void newIsles(uint32_t seed);   // isleplay.h
 static bool flyProj(Proj& p) {   // true when the shot is finished
+    if (g_isles) return flyRocket(p);
     p.age++; if (--p.fuse <= 0) return true;
     bool contact = p.kind == W_TURNIP || p.kind == W_DRILL || p.kind == 100;
     if (p.drilling) {
@@ -297,7 +301,7 @@ static void tickProjs() {
 }
 
 // ---- finding the mole: distances spread out from it over 8x8 cells of open, seen ground ----
-static const int CX = WW / 8, CY = WHMAX / 8, FAR_ = 9999;
+static const int CX = WW0 / 8, CY = WHMAX / 8, FAR_ = 9999;
 static short g_flow[CY][CX];
 static void buildFlow() {
     for (auto& r : g_flow) for (auto& c : r) c = FAR_;
@@ -388,7 +392,7 @@ static void footTick() {
         if (f.u < 1) { f.u = tmin(1.f, f.u + 0.17f); if (off > 9) { f.tx = x; f.ty = y; } f.x = lerpf(f.sx, f.tx, f.u); f.y = lerpf(f.sy, f.ty, f.u) - sinf(f.u * PI) * 4; }
     }
 }
-static int hudZone() { return zoneHere(g_camX + W / 2, g_camY + H / 2); }
+static int hudZone() { if (g_isles) return 0; return zoneHere(g_camX + W / 2, g_camY + H / 2); }
 static void zoneTick() { int z = zoneHere(g_me.x, g_me.y); if (z > g_deepest) { g_deepest = z; say(ZONE_NAME[z]); sfx(S_REVEAL, .5f, 1.4f); } }
 
 static size_t g_first;   // the first enemy of the cave being filled, in theme 1
@@ -402,7 +406,8 @@ static bool caveSpot(uint32_t& s, const Cave& c, bool up, int hw, int hh, float&
 }
 static void respawn() { Mole m = {}; m.x = g_homeX; m.y = g_homeY; m.hp = HP_MAX; m.dig = -1; m.face = 1; g_me = m; g_spray = 0; g_rope.on = g_auger.on = g_charging = g_packing = false; g_spits.clear(); g_shots.clear(); for (int i = 0; i < 12 && bodyHit(fl(g_me.x), fl(g_me.y)); i++) carveDisc(g_me.x, g_me.y, 9); lightDisc(g_me.x, g_me.y, SIGHT); }
 static void newGame(uint32_t seed) {
-    genMap(seed); uint32_t s = seed * 7331u | 1; xrand(s); xrand(s); g_rng = seed * 48271u | 1;
+    if (g_isles) { newIsles(seed); return; }
+    G_MOLE = .18f; ROPE_MAX = 280; genMap(seed); uint32_t s = seed * 7331u | 1; xrand(s); xrand(s); g_rng = seed * 48271u | 1;
     g_en.clear(); g_proj.clear(); g_acid.clear(); g_bits.clear(); g_booms.clear(); g_pops.clear(); g_grubs.clear(); g_crates.clear(); g_spits.clear(); g_camps.clear(); g_huts.clear(); g_swats = g_bursts = 0; g_first = 0; memset(g_live, 0, sizeof g_live);
     int x = WW / 2; while (g_solid.get(x, g_surf[x] - 6) || !g_solid.get(x, g_surf[x] + 1)) x += 9; int y = g_surf[x] - 40; while (!bodyHit(x, y + 1)) y++; g_homeX = x; g_homeY = y; respawn();
     for (size_t c = 0; c < g_caves.size(); c++) {
@@ -448,6 +453,7 @@ static void openCrate(Crate& c) {
     g_dirt = tmin(DIRT_MAX, g_dirt + 800); sparks(c.x, c.y - 4, 14, YELLOW);
 }
 static void tickGame(Input in) {
+    if (g_isles) { tickIsles(in); return; }
     g_tick++; Mole& m = g_me; if (m.dead) { float x = in.tx, y = in.ty; in = Input(); in.tx = x; in.ty = y; g_deadT++; }
     for (float& k : g_kick) k = k < .05f ? 0 : k * .82f;
     for (int& c : g_cool) if (c) c--; if (g_msgT) g_msgT--;
@@ -468,9 +474,7 @@ static void tickGame(Input in) {
     } g_spits.resize(n);
     for (auto& g : g_grubs) if (!g.gone) { if (g.loose) { g.vy = tmin(g.vy + .15f, 4.f); if (g_solid.get(fl(g.x), fl(g.y + g.vy) + 3)) g.vy = 0; else g.y += g.vy; } if (!m.dead && m.hp < HP_MAX && dist(m.x, m.y, g.x, g.y) < 13) { g.gone = true; int h = tmin(g.heal, HP_MAX - m.hp); m.hp += h; sfx(S_EAT); pop(m.x, m.y - 20, MINT,fmt("+%d", h).c_str()); } }
     for (auto& c : g_crates) { if (!boxHit(fl(c.x), fl(c.y) + 1, 7, 5)) { c.vy = tmin(c.vy + G_MOLE, 6.f); for (int k = 0; k <= (int)c.vy && !boxHit(fl(c.x), fl(c.y) + 1, 7, 5); k++) c.y += 1; } else c.vy = 0; if (!c.open && !m.dead && !g_fog.get(fl(c.x), fl(c.y)) && dist(m.x, m.y, c.x, c.y) < 14) openCrate(c); }
-    n = 0; for (auto& b : g_bits) { b.x += b.vx; b.y += b.vy; if (b.vx || b.vy) b.vy += 0.09f; if (--b.life > 0 && !(b.vy > 0 && b.life < 60 && g_solid.get(fl(b.x), fl(b.y)))) g_bits[n++] = b; } g_bits.resize(n);
-    n = 0; for (auto& b : g_booms) if (++b.t < 26) g_booms[n++] = b; g_booms.resize(n);
-    n = 0; for (auto& p : g_pops) if (++p.t < 70) { p.y -= p.t < 40 ? 0.4f : 0.1f; g_pops[n++] = p; } g_pops.resize(n);
+    fxTick();
     g_shake *= 0.88f; float tx = m.x + (in.tx - g_camX - W / 2) * 0.4f, ty = m.y - 6 + (in.ty - g_camY - H / 2) * 0.4f;
     g_camX = tclamp(g_camX + (tx - W / 2 - g_camX) * .1f, 0.f, (float)WW - W); g_camY = tclamp(g_camY + (ty - H / 2 - g_camY) * .1f, -200.f, (float)WH - H);
 }
@@ -478,11 +482,12 @@ static void tickGame(Input in) {
 // ---- drawing ----
 static int g_scrX, g_scrY;
 static void barBox(int x, int y, int w, int h) { rectFill(x, y, w, h, INK); rectLine(x, y, w, h, GRAPE); }
+#include "isleplay.h"
 static void drawWorld(float time) {
     SprayAim sweep;
     int sx = fl(g_camX + sinf(time * 71) * g_shake), sy = fl(g_camY + cosf(time * 83) * g_shake); sx = tclamp(sx, 0, WW - W); sy = tmin(sy, WH - H); g_scrX = sx; g_scrY = sy; Mole& m = g_me;
-    if (sy < 560) drawSky(sx, sy, time); else rectFill(0, 0, W, H, INK);
-    bool night = g_theme && sy < LITH; if (night) readSky();
+    if (g_isles) isleSky(sx, sy, time); else if (sy < 560) drawSky(sx, sy, time); else rectFill(0, 0, W, H, INK);
+    bool night = g_theme && sy < g_lith; if (night) readSky();
     drawGround(sx, sy, time); if (night) moonlight(sx, sy);
     for (auto& g : g_grubs) if (!g.gone && (g.loose || g_seeAll || !g_dark.get(fl(g.x), fl(g.y))) && fabsf(g.x - sx - W / 2) < W / 2 + 10 && fabsf(g.y - sy - H / 2) < H / 2 + 10) drawWorm(g.x - sx, g.y - sy, hash2(fl(g.x), 3) & 1 ? 1 : -1, time + (hash2(fl(g.x), 9) & 255) * 0.1f, g.heal > 20 ? 1.35f : g.heal < 20 ? 0.8f : 1);
     for (auto& c : g_camps) if (!fogged(c.x, c.y) && fabsf(c.x - sx - W / 2) < W / 2 + 20 && fabsf(c.y - sy - H / 2) < H / 2 + 20) drawCamp(c.x - sx, c.y - sy, time);
@@ -504,7 +509,7 @@ static void drawWorld(float time) {
     }
     for (auto& c : g_caves) if (c.lift && c.lift <= LIFT_TICKS) drawFog(sx, sy, time, &c);
     for (auto& s : g_spits) { circleFill(s.x - sx, s.y - sy, 3.2f, INK); circleFill(s.x - sx, s.y - sy, 2.3f, CYAN); }
-    if (!m.dead && !(m.inv && (m.inv / 4 & 1))) {
+    if ((!m.dead || g_isles) && !(m.inv && (m.inv / 4 & 1))) {
         float x = floorf(m.x) - sx, y = floorf(m.y) - sy;
         if (g_theme && g_hero) drawCentipede(g_body, (float)sx, (float)sy, true, g_aim, tmax(tmax(g_kick[0], g_kick[1]), g_charging ? .25f + g_power * .75f : m.dig >= 0 ? .5f + .5f * sinf(m.dig * TAU) : 0.f), tmax(g_kick[0], g_kick[1]), g_tick % 190 < 6, m.flash > 4, g_tick / 60.f);
         else if (g_theme) { float f[16]; for (int i = 0; i < 8; i++) { f[i * 2] = g_foot[i].x - m.x; f[i * 2 + 1] = g_foot[i].y - m.y; } float ex, ey, gun[2] = { eyeAim(0, ex, ey), eyeAim(1, ex, ey) }; drawSpider(x, y - (m.step != 0) * fabsf(sinf(m.step * 1.5f)), m.face, m.ang, f, m.dig, g_aim, g_tick % 190 < 6, m.flash > 4, gun);
@@ -532,10 +537,12 @@ static void drawWorld(float time) {
     }
     for (auto& s : g_shots) if (s.life > 0) drawShot(s, sx, sy);
     for (auto& p : g_pops) textC(fl(p.x) - sx, fl(p.y) - sy, p.s, p.c);
+    if (g_isles) drawLake(sx, sy, time);
     if (g_theme) paintWorld(sx, sy);
 }
 static int slotX(int i) { return W / 2 - WEAPONS * 15 + i * 30; }
 static void drawHud() {
+    if (g_isles) { isleHud(); return; }
     Mole& m = g_me; barBox(8, 8, 152, 13); int w = m.hp > 0 ? tmax(1, m.hp * 150 / HP_MAX) : 0; if (w > 0) { rectFill(9, 9, w, 11, m.hp > HP_MAX * 3 / 10 || g_tick / 10 & 1 ? PINK : WHITE); rectBlend(9, 13, w, 3, PURPLE, 0.25f); rectBlend(9, 16, w, 4, PURPLE, 0.5f); } textC(84, 10, fmt("%d", m.hp).c_str(), WHITE);
     std::string s = fmt("Caves %d of %d", g_cleared, (int)g_caves.size()); textC(W - 8 - textW(s.c_str()) / 2, 10, s.c_str(), YELLOW); int dm = tmax(0, (fl(m.y) - fl(g_homeY)) / 10); s = fmt("%d m deep", dm); textC(W - 8 - textW(s.c_str()) / 2, 25, s.c_str(), WHITE);
     if (g_msgT) textC(W / 2, 46, g_msg, g_msgT > 140 && (g_msgT & 2) ? WHITE : YELLOW);

@@ -18,11 +18,14 @@ static void readSky() {
     g_moonVis = .35f + .65f * sat(white * 1.1f / full);
 }
 static void moonlight(int sx, int sy) {
-    if (sy >= LITH) return;
+    if (sy >= g_lith) return;
     static const u32 PALE[3] = { SPIDER_PAL[2], SPIDER_PAL[1], SPIDER_PAL[0] };
-    auto open = [&](int x, int y) { return !g_solid.get(x, y) && y < g_surf[tclamp(x, 0, WW - 1)]; };
-    for (int y = 0; y < H; y++) { int wy = y + sy; if (wy < 2 || wy >= LITH) continue; for (int x = 0; x < W; x++) {
-        int wx = x + sx, d = wy - g_surf[wx]; if (d > 2 || wx < 2 || wx > WW - 3 || !g_solid.get(wx, wy)) continue;
+    // open sky. In the archipelago that is wherever there was no island to begin with, and the light creeps around all of it
+    auto open = [&](int x, int y) { return !g_solid.get(x, y) && (g_isles ? !g_back.get(x, y) : y < g_surf[tclamp(x, 0, WW - 1)]); };
+    for (int y = 0; y < H; y++) { int wy = y + sy; if (wy < 2 || wy >= g_lith) continue; u64 skin = 0; for (int x = 0; x < W; x++) {
+        int wx = x + sx, d; if (wx < 2 || wx > WW - 3) continue;
+        if (g_isles) { if (!(x & 63) || x + sx == 2) { int at = (x & ~63) + sx; skin = g_solid.get64(at, wy) & ~(g_back.get64(at - 3, wy) & g_back.get64(at + 3, wy) & g_back.get64(at, wy - 3) & g_back.get64(at, wy + 3)); } if (!(skin >> (x & 63) & 1)) continue; d = g_back.get(wx, wy) ? 0 : -1; }
+        else { d = wy - g_surf[wx]; if (d > 2 || !g_solid.get(wx, wy)) continue; }
         u32& out = FB[y * W + x]; if (!(out >> 24)) continue;
         bool thing = d < 0 && g_lay[wy][wx] == L_PLANT; int k = shadeOf(out); u32 h = hash2(wx, wy + 31); float t = .62f * (bayer8(wx, wy) / 64.f) + .38f * ((h & 255) / 255.f) - .5f;
         float dx = g_moonX - (x + .5f), dy = g_moonY - (y + .5f), dist = sqrtf(dx * dx + dy * dy) + .01f, ux = dx / dist, uy = dy / dist, moon = g_moonVis * tclamp(1.25f - dist / 560, .3f, 1.f);

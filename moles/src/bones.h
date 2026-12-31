@@ -13,9 +13,9 @@ static void ribs(int x, int n, float size, int face, uint32_t& s) {   // ribs of
 }
 // Who stands where, so that nothing grows out of anything else. Skulls may lie in heaps and at the foot of a stone; hands,
 // trees, ribs and big skulls want their ground for themselves.
-enum { ST_SKULL, ST_STONE, ST_ALONE }; struct Stand { int x, r, kind; }; static std::vector<Stand> g_stand;
-static bool standsClear(const Stand& a, const Stand& b) { return abs(a.x - b.x) >= a.r + b.r || (a.kind == ST_SKULL && b.kind == ST_SKULL) || (a.kind + b.kind == ST_SKULL + ST_STONE); }
-static bool claim(int x, int r, int kind) { Stand a = { x, r, kind }; if (x < 60 || x > WW - 60) return false; for (auto& b : g_stand) if (!standsClear(a, b)) return false; g_stand.push_back(a); return true; }
+enum { ST_SKULL, ST_STONE, ST_ALONE }; struct Stand { int x, r, kind, y = 0; }; static std::vector<Stand> g_stand;   // y: only in the archipelago, where things stand above each other
+static bool standsClear(const Stand& a, const Stand& b) { return abs(a.y - b.y) > 130 || abs(a.x - b.x) >= a.r + b.r || (a.kind == ST_SKULL && b.kind == ST_SKULL) || (a.kind + b.kind == ST_SKULL + ST_STONE); }
+static bool claim(int x, int r, int kind) { Stand a = { x, r, kind }; if (x < 60 || x > WW - 60) return false; if (g_isles) { if (g_surf[x] >= WH) return false; a.y = g_surf[x]; } for (auto& b : g_stand) if (!standsClear(a, b)) return false; g_stand.push_back(a); return true; }
 static void smallSkull(int x, uint32_t& s) {
     if (!claim(x, 13, ST_SKULL)) return; const Relief& r = g_skull[xrand(s) % SKULLS]; standRelic(r, x, g_surf[tclamp(x, 0, WW - 1)] - (int)(r.size * frange(s, .85f, 1.25f)), 6, .05f); }
 static bool grave(int x, int kind, uint32_t& s) {

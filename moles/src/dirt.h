@@ -194,14 +194,18 @@ static const u8 DREAD[ZONES][DREADS] = {
     { 5, 7, 8, 3, 2, 9, 2, 2 }, { 9, 7, 9, 3, 4, 10, 2, 0 }, { 5, 6, 7, 10, 10, 5, 1, 11 }, { 11, 8, 9, 2, 2, 13, 2, 0 }, { 8, 9, 12, 7, 5, 8, 3, 5 },
     { 4, 7, 7, 15, 6, 5, 4, 7 }, { 6, 9, 10, 6, 9, 6, 2, 7 }, { 6, 7, 7, 10, 12, 6, 1, 8 }, { 7, 9, 10, 11, 12, 7, 2, 12 }, { 11, 10, 13, 7, 7, 9, 4, 4 } };
 struct Spot { int kind; float x, y, r; }; static std::vector<Spot> g_dread;   // where they are, so that they leave each other room
+// The archipelago has no layers from top to bottom: there, places come from lists of points inside the islands of each kind
+static std::vector<Pt> g_inside[ZONES]; static const int INSTEP = 6;
+static bool roomy(int x, int y, float r) { for (int k = 0; k < 8; k++) if (!g_back.get(x + (int)(cosf(k * TAU / 8) * r), y + (int)(sinf(k * TAU / 8) * r))) return false; return g_back.get(x, y); }
 static void buryHorrors(uint32_t& s) {
     g_dread.clear(); static const float ROOM[DREADS] = { 52, 42, 40, 42, 26, 38, 46, 30 };
-    for (int z = 0; z < ZONES; z++) { const short* n = HORROR[z]; auto X = [&] { return (int)frange(s, 20, WW - 20.f); }; auto Y = [&] { return (int)frange(s, ZONE_TOP + z * ZONE_H - (z ? 0 : 90.f), (float)ZONE_TOP + (z + 1) * ZONE_H); };
+    for (int z = 0; z < ZONES; z++) { int n[8]; float share = g_isles ? g_inside[z].size() * (float)(INSTEP * INSTEP) / (WW0 * ZONE_H) * 1.3f : 1; for (int i = 0; i < 8; i++) n[i] = (int)(HORROR[z][i] * share + .5f); if (g_isles && g_inside[z].empty()) continue; int py = 0;
+        auto X = [&] { if (g_isles) { const Pt& p = g_inside[z][xrand(s) % g_inside[z].size()]; py = (int)p.y; return (int)p.x; } return (int)frange(s, 20, WW - 20.f); }; auto Y = [&] { if (g_isles) return py; return (int)frange(s, ZONE_TOP + z * ZONE_H - (z ? 0 : 90.f), (float)ZONE_TOP + (z + 1) * ZONE_H); };
         // several things in a heap rather than one by one all over
         auto heap = [&](int count, auto f) { while (count > 0) { int x = X(), y = Y(), k = 1 + xrand(s) % 7; for (int i = 0; i < k && count > 0; i++, count--) f(x + (int)frange(s, -34, 34), y + (int)frange(s, -20, 20)); } };
         for (int i = 0; i < n[6]; i++) { int x = X(), y = Y(); float r = frange(s, 20, 44); face(x, y, r, frange(s, -.5f, .5f), false); g_dread.push_back({ -1, (float)x, (float)y, r * .9f }); }
-        for (int k = 0; k < DREADS; k++) for (int i = 0; i < DREAD[z][k]; i++) for (int t = 0; t < 30; t++) {
-            int x = X(), y = Y(); bool ok = !g_hard.get(x, y) && y > g_surf[x] + ROOM[k] * .7f; for (auto& o : g_dread) if (ok && fabsf(o.y - y) < 130 && sqrtf((o.x - x) * (o.x - x) + (o.y - y) * (o.y - y)) < o.r + ROOM[k]) ok = false; if (!ok) continue; g_dread.push_back({ k, (float)x, (float)y, ROOM[k] });
+        for (int k = 0; k < DREADS; k++) for (int i = 0; i < (int)(DREAD[z][k] * share * (g_isles ? 1.6f : 1) + .5f); i++) for (int t = 0; t < 30; t++) {
+            int x = X(), y = Y(); bool ok = !g_hard.get(x, y) && (g_isles ? roomy(x, y, ROOM[k] * .72f) : y > g_surf[x] + ROOM[k] * .7f); for (auto& o : g_dread) if (ok && fabsf(o.y - y) < 130 && sqrtf((o.x - x) * (o.x - x) + (o.y - y) * (o.y - y)) < o.r + ROOM[k]) ok = false; if (!ok) continue; g_dread.push_back({ k, (float)x, (float)y, ROOM[k] });
             if (k == 0) choir(x, y, s); else if (k == 1) bury(deadOne(SCREAMS, GRIPS, s), x, y - 14, frange(s, -.45f, .45f), xrand(s) & 1, 5, 50, true); else if (k == 2) grasping(x, y, s); else if (k == 3) eyeMass(x, y, frange(s, 32, 50), frange(s, 11, 18), 12 + xrand(s) % 22, s);
             else if (k == 4) { float a = frange(s, 12, 24); gullet(x, y, a, a * frange(s, .55f, 1), frange(s, 0, PI), s); } else if (k == 5) bury(deadOne(SCREAMS + GRIPS + REACHES, HUSKS, s), x, y, frange(s, -.7f, .7f), xrand(s) & 1, 5, 52, false); else if (k == 6) seraph(x, y, s); else entrails((float)x, (float)y, frange(s, 3.2f, 6.2f), frange(s, 150, 330), s);
             break;

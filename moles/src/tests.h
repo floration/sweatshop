@@ -22,7 +22,7 @@ static int beside(const Cave& c) {
 
 // can a 13x13 box slide from the middle of a cave to right beside the mole?
 static bool wayOut(const Cave& c) {
-    static u8 seen[WHMAX][WW]; memset(seen, 0, sizeof seen); std::vector<int> q; int x = fl(c.d[0].x), y = fl(c.d[0].y); if (boxHit(x, y, 6, 6)) return false; q.push_back(y * WW + x); seen[y][x] = 1;
+    static u8 seen[WHMAX][WW0]; memset(seen, 0, sizeof seen); std::vector<int> q; int x = fl(c.d[0].x), y = fl(c.d[0].y); if (boxHit(x, y, 6, 6)) return false; q.push_back(y * WW + x); seen[y][x] = 1;
     for (size_t i = 0; i < q.size(); i++) {
         x = q[i] % WW; y = q[i] / WW; if (dist((float)x, (float)y, g_me.x, g_me.y) < 4) return true;
         for (int s = 0; s < 4; s++) { int u = x + (s == 0) - (s == 1), v = y + (s == 2) - (s == 3); if (u < 8 || v < 8 || u >= WW - 8 || v >= WH - 8 || seen[v][u] || boxHit(u, v, 6, 6)) continue; seen[v][u] = 1; q.push_back(v * WW + u); }
@@ -53,6 +53,7 @@ static void lightTests() {
     snapCam(980, 300); double a = nowUs(); for (int i = 0; i < 50; i++) { drawSky(g_scrX, g_scrY, 0); readSky(); } double b = nowUs(); for (int i = 0; i < 50; i++) { drawSky(g_scrX, g_scrY, 0); } double c = nowUs(); for (int i = 0; i < 50; i++) moonlight(g_scrX, g_scrY); LOG("lighting the graves: %.2f ms", ((b - a) - (c - b) + (nowUs() - c)) / 50000); g_me.dead = false;
 }
 #include "acidtest.h"
+#include "isletest.h"
 static void spiderTests() {
     LOG("---- theme: skull spider ----"); g_theme = 1; g_seeAll = false; double t = nowUs(); newGame(4); double gen = (nowUs() - t) / 1000;
     LOG("map of %d x %d made in %.0f ms: %d caves, %d enemies, %d coffins, %d souls", WW, WH, gen, (int)g_caves.size(), (int)g_en.size(), (int)g_crates.size(), (int)g_grubs.size());
@@ -171,7 +172,7 @@ static void spiderTests() {
       auto click = [&](int x, int y) { g_curX = x; g_curY = y; g_lmb = g_lmbHit = true; drawMenu(1); g_lmbHit = false; }; auto let = [&] { g_lmb = false; drawMenu(1); };
       g_devPath = "test_results/dev.txt"; click(48 + 188 + 4 + 84 + 10, 46 + 120); let(); click(48 + 4 * 22 + 5, 282 + 16 + 5); let(); bool set = g_devShot == 1 && g_devSide == 1 && g_blink[1].b == RAW(0x0ce6f2); click(48 + 6 + 52, 46 + 141); g_curX = 48 + 6 + 300; drawMenu(1); let(); set &= g_blink[0].rate == RATE_MAX; Blink mine[SHOTS]; memcpy(mine, g_blink, sizeof mine);
       click(348 + 20, 320); let(); set &= !memcmp(g_blink, BLINK0, sizeof g_blink); memcpy(g_blink, mine, sizeof mine); devSave(); memcpy(g_blink, BLINK0, sizeof g_blink); devLoad(); expect(set && !memcmp(g_blink, mine, sizeof mine), "dev panel sets colors and rates, saves and loads them"); memcpy(g_blink, BLINK0, sizeof g_blink); g_devPath.clear(); g_mode = M_TITLE; }
-    acidTests(); LOG("%d pixels outside their layer's 8 colors", g_offB); expect(!g_offB, "every layer keeps to its palette");
+    acidTests(); islesTests(); LOG("%d pixels outside their layer's 8 colors", g_offB); expect(!g_offB, "every layer keeps to its palette");
     // and back
     g_theme = 0; g_seeAll = false; newGame(4); expect(WH == 1536 && g_caves.size() == 34 && !openCaves(), "switching back gives the mole its hill again");
 }
@@ -180,7 +181,7 @@ static int runTests() {
     strcpy(g_logPath, "test_results/log.txt"); SetPriorityClass(GetCurrentProcess(), IDLE_PRIORITY_CLASS);
     expect(g_theme == 1 && g_hero == 0, "the game starts as the skull spider"); g_theme = 0;   // the mole hill is tested first
     // "light" written in obj\autotest: only the light on the graves, which takes seconds instead of minutes
-    if (FILE* f = fopen("obj/autotest", "rb")) { char s[8] = {}; fread(s, 1, 5, f); fclose(f); if (!strncmp(s, "acid", 4)) { g_theme = 1; acidTests(); expect(!g_offB && !g_off, "no color that isn't in the palettes"); LOG("%d failures (only the acid was tested)", g_fails); return g_fails; } if (!strcmp(s, "light")) { g_theme = 1; lightTests(); expect(!g_offB, "no color that isn't in the palettes"); LOG("%d failures (only the light was tested)", g_fails); return g_fails; } }
+    if (FILE* f = fopen("obj/autotest", "rb")) { char s[8] = {}; fread(s, 1, 5, f); fclose(f); if (!strncmp(s, "isles", 5)) { islesTests(); expect(!g_offB && !g_off, "no color that isn't in the palettes"); LOG("%d failures (only the archipelago was tested)", g_fails); return g_fails; } if (!strncmp(s, "acid", 4)) { g_theme = 1; acidTests(); expect(!g_offB && !g_off, "no color that isn't in the palettes"); LOG("%d failures (only the acid was tested)", g_fails); return g_fails; } if (!strcmp(s, "light")) { g_theme = 1; lightTests(); expect(!g_offB, "no color that isn't in the palettes"); LOG("%d failures (only the light was tested)", g_fails); return g_fails; } }
     // the font: which characters it has, and every one of them big enough to read
     { std::string miss; int lo = 0; for (int c = 1; c < 95; c++) { if (!g_pf.has[c]) miss += (char)(c + 32); for (int y = 0; y < 32; y++) if (g_pf.rows[c][y]) lo = tmax(lo, y); }
       LOG("font: cell %d, capitals on rows %d-%d, lowest row %d, space %d wide, missing: %s", g_pf.h, g_pf.top, g_pf.base, lo, g_pf.adv[0], miss.empty() ? "none" : miss.c_str());

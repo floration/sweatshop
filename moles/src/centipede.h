@@ -24,13 +24,13 @@ static void layBody(Crawler& b, float x, float y, int face) {   // stretched out
 }
 static void crawl(Crawler& b, float x, float y, int face) {
     float mx = x - b.s[0].x, my = y - b.s[0].y, moved = sqrtf(mx * mx + my * my); if (moved > 30) { layBody(b, x, y, face); return; }
-    b.s[0].x = x; b.s[0].y = y; b.walk += moved; b.gait += ((moved > .2f) - b.gait) * .2f;
+    const float top = g_isles ? 11.f : 6.f; b.s[0].x = x; b.s[0].y = y; b.walk += moved; b.gait += ((moved > .2f) - b.gait) * .2f;
     for (int i = 1; i < SEGS; i++) {
         Seg& q = b.s[i]; const Seg& p = b.s[i - 1]; int ix = (int)floorf(q.x), iy = (int)floorf(q.y); bool hold = g_solid.countBox(ix - 7, iy - 7, 15, 15) > 0; float ox = q.x, oy = q.y;
-        if (hold) q.vx = q.vy = 0; else { q.vx *= .98f; q.vy = tmin(q.vy * .99f + .18f, 6.f); slideSeg(q, q.vx, q.vy); }
+        if (hold) q.vx = q.vy = 0; else { q.vx *= .98f; q.vy = tmin(q.vy * .99f + .18f, top); slideSeg(q, q.vx, q.vy); }
         float dx = p.x - q.x, dy = p.y - q.y, d = sqrtf(dx * dx + dy * dy); if (d > SEG) slideSeg(q, dx * (d - SEG) / d, dy * (d - SEG) / d);
         dx = p.x - q.x; dy = p.y - q.y; d = sqrtf(dx * dx + dy * dy); if (d > SEG * 1.7f) { float k = (d - SEG * 1.7f) / d; q.x += dx * k; q.y += dy * k; }   // caught on a corner: pulled through
-        if (!hold) { q.vx = tclamp(q.x - ox, -6.f, 6.f); q.vy = tclamp(q.y - oy, -6.f, 6.f); }
+        if (!hold) { q.vx = tclamp(q.x - ox, -top, top); q.vy = tclamp(q.y - oy, -top, top); }
         // its belly turns to where the most ground is
         ix = (int)floorf(q.x); iy = (int)floorf(q.y); float nx = (float)(g_solid.countBox(ix - 11, iy - 9, 11, 19) - g_solid.countBox(ix + 1, iy - 9, 11, 19)), ny = (float)(g_solid.countBox(ix - 11, iy - 9, 23, 9) - g_solid.countBox(ix - 11, iy + 1, 23, 9)), l = sqrtf(nx * nx + ny * ny);
         if (l > 45) { q.nx += (nx / l - q.nx) * .15f; q.ny += (ny / l - q.ny) * .15f; }
