@@ -66,6 +66,11 @@ void main() {
         n = normalize(n + (vec3(noise(P * 1.3), .5, noise(P * 1.3 + 9.)) - .5) * .10); vec3 l = lightAt(wp, n, gn, S, sc, 1., sk), R = reflect(-E, n); R.y = abs(R.y); float fr = .04 + .96 * pow(1. - max(dot(n, E), 0.), 5.);
         o = vec4(s * l * .92 + (airGlow(R, S, sc) + .10) * (fr + .06) + sc * pow(max(dot(R, S), 0.), 180.) * 3. * sk, 1); return;
     }
+    if (k == 76u) {   // the test rooms' concrete: its lightness is its height, so shadows hardly darken what lies flat. Layers half a tile thick, with a gap between them
+        c *= .93 + .14 * fbm(P * .42 + 3.); c *= .97 + .06 * noise(P * 11.); bool flat1 = n.y > .45; if (flat1) n = normalize(mix(n, vec3(0, 1, 0), .30)); vec2 g = abs(fract(wp.xz) - .5), w = fwidth(wp.xz) + 1e-5, l2 = 1. - smoothstep(w * .7, w * 1.8 + .006, g); float y = wp.y * 2., yw = fwidth(y) + .01;
+        if (flat1) { if (abs(wp.y) < .01) c *= 1. - .42 * max(l2.x, l2.y); } else c *= .60 * (1. - .72 * (1. - smoothstep(.035, .035 + yw * 1.5, abs(y - round(y)))));
+        vec3 l = lightAt(wp, n, gn, S, sc, .9, sk); if (flat1) l += sc * (max(dot(n, S), 0.) * (1. - sk) * 1.62 * .68); o = vec4(c * l, 1); return;
+    }
     // everything that was built: 70 paint, 71 bare metal, 72 glass
     if (k == 74u) {   // concrete: stains, pores, the seams of its boards, and on the floor the joints between the tiles
         float wide = max(length(dFdx(P)), length(dFdy(P))), near1 = 1. - smoothstep(.03, .11, wide); c *= .78 + .40 * fbm(P * .42 + 3.); c *= 1. - .15 * smoothstep(.70, .86, noise(P * 15.)) * near1; vec2 g = abs(fract(wp.xz) - .5), w = fwidth(wp.xz) + 1e-5, l = 1. - smoothstep(w * .7, w * 1.8 + .006, g); float y = fract(wp.y * 6.), yw = fwidth(wp.y * 6.) + .03;

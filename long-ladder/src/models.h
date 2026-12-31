@@ -10,7 +10,7 @@ enum {
     M_BODY, M_HEAD, M_ARMU, M_ARMF, M_HAND, M_THIGH, M_SHIN, M_FOOT,
     M_TILE, M_WALL, M_ROOFBOX, M_HOUSE, M_HRIB, M_ROOF, M_WINDOW, M_GATE, M_PIPES, M_HULL, M_RIB, M_CORNER, M_FPOST, M_FARM, M_CRATES,
     M_LAMP, M_BULB, M_CAT, M_BANNER, M_AGAVE, M_ORE, M_ROCK, M_STACK, M_HAULER, M_RIM, M_RIMRIB,
-    M_LOW, M_LOW3 = M_LOW + 2, M_PILLAR, M_RAWWALL, M_CHIMNEY, M_SCAFFOLD, M_CONSOLE, M_STAGE, M_COLUMN, M_BARS,   // the test rooms are a building site
+    M_STEP, M_REBAR, M_LOW, M_LOW3 = M_LOW + 2, M_PILLAR, M_RAWWALL, M_CHIMNEY, M_SCAFFOLD, M_CONSOLE, M_STAGE, M_COLUMN, M_BARS,   // the test rooms are a building site
     M_GRASS, M_WATER, M_SKY, M_MARK, M_N
 };
 enum { KMARK = 50, KDOT, KCROSS, KSQUARE, KPUFF, KTILE = 41, KICE = 62, KLAND = 60, KWATER, KSKY = 75 };
@@ -168,28 +168,31 @@ static void hauler(Forge& f) {   // with a full bin and its cutter down
 }
 }
 
-// ---- the building site of the test rooms. What a ladder can pass over ends exactly at its height; what goes all the way up has a red and white band
+// ---- the building site of the test rooms. Its concrete is lighter the higher it is, in layers half a tile thick: smooth is for standing on, broken is not
 namespace make {
 static const vec3 RAW = { .46f, .45f, .42f }, RUST = { .30f, .13f, .07f }, WHITE = { .80f, .79f, .75f }, PLANK = { .52f, .36f, .19f };
-// a low wall H halves high: concrete, and steel bars that stick out of it. A ladder lies on their caps, which have the color of the height
+static const vec3 TALLEST = { .87f, .87f, .85f };
+static void step(Forge& f) { f.own(110); f.box(V(0, .5f, 0), V(.985f, 1, .985f), .010f); f.paint(V(.055f, .056f, .060f)); for (int k = 0; k < 4; k++) f.at(V(0, 0, 0), k * PI / 2, [&] { f.quad(V(-.415f, 1.004f, .39f), V(.415f, 1.004f, .39f), V(.415f, 1.004f, .415f), V(-.415f, 1.004f, .415f), V(0, 1, 0)); }); }   // a block to stand on, exactly 1 high: smooth, with a thin line round its top
+// a low wall H halves high, broken off on top. Its edge is the same all round, so that it can be turned
 template <int H> static void low(Forge& f) {
-    const float t = H * .5f, c = t - .17f; f.paint(RAW, 100); f.box(V(0, c * .5f, 0), V(1, c, 1), .014f); f.own(); f.box(V(0, c - .045f, 0), V(1.014f, .060f, 1.014f), .008f); f.paint(RUST);
-    f.both([&](float s) { f.pipe(V(-.5f, c + .045f, s * .32f), V(.5f, c + .045f, s * .32f), .011f, 6); }); for (int i = -1; i <= 1; i++) for (int j = -1; j <= 1; j++) { f.paint(RUST); f.pipe(V(i * .32f, c - .02f, j * .32f), V(i * .32f, t - .03f, j * .32f), .021f, 7); f.own(); f.cyl(V(i * .32f, t - .062f, j * .32f), V(i * .32f, t, j * .32f), .066f, .052f, 10, .012f); }
+    const float t = H * .5f, e = t - .09f; const int N = 7; u32 r = 40 + H * 7; float y[N + 1][N + 1]; for (int i = 0; i <= N; i++) for (int j = 0; j <= N; j++) { const float q = rnd01(r); y[i][j] = i && j && i < N && j < N ? e - .055f + q * .085f : e; } auto P = [&](int i, int j) { return V(i / (float)N - .5f, y[i][j], j / (float)N - .5f); }; const vec3 up = V(0, 1, 0);
+    f.own(110); for (int i = 0; i < N; i++) for (int j = 0; j < N; j++) { if (rnd01(r) < .5f) { f.tri(P(i, j), P(i + 1, j), P(i + 1, j + 1), up); f.tri(P(i, j), P(i + 1, j + 1), P(i, j + 1), up); } else { f.tri(P(i, j), P(i + 1, j), P(i, j + 1), up); f.tri(P(i + 1, j), P(i + 1, j + 1), P(i, j + 1), up); } }
+    for (int k = 0; k < 4; k++) f.at(V(0, 0, 0), k * PI / 2, [&] { f.quad(V(-.5f, 0, .5f), V(.5f, 0, .5f), V(.5f, e, .5f), V(-.5f, e, .5f), V(0, 0, 1)); });
 }
-static void band(Forge& f, float w, float y) { for (int k = 0; k < 3; k++) { f.paint(k == 1 ? WHITE : VERMILION); f.box(V(0, y + (k - 1) * .105f, 0), V(w, .105f, w), .004f); } }
-static void frame(Forge& f, float w, float y) { for (int k = 0; k < 4; k++) f.at(V(0, 0, 0), k * PI / 2, [&] { for (int i = 0; i < 6; i++) { f.paint((i + k) & 1 ? WHITE : VERMILION); f.box(V((i - 2.5f) * w / 6, y, w * .5f - .045f), V(w / 6, .03f, .09f), .003f); } }); }   // the same seen from above
-static void tops(Forge& f, float r, float y, float up) { f.paint(RUST); static const float B[4] = { .05f, -.04f, .03f, -.06f }; int q = 0; for (int i = -1; i <= 1; i++) for (int j = -1; j <= 1; j++) if (i || j) { const float x = i * r, z = j * r, l = up * (q & 1 ? .78f : 1.f); f.path({ V(x, y - .05f, z), V(x, y + l * .6f, z), V(x + B[q & 3], y + l, z + B[(q + 1) & 3]) }, .021f, 7); q++; } const float s = r + .022f; f.path({ V(-s, y + .13f, -s), V(s, y + .13f, -s), V(s, y + .13f, s), V(-s, y + .13f, s), V(-s, y + .13f, -s) }, .012f, 6); }
-static void pillar(Forge& f) { f.paint(RAW, 100); f.box(V(0, .07f, 0), V(1, .14f, 1), .02f); f.box(V(0, .95f, 0), V(.82f, 1.82f, .82f), .045f); band(f, .836f, 1.60f); frame(f, .82f, 1.868f); tops(f, .24f, 1.86f, .36f); }
-static void rawWall(Forge& f) { f.paint(RAW, 100); f.box(V(0, .93f, 0), V(1, 1.86f, 1), .012f); band(f, 1.012f, 1.60f); f.paint(V(.12f, .12f, .12f)); for (int k = 0; k < 4; k++) f.at(V(0, 0, 0), k * PI / 2, [&] { f.both([&](float s) { for (float y : { .45f, 1.10f }) f.cyl(V(s * .25f, y, .490f), V(s * .25f, y, .503f), .034f, .034f, 10, 0); }); }); frame(f, 1.0f, 1.868f); tops(f, .30f, 1.86f, .30f); }
+static void rebar(Forge& f) { const float e = -.15f; f.paint(RUST); f.path({ V(-.22f, e, -.16f), V(-.21f, -.045f, -.16f), V(-.04f, -.018f, -.23f) }, .017f, 7); f.path({ V(.18f, e, .06f), V(.19f, -.05f, .06f), V(.27f, -.018f, .21f) }, .017f, 7); }   // out of some of those tops. They end at 0, where a ladder lies
+static void lip(Forge& f, float w, float y) { f.own(); for (int k = 0; k < 4; k++) f.at(V(0, 0, 0), k * PI / 2, [&] { f.box(V(0, y - .02f, w * .5f - .018f), V(w + .012f, .06f, .05f), .003f); }); }   // one thin line round the top. It turns red while a ladder is about
+static void tops(Forge& f, float r, float y, float up) { f.paint(RUST); int q = 0; f.both([&](float s) { f.both([&](float u) { const float l = up * (q & 1 ? .75f : 1.f); f.path({ V(s * r, y - .05f, u * r), V(s * r, y + l * .6f, u * r), V(s * r + (q & 1 ? .05f : -.04f), y + l, u * r + (q & 2 ? .05f : -.06f)) }, .019f, 7); q++; }); }); }
+static void pillar(Forge& f) { f.paint(TALLEST, 110); f.box(V(0, .07f, 0), V(1, .14f, 1), .02f); f.box(V(0, .95f, 0), V(.82f, 1.82f, .82f), .045f); lip(f, .82f, 1.86f); tops(f, .22f, 1.86f, .34f); }
+static void rawWall(Forge& f) { f.paint(TALLEST, 110); f.box(V(0, .93f, 0), V(1, 1.86f, 1), .012f); lip(f, 1.0f, 1.86f); tops(f, .27f, 1.86f, .28f); }
 static void chimney(Forge& f) {
     f.paint(RAW, 100); f.box(V(0, .10f, 0), V(1, .20f, 1), .02f); f.paint(V(.40f, .17f, .10f)); f.lathe({ { .46f, .18f }, { .38f, 1.95f }, { .43f, 1.98f }, { .43f, 2.10f }, { .30f, 2.10f }, { .28f, 1.60f }, { 0, 1.60f } }, 24); f.paint(V(.26f, .10f, .06f)); for (int k = 0; k < 9; k++) { const float y = .34f + k * .13f; f.ring(V(0, y, 0), V(0, 1, 0), .457f - (y - .18f) * .0452f, .007f, 24, 4); }
-    for (int k = 0; k < 3; k++) { const float y = 1.50f + k * .105f, r = .464f - (y - .18f) * .0452f; f.paint(k == 1 ? WHITE : VERMILION); f.lathe({ { r - .02f, y }, { r, y }, { r - .005f, y + .105f }, { r - .025f, y + .105f } }, 24); }
+    f.own(); f.lathe({ { .42f, 2.05f }, { .438f, 2.05f }, { .438f, 2.112f }, { .385f, 2.112f }, { .385f, 2.09f } }, 24);
 }
 static void brace(Forge& f, float w, float y0, float y1) { for (int k = 0; k < 4; k++) f.at(V(0, 0, 0), k * PI / 2, [&] { f.pipe(V(-w, y0, w), V(w, y1, w), .016f, 6); }); }
 static void deck(Forge& f, float y) { for (int k = 0; k < 4; k++) { f.paint(PLANK * (k & 1 ? .82f : 1.f)); f.box(V(0, y, -.345f + k * .23f), V(.98f, .035f, .215f), .006f); } }
 static void scaffold(Forge& f) {   // boards at every height, so that nothing gets through
     f.paint(STEEL, 40); f.both([&](float s) { f.both([&](float e) { f.pipe(V(s * .44f, 0, e * .44f), V(s * .44f, 2.12f, e * .44f), .026f, 8); f.paint(DARK); f.box(V(s * .44f, .015f, e * .44f), V(.12f, .03f, .12f), .004f); f.paint(STEEL, 40); }); }); for (float y : { .47f, .97f, 1.47f, 1.86f }) { f.paint(STEEL, 40); f.both([&](float s) { f.pipe(V(-.5f, y - .04f, s * .44f), V(.5f, y - .04f, s * .44f), .018f, 6); f.pipe(V(s * .44f, y - .04f, -.5f), V(s * .44f, y - .04f, .5f), .018f, 6); }); deck(f, y); }
-    f.paint(STEEL, 40); brace(f, .44f, .06f, .95f); brace(f, .44f, .95f, 1.85f); frame(f, .98f, 1.893f); for (int k = 0; k < 4; k++) f.at(V(0, 0, 0), k * PI / 2, [&] { for (int i = 0; i < 5; i++) { f.paint(i & 1 ? WHITE : VERMILION); f.box(V(-.40f + i * .20f, 1.68f, .475f), V(.20f, .17f, .022f), .003f); } });
+    f.paint(STEEL, 40); brace(f, .44f, .06f, .95f); brace(f, .44f, .95f, 1.85f); lip(f, .99f, 1.895f);
 }
 static void console(Forge& f) {   // the lever lies on top at .74, inside a frame that is as high as a shoulder and can carry a ladder
     f.paint(DARK); f.box(V(0, .04f, 0), V(.92f, .08f, .92f), .012f); f.paint(BONE); f.box(V(0, .37f, 0), V(.80f, .62f, .80f), .03f); f.own(127); f.box(V(0, .52f, 0), V(.812f, .035f, .812f), 0); f.paint(DARK); f.box(V(0, .695f, 0), V(.84f, .05f, .84f), .010f); f.own();
@@ -213,7 +216,7 @@ struct Models {
             { M_LADDER, make::ladder<1> }, { M_LADDER + 1, make::ladder<2> }, { M_LADDER + 2, make::ladder<3> }, { M_LADDER + 3, make::ladder<4> }, { M_LADDER + 4, make::ladder<5> }, { M_LADDER + 5, make::ladder<6> }, { M_LADDER7, make::ladder<7> }, { M_GOAL, make::goal<1> }, { M_GOAL + 1, make::goal<2> }, { M_GOAL + 2, make::goal<3> }, { M_GOAL + 3, make::goal<4> }, { M_GOAL + 4, make::goal<5> }, { M_GOAL + 5, make::goal<6> }, { M_GOAL7, make::goal<7> },
             { M_SAWBED, make::sawBed }, { M_BLADE, make::blade }, { M_WELDBED, make::weldBed }, { M_CLAMP, make::clamp }, { M_LEVER, make::lever }, { M_HANDLE, make::handle }, { M_BEAM2, make::beam<2> }, { M_BEAM3, make::beam<3> }, { M_PLATE, make::plate }, { M_PAD, make::pad }, { M_SLAB, make::slab }, { M_FILL, make::fill },{ M_BODY, make::body }, { M_HEAD, make::head }, { M_ARMU, make::armU }, { M_ARMF, make::armF }, { M_HAND, make::hand }, { M_THIGH, make::thigh }, { M_SHIN, make::shin }, { M_FOOT, make::foot }, { M_TILE, make::tile }, { M_WALL, make::wall }, { M_ROOFBOX, make::roofBox }, { M_HOUSE, make::house }, { M_HRIB, make::houseRib }, { M_ROOF, make::roof }, { M_WINDOW, make::window }, { M_GATE, make::gate }, { M_PIPES, make::pipes },
             { M_HULL, make::hull }, { M_RIB, make::rib }, { M_CORNER, make::corner }, { M_FPOST, make::fencePost }, { M_FARM, make::fenceArm }, { M_CRATES, make::crates },{ M_LAMP, make::lamp }, { M_BULB, make::bulb }, { M_CAT, make::cat }, { M_BANNER, make::banner }, { M_AGAVE, make::agave }, { M_ORE, make::ore }, { M_ROCK, make::rock }, { M_STACK, make::stack }, { M_HAULER, make::hauler }, { M_RIM, make::rim }, { M_RIMRIB, make::rimRib },
-            { M_LOW, make::low<1> }, { M_LOW + 1, make::low<2> }, { M_LOW3, make::low<3> }, { M_PILLAR, make::pillar }, { M_RAWWALL, make::rawWall }, { M_CHIMNEY, make::chimney }, { M_SCAFFOLD, make::scaffold }, { M_CONSOLE, make::console }, { M_STAGE, make::stage }, { M_COLUMN, make::column }, { M_BARS, make::bars } };
+            { M_STEP, make::step }, { M_REBAR, make::rebar },{ M_LOW, make::low<1> }, { M_LOW + 1, make::low<2> }, { M_LOW3, make::low<3> }, { M_PILLAR, make::pillar }, { M_RAWWALL, make::rawWall }, { M_CHIMNEY, make::chimney }, { M_SCAFFOLD, make::scaffold }, { M_CONSOLE, make::console }, { M_STAGE, make::stage }, { M_COLUMN, make::column }, { M_BARS, make::bars } };
         for (auto& l : L) forge(l.id, l.f);
         add(M_GRASS, [](MB& b) { b.mat(1, 0, KLAND); b.quad(V(-.5f, 0, .5f), V(.5f, 0, .5f), V(.5f, 0, -.5f), V(-.5f, 0, -.5f)); });
         add(M_WATER, [](MB& b) { b.mat(.06f, 0, KWATER); b.quad(V(-.5f, 0, .5f), V(.5f, 0, .5f), V(.5f, 0, -.5f), V(-.5f, 0, -.5f)); });
