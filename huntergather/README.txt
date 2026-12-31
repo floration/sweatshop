@@ -190,8 +190,10 @@ Every wing is a long gallery with eight rooms along it, and every room has a the
 and 20 to 40 pieces: Butterflies, Moths, Horns and jaws and so on. The signs in the
 gallery say what is where and how much of it you have. At the far end is a pedestal
 for your best piece. Where a wall is in the way, a round hole opens in it around you.
-The Plants wing is decorated with what it shows: bare at first, then greener at 25,
-50 and 75 percent of its pieces on display, and all in bloom at 100.
+Every wing is decorated with what it shows: bare at first, then more at 25, 50 and
+75 percent of its pieces on display, and all of it at 100. Vines and flowers for the
+plants, a coral reef, a forest, dinosaur bones, a crystal mine, an ancient temple, a
+stately home, a studio full of paint, a laboratory, a cabinet that looks back.
 Walk up to any case and all the new pieces from your bag go where they
 belong; doubles stay in the bag, for the stall. With nothing new to put away you
 look into the case instead: see what is missing, read about a piece, take it out
@@ -388,8 +390,8 @@ compiled again; otherwise the committed ones in src\spv are used.
               the camera never jumps and nothing sticks out of the ground
               guide.inc has Atlas, the travel guide, and the list of places,
               guidetests.h goes to all of them and back
-              decor.inc hangs up and puts down the decorations of the Plants
-              wing in five stages, decortests.h walks between them
+              decor.inc hangs up and puts down the decorations of the wings
+              in five stages, decortests.h walks between them
   shaders\    GLSL. skins.glsl paints the colors and patterns onto the families,
               fx.glsl has the scrolling ripples and the sphere map reflections,
               grass.vert the grass, glint.vert the twinkles, water.frag the water,
@@ -408,7 +410,8 @@ compiled again; otherwise the committed ones in src\spv are used.
               halls.py for the cases and the skeleton, gallery.py for the
               wings with their eight rooms (src\galleries.h says what is shown
               in which one), greens.py for the plants that decorate the Plants
-              wing, rooms.py for the other rooms, places.py for the places and
+              wing, dress.py and dress2.py for what decorates the others,
+              rooms.py for the other rooms, places.py for the places and
               vehicles, animals.py for the animals)
               Everything in the world is made of the 72 colors in
               src\palette.h. palette.py puts them on the models (by hand in
@@ -429,7 +432,8 @@ with "town" only those of the first island, with "swamp" only those of the swamp
 with "village" only those of the cave, the city and the growing village, with
 "alien" only those of the saucer, Ollo and his tools. "slide" checks and draws
 only the slides, which takes a minute, "guide" only Atlas, "decor" only the
-decorations of the Plants wing in all five stages. "info" draws two posters
+decorations of the wings in all five stages ("decor 4" only those of wing 4,
+counted from 0 for the bugs). "info" draws two posters
 about the game, info_world.png and info_game.png, from its current numbers.
 "all" takes all.
 Pacing test: put any text into bot.req as well. A bot (src\bot.h) then plays

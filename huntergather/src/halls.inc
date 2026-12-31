@@ -42,7 +42,7 @@
         auto round = [&](float cx, float cz) { const float dx = x - cx, dz = z - cz, d = hypotf(dx, dz), R = 0.40f + rad; if (d < R) { x = cx + dx / tmax(d, 0.001f) * R; z = cz + dz / tmax(d, 0.001f) * R; } };
         for (int g = 0; g < GALS; g++) {      // room by room: its cases or the bench, the plant, the walls around it
             const float n = galN(g), s = g & 1 ? 1.0f : -1.0f; if (z < n - 1.5f || z > n + GAL_D + 1.5f || x * s < 0) continue; for (int c = g * GAL_CASES; c < (g + 1) * GAL_CASES; c++) { const vec3 q = caseAt(c); if (usedCase(room - 1, c)) box(q.x, q.z, CASE_L / 2 + 0.05f, CASE_D / 2 + 0.06f); else if (c % GAL_CASES == 2) box(q.x, q.z, 1.0f, 0.28f); }
-            const bool pots = !dressed(room - 1) || decorSt > 1; if (pots) round(17.6f * s, n + 7.75f); if (g < GALS - 2) { if (pots) round(4.05f * s, n); box(galX(g), n, HALL_X - GAL_X, WALL_T); } box(GAL_W * s, n + GAL_D, 0.33f, 0.33f); box(GAL_W * s, n + DOOR_A / 2, WALL_T + 0.05f, DOOR_A / 2); box(GAL_W * s, (n + DOOR_B + n + GAL_D) / 2, WALL_T + 0.05f, (GAL_D - DOOR_B) / 2);
+            if (pots()) round(17.6f * s, n + 7.75f); if (g < GALS - 2) { if (pots()) round(4.05f * s, n); box(galX(g), n, HALL_X - GAL_X, WALL_T); } box(GAL_W * s, n + GAL_D, 0.33f, 0.33f); box(GAL_W * s, n + DOOR_A / 2, WALL_T + 0.05f, DOOR_A / 2); box(GAL_W * s, (n + DOOR_B + n + GAL_D) / 2, WALL_T + 0.05f, (GAL_D - DOOR_B) / 2);
         }
     }
     bool noWall(vec3 a, vec3 b) const { const int n = 1 + (int)(dist2(a, b) / 0.4f); for (int k = 0; k <= n; k++) { const vec3 p = mix(a, b, (float)k / n); if (dist2(p, pushIn(p, p, 0.3f)) > 0.02f) return false; } return true; }

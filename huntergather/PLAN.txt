@@ -77,7 +77,8 @@ RULES THAT DO NOT CHANGE
     the caves and the slides, free and from the start
 [x] Walls in the wings stay up, a hole opens around the curator instead. The
     Plants wing gets greener in five stages the more is on display there
-[ ] Decorations for the other ten wings, once goochie has seen the plants
+[x] Decorations for the other ten wings, each with its own theme, in the same
+    five stages
 
 7. DOWN THE HOLES
 [x] One hole next to the museum, three slides: wood, swamp cave, ice. Time,
