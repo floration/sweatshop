@@ -57,7 +57,7 @@ Open it with TAB on the title or the map (or the LEVEL EDITOR dev link, key 4). 
 LEVEL tab: the level of one map pad (< > at the top left picks which). Along the bottom is a timeline
 with a lane for each kind of thing: ENEMIES (groups and Big Puffdar), JELLYFISH, TREASURE, PILLARS,
 TALK (squad lines and banners) and END. Each keyframe is a diamond at the second it happens.
-  click an empty spot in a lane     drop a keyframe of the picked kind there (1-8 or the palette on the
+  click an empty spot in a lane     drop a keyframe of the picked kind there (1-9, 0 or the palette on the
                                     left picks; a lane falls back to its own kind). Snaps to 1/4 s,
                                     hold shift for free timing
   drag a diamond                    move it in time          right-click a diamond   delete it
@@ -76,6 +76,8 @@ Drag in it to place the picked keyframe. The right panel sets the picked keyfram
   PILLAR ROW      four slots, each open, stone, or breakable
   SQUAD TALK      who says it and what (click the text to type)
   BANNER          big text across the screen
+  LANE THING      one of the fifteen things from the jungle levels (see LEVELS), and where
+  MAGMA GOLEM     the lava boss; the level goes on once it's beaten
   END LEVEL       the level ends here, once the enemies are gone
 Nothing selected: the level's name (click to type), theme (CORAL DEEP: lit sea floor, DARK CANYON: the
 pillar canyon, then the seven above-water jungle looks: LAGOON, RIVER GORGE, CANOPY, TEMPLE, LAVA FLOW,
@@ -117,6 +119,31 @@ volcano, crystals and dripstone in the grotto. They work like the pillars: steer
 shooting through, a hit costs a shell. At least two of the four slots are always open, and they're in the
 same places each time. Put a PILLAR ROW in one of these levels in the editor and only your own rows appear,
 in that level's look (src\jungle_dodge.h).
+LANE THINGS: every jungle level also throws in seven or eight of these, one every 8 seconds or so, in a shuffled
+order (src\hazards.h, drawn by src\hazard_models.h):
+  SWINGING LOGS   two logs on lianas, slip past on the swing
+  FALLING TRUNK   a palm or temple column topples into the lane
+  GEYSERS         bubbling spots that blow in turn
+  LOW ARCH        rock you go over, then rock you go under (arrows show which)
+  COCONUT BOMB    shoot it and the blast takes nearby enemies and bullets along
+  VINE WALL       closes the whole lane: zap burns a hole quickest
+  SPLIT CRYSTAL   shoot it and the shot splits to the three nearest enemies
+  TOTEM HEAD      fires fans until you've shot out both eyes
+  SPEED RINGS     six in a row, each worth more and a burst of speed; all six refill your rolls
+  BATTERY BUG     runs from your crosshair, a full zap bar if you get it
+  SPARE SHELL     rare, mends one shell, sits between two pillars
+  THIEF MONKEY    swings off with a treasure chest, shoot it before it's gone
+  SPLIT PATH      a rock wall down the middle: gold on one side, but enemies wait there too
+  GUST            pushes you sideways for a few seconds
+  STAMPEDE        boars charge past below and trample any enemy flying low
+A level with its own LANE THING keyframes gets only those.
+MAGMA GOLEM: the boss at the end of VOLCANO CORE (src\golem.h, golem_model.h). It climbs out of the lava; only the
+diamond in its chest can be hurt. One hand attacks, the other covers the diamond, then they swap. The screen is six
+squares (left / right, top / middle / bottom) and a frame closes in on the ones about to be hit: jabs, doubles,
+row sweeps, whole-side slams. Magma balls follow into the squares left free, and one at you. A blow makes the
+covering hand flinch, and the diamond is wide open for a moment while they swap. From 65% three small heads join
+in, firing one shared pattern (wheel, bars, flowers). At 25% it goes mad (and you get a shell back): both fists at once, then pillars
+flat, diagonal or rammed in upright, with the small heads firing through it. The level clock waits for the fight.
 JELLIES: lots of friendly blue jellyfish float in every level, in formations: broken lines (some
 links missing) that drift across the lane, rings facing you, and loose clusters. The Coral Deep has
 10 formations (~70 jellies); in the Pillar Straits most gaps between rows hold one, the lines leading
@@ -271,6 +298,7 @@ Delete those .inc files to re-bake after changing a PNG.
 If obj\autotest exists, build.bat also runs "crabfox.exe --shots": the game plays itself through the
 Coral Deep, the loading box, the whole Pillar Straits run and back into level 3, and saves pictures and a
 log into test_results\ (including the pillar-row layout check: every row has a way through).
+If obj\autotest starts with the word golem, only the lane things and the MAGMA GOLEM are tested (0h*, 0g*).
 It also renders the seven looks of the jungle island's levels, drawn in the game (src\jungle.h, test_results\0j*):
 palm beach lagoon, vine river gorge, above the canopy, temple ruins, lava flow, crystal grotto, moonlit canopy.
 These are the jungle island's real levels now, played above water with their own sky and fog:

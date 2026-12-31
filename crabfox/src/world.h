@@ -240,6 +240,7 @@ static void nodeLevel(const World& w, int k, LevelDef& out) {
         int lk = islLookFor(n.file); if (!lk) { int a = -1, c = 0; for (int i = 0; i < ISL_N; i++) if (ISL[i].biome == biome) { if (a < 0) a = i; c++; } if (c) lk = ISL_LOOK0 + a + (int)(h % c); }
         if (lk) th = lk + 1; }
     out = starterLevel(n.name, th, (int)(h % 100000), n.boss, biome);
+    if (!strcmp(n.file, "jungle_volcano")) { out.ev.push_back(makeEvent(EV_GOLEM, out.length - 4)); out.sort(); }   // goochie: a golem comes up out of the lava at the end
 }
 
 // ---- the camera: hangs above and to the south of `focus`, looking down at `pitch`; W() takes a map point into camera space

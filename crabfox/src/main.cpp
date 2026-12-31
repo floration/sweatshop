@@ -180,7 +180,7 @@ static void healthPip(Ui& u, float x, float y, bool full, float pulse) {
     for (int r = 0; r < 10; r++) for (int k = 0; k < 15; k++) { char m = M[r][k]; if (m != '.') u.rect(x + k * p, y + r * p, p, p, m == 'e' ? ey : m == 'h' ? hi : c); }
 }
 static void crosshair(Ui& u, float cx, float cy) {
-    bool lock = G.aimHit >= 0 || G.aimChest >= 0 || G.aimPick >= 0 || (G.aimPil >= 0 && G.pils[G.aimPil].brk);
+    bool lock = G.aimHit >= 0 || G.hazLocked || G.aimGol == 1 || G.aimGol >= 3 ||G.aimChest >= 0 || G.aimPick >= 0 || (G.aimPil >= 0 && G.pils[G.aimPil].brk);
     // goochie: white, just the four ticks (no ring, no dot), 3px lines with a hard shadow; it spins round with you when you roll
     const float K = UI_H / 360.0f, w = 1.5f * K, o0 = (float)Ui::shadowPx(); const Col c = C(1, 1, 1), sh = C(0, 0, 0, .8f);
     float r = (lock ? 6.0f : 8.0f) * K, sp = lock ? g_clock * 6 : 0;
@@ -235,6 +235,12 @@ static void enemyMarks(Ui& u) {
         float rp = tmax(5.0f, fabsf(ex - sx)), pulse = .5f + .5f * sinf(g_clock * 6 + k.ph);
         bracket(u, sx, sy, rp * (1.15f + .1f * pulse), rp * (1.15f + .1f * pulse), g_clock * .8f, C(.5f, 1, .95f, .5f + .4f * pulse));
     }
+    for (const Haz& h : G.hz) {   // the things in the lane worth shooting
+        if (h.dead || (h.k != HZ_COCO && h.k != HZ_CRYSTAL && h.k != HZ_TOTEM && h.k != HZ_BUG && h.k != HZ_THIEF)) continue; float r = h.k == HZ_BUG ? 1.7f : h.k == HZ_TOTEM ? 3.4f : 2.4f;
+        float sx, sy, ex, ey; if (h.t < 1 || !project(h.p, sx, sy) || !project(h.p + V(r, 0, 0), ex, ey)) continue;
+        float rp = tmax(6.0f, fabsf(ex - sx)), pulse = .5f + .5f * sinf(g_clock * 6); bracket(u, sx, sy, rp * (1.1f + .1f * pulse), rp * (1.1f + .1f * pulse), h.k == HZ_BUG ? g_clock * 2 : 0, h.k == HZ_CRYSTAL ? C(.6f, 1, 1, .5f + .4f * pulse) : C(1, .82f, .3f, .5f + .4f * pulse));
+    }
+    if (G.gol.on && G.gol.phase == Game::GP_FIGHT) { float sx, sy, ex, ey; vec3 d = G.golDia(); if (project(d, sx, sy) && project(d + V(GDIA_R, 0, 0), ex, ey)) { float rp = fabsf(ex - sx) * (1.25f + .08f * sinf(g_clock * 7)); bracket(u, sx, sy, rp, rp, 0, C(.6f, .95f, 1, .8f)); } }
     for (const Pillar& q : G.pils) {   // breakable pillars: an orange bracket at crab height
         if (!q.brk || q.p.z < -150 || q.p.z > -8) continue; vec3 m = V(q.p.x, G.pp.y, q.p.z + q.r);
         float sx, sy, ex, ey; if (!project(m, sx, sy) || !project(m + V(q.r * 1.3f, 0, 0), ex, ey)) continue;
@@ -650,6 +656,7 @@ static void hud(float cxI, float cyI) {
     // goochie: no graze counter on the HUD any more
     // the big one's health, under the comms box
     for (const Enemy& e : G.en) if (e.alive && e.type == E_HEAVY && e.state != ES_ENTER) { float bw = tmin(W * .5f, 240.0f), bx = floorf((W - bw) * .5f), by = 90 + c + 4; u.textf(W * .5f, 90, C(1, .6f, .3f), 1, 1, "BIG PUFFDAR"); u.rect(bx - 1, by, bw + 2, 6, C(0, 0, 0, .6f)); u.rect(bx, by + 1, bw * clampf(e.hp / e.maxhp, 0, 1), 4, e.hp < e.maxhp * .4f ? C(1, .2f, .15f) : C(1, .6f, .2f)); break; }
+    if (G.gol.on && G.gol.phase != Game::GP_INTRO) { const Game::Golem& e = G.gol; float bw = tmin(W * .5f, 320.0f), bx = floorf((W - bw) * .5f), ty = G.comms.empty() ? 14.0f : 168.0f, by = ty + c + 6, f = clampf(e.hp / e.maxhp, 0, 1); u.textf(W * .5f, ty, C(1, .5f, .2f), 1, 1, "MAGMA GOLEM");   /* under the comms box while someone's talking */ u.rect(bx - 2, by, bw + 4, 10, C(0, 0, 0, .7f)); u.rect(bx, by + 2, bw * f, 6, e.dia > 0 ? WHITE : e.rage ? C(1, .2f, .12f) : C(1, .55f, .15f)); u.rect(bx + floorf(bw * .25f), by, 2, 10, C(1, 1, 1, .5f)); }
     // banners
     if (G.bannerT > 0 && G.banner[0] && G.alive) { float a = clampf(G.bannerT * 2, 0, 1); Col bc = C(G.bannerCol.x, G.bannerCol.y, G.bannerCol.z, a);
         u.boil = 2; u.boilFrame = (int)(g_clock * 8); u.textf(W * .5f, H * .30f, bc, 2, 1, "%s", G.banner); u.boil = 0; if (G.sub[0]) u.textf(W * .5f, H * .30f + 2 * c + 10, fade(WHITE, a * .85f), 1, 1, "%s", G.sub); }
@@ -1091,8 +1098,81 @@ static void musicPreview() {
             fwrite("RIFF", 1, 4, f); w32(36 + data); fwrite("WAVEfmt ", 1, 8, f); w32(16); w16(1); w16(2); w32(s.rate); w32(s.rate * 4); w16(4); w16(16); fwrite("data", 1, 4, f); w32(data); fwrite(pcm.data(), 2, pcm.size(), f); fclose(f); } }
     delete a;
 }
+// a pilot that looks ahead: it only knows what a player can see coming (warnings, things in the lane, shots on their way), picks
+// where to be out of a grid, changes its mind 12 times a second and aims a bit sloppily. For testing that things can be dodged
+static Input pilot(float t, int f, float& cx, float& cy) {
+    static vec3 to = V(0, 0, 0); Input in = {}; const bool golem = G.gol.on && G.gol.phase == Game::GP_FIGHT;
+    if (f % 5 == 0) {
+        struct BH { float t, x, y, r; }; static std::vector<BH> bh; bh.clear();
+        for (const Bullet& b : G.bu) if (b.fade == 0 && b.popT <= 0 && b.p.z < 0 && b.v.z > 1) { float tc = -b.p.z / b.v.z; if (tc < 1.2f) bh.push_back({ tc, b.p.x + b.v.x * tc, b.p.y + b.v.y * tc, b.r * .8f }); }
+        vec3 want = V(0, golem ? .5f : 0, 0); float pull = .25f;
+        for (const Haz& h : G.hz) { if (h.k == HZ_RINGS) { for (int r = 0; r < RING_N; r++) { vec3 c = ringAt(h, r); if (c.z < -2 && c.z > -70) { want = c; pull = 2.5f; break; } } } else if ((h.k == HZ_COIN || h.k == HZ_SHELL) && h.p.z < -1 && h.p.z > -60) { want = h.p; pull = 2; } }
+        float best = 1e9f; vec3 bp = G.pp;
+        for (int j = 0; j < 9; j++) for (int i = 0; i < 13; i++) {
+            vec3 q = i == 12 && j == 8 ? G.pp : V(-PX + .3f + i * (2 * PX - .6f) / 12, PY0 + .2f + j * (PY1 - PY0 - .4f) / 8, 0), d = V(q.x - G.pp.x, q.y - G.pp.y, 0); float L = len(d), pen = .12f * L; vec3 dir = L > .01f ? d * (1 / L) : V(0, 0, 0);
+            auto at = [&](float tau) { return G.pp + dir * tmin(L, tmax(0.0f, tau - .07f) * 12.5f); };
+            for (float tau = 0; tau < 1.5f; tau += .04f) { vec3 p = at(tau); float w = 60 / (1 + tau * 2);
+                for (const Game::Strike& s : G.stk) if (G.strikeTouch(s, p.x, p.y, tau, .25f)) pen += w;
+                for (const Haz& h : G.hz) if (G.hazTouch(h, p.x, p.y, tau, .25f)) pen += w;
+                for (const Pillar& s : G.pils) { float z = s.p.z + G.speed * G.flowK * tau; if (fabsf(z) < s.r + .6f && fabsf(p.x - s.p.x) < s.r + CRAB_HW + .2f) pen += w; } }
+            for (const BH& b : bh) { vec3 p = at(b.t); float ex = (b.x - p.x) / (HIT_RX + b.r + .25f), ey = (b.y - p.y) / (HIT_RY + b.r + .25f); if (ex * ex + ey * ey < 1) pen += 70 / (1 + b.t * 1.5f); }
+            float wx = q.x - want.x, wy = q.y - want.y; pen += pull * .3f * sqrtf(wx * wx + wy * wy); if (pen < best) { best = pen; bp = q; } }
+        to = bp;
+    }
+    vec3 tg = V(0, 2, -40); float bd = 1e9f, sl = .5f; bool shootIt = false, zapIt = false;
+    for (const Enemy& e : G.en) if (e.alive && !(e.state == ES_ENTER && e.t < e.enterDelay + .5f) && e.p.z < -3 && len(e.p - G.pp) < bd) { bd = len(e.p - G.pp); tg = e.p; shootIt = true; }
+    for (const Haz& h : G.hz) { if (h.dead || h.p.z > -4) continue;
+        if (h.k == HZ_VINES && h.p.z > -150) { tg = V(to.x, to.y, h.p.z); sl = .8f; shootIt = zapIt = true; break; }
+        if (h.t > 1.2f && (h.k == HZ_COCO || h.k == HZ_CRYSTAL || h.k == HZ_BUG || h.k == HZ_THIEF)) { tg = h.p; shootIt = true; break; } if (h.k == HZ_TOTEM && h.t > 1.2f) { tg = h.p + V(h.a > 0 ? -1.5f : 1.5f, 1, 2.2f); shootIt = true; sl = .25f; break; } }
+    if (golem) { shootIt = true; sl = .55f; tg = G.golDia(); float tt; if (G.golemRay(G.cam, norm(tg - G.cam), &tt) != 1) { bool other = false; static const float OF[8][2] = { { 1.6f, 0 }, { -1.6f, 0 }, { 0, 1.6f }, { 0, -1.6f }, { 1.2f, 1.2f }, { -1.2f, 1.2f }, { 1.2f, -1.2f }, { -1.2f, -1.2f } };   // peeping round the hand
+            for (int k = 0; k < 8 && !other; k++) { vec3 q = G.golDia() + V(OF[k][0], OF[k][1], 0); if (G.golemRay(G.cam, norm(q - G.cam), &tt) == 1) { tg = q; other = true; } } if (!other) for (int k = 0; k < 3; k++) if (G.gol.head[k].dead <= 0) { tg = G.gol.head[k].p; other = true; break; } }
+        else zapIt = G.zap > .3f; }
+    static vec3 aimAt = V(0, 2, -40); aimAt = damp(aimAt, tg, 9, 1 / 60.0f);   // a hand takes a moment to get there
+    in.aim = norm(aimAt + V(sinf(t * 6.1f) * 1.4f, cosf(t * 4.7f) * 1.2f, 0) * sl - G.cam); in.fire = shootIt; in.fire2 = zapIt;
+    in.mx = clampf((to.x - G.pp.x) * 1.6f, -1, 1); in.my = clampf((to.y - G.pp.y) * 1.6f, -1, 1); float l = sqrtf(in.mx * in.mx + in.my * in.my); if (l > 1) { in.mx /= l; in.my /= l; }
+    float sx = UI_W * .5f, sy = UI_H * .5f; project(G.cam + in.aim * 50, sx, sy); cx = sx; cy = sy; return in;
+}
+static void golemShots() {   // goochie: the fifteen things in the lane, one by one, then the MAGMA GOLEM, flown by the pilot
+    float cx = UI_W * .5f, cy = UI_H * .5f; auto pic = [&](const char* n) { F.clear(); setupFrame(G.time); G.draw(F); hud(cx, cy); shot(n); };
+    static LevelDef L; static const int LK[HZ_N] = { 4, 1, 5, 6, 1, 2, 6, 4, 1, 2, 1, 4, 2, 7, 1 }; static const float AT[HZ_N] = { -19, -17, -27, -26, 3, -30, 3.4f, 3.2f, -17, 3, -17, 3.2f, -14, 2.4f, 1.9f };
+    for (int k = 0; k < HZ_N; k++) { int hits = 0, came = 0, done = 0, bul = 0; bool shown = false;
+        for (int run = 0; run < 4; run++) {
+            L = LevelDef(); snprintf(L.name, sizeof L.name, "TEST %d", run); L.theme = (run == 0 ? LK[k] : (run & 1) ? 5 : LK[k]) + 1; L.length = 60; g_rng = 991 + run * 77 + k; LvEvent e = makeEvent(EV_ENEMY, .3f); e.a = E_MONKEY; e.b = 4; e.y = k == HZ_STAMPEDE ? 0.0f : 3.0f; e.c = F_LINE; if (k == HZ_COCO || k == HZ_CRYSTAL || k == HZ_STAMPEDE) L.ev.push_back(e); LvEvent s = makeEvent(EV_SPAWN, 1); s.a = k; L.ev.push_back(s); L.sort();
+            startGame(); G.startScripted(&L); G.hazRng = 0x9E3779B9u * (run + 1) + k; G.bannerT = 0; int f = 0;
+            for (; f < 60 * 22; f++) { float t = f / 60.0f; Input in = pilot(t, f, cx, cy); if (run == 0 && !shown && AT[k] > 0) in.fire = in.fire2 = false; G.hp = 3; G.alive = true; int hb = G.hazHits[k]; G.update(1 / 60.0f, in); if (G.hp < 3 && G.hazHits[k] == hb) bul++;
+                if (run == 0 && !shown) for (const Haz& h : G.hz) if (h.k == k && (AT[k] < 0 ? h.p.z > AT[k] : h.t > AT[k])) { shown = true; R.sheet = 1; F.clear(); setupFrame(G.time); G.draw(F); hud(cx, cy); Ui u = { &F.ui, (int)UI_W, (int)UI_H }; u.textf(UI_W * .5f, 14, WORLD_NAME_COL, 1, 1, "%s", HZ_NAME[k]); R.sheet = k == HZ_N - 1 ? 2 : 1; shot("0h_all_hazards"); break; }
+                if (f > 120 && G.hz.empty()) break; }
+            came += G.hazCount[k]; hits += G.hazHits[k]; done += G.hazDone[k]; }
+        LOG("HAZ %s: came %d, hit the pilot %d, got %d, other hits %d%s%s", HZ_NAME[k], came, hits, done, bul, shown ? "" : "  <-- NO PICTURE", hits > 1 ? "  <-- UNFAIR?" : ""); }
+    {   // the hands and heads close up: every finger there, thumbs on the right side
+        L = LevelDef(); L.theme = 6; L.length = 60; startGame(); G.startScripted(&L); for (int i = 0; i < 90; i++) G.update(1 / 60.0f, demoInput(i / 60.0f)); G.bannerT = 0; G.comms.clear(); F.clear(); setupFrame(G.time); G.alive = false; G.pils.clear(); G.draw(F);
+        auto hand = [&](float x, float y, float z, vec3 f, vec3 b, float curl, bool right) { Xf q; vec3 zz = norm(f), yy = norm(b - zz * dot(b, zz)); q.o = V(x, y, z); q.Z = zz; q.Y = yy; q.X = cross(yy, zz); gHand(F.dyn, F.glow, q, right ? -1.0f : 1.0f, curl, 1, 0, 0, G.cam); };
+        hand(-9, 5.5f, -9, V(0, 1, 0), V(0, 0, -1), .06f, false); hand(-3, 5.5f, -9, V(0, 1, 0), V(0, 0, 1), .06f, false); hand(3, 5.5f, -9, V(0, 1, 0), V(0, 0, -1), .06f, true); hand(9, 5.5f, -9, V(0, 1, 0), V(0, 0, 1), .06f, true);
+        hand(-8, -2.5f, -9, V(0, 0, 1), V(0, 1, 0), 1, false); hand(-2.5f, -2.5f, -9, V(1, .16f, .05f), V(0, .1f, 1), .1f, false); hand(8, -2.5f, -9, V(-.3f, 0, 1), V(0, 1, 0), 1, true); gHead(F.dyn, F.glow, V(4, -2, -9), 1.7f, .8f, 1, 0, .3f, 81, G.cam); shot("0g0_hands_close"); size_t v0 = F.dyn.size(); G.golReset(); G.spawnGolem(); G.gol.phase = Game::GP_FIGHT; G.drawGolem(F); LOG("golem: %zu of its own mesh verts, scene %zu", F.dyn.size() - v0, v0); }
+    // the whole boss
+    for (int run = 0; run < 5; run++) {
+        L = LevelDef(); snprintf(L.name, sizeof L.name, "VOLCANO CORE"); L.theme = 6; L.length = 9; L.ev.clear(); L.ev.push_back(makeEvent(EV_GOLEM, 1)); L.ev.push_back(makeEvent(EV_END, 9)); g_rng = 4242 + run * 1313; startGame(); G.startScripted(&L); G.bannerT = 0; G.zap = 1;
+        int f = 0, hits = 0, rockN = 0; float tRage = 0, tEnd = 0, open = 0, fight = 0; u32 seen = 0; size_t mv = 0, mb = 0; char nm[64]; auto once = [&](int b, bool c, const char* n) { if (run || !c || (seen >> b & 1)) return; seen |= 1u << b; pic(n); };
+        for (; f < 60 * 240 && G.phase != PH_OUT && G.phase != PH_LOAD; f++) { Input in = pilot(f / 60.0f, f, cx, cy); if (!G.gol.on) in.fire = false; G.hp = 3; G.alive = true; int g0 = G.golHits; G.update(1 / 60.0f, in); if (G.hp < 3) { hits++; if (G.golHits > g0) { rockN++; for (const Game::Strike& s : G.stk) if (s.hit) LOG("GOLEM HIT run %d: kind %d, rage %d, cells %d, dt %.2f, pilot %.1f %.1f, pillar %.1f %.1f to %.1f %.1f, %d blows due, %zu shots", run, s.kind, (int)G.gol.rage, s.cells, G.time - s.tHit, G.pp.x, G.pp.y, s.a.x, s.a.y, s.b.x, s.b.y, (int)G.stk.size(), G.bu.size()); } } mb = tmax(mb, G.bu.size());
+            const Game::Golem& e = G.gol; if (e.on && e.phase == Game::GP_FIGHT) { fight += 1 / 60.0f; float tt; if (G.golemRay(G.cam, norm(G.golDia() - G.cam), &tt) == 1) open += 1 / 60.0f; if (e.rage && !tRage) tRage = fight; if (!tEnd) tEnd = 0; } if (e.phase == Game::GP_DYING && !tEnd) tEnd = fight;
+            if (run == 0) { once(0, e.phase == Game::GP_INTRO && e.t > 2.2f, "0g1_golem_rising"); once(1, e.phase == Game::GP_FIGHT && e.t > .6f, "0g2_golem");
+                for (const Game::Strike& s : G.stk) { float d = G.time - s.tHit; int n = 0; for (int c = 0; c < 6; c++) n += s.cells >> c & 1; if (s.kind == Game::SK_PUNCH) { once(2, n == 1 && d > -.3f && d < -.1f, "0g3_punch_coming"); once(3, n == 1 && d > -.02f && d < .1f, "0g4_punch"); once(4, n == 2 && d > -.02f && d < .1f, "0g5_punch_two"); once(12, e.rage && d > -.12f && d < 0, "0gb_rage_fists"); }
+                    once(5, s.kind == Game::SK_SLAM && d > -.05f && d < .1f, "0g6_slam"); once(6, s.kind == Game::SK_SWIPE && d > .0f && d < .1f, "0g7_swipe"); if (s.kind == Game::SK_PILLAR && d > -.33f && d < -.2f) { bool up = fabsf(s.b.x - s.a.x) < .1f, flat = s.a.y == s.b.y; once(up ? 9 : flat ? 7 : 8, true, up ? "0ga_pillar_up" : flat ? "0g8_pillar_flat" : "0g9_pillar_diag"); } }
+                int mg = 0, vo = 0; for (const Bullet& b : G.bu) { if (b.magma && b.p.z > -16 && b.p.z < -4) mg++; if (!b.magma && b.p.z > -13) vo++; } once(10, mg >= 2, "0gc_magma"); once(11, vo > 45, "0gd_volley"); once(16, vo > 45 && e.vol > 1, "0gd_volley2"); once(17, vo > 45 && e.vol > 2, "0gd_volley3"); once(13, e.phase == Game::GP_DYING && e.t > 1.2f, "0ge_dying"); once(14, e.phase == Game::GP_FIGHT && !e.rage && e.t > 3.5f && e.exposed > .8f, "0gf_exposed"); mv = tmax(mv, F.dyn.size()); } }
+        (void)nm; LOG("GOLEM run %d: %s in %.0f s of fighting (rage from %.0f s), diamond open %.0f%%, hits on the pilot %d (rock %d, shots %d), %d blows, %d magma balls, most shots %zu, %zu mesh verts, level over %d", run, tEnd > 0 ? "beaten" : "NOT BEATEN  <-- WRONG", tEnd, tRage, open / tmax(.1f, fight) * 100, hits, rockN, hits - rockN, G.golStrikes, G.golBalls, mb, mv, G.phase == PH_OUT); }
+    startGame(); G.god = false;
+    // the jungle's levels as they are, start to end
+    { static LevelDef IL; const int ND[7] = { 4, 5, 6, 7, 8, 9, 32 }; for (int c = 0; c < 7; c++) { nodeLevel(g_ow.w, ND[c], IL); g_rng = 77 + c; startGame(); G.startScripted(&IL); int f = 0, hits = 0, pil = 0; char mix_[160] = {}; int cnt[HZ_N] = {}, hh[HZ_N] = {};
+        for (; f < 60 * 260 && G.phase != PH_OUT && G.phase != PH_LOAD; f++) { Input in = pilot(f / 60.0f, f, cx, cy); G.hp = 3; G.alive = true; G.update(1 / 60.0f, in); if (G.hp < 3) hits++; for (int k = 0; k < HZ_N; k++) { cnt[k] = tmax(cnt[k], G.hazCount[k]); hh[k] = tmax(hh[k], G.hazHits[k]); } }
+        pil = G.dodgeN; int tot = 0, th = 0; for (int k = 0; k < HZ_N; k++) if (cnt[k]) { tot += cnt[k]; th += hh[k]; size_t n = strlen(mix_); snprintf(mix_ + n, sizeof mix_ - n, " %s", HZ_NAME[k]); }
+        LOG("LANE %s: %.0f s, %d things + %d to steer round, pilot hit %d (%d by the things), golem beaten %d:%s", IL.name, f / 60.0f, tot, pil, hits, th, (int)G.gol.dead, mix_); }
+      startGame(); }
+}
 static void runShots() {
     LOG("hud font ok: %d", g_pf.ok ? 1 : 0); Game::autoGo = true;   // the self-test clicks through the results cards itself
+    {   // obj\autotest saying "golem" runs just that part
+        char pth[MAX_PATH], w[32] = {}; snprintf(pth, sizeof pth, "%sobj\\autotest", g_dir); if (FILE* q = fopen(pth, "r")) { if (!fgets(w, sizeof w, q)) w[0] = 0; fclose(q); }
+        g_ow.w = defaultWorld(); g_ow.prog.cleared.assign(g_ow.w.nodes.size(), 0); golemShots(); toTitle(); g_rng = 0x1234567u; if (!strncmp(w, "golem", 5)) return; }
     musicPreview();
     toTitle(); for (int i = 0; i < 120; i++) { G.update(1 / 60.0f, demoInput(i / 60.0f)); } F.clear(); setupFrame(G.time); G.draw(F); titleScreen(1); shot("00_title");
     {   // goochie: the quick level select, with the jungle's temple picked
@@ -1354,8 +1434,8 @@ static void runShots() {
         toTitle(); g_rng = 0x1234567u;
     }
     {   // every comms line has to fit its box (3 lines)
-        const Line* sets[] = { INTRO, L_HURT, L_LOW, L_CLEAR, L_DIVE, L_CHAIN, L_GRAZE, L_IDLE, L_BOSS, L_BOSSDEAD, L_DEAD, L_CHEST, L_CHEST3, L_PILLARS, L_DEEP2, L_PILLARHIT, L_DODGEHIT, L_BREAK, L_FINAL, L_JELLY, L_JELLYALL, L_LOAD };
-        const int ns[] = { NL(INTRO), NL(L_HURT), NL(L_LOW), NL(L_CLEAR), NL(L_DIVE), NL(L_CHAIN), NL(L_GRAZE), NL(L_IDLE), NL(L_BOSS), NL(L_BOSSDEAD), NL(L_DEAD), NL(L_CHEST), NL(L_CHEST3), NL(L_PILLARS), NL(L_DEEP2), NL(L_PILLARHIT), NL(L_DODGEHIT), NL(L_BREAK), NL(L_FINAL), NL(L_JELLY), NL(L_JELLYALL), NL(L_LOAD) };
+        const Line* sets[] = { INTRO, L_HURT, L_LOW, L_CLEAR, L_DIVE, L_CHAIN, L_GRAZE, L_IDLE, L_BOSS, L_BOSSDEAD, L_DEAD, L_CHEST, L_CHEST3, L_PILLARS, L_DEEP2, L_PILLARHIT, L_DODGEHIT, L_BREAK, L_FINAL, L_JELLY, L_JELLYALL, L_LOAD, L_THIEF, L_SPLIT, L_STAMPEDE, L_GOLEM, L_GOLEMRAGE, L_GOLEMDEAD };
+        const int ns[] = { NL(INTRO), NL(L_HURT), NL(L_LOW), NL(L_CLEAR), NL(L_DIVE), NL(L_CHAIN), NL(L_GRAZE), NL(L_IDLE), NL(L_BOSS), NL(L_BOSSDEAD), NL(L_DEAD), NL(L_CHEST), NL(L_CHEST3), NL(L_PILLARS), NL(L_DEEP2), NL(L_PILLARHIT), NL(L_DODGEHIT), NL(L_BREAK), NL(L_FINAL), NL(L_JELLY), NL(L_JELLYALL), NL(L_LOAD), NL(L_THIEF), NL(L_SPLIT), NL(L_STAMPEDE), NL(L_GOLEM), NL(L_GOLEMRAGE), NL(L_GOLEMDEAD) };
         int bad = 0, total = 0; for (int s = 0; s < (int)(sizeof ns / sizeof ns[0]); s++) for (int i = 0; i < ns[s]; i++) { total++; size_t n = Ui::wrap(sets[s][i].t, 392 - 66, &g_pfNpc).size(); if (n > 3) { bad++; LOG("comms line too long (%zu lines): %s", n, sets[s][i].t); } }
         LOG("comms: %d lines, %d too long", total, bad);
     }

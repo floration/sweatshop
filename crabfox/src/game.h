@@ -112,7 +112,7 @@ struct Enemy {
     int vol = -1, volN = 0, volKey = 0, volCyc = -1;   // a volley streamed over many frames (spinner spirals, lancer bursts): its id, shots so far, which one is green
 };
 struct Group { int form, n, killed, escaped, type, entry; vec3 base, center; float t, hold, sway; bool active, heavy; };
-struct Bullet { vec3 p, v, col; float r, curl, accel, maxS, age; bool grazed; float fade = 0; bool hard = false; int ring = -1; int vol = -1; bool key = false; float popT = 0; };   // popT > 0: popped, blinking white and harmless, then gone   // fade > 0: dying, harmless, dissolving away
+struct Bullet { vec3 p, v, col; float r, curl, accel, maxS, age; bool grazed; float fade = 0; bool hard = false; int ring = -1; int vol = -1; bool key = false; float popT = 0; bool magma = false; };   // magma: the golem's hot rocks   // popT > 0: popped, blinking white and harmless, then gone   // fade > 0: dying, harmless, dissolving away
 // goochie: every shot is red and can't be popped, except that each group fired (a volley) has one random key shot, red too
 // but glowing: laser it and the whole group blinks white for a moment (harmless) and is gone. Flying through a jelly's ring still pays a bonus.
 static const float POP_BLINK_T = .32f;
@@ -184,6 +184,8 @@ struct Input { float mx, my; bool fire, roll; vec3 aim; bool fire2 = false, supe
 #include "islands.h"  // goochie: and a theme for every level of the other islands
 static const float RUN_Z_DODGE = RUN_Z;
 #include "jungle_dodge.h"   // goochie: things to steer round on the jungle's ground levels
+#include "hazard_models.h"  // goochie: the fifteen things that turn up in the lane
+#include "golem_model.h"    // and the volcano's boss
 // any creature's model by its kind (the game, and the bestiary's preview). idx staggers their animations; rage: Big Puffdar's anger
 static void drawFoe(std::vector<Vtx>& o, int type, const Xf& x, float time, int idx, float fl, float rage) {
     switch (type) {
@@ -275,6 +277,12 @@ static const Line L_PILLARS[] = { { W_BARN, "Level two, Crabfox. The Pillar Stra
     { W_OCTA, "the cracked orange ones break if you shoot them bestie the grey ones do NOT" }, { W_SHRIMP, "and grab the jellies bro gold medal or its so over" } };
 static const Line L_DEEP2[] = { { W_BARN, "Back to the Coral Deep, Crabfox. They've brought friends this time." }, { W_SHRIMP, "round two lets gooo the puffdars are mad fr" } };
 static const Line L_DODGEHIT[] = { { W_SHRIMP, "bro it was RIGHT THERE" }, { W_OCTA, "that was standing still crabfox" }, { W_BARN, "Eyes front, son. Go round it, not through it." } };   // into something on a jungle level
+static const Line L_THIEF[] = { { W_OCTA, "that monkey has a CHEST get him" }, { W_SHRIMP, "bro is stealing on our own server" }, { W_BARN, "Stop that monkey! That's our pension fund!" } };
+static const Line L_SPLIT[] = { { W_BARN, "Path splits! Green is quiet. Red has gold." }, { W_OCTA, "green is safe red is rich pick your vibe" } };
+static const Line L_STAMPEDE[] = { { W_SHRIMP, "yo why is the ground shaking" }, { W_BARN, "Stampede! Stay up, let them do the work." } };
+static const Line L_GOLEM[] = { { W_BARN, "Good grief, a golem! Shoot the diamond!" }, { W_SHRIMP, "bro is covering it with one hand hes shy" } };
+static const Line L_GOLEMRAGE[] = { { W_OCTA, "he is NOT okay he is crashing out" }, { W_SHRIMP, "bro started throwing the furniture" } };
+static const Line L_GOLEMDEAD[] = { { W_OCTA, "diamond hands couldnt hold" }, { W_SHRIMP, "he got turned into gravel no cap" }, { W_BARN, "Outstanding! Mind the lava on your way out." } };
 static const Line L_PILLARHIT[] = { { W_SHRIMP, "bro hit a WALL in 4k" }, { W_OCTA, "the pillar was standing still crabfox" }, { W_BARN, "It's a rock, son. They don't move. Go round." }, { W_SHRIMP, "you got rock blocked lmao" } };
 static const Line L_BREAK[] = { { W_SHRIMP, "rock got obliterated" }, { W_OCTA, "demolition era" }, { W_SHRIMP, "that pillar is in pieces fr" } };
 static const Line L_FINAL[] = { { W_BARN, "Last stretch! One gap a row, and it's plugged with the cracked stuff. Blast your way through!" } };
@@ -452,6 +460,8 @@ struct Game {
     static void stackSeed(Pillar& q) { while (jungleDodgeKind(q.seed)) q.seed = q.seed * 16777619u + 1; }   // the sea stack rather than palms, for a spot in the water
     void updateDodge() {
         if (scriptT < dodgeNext) return; dodgeNext = scriptT + 7.5f + rnd01(dodgeRng) * 4;
+        for (const LvEvent& e : script->ev) if (e.type == EV_GOLEM && scriptT > e.t - 9.5f) { dodgeNext = 1e9f; return; }   // the golem brings its own
+        for (const Haz& h : hz) if (hazInLane(h.k) && h.p.z - (h.k == HZ_SPLIT ? SPLIT_L : 0) < -RUN_Z + 50) { dodgeNext = scriptT + .5f; return; }
         if (scriptT > script->length - (look == 1 ? 11.5f : 9.5f)) { dodgeNext = 1e9f; return; }   // it would only get here after the end
         bool no[SLOTS] = {}; int open = 0;   // not on top of a jellyfish formation (those turn up 100 nearer, a moment later)
         for (const LvEvent& e : script->ev) if (e.type == EV_JELLY && e.t > scriptT - .5f && e.t < scriptT + (look == 1 ? 4.5f : 3.2f)) for (int k = 0; k < SLOTS; k++) if (fabsf(slotX(k) - e.x) < PILLAR_R + (e.a == 2 ? 3.4f : 2.4f)) no[k] = true;
@@ -470,8 +480,12 @@ struct Game {
         static const long long MB[5] = { 0, 2000, 5000, 10000, 25000 }; resBonus = MB[resMedal] * (loop + 1); score += resBonus;
         for (size_t i = 0; i < en.size(); i++) if (en[i].alive) killEnemy((int)i, false);   // whatever's left of the formation goes up with it
         for (Bullet& b : bu) if (b.fade == 0) b.fade = .001f;
+        stk.clear(); gsch.clear();
     }
+#include "hazards.h"
+#include "golem.h"
     void enterBox() {
+        hz.clear(); hazNext = 1e9f; golReset();
         phase = PH_LOAD; phT = 0; vd = 1; uw = 0;
         int next = (level + 1) % 2; if (next == 0) loop++; level = next;   // the music crossfades to the next level's theme in here
         en.clear(); gr.clear(); bu.clear(); pils.clear(); picks.clear(); chests.clear(); loose.clear(); shafts.clear(); props.clear(); pops.clear();
@@ -622,7 +636,7 @@ struct Game {
         props.clear(); propAcc = archAcc = 0; for (float z = -420; z < 0; z += 16) spawnProp(z); archAcc = 500;
         chests.clear(); chestDist = 0; chestNext = 0; coins = 0; aimChest = -1; for (int k = 0; k < CHESTS_PER_LEVEL; k++) chestAt[k] = 1e9f;   // placed when the level starts
         picks.clear(); pickGot = pickSpawned = 0; pickTotal = 0; pickDist = 0; jsp.clear(); jNext = 0; aimPick = -1; pils.clear(); rows.clear(); rowNext = 0; runDist = 0; aimPil = -1; hurtBy = 0;
-        updateCam(0);
+        hazReset(0); golReset(); updateCam(0);
     }
     void say(const char* b, vec3 col, const char* s = "") { snprintf(banner, sizeof banner, "%s", b); snprintf(sub, sizeof sub, "%s", s); bannerT = 2.6f; bannerCol = col; }
     void snd(int id, float g, float pan = 0, float rate = 1) { if (au && !demo) au->play(id, g, pan, rate); }
@@ -778,10 +792,12 @@ struct Game {
     }
     void fire(const Input& in) {
         float t = 1e9f, tc = 1e9f, tj = 1e9f, tp = 1e9f; aimHit = raycast(cam, in.aim, &t); aimChest = chestRay(cam, in.aim, &tc); aimPick = pickRay(cam, in.aim, &tj); aimPil = pillarRay(cam, in.aim, &tp);
-        if (aimHit < 0) t = 1e9f; if (aimChest < 0) tc = 1e9f; if (aimPick < 0) tj = 1e9f; if (aimPil < 0) tp = 1e9f;
-        float bt = tmin(tmin(t, tc), tmin(tj, tp));   // whatever the beam meets first takes it
-        if (bt >= 1e9f) { aimHit = aimChest = aimPick = aimPil = -1; }
-        else { if (t != bt) aimHit = -1; if (tc != bt) aimChest = -1; if (tj != bt) aimPick = -1; if (tp != bt) aimPil = -1; t = bt; }
+        float th = 1e9f, tg = 1e9f; aimHaz = hazRay(cam, in.aim, &th, &aimHazSub); aimGol = golemRay(cam, in.aim, &tg);
+        if (aimHit < 0) t = 1e9f; if (aimChest < 0) tc = 1e9f; if (aimPick < 0) tj = 1e9f; if (aimPil < 0) tp = 1e9f; if (aimHaz < 0) th = 1e9f; if (!aimGol) tg = 1e9f;
+        float bt = tmin(tmin(tmin(t, tc), tmin(tj, tp)), tmin(th, tg));   // whatever the beam meets first takes it
+        if (bt >= 1e9f) { aimHit = aimChest = aimPick = aimPil = aimHaz = -1; aimGol = 0; }
+        else { if (t != bt) aimHit = -1; if (tc != bt) aimChest = -1; if (tj != bt) aimPick = -1; if (tp != bt) aimPil = -1; if (th != bt) aimHaz = -1; if (tg != bt) aimGol = 0; t = bt; }
+        hazLocked = hazLock();
         if (alive && in.fire2 && zapCd <= 0 && zap >= ZAP_COST) zapFire(in, bt < 1e9f ? t : 300);
         if (!alive || !in.fire || fireCd > 0) return;
         fireCd = .085f; claw ^= 1; clawOpen[claw] = 1;
@@ -789,16 +805,23 @@ struct Game {
         if (aimChest >= 0) hitChest(aimChest, end);
         if (aimPick >= 0) collectPick(aimPick);
         if (aimPil >= 0) hitPillar(aimPil, end);
+        shootSpecial(1, end, false);
         Beam b; b.a = tip; b.b = end; b.col = LASER_COL; b.life = b.max = .09f; b.w = .16f; be.push_back(b);
         TLight L; L.p = tip; L.col = LASER_COL * 2.5f; L.r = 7; L.life = L.max = .06f; tl.push_back(L);
         snd(S_LASER, .16f, tip.x / 12, rnd(.95f, 1.05f));
         if (aimHit >= 0) damageEnemy(aimHit, 1, end);
         // goochie: the M1 laser no longer touches bullets: that's the zap's job now
     }
+    // the things in the lane and the golem take a hit
+    void shootSpecial(float dmg, vec3 at, bool zapped) {
+        if (aimHaz >= 0) hitHaz(aimHaz, aimHazSub, dmg, at, zapped);
+        if (aimGol == 1) hitGolem(dmg, at); else if (aimGol >= 3) hitGolHead(aimGol - 3, dmg, at);
+        else if (aimGol == 2) { spark(at, V(1, .6f, .3f), 2, 5); if (hitSnd <= 0) { snd(S_HIT, .12f, at.x / 20, .5f); hitSnd = .07f; } }   // just rock
+    }
     // goochie: Q, the FLASH WAVE: only with a full ZAP bar (it spends all of it). A white flash, then a huge glowing wall rushes
     // away down the lane; everything it passes is gone: every bullet, every enemy (big bosses just take a heavy blow)
     void startWave() {
-        zap = 0; waveOn = true; waveZ = pp.z - 1; waveT = 0; for (Enemy& e : en) e.waved = false;
+        zap = 0; waveOn = true; waveZ = pp.z - 1; waveT = 0; for (Enemy& e : en) e.waved = false; gol.waved = false;
         flash = tmax(flash, .6f); shake = tmin(1.6f, shake + 1.0f); invuln = tmax(invuln, .6f);
         snd(S_BIGBOOM, .9f, 0, .8f); snd(S_CLEAR, .6f, 0, 1.3f);
         notice("FLASH WAVE", V(1, .95f, .5f), "everything goes");
@@ -811,6 +834,8 @@ struct Game {
         for (size_t i = 0; i < en.size(); i++) { Enemy& e = en[i]; if (!e.alive || e.p.z <= waveZ || e.p.z > cam.z) continue;
             if (e.waved) continue; e.waved = true;
             bool big = e.type == E_HEAVY || e.maxhp >= 40; damageEnemy((int)i, big ? e.maxhp * .35f : e.hp + 999, e.p); }
+        if (gol.on && !gol.waved && gol.at.z > waveZ) { gol.waved = true; gol.flash = .15f; hitGolem(gol.maxhp * .1f / (gol.rage ? .6f : 1.0f), golDia()); for (int i = 0; i < 3; i++) hitGolHead(i, 99, gol.head[i].p); }
+        for (int i = (int)hz.size() - 1; i >= 0; i--) if (!hz[i].dead && hz[i].p.z > waveZ && hz[i].p.z < -2) { int k = hz[i].k; if (k == HZ_COCO || k == HZ_THIEF || k == HZ_VINES) { if (k == HZ_VINES) memset(hz[i].cell, 0, sizeof hz[i].cell); else hitHaz(i, 0, 99, hz[i].p, true); } else if (k == HZ_TOTEM) { hitHaz(i, 1, 99, hz[i].p, true); hitHaz(i, 2, 99, hz[i].p, true); } }
         if (waveZ < -340) waveOn = false;
     }
     // M2: the zap. A thick yellow beam to whatever the aim meets, wrapped in crackling lightning; it hits harder than the
@@ -821,6 +846,7 @@ struct Game {
         if (aimChest >= 0) hitChest(aimChest, end);
         if (aimPick >= 0) collectPick(aimPick);
         if (aimPil >= 0) hitPillar(aimPil, end);
+        shootSpecial(3, end, true);
         Beam b; b.a = tip; b.b = end; b.col = V(1, .72f, .04f); b.life = b.max = .14f; b.w = 1.1f; be.push_back(b);   // the glow round it
         Beam c = b; c.col = V(1, .84f, .12f); c.w = .62f; c.shape = G_SOLIDBEAM; be.push_back(c);   // the solid yellow beam
         vec3 d = end - tip; float L = len(d); d = d * (1 / tmax(L, .001f));
@@ -963,7 +989,7 @@ struct Game {
         // goochie: themes 2..8 are the jungle looks (jungle.h): played as an above-water level 0 drawn as that look
         // 9.. are the other islands' levels (islands.h)
         look = d->theme >= 2 ? clampi(d->theme - 1, 1, THEME_N - 2) : 0; testProg = -1;
-        script = d; scriptT = t0; level = look ? 0 : clampi(d->theme, 0, 1); intro = false; comms.clear(); commT = 0; spawnT = .8f; idleCd = 30; leaveBox(); dodgeReset(t0);
+        script = d; scriptT = t0; level = look ? 0 : clampi(d->theme, 0, 1); intro = false; comms.clear(); commT = 0; spawnT = .8f; idleCd = 30; leaveBox(); golReset(); hazReset(t0); dodgeReset(t0);
     }
     void fireEvent(const LvEvent& e) {
         switch (e.type) {
@@ -981,14 +1007,17 @@ struct Game {
         case EV_PILLARS: { Row r; memset(&r, 0, sizeof r); for (int k = 0; k < SLOTS; k++) r.kind[k] = (u8)tmin(2, pillarSlot(e.a, k)); spawnRow(r); } break;
         case EV_TALK: { Line l = { clampi(e.a, 0, W_N - 1), e.text }; comm(l); } break;
         case EV_BANNER: say(e.text, V(1, .55f, .15f), ""); bannerT = 3; break;
+        case EV_SPAWN: addHaz(clampi(e.a, 0, HZ_N - 1), e.x); break;
+        case EV_GOLEM: spawnGolem(); break;
         case EV_END: endLevel(); break;
         }
     }
     void updateScript(float dt) {
         if (!script || demo || intro || phase != PH_PLAY || !alive) return;
+        if (gol.on) return;   // the level's clock waits while the golem's up
         scriptT += dt;
-        while (scriptNext < script->ev.size() && script->ev[scriptNext].t <= scriptT) fireEvent(script->ev[scriptNext++]);
-        updateDodge();
+        while (scriptNext < script->ev.size() && script->ev[scriptNext].t <= scriptT) { fireEvent(script->ev[scriptNext++]); if (gol.on) return; }
+        updateHazSpawner(); updateDodge();
         if (phase == PH_PLAY && scriptT >= script->length) { bool any = false; for (const Enemy& e : en) if (e.alive) any = true; if (!any) endLevel(); }   // past the end and nothing left: done
     }
     void spawner(float dt) {
@@ -1186,7 +1215,7 @@ struct Game {
     void update(float dt, const Input& in) {
         if (mystic) { en.clear(); bu.clear(); picks.clear(); chests.clear(); }   // goochie: the title has no one but the crab
         // the loading box drifts by slowly (goochie); dead, the level eases to a stop (goochie: "stop scrolling the level when you die")
-        flowK = !alive && !mystic ? damp(flowK, 0.0f, 4.0f, dt) : damp(flowK, phase == PH_LOAD ? .3f : 1.0f, 2.5f, dt);
+        flowK = !alive && !mystic ? damp(flowK, 0.0f, 4.0f, dt) : damp(flowK, phase == PH_LOAD ? .3f : flowBoost > 0 ? 1.4f : 1.0f, 2.5f, dt);   // flowBoost: through a speed ring
         time += dt; diff = 1 + time / 45; scroll += speed * flowK * dt; eshotSnd -= dt; grazeSnd -= dt; hitSnd -= dt; bannerT -= dt; noteT -= dt; flash = tmax(0.0f, flash - dt * 2);
         multT -= dt; if (multT <= 0) mult = 1;
         updatePlayer(dt, in); updateCam(dt); aim = in.aim; fire(in);
@@ -1195,7 +1224,7 @@ struct Game {
         if (!demo && alive && !intro && phase == PH_PLAY && level == 0 && !script) spawner(dt);
         updateScript(dt);
         updateFlow(dt); updateComms(dt);
-        updateEnemies(dt); updateBullets(dt); updateFx(dt); updateScenery(dt);
+        updateHaz(dt); updateGolem(dt); updateEnemies(dt); updateBullets(dt); updateFx(dt); updateScenery(dt);
         if (au) { au->intensity = clampf((float)bu.size() / 120.0f + (alive ? .2f : 0), 0, 1); au->deep = level == 0 && !look ? 1.0f : 0.0f; }
     }
 
@@ -1264,6 +1293,7 @@ struct Game {
             if (c.state == 1 || c.state == 2) drawCoin(o, g, c.coinP, CHEST_S * .62f, time * 5.5f);
         }
         for (const Pillar& q : pils) if (q.p.z > -RUN_Z - 30) if (look >= ISL_LOOK0) islPillar(o, g, look, q.p, q.r, q.seed, q.brk, q.flash, time); else if (jungleGround(look)) jungleDodge(o, g, look, q.p, q.r, q.top, q.seed, q.brk, q.flash, time, cam); else drawPillar(o, g, q.p, q.r, q.seed, q.brk, q.flash, q.hp / q.maxhp, time, cam);
+        if (!mystic) { for (const Haz& h : hz) drawHaz(F, h, look, time, cam); drawGolem(F); }
         for (const Pick& k : picks) { if (mystic) break; float s = k.state == 1 ? 1 - .6f * smooth(0, 1, k.flyT / .35f) : 1.0f; drawPickJelly(o, g, k.p + V(0, k.state == 0 ? sinf(k.t * 2 + k.ph) * .3f : 0, 0), time, s * .85f, k.ph); }
         if (uw > .01f) for (const Shaft& s : shafts) {   // god rays: long soft beams slanting down from the surface, breathing slowly
             float br = s.a * uw * (1 - .65f * dark) * (.7f + .3f * sinf(time * .8f + s.p.x * .1f));
@@ -1336,6 +1366,10 @@ struct Game {
         }
         for (const Bullet& b : bu) {   // a matcap sphere, a soft halo in its shot colour, and a short streak behind it
             float vis = (1 - b.fade) * (1 - smoothstepf(0, 2.5f, b.p.z)); if (vis <= .01f) continue;   // dying ones dissolve, and everything fades as it passes you
+            if (b.magma && b.popT <= 0) {   // goochie: hot magma balls: a tumbling black rock, glowing through its cracks, fire trailing off it
+                size_t s0 = o.size(); iRock(o, b.p, V(1, 1, 1) * (b.r * 1.05f), (u32)(b.v.x * 97 + 500), V(.25f, .18f, .17f), V(.5f, .26f, .16f), .7f, 7, 5, b.age * 5); if (vis < 1) for (size_t k = s0; k < o.size(); k++) o[k].pad = (i8)((1 - vis) * 127);
+                float fl = .8f + .2f * sinf(b.age * 25); sprite(g, b.p, b.r * 2.6f, G_SOFT, V(1, .45f, .08f), .8f * vis * fl); sprite(g, b.p + V(0, 0, b.r), b.r * 1.0f, G_SOFT, V(1, .85f, .4f), .7f * vis); vec3 d = b.v * (1 / tmax(.1f, len(b.v)));
+                taper(g, b.p, b.p - d * 6, b.r * 1.3f, .05f, V(1, .4f, .06f), .8f * vis, cam); for (int k = 0; k < 4; k++) { float f = fmodf(b.age * 2.2f + k * .25f, 1.0f); sprite(g, b.p - d * (f * 5) + V(sinf(k * 9 + b.age * 7), cosf(k * 5 + b.age * 6), 0) * (.5f * f), b.r * (1.1f - .8f * f), G_SOFT, mix(V(1, .75f, .3f), V(.9f, .2f, .05f), f), (1 - f) * .8f * vis); } continue; }
             float rr = b.r * .82f * (.7f + .3f * vis);
             // popped: blinking white, harmless, until it's gone
             if (b.popT > 0) { if (fmodf(b.popT, .08f) < .045f) { sphere(o, b.p, rr * 1.1f, V(1, 1, 1), M_EMIT, 0); sprite(g, b.p, b.r * 3.0f, G_SOFT, V(1, 1, 1), .6f); } continue; }

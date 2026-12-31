@@ -9,7 +9,7 @@
 // Included by main.cpp after world.h; uses main's input globals.
 #pragma once
 
-static const vec3 EV_COL[EV_N] = { { 1, .45f, .35f }, { 1, .25f, .55f }, { .4f, .95f, 1 }, { 1, .82f, .25f }, { .7f, .65f, .95f }, { .55f, 1, .6f }, { 1, .95f, .7f }, { 1, 1, 1 } };
+static const vec3 EV_COL[EV_N] = { { 1, .45f, .35f }, { 1, .25f, .55f }, { .4f, .95f, 1 }, { 1, .82f, .25f }, { .7f, .65f, .95f }, { .55f, 1, .6f }, { 1, .95f, .7f }, { 1, .62f, .2f }, { 1, .35f, .1f }, { 1, 1, 1 } };
 static const int LANE_DEFAULT[EV_TRACKS] = { EV_ENEMY, EV_JELLY, EV_CHEST, EV_PILLARS, EV_TALK, EV_END };
 static Col CV(vec3 v, float a = 1) { return C(v.x, v.y, v.z, a); }
 
@@ -132,6 +132,8 @@ struct Editor {
                 if (kind == 2) for (int j = 0; j < 5; j++) u->line(x - s * .8f, py_(8 - j * 3), x + s * .7f, py_(6.5f - j * 3), 1.5f, C(.3f, .15f, .05f, a)); } break;
         case EV_TALK: { float x = pvX + 10, y = pvY + 10; u->rect(x, y, pvW * .62f, capE() * 2 + 14, C(0, 0, 0, .6f * a)); txt(x + 6, y + 5, CV(WHO_COL[clampi(e.a, 0, W_N - 1)], a), 0, "%s", WHO_NAME[clampi(e.a, 0, W_N - 1)]); txt(x + 6, y + 9 + capE(), C(1, 1, 1, a), 0, "%s", e.text); } break;
         case EV_BANNER: txt(pvCx, pvY + pvH * .22f, fade(ORANGE, a), 1, "%s", e.text); break;
+        case EV_SPAWN: u->ring(px_(e.x), py_(1), s * 2, 2, c, 18); txt(px_(e.x), py_(1) - capE() * .5f, c, 1, "%s", HZ_NAME[clampi(e.a, 0, HZ_N - 1)]); break;
+        case EV_GOLEM: u->rect(px_(0) - 1, py_(8), 2, py_(-6) - py_(8), fade(c, .6f)); for (int k = 1; k < 3; k++) u->rect(px_(-PX), py_(PY0 + k * (PY1 - PY0) / 3), px_(PX) - px_(-PX), 2, fade(c, .6f)); txt(px_(0), py_(7), c, 1, "MAGMA GOLEM"); break;
         default: txt(pvCx, pvCy - capE(), C(1, 1, 1, a), 1, "THE END"); break;
         }
     }
@@ -210,6 +212,10 @@ struct Editor {
                 if ((r = stepper(fx, yy, fw, "WHO", WHO_NAME[clampi(e.a, 0, W_N - 1)]))) { mark(); e.a = (e.a + r + W_N) % W_N; } yy += 28;
                 field(fx, yy, fw, "SAYS", e.text, 2); yy += 28; break;
             case EV_BANNER: field(fx, yy, fw, "TEXT", e.text, 2); yy += 28; break;
+            case EV_SPAWN: if ((r = stepper(fx, yy, fw, "KIND", HZ_NAME[clampi(e.a, 0, HZ_N - 1)]))) { mark(); e.a = (clampi(e.a, 0, HZ_N - 1) + r + HZ_N) % HZ_N; } yy += 28;
+                { const char* sd = e.x == 0 ? "ANYWHERE" : e.x < 0 ? "LEFT" : "RIGHT"; if ((r = stepper(fx, yy, fw, "SIDE", sd))) { mark(); int k = e.x == 0 ? 0 : e.x < 0 ? 1 : 2; k = (k + r + 3) % 3; e.x = k == 0 ? 0.0f : k == 1 ? -4.0f : 4.0f; } } yy += 28;
+                txt(fx, yy, fade(SAND, .8f), 0, "a level with these only"); yy += cE + 8; txt(fx, yy, fade(SAND, .8f), 0, "gets the ones you place"); yy += 28; break;
+            case EV_GOLEM: txt(fx, yy, fade(SAND, .8f), 0, "rises here. the clock waits"); yy += cE + 8; txt(fx, yy, fade(SAND, .8f), 0, "until it's beaten"); yy += 28; break;
             default: txt(fx, yy, fade(SAND, .8f), 0, "the level ends here,"); yy += cE + 8; txt(fx, yy, fade(SAND, .8f), 0, "once the enemies are gone"); yy += 28; break;
             }
             yy += 8; float hw = (fw - 8) / 2;
@@ -236,10 +242,10 @@ struct Editor {
             float r = s ? 9.0f : 7.0f; Col c = CV(EV_COL[e.type]);
             u->quad(x, ly - r - 2, x + r + 2, ly, x, ly + r + 2, x - r - 2, ly, s ? WHITE : C(0, 0, 0, .8f)); u->quad(x, ly - r, x + r, ly, x, ly + r, x - r, ly, c);
             if (e.type == EV_BOSS) u->rect(x - 2, ly - 2, 4, 4, C(0, 0, 0, 1));
-            if (s || pps > 22) { const char* lb = e.type == EV_ENEMY ? enemyKindName(e.a) : e.type == EV_JELLY ? JELLY_SHAPE[clampi(e.a, 0, 3)] : e.type == EV_TALK || e.type == EV_BANNER ? e.text : e.type == EV_BOSS ? "BOSS" : ""; if (*lb) { char sh[18]; snprintf(sh, sizeof sh, "%s", lb); txt(x + r + 4, ly - cE * .5f, s ? WHITE : fade(c, .8f), 0, "%s", sh); } }
+            if (s || pps > 22) { const char* lb = e.type == EV_ENEMY ? enemyKindName(e.a) : e.type == EV_JELLY ? JELLY_SHAPE[clampi(e.a, 0, 3)] : e.type == EV_TALK || e.type == EV_BANNER ? e.text : e.type == EV_BOSS ? "BOSS" : e.type == EV_GOLEM ? "GOLEM" : e.type == EV_SPAWN ? HZ_NAME[clampi(e.a, 0, HZ_N - 1)] : ""; if (*lb) { char sh[18]; snprintf(sh, sizeof sh, "%s", lb); txt(x + r + 4, ly - cE * .5f, s ? WHITE : fade(c, .8f), 0, "%s", sh); } }
         }
         { float x = tX(playhead); if (x >= x0 && x <= x1) { u->rect(x - 1, ty + 1, 2, rulerH() + EV_TRACKS * laneH(), C(1, .3f, .3f)); u->quad(x - 6, ty + 1, x + 6, ty + 1, x + 6, ty + 9, x - 6, ty + 9, C(1, .3f, .3f)); u->quad(x - 6, ty + 9, x + 6, ty + 9, x, ty + 15, x, ty + 15, C(1, .3f, .3f)); } }
-        float hy = laneY(EV_TRACKS) + 6; txt(x0, hy, fade(SAND, .55f), 0, "click a lane: drop a %s   (1-8 picks)     drag the ruler: move the playhead     space: test fly from it", EV_NAME[brush]);
+        float hy = laneY(EV_TRACKS) + 6; txt(x0, hy, fade(SAND, .55f), 0, "click a lane: drop a %s   (1-9 picks)     drag the ruler: move the playhead     space: test fly from it", EV_NAME[brush]);
         // the timeline's mouse
         bool overTl = in(16, ty, x1 - 16, rulerH() + EV_TRACKS * laneH());
         if (overTl && g_wheel != 0) { if (g_key[VK_CONTROL]) { float at = xT(tmax(cx, x0)); pps = clampf(pps * (g_wheel > 0 ? 1.2f : 1 / 1.2f), 3, 120); view0 = at - (tmax(cx, x0) - x0) / pps; } else view0 -= g_wheel * 40 / pps; view0 = clampf(view0, -2, lv.length + 10); }
@@ -389,7 +395,7 @@ struct Editor {
                 if (ctl && g_hit['Z']) { if (hist.empty()) say("nothing to undo"); else { lv = hist.back(); hist.pop_back(); sel = -1; dirty = true; say("undone"); } }
                 if (ctl && g_hit['D'] && sel >= 0) { mark(); LvEvent c2 = lv.ev[sel]; c2.t += 1; lv.ev.push_back(c2); lv.sort(); for (size_t i = 0; i < lv.ev.size(); i++) if (!memcmp(&lv.ev[i], &c2, sizeof c2)) sel = (int)i; }
                 if ((g_hit[VK_DELETE] || g_hit[VK_BACK]) && sel >= 0) delKey(sel);
-                if (!ctl) for (int k = 0; k < EV_N; k++) if (g_hit['1' + k]) brush = k;
+                if (!ctl) for (int k = 0; k < EV_N && k < 10; k++) if (g_hit[k == 9 ? '0' : '1' + k]) brush = k;
                 if (g_hit[VK_SPACE]) { wantPlay = true; playFrom = playhead; }
                 if (g_hit[VK_LEFT] || g_hit[VK_RIGHT]) { float d = g_hit[VK_LEFT] ? -.25f : .25f; if (sel >= 0) { mark(); lv.ev[sel].t = tmax(0.0f, lv.ev[sel].t + d); playhead = lv.ev[sel].t; sel = resort(sel); } else playhead = clampf(playhead + d * 4, 0, lv.length); }
                 if (g_hit[VK_HOME]) { playhead = 0; view0 = -1; }

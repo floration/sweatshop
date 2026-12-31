@@ -7,11 +7,11 @@
 #include "base.h"
 
 // what can go on the timeline
-enum EvType { EV_ENEMY, EV_BOSS, EV_JELLY, EV_CHEST, EV_PILLARS, EV_TALK, EV_BANNER, EV_END, EV_N };
-static const char* EV_NAME[EV_N] = { "ENEMY GROUP", "BIG PUFFDAR", "JELLYFISH", "TREASURE CHEST", "PILLAR ROW", "SQUAD TALK", "BANNER", "END LEVEL" };
-static const char* EV_KEY[EV_N] = { "enemy", "boss", "jelly", "chest", "pillars", "talk", "banner", "end" };   // in the file
+enum EvType { EV_ENEMY, EV_BOSS, EV_JELLY, EV_CHEST, EV_PILLARS, EV_TALK, EV_BANNER, EV_SPAWN, EV_GOLEM, EV_END, EV_N };   // SPAWN: one of the things in hazards.h, GOLEM: the volcano's boss
+static const char* EV_NAME[EV_N] = { "ENEMY GROUP", "BIG PUFFDAR", "JELLYFISH", "TREASURE CHEST", "PILLAR ROW", "SQUAD TALK", "BANNER", "LANE THING", "MAGMA GOLEM", "END LEVEL" };
+static const char* EV_KEY[EV_N] = { "enemy", "boss", "jelly", "chest", "pillars", "talk", "banner", "spawn", "golem", "end" };   // in the file
 // the timeline's lanes, top to bottom
-static int evTrack(int type) { switch (type) { case EV_ENEMY: return 0; case EV_BOSS: return 0; case EV_JELLY: return 1; case EV_CHEST: return 2; case EV_PILLARS: return 3; case EV_TALK: case EV_BANNER: return 4; default: return 5; } }
+static int evTrack(int type) { switch (type) { case EV_ENEMY: return 0; case EV_BOSS: case EV_GOLEM: return 0; case EV_JELLY: return 1; case EV_CHEST: return 2; case EV_PILLARS: case EV_SPAWN: return 3; case EV_TALK: case EV_BANNER: return 4; default: return 5; } }
 static const int EV_TRACKS = 6;
 static const char* TRACK_NAME[EV_TRACKS] = { "ENEMIES", "JELLYFISH", "TREASURE", "PILLARS", "TALK", "END" };
 // the enemy kinds is game.h's ET (enemyKindName / stepKind). Each island's own creatures, easiest first (by the world's biome order:
@@ -53,7 +53,7 @@ static LvEvent makeEvent(int type, float t) {
     case EV_ENEMY: e.a = 0; e.b = 5; e.c = 0; e.d = 0; e.x = 0; e.y = 3; break;
     case EV_BOSS: e.x = 0; e.y = 3; break;
     case EV_JELLY: e.a = 1; e.b = 6; e.x = 0; e.y = 1; break;
-    case EV_CHEST: e.x = 0; e.y = 0; break;
+    case EV_CHEST: case EV_SPAWN: e.x = 0; e.y = 0; break;
     case EV_PILLARS: e.a = setPillarSlot(setPillarSlot(0, 0, 1), 3, 1); e.y = 0; break;
     case EV_TALK: e.a = 0; snprintf(e.text, sizeof e.text, "Steady, Crabfox."); break;
     case EV_BANNER: snprintf(e.text, sizeof e.text, "HERE THEY COME"); break;
