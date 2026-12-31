@@ -48,7 +48,7 @@ static float fogStart(const ThemeD& t, float size) { return clampf(t.start, 0, t
 
 static float seesTo(const ThemeD& t, float size) { return t.open ? size * .5f * .97f : fogStart(t, size) + fogDist(t, size) * .83f; }   // how far anybody can be made out: without fog as far as the nearest copy of him goes
 static int zoneCopies(const ThemeD& t, float size) { return t.open ? (int)clampf(ceilf((t.far_ - size * .5f) / size), 0, 6) : 0; }   // how many more of the zone there are on each side
-static std::vector<ThemeD> skyThemes(const ThemeD& like) { std::vector<ThemeD> o; for (int i = 0; i < SKY_N; i++) { ThemeD t = like; t.name = SKY_NAME[i]; t.about = SKY_ABOUT[i]; t.open = true; t.weather = WX_CLEAR; t.thunder = false; t.sky = skyNamed(i); o.push_back(t); } return o; }
+static std::vector<ThemeD> skyThemes(const ThemeD& like, int n = SKY_THEMES) { std::vector<ThemeD> o; for (int i = 0; i < n; i++) { ThemeD t = like; t.name = SKY_NAME[i]; t.about = SKY_ABOUT[i]; t.open = true; t.weather = WX_CLEAR; t.thunder = false; t.sky = skyNamed(i); o.push_back(t); } return o; }
 
 static std::string fmt(const char* f, ...) { char b[600]; va_list a; va_start(a, f); vsnprintf(b, sizeof b, f, a); va_end(a); return b; }
 static const float DEG = 180 / PI;

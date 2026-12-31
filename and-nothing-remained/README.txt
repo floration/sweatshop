@@ -224,8 +224,11 @@ building Click a building or a tunnel on the map or the graph to go into it. Unt
          corners are, and how many lamps are colored, flicker or are broken is on the game page.
 themes   The land (hills, or a concrete structure in the sky). Then fog or no fog, which decides what the rest of the page is.
          no fog     weather   the same weather and hazards as with fog, and how far the land goes on
-                    skies     nine ready-made ones: red whirl, violet storm, moonlit, cloud towers, red moon, pink
-                              lightning, blue storm, crimson, black sky. A click puts all of it into the theme
+                    skies     24 ready-made ones: red whirl, violet storm, moonlit, cloud towers, red moon, pink
+                              lightning, blue storm, crimson, black sky, golden hour, pale day, pastel dawn, ash,
+                              toxic, rust storm, black sun, distant fires, abyss, aurora, milky way, ringed giant,
+                              three moons, the eye, witch eye. A click puts all of it into the theme. The first nine
+                              also come as themes of their own; for the others copy a theme and click one
                     top, middle, bottom   three layers of sky, each with its own color, stars and clouds (how many,
                               their bright and dark side, size, flat, torn or heaped, soft, how fast they go)
                     light     where the layers meet and how far they blend, the light in the clouds, the light on the ground
