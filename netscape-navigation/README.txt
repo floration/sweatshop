@@ -434,6 +434,7 @@ WHERE THINGS ARE
   src\marlburek.h  the pack of Marlburek Red: a 3D box, ten fronts (packPick is the
                    one in the game)
   src\dragana_art.h  six sketches of Dragana, his girlfriend (GIRLS is the list)
+  src\dragana.h    Dragana as she was picked, with her phone and slippers
   src\images.h     the Images folder (MY_IMAGES is a list), downloads, the Image Viewer
   src\hateris.h    Hateris: how a dumb piece is rolled, the rules, the window
   src\sick.h       when Binny gets sick and what he does then (SICK_AT: how many clicks)
