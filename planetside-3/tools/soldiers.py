@@ -6,12 +6,12 @@ from kit import *
 SH = np.array((.190, .535, -.005)); AD = np.array((math.sqrt(.5), -math.sqrt(.5), 0)); EL = SH + AD * .30; WR = SH + AD * .58; HIP = np.array((.105, 0, 0)); KN = np.array((.105, -.44, 0)); AN = np.array((.105, -.86, 0))
 def m2(p, s): return (p[0] * s, p[1], p[2])
 def bones(p):                                  # which two bones move a point, and how much the first one does
-    p = np.asarray(p, float); L = p[:, 0] > 0; q = p * (1, 1, 1); q[:, 0] = np.abs(q[:, 0]); r = q - SH; t = r @ AD; off = np.linalg.norm(r - t[:, None] * AD, axis=1); arm = (t > -.05) & (off < .16) & (q[:, 0] > .125) & (q[:, 1] > .02) & ((t > .06) | (q[:, 1] > .40))
+    p = np.asarray(p, float); L = p[:, 0] > 0; q = p * (1, 1, 1); q[:, 0] = np.abs(q[:, 0]); r = q - SH; t = r @ AD; off = np.linalg.norm(r - t[:, None] * AD, axis=1); arm = (t > -.05) & (off < np.where(t < .15, .125, .16)) & (q[:, 0] > .125) & (q[:, 1] > .02) & ((t > .06) | (q[:, 1] > .40))
     b0 = np.zeros(len(p), int); b1 = np.ones(len(p), int); w = 1 - step(.00, .20, q[:, 1])
     leg = q[:, 1] < .03; h = step(.05, -.09, q[:, 1]) * step(-.035, .035, q[:, 0] + np.clip(-q[:, 1] - .10, 0, 1)); T = np.where(L, 7, 10); b1 = np.where(leg, T, b1); w = np.where(leg, 1 - h, w)
     kn = q[:, 1] < -.25; b0 = np.where(kn, T, b0); b1 = np.where(kn, T + 1, b1); w = np.where(kn, 1 - step(-.385, -.495, q[:, 1]), w)
     an = q[:, 1] < -.70; b0 = np.where(an, T + 1, b0); b1 = np.where(an, T + 2, b1); w = np.where(an, 1 - step(-.80, -.89, q[:, 1]), w)
-    U = np.where(L, 3, 5); up = arm & (t < .15); b0 = np.where(up, 1, b0); b1 = np.where(up, U, b1); w = np.where(up, 1 - step(-.045, .060, t), w); lo = arm & (t >= .15); b0 = np.where(lo, U, b0); b1 = np.where(lo, U + 1, b1); w = np.where(lo, 1 - step(.255, .345, t), w); return b0, b1, w
+    U = np.where(L, 3, 5); up = arm & (t < .15); b0 = np.where(up, 1, b0); b1 = np.where(up, U, b1); w = np.where(up, 1 - step(-.045, .060, t) * (1 - step(.080, .125, off)), w); lo = arm & (t >= .15); b0 = np.where(lo, U, b0); b1 = np.where(lo, U + 1, b1); w = np.where(lo, 1 - step(.255, .345, t), w); return b0, b1, w
 def rigid(l, r=None):                          # a piece that hangs on one bone, on its own side
     return lambda p: (np.where(np.mean(np.asarray(p)[:, 0]) > 0, l, r if r is not None else l) * np.ones(len(p), int),) * 2 + (np.ones(len(p)),)
 
@@ -140,7 +140,8 @@ def head_v():
     S = lambda fn, a, c, m, r=.002, **o: shell(H, h0, fn, a, c, m, r, .001, **o); S(lambda X, Y, Z: np.abs(Y - edge(Z) - .0025) - .0045, -.010, .0028, 'rubber')
     S(lambda X, Y, Z: np.maximum(np.abs(X) - .031, np.maximum(.846 - Y, .02 - Z)), 0, .0025, 'v_nylon', .001); S(lambda X, Y, Z: np.maximum(np.abs(np.abs(X) - .066) - .019, np.maximum(.868 - Y, np.abs(Z + .02) - .055)), 0, .0025, 'v_nylon', .001); S(lambda X, Y, Z: np.maximum(np.abs(X) - .034, np.maximum(np.abs(Y - .815) - .035, Z + .05)), 0, .0025, 'v_nylon', .001)
     H.box((0, .858, .128), (.019, .023, .0085), 'polymer', .001, (-14, 0, 0), .004); H.box((0, .858, .137), (.010, .013, .006), None, .001, (-14, 0, 0), .002, op='cut')
-    for s in (-1, 1): H.box((s * .1145, .826, -.012), (.0065, .0105, .064), 'polymer', .001, (0, 0, s * 9), .003); [H.box((s * .1215, .827, -.058 + i * .0165), (.0030, .0045, .0050), None, .0006, (0, 0, s * 9), .001, op='cut') for i in range(6)]    H.box((0, .770, -.148), (.036, .020, .0100), 'polymer', .001, (8, 0, 0), .004); H.box((0, .770, -.158), (.020, .010, .002), 'v_nylon', .001, (8, 0, 0), .001)
+    for s in (-1, 1): H.box((s * .1145, .826, -.012), (.0065, .0105, .064), 'polymer', .001, (0, 0, s * 9), .003); [H.box((s * .1215, .827, -.058 + i * .0165), (.0030, .0045, .0050), None, .0006, (0, 0, s * 9), .001, op='cut') for i in range(6)]
+    H.box((0, .770, -.148), (.036, .020, .0100), 'polymer', .001, (8, 0, 0), .004); H.box((0, .770, -.158), (.020, .010, .002), 'v_nylon', .001, (8, 0, 0), .001)
     # ears, a microphone, the strap under the chin
     e = Lump(l.lo, l.hi, .0021)
     for s in (-1, 1): e.disc((s * .070, .762, -.006), (s * .098, .762, -.006), .037, 'rubber', .002, .008); e.disc((s * .092, .762, -.006), (s * .110, .760, -.006), .031, 'v_armor' if 0 else 'polymer', .001, .006, r2=.027); e.disc((s * .106, .760, -.006), (s * .1125, .760, -.006), .013, 'polymer2', .001, .002); e.box((s * .102, .806, -.006), (.004, .018, .008), 'polymer', .001, rnd=.002); e.tube([(s * .088, .800, .030), (s * .078, .730, .040), (s * .040, .672, .070), (0, .664, .078)], .0052, 'nylon', .001); e.tube([(s * .092, .800, -.045), (s * .080, .735, -.010), (s * .070, .715, .046)], .0046, 'nylon', .001)

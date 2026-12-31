@@ -71,7 +71,7 @@ SPVFILE(ui_frag)
 
 struct Inst {
     float r[12];
-    u32 tint, misc, spare[2]; // misc: flash, and cloaked in the upper half
+    u32 tint, misc, spare[2]; // misc: flash, and cloaked in the upper half; spare[0]: a soldier's first bone in View::bones, plus one
 };
 struct Man { // one of the crowd, as the card gets it once a tick
     float a[4], b[4]; // place and turn at the last tick and at this one
@@ -119,12 +119,12 @@ struct View {
     float hurt;
     // whole, coarse and very coarse models; hands: always in front of the world. The crowd is not in here: the card sorts it out by itself
     static const int LODS = 3;
-    std::vector<Inst> lod[LODS][M_COUNT], hands[M_COUNT];
+    std::vector<Inst> lod[LODS][M_COUNT], hands[M_COUNT], bones;
     std::vector<FxV> fx;
     std::vector<Light> lights;
     void clear() {
         for (int m = 0; m < M_COUNT; m++) lod[0][m].clear(), lod[1][m].clear(), lod[2][m].clear(), hands[m].clear();
-        fx.clear(), lights.clear();
+        fx.clear(), lights.clear(), bones.clear();
         hurt = 0;
     }
     bool sees(vec3 p, float rad) const { // is a ball inside the picture?
@@ -228,14 +228,14 @@ struct Renderer {
     int fr;
     // the crowd: MENS copies of what the war sends, then what the card makes of it every frame
     static const u32 CAP = 9216, KINDS = CREWS * POSES, DRAWS = KINDS * CROWD_LODS * 2, MENS = FIF + 1; // as in crowd.glsl; the second half of the draws is for the wide shadow map
-    static constexpr float CLOSE = 48; // nearer than this they are drawn limb by limb
+    static constexpr float CLOSE = 48; // nearer than this they move bone by bone
     Buf menb, shown, ids, args, args0;
     u64 menHave = 0;
     u32 menAt = 0, menCount = 0;
     VkPipeline pCull, pCrowd, pCrowdShadow;
     MeshRange crowd[CROWD_LODS][KINDS];
     Buf ubo[FIF], instb[FIF], dyn[FIF], mapb[FIF], verts, vindex, index, land, readback;
-    Img color, depth, ldr, final_, shadow, grain, font, icons, maps[2], skins;
+    Img color, depth, ldr, final_, shadow, grain, font, icons, maps[2], skins, paints, forms;
     int W, H;
     VkDescriptorSetLayout dslScene, dslTex;
     VkDescriptorPool dpool;
@@ -367,7 +367,8 @@ struct Renderer {
         }
         VkVertexInputBindingDescription bd[2] = { { 0, 0, VK_VERTEX_INPUT_RATE_VERTEX }, { 1, 4, VK_VERTEX_INPUT_RATE_VERTEX } };
         std::vector<VkVertexInputAttributeDescription> at;
-        if (layout == 1) bd[0].stride = sizeof(Vtx), at = { { 0, 0, VK_FORMAT_R32G32B32_SFLOAT, 0 }, { 1, 0, VK_FORMAT_R8G8B8A8_SNORM, 12 }, { 2, 0, VK_FORMAT_R8G8B8A8_UNORM, 16 } };
+        if (layout == 1) bd[0].stride = sizeof(Vtx), at = { { 0, 0, VK_FORMAT_R32G32B32_SFLOAT, 0 }, { 1, 0, VK_FORMAT_R8G8B8A8_SNORM, 12 }, { 2, 0, VK_FORMAT_R8G8B8A8_UNORM, 16 }, { 3, 0, VK_FORMAT_R16G16_UNORM, 20 } };
+        if (layout == 7) bd[0].stride = sizeof(Vtx), at = { { 0, 0, VK_FORMAT_R32G32B32_SFLOAT, 0 }, { 1, 0, VK_FORMAT_R8G8B8A8_SNORM, 12 }, { 2, 0, VK_FORMAT_R8G8B8A8_UNORM, 16 } };
         if (layout == 2) bd[0].stride = sizeof(FxV), at = { { 0, 0, VK_FORMAT_R32G32B32_SFLOAT, 0 }, { 1, 0, VK_FORMAT_R32G32B32_SFLOAT, 12 }, { 2, 0, VK_FORMAT_R32G32B32A32_SFLOAT, 24 } };
         if (layout == 3) bd[0].stride = sizeof(UiV), at = { { 0, 0, VK_FORMAT_R32G32B32A32_SFLOAT, 0 }, { 1, 0, VK_FORMAT_R32G32B32A32_SFLOAT, 16 }, { 2, 0, VK_FORMAT_R32_SFLOAT, 32 } };
         if (layout == 4) bd[0].stride = sizeof(TV), at = { { 0, 0, VK_FORMAT_R32G32B32_SFLOAT, 0 }, { 1, 0, VK_FORMAT_R8G8B8A8_SNORM, 12 }, { 2, 0, VK_FORMAT_R8G8B8A8_UNORM, 16 } };
@@ -443,7 +444,7 @@ struct Renderer {
         shotPath[0] = 0;
         dirty = haveWorld = false;
         memset(&color, 0, sizeof(Img));
-        depth = ldr = final_ = shadow = grain = font = icons = maps[0] = maps[1] = skins = color;
+        depth = ldr = final_ = shadow = grain = font = icons = maps[0] = maps[1] = skins = paints = forms = color;
         memset(&readback, 0, sizeof readback);
         verts = vindex = index = land = menb = shown = ids = args = args0 = readback;
         nIndex = nLand = 0;
@@ -578,9 +579,9 @@ struct Renderer {
         }
         const VkShaderStageFlags VS = VK_SHADER_STAGE_VERTEX_BIT, FS = VK_SHADER_STAGE_FRAGMENT_BIT, CS = VK_SHADER_STAGE_COMPUTE_BIT;
         const VkDescriptorType SB = VK_DESCRIPTOR_TYPE_STORAGE_BUFFER;
-        VkDescriptorSetLayoutBinding b[9] = { { 8, VK_DESCRIPTOR_TYPE_COMBINED_IMAGE_SAMPLER, 1, FS, 0 }, { 0, VK_DESCRIPTOR_TYPE_UNIFORM_BUFFER_DYNAMIC, 1, VS | FS | CS, 0 }, { 1, SB, 1, VS, 0 }, { 2, VK_DESCRIPTOR_TYPE_COMBINED_IMAGE_SAMPLER, 1, FS, 0 }, { 3, VK_DESCRIPTOR_TYPE_COMBINED_IMAGE_SAMPLER, 1, FS, 0 }, { 4, VK_DESCRIPTOR_TYPE_STORAGE_BUFFER_DYNAMIC, 1, CS, 0 }, { 5, SB, 1, CS | VS, 0 }, { 6, SB, 1, CS | VS, 0 }, { 7, SB, 1, CS, 0 } };
+        VkDescriptorSetLayoutBinding b[11] = { { 9, VK_DESCRIPTOR_TYPE_COMBINED_IMAGE_SAMPLER, 1, FS, 0 }, { 10, VK_DESCRIPTOR_TYPE_COMBINED_IMAGE_SAMPLER, 1, FS, 0 }, { 8, VK_DESCRIPTOR_TYPE_COMBINED_IMAGE_SAMPLER, 1, FS, 0 }, { 0, VK_DESCRIPTOR_TYPE_UNIFORM_BUFFER_DYNAMIC, 1, VS | FS | CS, 0 }, { 1, SB, 1, VS, 0 }, { 2, VK_DESCRIPTOR_TYPE_COMBINED_IMAGE_SAMPLER, 1, FS, 0 }, { 3, VK_DESCRIPTOR_TYPE_COMBINED_IMAGE_SAMPLER, 1, FS, 0 }, { 4, VK_DESCRIPTOR_TYPE_STORAGE_BUFFER_DYNAMIC, 1, CS, 0 }, { 5, SB, 1, CS | VS, 0 }, { 6, SB, 1, CS | VS, 0 }, { 7, SB, 1, CS, 0 } };
         VkDescriptorSetLayoutCreateInfo dl = { VK_STRUCTURE_TYPE_DESCRIPTOR_SET_LAYOUT_CREATE_INFO };
-        dl.bindingCount = 9;
+        dl.bindingCount = 11;
         dl.pBindings = b;
         VKC(vkCreateDescriptorSetLayout(dev, &dl, 0, &dslScene));
         dl.bindingCount = 4;
@@ -588,7 +589,7 @@ struct Renderer {
         for (u32 i = 0; i < 4; i++) tb[i] = { i, VK_DESCRIPTOR_TYPE_COMBINED_IMAGE_SAMPLER, 1, FS, 0 };
         dl.pBindings = tb;
         VKC(vkCreateDescriptorSetLayout(dev, &dl, 0, &dslTex));
-        VkDescriptorPoolSize ps[4] = { { VK_DESCRIPTOR_TYPE_UNIFORM_BUFFER_DYNAMIC, FIF }, { VK_DESCRIPTOR_TYPE_STORAGE_BUFFER, FIF * 4 }, { VK_DESCRIPTOR_TYPE_COMBINED_IMAGE_SAMPLER, FIF * 3 + 8 }, { VK_DESCRIPTOR_TYPE_STORAGE_BUFFER_DYNAMIC, FIF } };
+        VkDescriptorPoolSize ps[4] = { { VK_DESCRIPTOR_TYPE_UNIFORM_BUFFER_DYNAMIC, FIF }, { VK_DESCRIPTOR_TYPE_STORAGE_BUFFER, FIF * 4 }, { VK_DESCRIPTOR_TYPE_COMBINED_IMAGE_SAMPLER, FIF * 5 + 8 }, { VK_DESCRIPTOR_TYPE_STORAGE_BUFFER_DYNAMIC, FIF } };
         VkDescriptorPoolCreateInfo dp = { VK_STRUCTURE_TYPE_DESCRIPTOR_POOL_CREATE_INFO };
         dp.maxSets = FIF + 2;
         dp.poolSizeCount = 4;
@@ -631,7 +632,7 @@ struct Renderer {
         VKC(vkCreateSampler(dev, &sm, 0, &sampSkin));
         shadow = makeImg(SHADOW * 2, SHADOW, DF, VK_IMAGE_USAGE_DEPTH_STENCIL_ATTACHMENT_BIT | VK_IMAGE_USAGE_SAMPLED_BIT, VK_IMAGE_ASPECT_DEPTH_BIT);
 #define SPV(n) spv_##n, sizeof spv_##n
-        pShadow = makePipe(SPV(shadow_vert), 0, 0, plScene, VK_FORMAT_UNDEFINED, true, true, 0, 6);
+        pShadow = makePipe(SPV(shadow_vert), 0, 0, plScene, VK_FORMAT_UNDEFINED, true, true, 0, 7);
         pCrowdShadow = makePipe(SPV(crowdshadow_vert), 0, 0, plScene, VK_FORMAT_UNDEFINED, true, true, 0, 6);
         pLandShadow = makePipe(SPV(landshadow_vert), 0, 0, plScene, VK_FORMAT_UNDEFINED, true, true, 0, 5);
         pCrowd = makePipe(SPV(crowd_vert), SPV(mesh_frag), plScene, SF, true, true, 0, 1);
@@ -775,6 +776,54 @@ struct Renderer {
         freeBuf(a.s);
         k.px = std::vector<u8>();
     }
+    void setSheets(const std::vector<Sheet>& l) { // the sculpted models' textures; the card makes the smaller sizes itself
+        const int n = l[0].n, L = (int)l.size(), STEP = 4;
+        int mips = 1;
+        while (n >> mips) mips++;
+        for (const Sheet& s : l)
+            if (s.n != n) fatal("Textures of different sizes");
+        const VkImageUsageFlags U = VK_IMAGE_USAGE_SAMPLED_BIT | VK_IMAGE_USAGE_TRANSFER_DST_BIT | VK_IMAGE_USAGE_TRANSFER_SRC_BIT;
+        struct A {
+            Buf s;
+            VkImage i;
+            int n, L, mips, first, count;
+        } a;
+        const VkDeviceSize one = (VkDeviceSize)n * n * 4;
+        a.s = makeBuf(one * STEP, VK_BUFFER_USAGE_TRANSFER_SRC_BIT, true), a.n = n, a.L = L, a.mips = mips;
+        for (int k = 0; k < 2; k++) {
+            Img& m = k ? forms : paints;
+            m = makeImg(n, n, k ? CF : VK_FORMAT_R8G8B8A8_SRGB, U, VK_IMAGE_ASPECT_COLOR_BIT, mips, 1, L);
+            a.i = m.i;
+            for (a.first = 0; a.first < L; a.first += STEP) {
+                a.count = tmin(STEP, L - a.first);
+                for (int q = 0; q < a.count; q++) memcpy(a.s.p + one * q, (k ? l[a.first + q].form : l[a.first + q].color).data(), (size_t)one);
+                once([](Renderer&, VkCommandBuffer c, void* p) {
+                    A& a = *(A*)p;
+                    const VkPipelineStageFlags2 T = VK_PIPELINE_STAGE_2_TRANSFER_BIT, F = VK_PIPELINE_STAGE_2_FRAGMENT_SHADER_BIT;
+                    const VkAccessFlags2 TR = VK_ACCESS_2_TRANSFER_READ_BIT, TW = VK_ACCESS_2_TRANSFER_WRITE_BIT;
+                    const VkImageLayout S = VK_IMAGE_LAYOUT_TRANSFER_SRC_OPTIMAL, D = VK_IMAGE_LAYOUT_TRANSFER_DST_OPTIMAL;
+                    if (!a.first) bar(c, a.i, VK_IMAGE_LAYOUT_UNDEFINED, D, T, 0, T, TW, VK_IMAGE_ASPECT_COLOR_BIT, 0, a.mips);
+                    VkBufferImageCopy r = {};
+                    r.imageSubresource = { VK_IMAGE_ASPECT_COLOR_BIT, 0, (u32)a.first, (u32)a.count };
+                    r.imageExtent = { (u32)a.n, (u32)a.n, 1 };
+                    vkCmdCopyBufferToImage(c, a.s.b, a.i, D, 1, &r);
+                    if (a.first + a.count < a.L) return;
+                    for (int m = 1; m <= a.mips; m++) {
+                        bar(c, a.i, D, S, T, TW, T, TR, VK_IMAGE_ASPECT_COLOR_BIT, m - 1);
+                        if (m == a.mips) break;
+                        VkImageBlit b = {};
+                        b.srcSubresource = { VK_IMAGE_ASPECT_COLOR_BIT, (u32)m - 1, 0, (u32)a.L };
+                        b.dstSubresource = { VK_IMAGE_ASPECT_COLOR_BIT, (u32)m, 0, (u32)a.L };
+                        b.srcOffsets[1] = { a.n >> (m - 1), a.n >> (m - 1), 1 }, b.dstOffsets[1] = { a.n >> m, a.n >> m, 1 };
+                        vkCmdBlitImage(c, a.i, S, a.i, D, 1, &b, VK_FILTER_LINEAR);
+                    }
+                    bar(c, a.i, S, VK_IMAGE_LAYOUT_SHADER_READ_ONLY_OPTIMAL, T, 0, F, VK_ACCESS_2_SHADER_SAMPLED_READ_BIT, VK_IMAGE_ASPECT_COLOR_BIT, 0, a.mips);
+                }, &a);
+            }
+        }
+        freeBuf(a.s);
+        writeSets();
+    }
     void writeTex(VkDescriptorSet s, u32 bind, VkSampler sm, VkImageView v) {
         if (!v) return;
         VkDescriptorImageInfo ii = { sm, v, VK_IMAGE_LAYOUT_SHADER_READ_ONLY_OPTIMAL };
@@ -799,6 +848,7 @@ struct Renderer {
             writeTex(dsScene[i], 2, sampShadow, shadow.v);
             writeTex(dsScene[i], 3, sampSky, grain.v);
             writeTex(dsScene[i], 8, sampSkin, skins.all);
+            writeTex(dsScene[i], 9, sampSkin, paints.all), writeTex(dsScene[i], 10, sampSkin, forms.all);
         }
         writeTex(dsPost, 0, samp, color.all), writeTex(dsPost, 1, samp, depth.v), writeTex(dsPost, 2, samp, ldr.v);
         writeTex(dsPost, 3, samp, color.all);
@@ -832,12 +882,14 @@ struct Renderer {
         std::vector<Vtx> v = mb.v;
         memcpy(range[0], mb.range, sizeof range[0]);
         memcpy(crowd, mb.crowd, sizeof crowd);
+        setSheets(mb.sheet);
         for (int m = 0; m < M_COUNT; m++) {
             const MeshRange& a = range[0][m];
-            const bool man = m <= M_SOLDIER2, place = m >= M_SITE0; // a stronghold is only made coarser by what no longer fills a pixel where it is used
-            coarse(mb.v, a, place ? a.reach / .35f : man ? 28.0f : 24.0f, v, range[1][m]);
+            if (m < M_BAKED) { range[1][m] = mb.low[0][m], range[2][m] = mb.low[1][m]; continue; }
+            const bool place = m >= M_SITE0; // a stronghold is only made coarser by what no longer fills a pixel where it is used
+            coarse(mb.v, a, place ? a.reach / .35f : 24.0f, v, range[1][m]);
             if (range[1][m].count < 60 || range[1][m].count > a.count * 3 / 4) range[1][m] = a;
-            coarse(mb.v, a, place ? a.reach / .7f : man ? 14.0f : 11.0f, v, range[2][m]);
+            coarse(mb.v, a, place ? a.reach / .7f : 11.0f, v, range[2][m]);
             if (range[2][m].count < 60 || range[2][m].count > range[1][m].count * 3 / 4) range[2][m] = range[1][m];
         }
         // the same corner is worked out once: an index into the different ones
@@ -1132,6 +1184,7 @@ struct Renderer {
     }
     void record(VkCommandBuffer c, const FrameDesc& f) {
         const int L = View::LODS;
+        const View& w = f.view;
         static Batch seen[L][M_COUNT], shade[2][L][M_COUNT], hands[M_COUNT];
         const VkPipelineStageFlags2 FSH = VK_PIPELINE_STAGE_2_FRAGMENT_SHADER_BIT, DS = VK_PIPELINE_STAGE_2_EARLY_FRAGMENT_TESTS_BIT | VK_PIPELINE_STAGE_2_LATE_FRAGMENT_TESTS_BIT;
         const VkImageLayout DA = VK_IMAGE_LAYOUT_DEPTH_ATTACHMENT_OPTIMAL, RO = VK_IMAGE_LAYOUT_SHADER_READ_ONLY_OPTIMAL;
@@ -1140,9 +1193,10 @@ struct Renderer {
             memcpy(mapb[fr].p, f.map, MAPW * MAPH * 4);
             copyIn(c, mapb[fr].b, 0, maps[0].i, MAPW, MAPH);
         }
-        u32 at = 0;
+        u32 at = (u32)w.bones.size(); // the bones come first, so their numbers hold
+        if (at > INST_BYTES / sizeof(Inst) / 2) fatal("Too many bones");
+        if (at) memcpy(instb[fr].p, w.bones.data(), at * sizeof(Inst));
         const bool world = haveWorld && f.shape != 3;
-        const View& w = f.view;
         VkDeviceSize zero = 0;
         fillUbo(ubo[fr].p, f, 0);
         putInst(w.hands, hands, at);

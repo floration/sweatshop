@@ -22,10 +22,20 @@ if not exist src\main.cpp (
 )
 rem The models and their textures are made in Blender (tools\*.py) and kept in assets\models.pak, so nobody needs Blender to build.
 rem Only when models.req exists (never committed) are they made again: one line for each run, for example "rifles" or "pack".
+rem With models.only next to it nothing else is built.
+rem models.wait: first wait (at most 9 minutes) for Blender runs that are still busy, and stop there if they need longer.
+if exist models.wait (
+  del /q models.wait
+  powershell -NoProfile -Command "$t = Get-Date; while (Get-Process blender -ErrorAction SilentlyContinue) { if (((Get-Date) - $t).TotalSeconds -gt 540) { exit 1 }; Start-Sleep -Seconds 2 }; exit 0" || (echo STILL BAKING & exit /b 0)
+)
+set "RUN=obj\models_%RANDOM%.run"
+set "ONLY="
+if exist models.only set "ONLY=1"
+if exist models.only del /q models.only
 if exist models.req (
-  powershell -NoProfile -Command "$b = Get-ChildItem 'C:\Program Files\Blender Foundation\*\blender.exe' | Select-Object -Last 1; if (-not $b) { 'NO BLENDER'; exit }; $run = @(); foreach ($n in (Get-Content models.req)) { $n = $n.Trim(); if (-not $n) { continue }; if ($n -like 'pack*') { foreach ($p in $run) { $p.WaitForExit() } }; while (@($run | Where-Object { -not $_.HasExited }).Count -ge 6) { Start-Sleep -Milliseconds 300 }; $l = 'obj\make_' + ($n -replace '\W', '_'); $p = Start-Process -FilePath $b.FullName -ArgumentList ('-b --python-exit-code 1 -P tools\make.py -- ' + $n) -PassThru -WindowStyle Hidden -RedirectStandardOutput ($l + '.log') -RedirectStandardError ($l + '.err'); $null = $p.Handle; $p.PriorityClass = 'Idle'; $run += $p }; foreach ($p in $run) { $p.WaitForExit(); if ($p.ExitCode -ne 0) { 'MODEL FAILED ' + $p.ExitCode } }; foreach ($n in (Get-Content models.req)) { $n = $n.Trim(); if ($n) { $l = 'obj\make_' + ($n -replace '\W', '_'); '---- ' + $n; Get-Content ($l + '.log') | Where-Object { $_ -match 'KIT|Error|error' }; Get-Content ($l + '.err') | Select-Object -Last 14 } }"
-  if exist models.only del /q models.req models.only & exit /b 0
-  del /q models.req
+  move /y models.req "%RUN%" >nul
+  powershell -NoProfile -Command "$b = Get-ChildItem 'C:\Program Files\Blender Foundation\*\blender.exe' | Select-Object -Last 1; if (-not $b) { 'NO BLENDER'; exit }; $run = @(); foreach ($n in (Get-Content '%RUN%')) { $n = $n.Trim(); if (-not $n) { continue }; if ($n -eq 'pack') { foreach ($p in $run) { $p.WaitForExit() } }; while (@($run | Where-Object { -not $_.HasExited }).Count -ge 6) { Start-Sleep -Milliseconds 300 }; $l = 'obj\make_' + ($n -replace '\W', '_'); $p = Start-Process -FilePath $b.FullName -ArgumentList ('-b --python-exit-code 1 -P tools\make.py -- ' + $n) -PassThru -WindowStyle Hidden -RedirectStandardOutput ($l + '.log') -RedirectStandardError ($l + '.err'); $null = $p.Handle; $p.PriorityClass = 'Idle'; $run += $p }; foreach ($p in $run) { $p.WaitForExit(); if ($p.ExitCode -ne 0) { 'MODEL FAILED ' + $p.ExitCode } }; foreach ($n in (Get-Content '%RUN%')) { $n = $n.Trim(); if ($n) { $l = 'obj\make_' + ($n -replace '\W', '_'); '---- ' + $n; Get-Content ($l + '.log') | Where-Object { $_ -match 'KIT|Error|error' }; Get-Content ($l + '.err') | Select-Object -Last 14 } }"
+  if defined ONLY exit /b 0
 )
 set "GLSLC="
 if defined VULKAN_SDK if exist "%VULKAN_SDK%\Bin\glslc.exe" set "GLSLC=%VULKAN_SDK%\Bin\glslc.exe"
@@ -52,14 +62,14 @@ where cl >nul 2>nul || goto gcc
 echo Building with Visual C++
 call :unlock lowwater.exe
 rc /nologo /fo obj\lowwater.res src\lowwater.rc >nul || goto fail
-cl %CLF% /Foobj\ /Felowwater.exe src\main.cpp obj\lowwater.res /link /SUBSYSTEM:WINDOWS user32.lib gdi32.lib winmm.lib advapi32.lib || goto fail
+cl %CLF% /Foobj\ /Felowwater.exe src\main.cpp obj\lowwater.res /link /SUBSYSTEM:WINDOWS user32.lib gdi32.lib winmm.lib advapi32.lib ole32.lib windowscodecs.lib || goto fail
 goto done
 :gcc
 where g++ >nul 2>nul || goto none
 echo Building with g++
 call :unlock lowwater.exe
 windres -o obj\lowwater.res.o src\lowwater.rc || goto fail
-g++ -std=c++17 -O2 -static -mwindows -DNOMINMAX -D_WIN32_WINNT=0x0A00 -Ivkheaders -Isrc -o lowwater.exe src/main.cpp obj/lowwater.res.o -lwinmm -lgdi32 -luser32 -ladvapi32 || goto fail
+g++ -std=c++17 -O2 -static -mwindows -DNOMINMAX -D_WIN32_WINNT=0x0A00 -Ivkheaders -Isrc -o lowwater.exe src/main.cpp obj/lowwater.res.o -lwinmm -lgdi32 -luser32 -ladvapi32 -lole32 -lwindowscodecs -luuid || goto fail
 goto done
 :unlock
 rem A running game keeps its exe locked, but Windows still lets it be renamed: move it aside so the build can write a new one.

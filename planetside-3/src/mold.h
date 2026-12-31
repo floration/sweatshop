@@ -5,12 +5,14 @@
 #include <algorithm>
 #include <initializer_list>
 
-enum { MT_PLAIN, MT_ARMOR, MT_HULL, MT_CLOTH, MT_CAMO, MT_RUBBER, MT_STEEL, MT_CONCRETE, MT_SHEET, MT_TREAD, MT_HAZARD, MT_GUN, MT_BURLAP, MT_BARK, MT_ROCK, MT_TECH, MT_TEXTURES, MT_GLASS = 80, MT_GLOW = 127 };
+enum { MT_PLAIN, MT_ARMOR, MT_HULL, MT_CLOTH, MT_CAMO, MT_RUBBER, MT_STEEL, MT_CONCRETE, MT_SHEET, MT_TREAD, MT_HAZARD, MT_GUN, MT_BURLAP, MT_BARK, MT_ROCK, MT_TECH, MT_TEXTURES, MT_GLASS = 80, MT_BAKED = 100, MT_GLOW = 127 };
 
 struct Vtx {
     float p[3];
     int8_t n[4]; // w: material, one of the above
     u8 c[4];     // a: 0 takes the owner's color, 255 does not; 64 and 191 are the same on an edge, where paint wears off
+    // MT_BAKED instead: c is two bones, how much the first one pulls, and the texture; u the place in it
+    u16 u[2];
 };
 struct P2 {
     float x, y;
@@ -37,7 +39,7 @@ struct Forge {
         p = mul(m, p);
         n = norm(rot(m, n));
         auto q = [](float x) { return (u8)(clampf(x, 0, 1) * 255 + .5f); };
-        Vtx t = { { p.x, p.y, p.z }, { (int8_t)(n.x * 127), (int8_t)(n.y * 127), (int8_t)(n.z * 127), (int8_t)mat }, { q(col.x), q(col.y), q(col.z), (u8)(team ? (edge ? 64 : 0) : (edge ? 191 : 255)) } };
+        Vtx t = { { p.x, p.y, p.z }, { (int8_t)(n.x * 127), (int8_t)(n.y * 127), (int8_t)(n.z * 127), (int8_t)mat }, { q(col.x), q(col.y), q(col.z), (u8)(team ? (edge ? 64 : 0) : (edge ? 191 : 255)) }, { 0, 0 } };
         v.push_back(t);
     }
     void tri(vec3 a, vec3 b, vec3 c, vec3 out) {

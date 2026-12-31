@@ -94,6 +94,7 @@ struct App {
         l.waterCount = (u32)l.ix.size() - l.waterFirst;
         Stage::crowd(*m);
         R->setModels(*m);
+        m->sheet = std::vector<Sheet>(); // the card has them now
         R->setLand(l);
         letters.load();
         makeMap();

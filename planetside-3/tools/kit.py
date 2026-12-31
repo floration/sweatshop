@@ -494,6 +494,7 @@ def gpu():
     except Exception as e: say('no gpu', e)
 def image(name, a, linear=False): im = bpy.data.images.new(name, a.shape[1], a.shape[0], float_buffer=False, is_data=linear); q = np.ones((*a.shape[:2], 4), F4); q[..., :a.shape[2]] = a; im.pixels.foreach_set(q.ravel()); im.update(); return im
 def preview(s, views, tint=(.30, .19, .08), W=760, H=760, only=None, name=None, offs={}):      # views: (direction the camera looks from, what it looks at, how big)
+    if 'look' not in sys.argv and not FAST: return
     sc = bpy.context.scene; sc.render.engine = 'CYCLES'; gpu(); sc.cycles.samples = 40; sc.cycles.use_denoising = True; sc.render.resolution_x, sc.render.resolution_y = W, H; sc.view_settings.view_transform = 'AgX'; sc.view_settings.look = 'AgX - Medium High Contrast'; kill = []
     ms = []
     for L, t in enumerate(s.tex):

@@ -5,7 +5,10 @@
 layout(location = 0) in vec3 P;
 layout(location = 1) in vec3 iN;
 layout(location = 2) in vec4 C;
-layout(location = 3) in vec3 M; // flash, cloaked, edge
+layout(location = 3) in vec3 M; // flash, cloaked, edge or for sculpted models which texture
+layout(location = 5) in vec2 U;
+layout(set = 0, binding = 9) uniform sampler2DArray paints; // the sculpted models' own: color, the owner's part
+layout(set = 0, binding = 10) uniform sampler2DArray forms; // normal x and y, roughness, metal
 layout(location = 4) in vec3 L; // the place on the model itself, where its texture is laid on
 layout(location = 0) out vec4 o;
 layout(set = 0, binding = 8) uniform sampler2DArray skins; // see skins.h: slope, lightness, wear
@@ -17,7 +20,8 @@ const float WEARS[16] = float[16](.0, .8, .8, 0., 0., 0., 0., 0., .8, .6, 0., .8
 void main() {
     vec3 n = normalize(iN), v = normalize(g.cam.xyz - P), px = dFdx(P), py = dFdy(P), ng = cross(px, py);
     if (dot(ng, v) < 0.) ng = -ng;
-    if (dot(n, ng) < 0.) n = -n;
+    int mat = int(C.w * 127. + .5);
+    if (mat != 100 && dot(n, ng) < 0.) n = -n;
     if (M.y > .5) { // cloaked: a shimmer that lets most of the picture through
         ivec2 q = ivec2(gl_FragCoord.xy);
         float f = pow(1. - abs(dot(n, v)), 2.);
@@ -26,12 +30,43 @@ void main() {
         return;
     }
     vec3 c = C.rgb, r;
-    int mat = int(C.w * 127. + .5);
     if (mat > 100) {
         r = c * 2.3;
     } else {
         float rough = .06, metal = 0., wear = 0., lamp = 0.;
-        if (mat < 16) {
+        if (mat == 100) {
+            float k = floor(M.z + .5);
+            vec2 dx = dFdx(U), dy = dFdy(U);
+            vec4 t = textureGrad(paints, vec3(U, k), dx, dy), s = textureGrad(forms, vec3(U, k), dx, dy);
+            c = t.rgb * mix(vec3(1), C.rgb / .16, t.a), rough = s.z, metal = s.w;
+            // the same sum as in tools/kit.py, turned round
+            float side = dot(n, cross(px, py)) < 0. ? -1. : 1.;
+            vec3 ta = cross(py, n) * side, tb = cross(n, px) * side, T = ta * dx.x + tb * dy.x, B = ta * dx.y + tb * dy.y;
+            float q = inversesqrt(max(max(dot(T, T), dot(B, B)), 1e-20));
+            vec2 b = s.xy * 2. - 1.;
+            if (dot(b, b) < .0004) b = vec2(0);
+            vec3 m = n * sqrt(max(1. - dot(b, b), .02)) + (T * b.x + B * b.y) * q;
+            // threads and grain are finer than the texture
+            vec3 lx = dFdx(L), ly = dFdy(L), a = abs(cross(lx, ly));
+            int w = a.x > a.y && a.x > a.z ? 0 : a.y > a.z ? 1 : 2;
+            vec2 g2 = w == 0 ? L.zy : w == 1 ? L.xz : L.xy, gx = w == 0 ? lx.zy : w == 1 ? lx.xz : lx.xy, gy = w == 0 ? ly.zy : w == 1 ? ly.xz : ly.xy;
+            bool cloth = rough > .86;
+            float f = cloth ? 5. : 9.;
+            if (rough > .12) {
+                vec4 d = textureGrad(skins, vec3(g2 * f, cloth ? 3. : 0.), gx * f, gy * f);
+                vec2 e = (d.xy * 2. - 1.) * (cloth ? .55 : .22);
+                vec3 Tg = ta * gx.x + tb * gy.x, Bg = ta * gx.y + tb * gy.y;
+                m += (Tg * e.x + Bg * e.y) * inversesqrt(max(max(dot(Tg, Tg), dot(Bg, Bg)), 1e-20));
+                c *= mix(1., d.z * 2., cloth ? .7 : .3);
+            }
+            n = normalize(m);
+            if (dot(n, v) < .02) n = normalize(n + v * (.02 - dot(n, v)));
+            if (!studio()) {
+                float d = .20 * smoothstep(.55, .98, n.y) * (.4 + .9 * noise(L * 2.3 + 3.));
+                c = mix(c, vec3(.36, .30, .23), d), rough = mix(rough, .95, d), metal *= 1. - d;
+            }
+            if (rough < .12) mat = 80, c *= .7;
+        } else if (mat < 16) {
             vec3 lx = dFdx(L), ly = dFdy(L), a = abs(cross(lx, ly)); // laid on from the side the surface faces most
             int k = a.x > a.y && a.x > a.z ? 0 : a.y > a.z ? 1 : 2;
             float s = 1. / TILE[mat];

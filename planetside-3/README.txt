@@ -89,9 +89,10 @@ Success prints BUILD OK and copies the exe to lowwater_prebuilt.exe.
   src/gang.h      spreads the bots over the processor's cores
   src/world.h     the basin, collision, walking maps
   src/sites.h     the bases
-  src/mold.h      the tools every model is made with
-  src/skins.h     the sixteen textures, made at startup
-  src/models.h    soldiers, vehicles, weapons, gloves, props
+  src/mold.h      the tools the bases and props are made with
+  src/skins.h     their sixteen textures, made at startup
+  src/baked.h     opens assets/models.pak: soldiers, weapons, hands, vehicles, gear, with their textures
+  src/models.h    the list of models, the soldiers' bones, rocks, trees and wrecks
   src/scene.h     posing everything for the picture
   src/render.h    Vulkan, and the crowd on the graphics card
   src/ui.h        letters and panels
@@ -101,6 +102,17 @@ Success prints BUILD OK and copies the exe to lowwater_prebuilt.exe.
 Checks: write lines into test.req and run build.bat. Each line is one run: "war 600 1 3000" (seconds, seed,
 fighters in every army), "models", "shots 0" to "shots 4", "sound", "window". Results are printed, pictures are in shots.
 "perf" (or "perf 2560 1440") measures the speed, alone in the file. Everybody further off than 48 m is sorted out and drawn by the
-graphics card itself (shaders/cull.comp, crowd.vert); only the fighters close to you are posed limb by limb on the processor.
+graphics card itself (shaders/cull.comp, crowd.vert); only the fighters close to you are posed bone by bone on the processor.
+
+MODELS
+assets/models.pak is finished and goes into the exe, so building needs no Blender. To make models again, Blender has to be installed:
+write lines into models.req and run build.bat. Each line is one item of tools/make.py ("soldier_h", "rifles", "tank"...), with " fast"
+behind it for a rough look; "pack" as the last line puts everything into the pak. With a file called models.only next to it, the game
+itself is not built. Every item is sculpted twice, a fine version and a light one, and the fine one's surface is written into the
+light one's texture. The uniforms are real cloth that falls over a body.
+  tools/kit.py       the workshop: sculpting, unwrapping, baking, paint and wear, preview pictures in obj
+  tools/soldiers.py  the three armies' soldiers      tools/guns.py      weapons and sights
+  tools/hands.py     gloved hands on the weapons     tools/vehicles.py  tank, buggy, gunship, carrier
+  tools/gear.py      packs, control point, sentry    tools/pack.py      makes the pak
 
 Letters: Hardpoint and Tidepool, from ../fonts.

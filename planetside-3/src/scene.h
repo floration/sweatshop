@@ -8,7 +8,7 @@
 
 static const vec3 NOBODY = { .62f, .60f, .56f };
 static vec3 crewCol(int c) { return c < 0 ? NOBODY : CREWCOL[c]; }
-static vec3 paintCol(int c) { return c < 0 ? V(.42f, .41f, .39f) : c == 0 ? V(.265f, .165f, .072f) : c == 1 ? V(.075f, .175f, .070f) : V(.070f, .140f, .270f); } // what the crews paint their things with
+static vec3 paintCol(int c) { return c < 0 ? V(.42f, .41f, .39f) : c == 0 ? V(.255f, .165f, .080f) : c == 1 ? V(.105f, .150f, .070f) : V(.090f, .140f, .220f); } // what the crews paint their things with
 static vec3 tipOf(int mesh) { // where a weapon's barrel ends, from its grip
     switch (mesh) {
     case M_G_RIFLE0: return V(0, .062f, .575f);
@@ -33,19 +33,15 @@ struct Stage {
     static Inst inst(const Xf& m, float s, vec3 t, float flash = 0, float cloak = 0) { return { { m.x.x * s, m.x.y * s, m.x.z * s, m.t.x, m.y.x * s, m.y.y * s, m.y.z * s, m.t.y, m.z.x * s, m.z.y * s, m.z.z * s, m.t.z }, packTint(t), packMisc(flash, cloak), {} }; }
     std::vector<Inst>* list = 0; // near, far or hands
     void put(int mesh, const Xf& m, vec3 tint, float s = 1, float flash = 0, float cloak = 0) { list[mesh].push_back(inst(m, s, tint, flash, cloak)); }
-    static Xf hang(vec3 a, vec3 b, vec3 fwd) { // y from b up to a, for a limb that hangs from a
-        vec3 y = norm(a - b), x = norm(cross(y, fwd));
-        return { x, y, cross(x, y), a };
-    }
-    static Xf stand(vec3 a, vec3 b, vec3 out) { // y from a to b
-        vec3 y = norm(b - a), x = norm(cross(y, out));
-        return { x, y, cross(x, y), a };
-    }
+    std::vector<Inst>* bones = 0; // where fighters leave their bones: the view's own list, unless told otherwise
     void fighter(const Fighter& q, vec3 p, float yaw, int gunMesh, float dead) { // dead: 0 standing .. 1 on its back
+        using namespace models;
+        static const Rest REST[2] = { Rest(-1), Rest(1) };
+        Xf bone[BONES];
         const vec3 tint = paintCol(q.crew);
         const float cl = q.job == J_RECON && q.active > 0 && dead <= 0 ? 1.0f : 0, fl = q.flash > 0 ? .2f : 0;
         const bool run = q.pace > 6.2f && q.ground && !q.c.fire;
-        const float amp = tmin(.44f, q.pace * .075f), hip = .915f - q.crouch * .46f - amp * .07f + fabsf(sinf(q.stride)) * amp * .07f;
+        const float amp = tmin(.44f, q.pace * .075f), hip = .925f - q.crouch * .46f - amp * .09f + fabsf(sinf(q.stride)) * amp * .07f;
         Xf root = aimXf(p, yaw);
         if (dead > 0) root = aimXf(p + V(0, .16f * dead, 0), yaw, dead * PI / 2 * .97f);
         vec3 hv = V(q.v.x, 0, q.v.z), dir = V(0, 0, 1);
@@ -55,10 +51,11 @@ struct Stage {
         }
         const float lean = dead > 0 ? 0 : run ? -.20f : clampf(q.pitch, -1, 1) * .55f - .06f;
         Xf body = mul(root, aimXf(V(0, hip, 0), 0, lean));
-        put(M_SOLDIER0 + q.crew, body, tint, 1, fl, cl), put(M_PACK0 + q.job, body, tint, 1, fl, cl);
+        const Xf chest = mul(body, twist());
+        bone[B_HIP] = mul(root, aimXf(V(0, hip, 0), 0, lean * .3f)), bone[B_CHEST] = chest;
+        put(M_PACK0 + q.job, chest, tint, 1, fl, cl);
         // the weapon first; then both hands on it, and arms that reach them
         vec3 wrist[2];
-        Xf palm[2];
         bool held[2] = { false, false }; // right, left
         if (gunMesh && dead <= 0) {
             const bool tube = gunMesh == M_G_TUBE, handy = gunMesh == M_G_PISTOL;
@@ -67,28 +64,29 @@ struct Stage {
             Xf g = mul(body, run ? aimXf(models::GRIP + V(.03f, -.20f, -.05f), .80f, -.32f) : aimXf(at, 0, up));
             put(gunMesh, g, tint, 1, 0, cl);
             if (railed(gunMesh)) put(q.sharp || gunMesh == M_G_DMR ? M_A_SCOPE : M_A_DOT, mul(g, aimXf(V(0, RAIL, .040f), 0)), tint, 1, 0, cl);
-            const Xf l = handy ? mul(g, aimXf(V(.012f, -.012f, .012f), .25f)) : mul(g, aimXf(FOREGRIP + V(0, .010f, 0), 0));
-            put(M_GRIPR, g, tint, 1, 0, cl), put(M_GRIPL, l, tint, 1, 0, cl);
-            palm[0] = g, palm[1] = l, held[0] = held[1] = true;
-            wrist[0] = mul(g, models::WRIST_R), wrist[1] = mul(l, models::WRIST_L);
+            const Xf l = handy ? g : mul(g, aimXf(FOREGRIP + V(0, .010f, 0), 0));
+            put(M_GRIPR, g, CLOTHES[q.crew], 1, 0, cl), put(handy ? M_GRIPP : M_GRIPL, l, CLOTHES[q.crew], 1, 0, cl);
+            held[0] = held[1] = true;
+            wrist[0] = mul(g, WRIST_R), wrist[1] = mul(l, handy ? WRIST_P : WRIST_L);
         }
-        const Xf chest = mul(body, models::twist());
         for (int s = -1; s <= 1; s += 2) {
             const int k = s > 0;
-            const vec3 a = mul(chest, V(s * models::ARMAT.x, models::ARMAT.y, models::ARMAT.z)), bend = rot(body, V(s * (s > 0 ? .30f : .60f), -1, -.15f));
+            const vec3 a = mul(chest, V(s * ARMAT.x, ARMAT.y, ARMAT.z)), bend = rot(body, held[k] ? V(s * (s > 0 ? .30f : .60f), -1, -.15f) : V(s * .4f, 0, -1));
             if (!held[k]) wrist[k] = mul(body, dead > 0 ? V(s * .42f, .14f + s * .10f, -.02f) : V(s * .30f, .02f, .10f));
-            const vec3 e = models::joint(a, wrist[k], models::UPARM, models::FOREARM, bend);
-            auto limb = [&](int mesh, vec3 p0, vec3 p1) {
-                Xf m = hang(p0, p1, bend * -1.0f);
-                if (s < 0) m.x = -m.x;
-                put(mesh + q.crew, m, tint, 1, fl, cl);
-            };
-            limb(M_UPARM0, a, e), limb(M_FORE0, e, wrist[k]);
+            const vec3 e = joint(a, wrist[k], UPARM, FOREARM, bend), w1 = e + norm(wrist[k] - e) * FOREARM;
+            bone[k ? B_ARML : B_ARMR] = mul(hang(a, e, bend * -1.0f), REST[k].arm);
+            bone[k ? B_FOREL : B_FORER] = mul(hang(e, w1, bend * -1.0f), REST[k].fore);
             if (!held[k]) {
-                Xf m = hang(wrist[k], wrist[k] * 2 - e, bend * -1.0f);
+                Xf m = hang(w1, w1 * 2 - e, bend * -1.0f);
                 if (s < 0) m.x = -m.x;
-                put(M_FIST, m, tint, 1, 0, cl);
+                put(M_FIST, m, CLOTHES[q.crew], 1, 0, cl);
             }
+        }
+        { // the head looks where the weapon points, its cheek on the stock
+            const bool sights = gunMesh && dead <= 0 && !run;
+            Xf h = mul(root, aimXf(V(0, 0, 0), sights ? .04f : 0, dead > 0 ? 0 : clampf(q.pitch, -1, 1) * .7f - (sights ? .10f : 0), sights ? .20f : 0));
+            h.t = mul(chest, NECK) + (sights ? rot(root, V(-.045f, -.024f, .028f)) : V(0, 0, 0));
+            bone[B_HEAD] = mul(h, REST[1].head);
         }
         for (int s = -1; s <= 1; s += 2) {
             const float ph = q.stride + (s > 0 ? PI : 0);
@@ -97,11 +95,20 @@ struct Stage {
             if (dead <= 0 && !q.ground) foot = V(s * .13f, .22f + (s > 0 ? .10f : 0), s > 0 ? .16f : -.18f);
             if (q.crouch > .1f && dead <= 0) foot.z += s > 0 ? .20f * q.crouch : -.24f * q.crouch;
             if (dead > 0) foot = V(s * (.12f + .10f * dead), 0, .02f);
-            vec3 k = models::joint(h, foot, .44f, .50f, V(s * .10f, 0, 1));
-            Xf t = hang(h, k, V(0, 0, 1)), c = hang(k, foot, V(0, 0, 1));
-            if (s < 0) t.x = -t.x, c.x = -c.x;
-            put(M_THIGH0 + q.crew, mul(root, t), tint, 1, fl, cl), put(M_SHIN0 + q.crew, mul(root, c), tint, 1, fl, cl);
+            // the heel comes up behind, the toes in front
+            float toe = 0;
+            if (dead <= 0 && !q.ground) toe = .35f;
+            else if (dead <= 0) toe = amp * (2.0f * tmax(0.0f, cosf(ph + .9f)) - .7f * tmax(0.0f, cosf(ph - 1.4f))) * (dot(dir, V(0, 0, 1)) < -.3f ? -.3f : 1.0f) + (s < 0 ? .8f * q.crouch : 0);
+            const vec3 ank = foot + V(0, ANKLE + .13f * fabsf(sinf(toe)) * (toe > 0 ? 1.0f : .5f), 0), k = joint(h, ank, THIGH, SHIN, V(s * .10f, 0, 1)), a1 = k + norm(ank - k) * SHIN;
+            const int b0 = s > 0 ? B_LEGL : B_LEGR, r = s > 0;
+            bone[b0] = mul(root, mul(leg(h, k), REST[r].leg)), bone[b0 + 1] = mul(root, mul(leg(k, a1), REST[r].shin));
+            bone[b0 + 2] = mul(root, mul(aimXf(a1, s * .10f, -toe), REST[r].foot));
         }
+        std::vector<Inst>& to = bones ? *bones : v->bones;
+        Inst skin = inst(bone[B_CHEST], 1, tint, fl, cl);
+        skin.spare[0] = (u32)to.size() + 1;
+        list[M_SOLDIER0 + q.crew].push_back(skin);
+        for (const Xf& b : bone) to.push_back(inst(b, 1, V(0, 0, 0)));
     }
     // far away a fighter is one piece: six steps of a walk, standing, and fallen, melted together from the real parts
     static void crowd(models::Builder& b) {
@@ -109,24 +116,41 @@ struct Stage {
         std::vector<std::vector<Vtx>> made(CREWS * POSES * CROWD_LODS);
         gang().run(CREWS * POSES, 1, [&](int job) {
                 const int c = job / POSES, k = job % POSES;
-                std::vector<Inst> parts[M_COUNT];
+                std::vector<Inst> parts[M_COUNT], bones;
                 Stage st;
-                st.list = parts;
+                st.list = parts, st.bones = &bones;
                 Fighter q;
                 q.crew = c, q.job = J_ENGI, q.alive = k < STEPS + 1;
                 if (k < STEPS) q.pace = 5.2f, q.v = V(0, 0, 5.2f), q.stride = 2 * PI * k / STEPS;
                 st.fighter(q, V(0, 0, 0), 0, M_G_RIFLE0 + c, k == POSES - 1 ? 1.0f : 0);
                 std::vector<Vtx> v;
-                for (int m = 0; m < M_COUNT; m++)
+                for (int m = 0; m < M_BAKED; m++)
                     for (const Inst& i : parts[m])
-                        for (u32 n = b.range[m].first; n < b.range[m].first + b.range[m].count; n++) {
+                        for (u32 n = b.low[1][m].first; n < b.low[1][m].first + b.low[1][m].count; n++) {
                             Vtx a = b.v[n];
-                            const float* r = i.r;
-                            vec3 p = V(a.p[0], a.p[1], a.p[2]), e = V(a.n[0], a.n[1], a.n[2]);
-                            for (int x = 0; x < 3; x++) a.p[x] = r[x] * p.x + r[4 + x] * p.y + r[8 + x] * p.z + r[3 + 4 * x], a.n[x] = (int8_t)(r[x] * e.x + r[4 + x] * e.y + r[8 + x] * e.z);
+                            const vec3 p = V(a.p[0], a.p[1], a.p[2]), e = V(a.n[0], a.n[1], a.n[2]);
+                            vec3 P = V(0, 0, 0), E = V(0, 0, 0);
+                            const bool skin = i.spare[0] && a.n[3] == MT_BAKED;
+                            for (int z = 0; z < (skin ? 2 : 1); z++) {
+                                const float* r = skin ? bones[i.spare[0] - 1 + a.c[z]].r : i.r;
+                                const float k = !skin ? 1 : z ? 1 - a.c[2] / 255.0f : a.c[2] / 255.0f;
+                                P += V(r[0] * p.x + r[4] * p.y + r[8] * p.z + r[3], r[1] * p.x + r[5] * p.y + r[9] * p.z + r[7], r[2] * p.x + r[6] * p.y + r[10] * p.z + r[11]) * k;
+                                E += V(r[0] * e.x + r[4] * e.y + r[8] * e.z, r[1] * e.x + r[5] * e.y + r[9] * e.z, r[2] * e.x + r[6] * e.y + r[10] * e.z) * k;
+                            }
+                            E = norm(E) * 127;
+                            a.p[0] = P.x, a.p[1] = P.y, a.p[2] = P.z, a.n[0] = (int8_t)E.x, a.n[1] = (int8_t)E.y, a.n[2] = (int8_t)E.z;
                             v.push_back(a);
                         }
-                for (int l = 0; l < CROWD_LODS; l++) {
+                made[job * CROWD_LODS] = v; // the nearest of them keep their textures
+                for (Vtx& a : v) { // the others only take a color from it
+                    if (a.n[3] != MT_BAKED) continue;
+                    const Sheet& s = b.sheet[a.c[3]];
+                    const int T = Sheet::T;
+                    const float* t = &s.tiny[((size_t)tmin(T - 1, a.u[1] * T / 65536) * T + tmin(T - 1, a.u[0] * T / 65536)) * 4];
+                    for (int x = 0; x < 3; x++) a.c[x] = (u8)(clampf(t[3] > .5f ? t[x] / .16f : t[x], 0, 1) * 255 + .5f); // as in mesh.frag
+                    a.c[3] = t[3] > .5f ? 0 : 255, a.n[3] = MT_PLAIN, a.u[0] = a.u[1] = 0;
+                }
+                for (int l = 1; l < CROWD_LODS; l++) {
                 MeshRange whole = { 0, (u32)v.size(), 1.9f }, r = {};
                 std::vector<Vtx> out, &to = made[job * CROWD_LODS + l];
                 Renderer::coarse(v, whole, CELLS[l], out, r);
@@ -150,7 +174,7 @@ struct Stage {
                 b.crowd[l][i] = { (u32)b.v.size(), (u32)a.size(), 1.9f };
                 b.v.insert(b.v.end(), a.begin(), a.end()), most[l] = tmax(most[l], (int)a.size() / 3);
             }
-        LOG("crowd: %d, %d, %d, %d triangles for a fighter further and further away, %d close by", most[0], most[1], most[2], most[3], (int)(b.range[M_SOLDIER0].count + b.range[M_PACK3].count + b.range[M_G_RIFLE0].count + 2 * (b.range[M_THIGH0].count + b.range[M_SHIN0].count + b.range[M_UPARM0].count + b.range[M_FORE0].count)) / 3);
+        LOG("crowd: %d, %d, %d, %d triangles for a fighter further and further away, %d close by", most[0], most[1], most[2], most[3], (int)(b.range[M_SOLDIER0].count + b.range[M_PACK3].count + b.range[M_G_RIFLE0].count + b.range[M_GRIPR].count + b.range[M_GRIPL].count) / 3);
     }
     static void men(const Game& g, int hide, std::vector<Man>& o) { // the crowd for the card, once a tick; it moves them between two ticks by itself
         o.resize(g.f.size());
@@ -377,8 +401,8 @@ struct Hold1 {
             if (part == 1 + A_SUPP) st.put(M_A_SUPP, mul(x, aimXf(end - V(0, 0, .02f), 0)), t, 1, 0, cl);
             if (part == 1 + A_COMP) st.put(M_A_SUPP, mul(x, aimXf(end - V(0, 0, .02f), 0)), t, .5f, 0, cl);
             if (part == 1 + A_LONG) st.put(M_A_SUPP, mul(x, Xf{ V(.62f, 0, 0), V(0, .62f, 0), V(0, 0, 1.2f), end + V(0, 0, .02f) }), t, 1, 0, cl);
-            st.put(mesh, x, t, 1, 0, cl), st.put(M_HANDR, x, t, 1, 0, cl);
-            if (!pis) st.put(M_HANDL, mul(x, aimXf(FOREGRIP + V(0, mesh == M_G_TUBE ? .012f : .010f, 0), 0)), t, 1, 0, cl);
+            st.put(mesh, x, t, 1, 0, cl), st.put(M_HANDR, x, models::CLOTHES[q.crew], 1, 0, cl);
+            st.put(pis ? M_HANDP : M_HANDL, pis ? x : mul(x, aimXf(FOREGRIP + V(0, mesh == M_G_TUBE ? .012f : .010f, 0), 0)), models::CLOTHES[q.crew], 1, 0, cl);
         }
         if (flash > 0) {
             vec3 m = mul(x, end + V(0, 0, part ? .14f : .02f));

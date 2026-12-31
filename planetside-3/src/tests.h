@@ -161,7 +161,7 @@ static int testModels() {
         snprintf(n, sizeof n, "hands%d", v);
         studio(n, V(0, 0, .12f), .66f, YAW[v], PIT[v], [&](Stage& s) {
             Xf x = aimXf(V(0, 0, 0), 0);
-            s.put(M_G_RIFLE1, x, paintCol(1)), s.put(M_HANDR, x, paintCol(1)), s.put(M_HANDL, aimXf(FOREGRIP + V(0, .010f, 0), 0), paintCol(1)), s.put(M_A_DOT, aimXf(V(0, RAIL, .040f), 0), paintCol(1));
+            s.put(M_G_RIFLE1, x, paintCol(1)), s.put(M_HANDR, x, models::CLOTHES[1]), s.put(M_HANDL, aimXf(FOREGRIP + V(0, .010f, 0), 0), models::CLOTHES[1]), s.put(M_A_DOT, aimXf(V(0, RAIL, .040f), 0), paintCol(1));
         });
     }
     for (int v = 0; v < 6; v++) { // a soldier's upper half close by, each with another weapon, seen from left and right

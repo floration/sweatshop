@@ -21,7 +21,7 @@ struct Pak {
     std::vector<PakModel> model;
 
     static float linear(int c) { const float x = c / 255.0f; return x <= .04045f ? x / 12.92f : powf((x + .055f) / 1.055f, 2.4f); }
-    static void unpack(const u8* d, u32 size, int w, int h, bool gray, u8* out) { // a JPEG
+    static void unpack(const u8* d, u32 size, int w, int h, bool gray, u8* out) { // a JPEG or a PNG
         CoInitializeEx(0, COINIT_MULTITHREADED); // each helper needs it once; again does no harm
         IWICImagingFactory* f = 0;
         IWICStream* s = 0;
@@ -47,43 +47,62 @@ struct Pak {
         const double t0 = clockMs();
         HRSRC r = FindResourceA(0, MAKEINTRESOURCEA(104), (LPCSTR)RT_RCDATA);
         const u8* p = r ? (const u8*)LockResource(LoadResource(0, r)) : 0;
-        if (!p || memcmp(p, "LWM2", 4)) fatal("The models are missing from the exe");
+        if (!p || memcmp(p, "LWM3", 4)) fatal("The models are missing from the exe");
         p += 4;
         auto num = [&] { u32 x; memcpy(&x, p, 4), p += 4; return x; };
         const u32 ns = num(), nm = num();
-        std::vector<std::array<u32, 3>> size(ns);
+        std::vector<std::array<u32, 4>> size(ns);
         std::vector<const u8*> at(ns);
         for (u32 i = 0; i < ns; i++) {
             for (u32& x : size[i]) x = num();
-            at[i] = p, p += size[i][1] + size[i][2];
+            at[i] = p, p += size[i][1] + size[i][2] + size[i][3];
         }
         model.resize(nm);
+        struct Part {
+            u32 n, k, a, b;
+            const u8* p;
+            std::vector<Vtx>* to;
+        };
+        std::vector<Part> part;
         for (PakModel& m : model) {
             memcpy(m.name, p, 16), p += 16;
             for (auto& v : m.v) {
-                const u32 n = num(), k = num();
-                std::vector<Vtx> q(n);
-                memcpy(q.data(), p, n * sizeof(Vtx)), p += n * sizeof(Vtx);
-                v.resize(k);
-                for (u32 i = 0; i < k; i++) {
-                    u16 x;
-                    memcpy(&x, p + i * 2, 2), v[i] = q[x];
-                }
-                p += k * 2;
+                Part q;
+                q.n = num(), q.k = num(), q.a = num(), q.b = num(), q.p = p, q.to = &v;
+                p += q.a + q.b, part.push_back(q);
             }
         }
+        gang().run((int)part.size(), 4, [&](int i) {
+            const Part& q = part[i];
+            std::vector<Vtx> one(q.n);
+            std::vector<u16> ix(q.k);
+            unpack(q.p, q.a, sizeof(Vtx), (int)q.n, true, (u8*)one.data());
+            unpack(q.p + q.a, q.b, 2, (int)q.k, true, (u8*)ix.data());
+            q.to->resize(q.k);
+            for (u32 c = 0; c < q.k; c++) (*q.to)[c] = one[ix[c]];
+        });
         sheet.resize(ns);
         gang().run((int)ns, 1, [&](int i) {
             Sheet& s = sheet[i];
-            const int n = s.n = (int)size[i][0];
+            const int n = s.n = (int)size[i][0], h = n / 2;
             const size_t N = (size_t)n * n;
-            std::vector<u8> g(N * 5);
+            std::vector<u8> g(N * 2), e((size_t)h * h * 3);
             s.color.resize(N * 4), s.form.resize(N * 4);
             unpack(at[i], size[i][1], n, n, false, s.color.data());
-            unpack(at[i] + size[i][1], size[i][2], n, n * 5, true, g.data());
-            for (size_t k = 0; k < N; k++) {
-                std::swap(s.color[k * 4], s.color[k * 4 + 2]), s.color[k * 4 + 3] = g[N * 4 + k];
-                for (int c = 0; c < 4; c++) s.form[k * 4 + c] = g[N * c + k];
+            unpack(at[i] + size[i][1], size[i][2], n, n * 2, true, g.data());
+            unpack(at[i] + size[i][1] + size[i][2], size[i][3], h, h * 3, true, e.data());
+            for (int y = 0; y < n; y++) {
+                const int y0 = tmax(0, (y - 1) >> 1), y1 = tmin(h - 1, y0 + (y > 0));
+                for (int x = 0; x < n; x++) {
+                    const size_t k = (size_t)y * n + x;
+                    const int x0 = tmax(0, (x - 1) >> 1), x1 = tmin(h - 1, x0 + (x > 0)), u = x & 1 ? 1 : 3, v = y & 1 ? 1 : 3;
+                    auto soft = [&](int plane) { // the half-size ones, evened out
+                        const u8* q = &e[(size_t)plane * h * h];
+                        return (u8)(((q[y0 * h + x0] * (4 - u) + q[y0 * h + x1] * u) * (4 - v) + (q[y1 * h + x0] * (4 - u) + q[y1 * h + x1] * u) * v + 8) >> 4);
+                    };
+                    std::swap(s.color[k * 4], s.color[k * 4 + 2]), s.color[k * 4 + 3] = soft(2);
+                    s.form[k * 4] = g[k], s.form[k * 4 + 1] = g[N + k], s.form[k * 4 + 2] = soft(0), s.form[k * 4 + 3] = soft(1);
+                }
             }
             const int T = Sheet::T, step = n / T;
             float lin[256];
