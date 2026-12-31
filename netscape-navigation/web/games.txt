@@ -709,19 +709,19 @@ game jugo
 title Jugo
 button JUGO / 5 GAMES (4)
 line HE IS NOT ANGRY, HE TALKS LIKE THAT
-motif mustache,cheese,wineglass,globe
+motif mustache,trophy,wineglass,globe
 trend win95
 topic Mustaches
 owner Cousin Dejan
 colors F8E0A8 401810 C02018 1870B0
-words jugo yugo balkan cheese cellar mattress goat rakija cevapi dragana marlburek vegetic game
+words jugo yugo balkan sarma cabbage record cellar mattress goat rakija cevapi dragana marlburek vegetic game
 --- index | WELCOME, COME IN, SIT, EAT | loud
 This is the page of my cousin <b>Jugo</b>. He is forty and something, he is in a computer game now, and the whole street has to hear about it. I have made this page. He has not paid me.
 @ jugo | The Yugo 45 on the coast road. 45 is the horses, not the year
 There are <b>four games</b> on the disk:
 - Yugo 45. He drives home. There are goats
 - Air mattresses. He walks over the sea, like somebody else, but with slippers
-- The big cheese. 900 kilos, downhill, and he is in front of it
+- The record sarma. 900 kilos of cabbage roll, downhill, and he is in front of it. The judge is still on it
 - The cellar. His mother-in-law has gone to church. Not for long
 You have three lives. When you lose one he comes very close to the glass and tells you what he thinks. My aunt has played it and had to lie down.
 > "He called me a turnip. I am a dentist." - Walter, Ohio

@@ -104,14 +104,14 @@ struct Bay : Game {
     float part() const override { return best / (float)(ROWS - 1); }
 };
 
-// ------------------------------------------------------------------ 5. the big cheese. Three lanes; things come from behind us, so d counts from the camera to him
-struct Cheese : Game {
+// ------------------------------------------------------------------ 5. the record sarma. Three lanes; things come from behind us, so d counts from the camera to him
+struct Sarma : Game {
     static constexpr float LEN = 1000, SEEN = 14, JUMP_T = .60f, DUCK_T = .50f, SHIFT = 8.5f; static const int ITEM_ = 15;
     enum Kind { ROCK, COW, LOG, WASH, PLATE }; enum Why { BY_ROCK, BY_COW, BY_LOG, BY_WASH };
     struct Thing { Kind k; float z; int lane; bool done = false; float high = 0; }; std::vector<Thing> things; float z = 0, x = 0, jump = 0, duck = 0; int lane = 0;
     float speed() const { return 9.5f + 4.8f * sat(z / LEN) ; }
     float height() const { return jump > 0 ? sinf(PI_ * (1 - jump / JUMP_T)) : 0; }
-    explicit Cheese(u64 seed) : Game(seed) {
+    explicit Sarma(u64 seed) : Game(seed) {
         float q = 32; int before = -1; while (q < LEN - 25) {
             const float hard = q / LEN; int k = g.i(6); if (k == before) k = (k + 1) % 6; before = k; const int free = g.i(3) - 1; const float v = 9.5f + 4.8f * hard;
             if (k < 2) { for (int l = -1; l <= 1; l++) if (l != free) things.push_back({ g.ch(.45f) ? COW : ROCK, q, l }); things.push_back({ PLATE, q, free }); }
@@ -210,5 +210,5 @@ struct Customs : Game {
     float part() const override { return won ? 1 : (stage + y() / rows) / STAGES; }
 };
 static const int GAMES = 5;
-static std::unique_ptr<Game> make(int i, u64 seed) { switch (i) { case 0: return std::make_unique<Road>(seed); case 1: return std::make_unique<Bay>(seed); case 2: return std::make_unique<Cheese>(seed); case 3: return std::make_unique<Cellar>(seed); } return std::make_unique<Customs>(seed); }
+static std::unique_ptr<Game> make(int i, u64 seed) { switch (i) { case 0: return std::make_unique<Road>(seed); case 1: return std::make_unique<Bay>(seed); case 2: return std::make_unique<Sarma>(seed); case 3: return std::make_unique<Cellar>(seed); } return std::make_unique<Customs>(seed); }
 }

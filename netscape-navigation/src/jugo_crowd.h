@@ -1,4 +1,4 @@
-// jugo_crowd.h - the rest of the cast of Jugo's games: beside the road, in the bay, in front of the cheese, in the cellar and at customs.
+// jugo_crowd.h - the rest of the cast of Jugo's games: beside the road, in the bay, in front of the sarma, in the cellar and at customs.
 // Belongs to jugo_cast.h, which has the brushes.
 #pragma once
 
@@ -50,7 +50,7 @@ static void parasol(Canvas& c) {                            // 160 x 172
     c.put(Limb({ { 80, 170 }, { 80, 30 } }, { 3.6f, 3.6f }), WHITE, 2); const Blob u({ { 4, 62 }, { 26, 28 }, { 80, 6 }, { 134, 28 }, { 156, 62 }, { 130, 54 }, { 106, 62 }, { 80, 54 }, { 54, 62 }, { 30, 54 } }, 24, false); c.put(u, RUBBER, 3); for (int k = -1; k < 2; k += 2) c.fill(Blob({ { 80 + k * 4.f, 8 }, { 80 + k * 24.f, 60 }, { 80 + k * 50.f, 55 } }, 12, false), WHITE, &u);
 }
 
-// ------------------------------------------------------------------ 5. in front of the cheese
+// ------------------------------------------------------------------ 5. in front of the sarma
 static void cow(Canvas& c) {                                // 130 x 150, from the front. She was here first
     static const Dye FUR = { rgb(0x9890A0), rgb(0xE8E4E0), rgb(0xFFFFFF), rgb(0xFFFFFF), 0 }, SPOT = { rgb(0x0C080C), rgb(0x2C2024), rgb(0x584448), rgb(0x584448), 0 }; for (int k = 0; k < 2; k++) { c.put(Limb({ { k ? 88.f : 42.f, 96 }, { k ? 90.f : 40.f, 136 } }, { 12, 9 }), FUR, 2.6f); plate(c, slab(k ? 80.f : 30.f, 134, 20, 12), TIRE, 2, 6); }
     const Blob body({ { 65, 34 }, { 102, 46 }, { 112, 78 }, { 100, 112 }, { 65, 120 }, { 30, 112 }, { 18, 78 }, { 28, 46 } }, 40); c.put(body, FUR, 3); c.fill(Oval(34, 70, 20, 24, .3f), SPOT, &body); c.fill(Oval(96, 100, 18, 16), SPOT, &body);

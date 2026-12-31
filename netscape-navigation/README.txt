@@ -157,7 +157,7 @@ CONTROLS
                    for the rest, Enter to choose, Esc back, P pauses, F2 starts again.
                    Three lives in each. Yugo 45: steer, up is faster, down brakes, fuel is
                    in the red cans. Air mattresses: hop with the arrows before the one you
-                   stand on sinks. The big cheese: change lanes, up jumps over logs, down
+                   stand on sinks. The record sarma: change lanes, up jumps over logs, down
                    ducks under washing. The cellar: remember the way on the map, up walks,
                    left and right turn. After a game Dragana offers three bottles: double,
                    triple or water. 1000 points in each of the four open the last one.
@@ -444,6 +444,7 @@ WHERE THINGS ARE
                    many points open the last one
   src\jugo_stage.h      what the games look like. src\jugo_cast.h, src\jugo_crowd.h:
                    everybody and everything in them. src\jugo_words.h: all he says
+  src\jugo_sarma.h      the record sarma: its leaves, rope and tape, the judge, the pot
   src\jugo_art.h   how he is drawn. Poses and faces are in Pose and Look (test word:
                    jugoart)
   src\jugo_dos.h   Jugo at 320 x 240 with 256 colors: the beach of his title
