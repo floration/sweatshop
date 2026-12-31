@@ -65,5 +65,6 @@ void main() {
         else q = q*(dl + li*4.0) + max(dl, 0.0)*(0.35*pow(max(dot(reflect(-V_, N), L), 0.0), 20.0) + 0.12*pow(1.0 - max(dot(N, V_), 0.0), 3.0)); }
     else if (kind < 0) fogK = v.fog.y;   // glowing lenses
     else { q = c.rgb*(0.70 + 0.34*a + 0.30*b)*dl + c.rgb*li*4.0; if (c.a > 0.99) q += vec3(0.8,0.16,0.03)*misc.x*misc.x*0.35; }
+    if (kind >= 0) q *= v.day.rgb;   // the color of the daylight
     o = vec4(mix(q, skyCol(rel/d), fogAmt(rel, fogK)), 1);
 }

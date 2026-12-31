@@ -1,0 +1,15 @@
+// noise3.h - the noise the skies without fog are made of (sky.frag): a cube of NOISE_N points a side that repeats in every direction, four bytes a point.
+// r: soft lumps, g, b, a: round heads like the ones of a heap of clouds, big, middle and small. All four are spread evenly from 0 to 255, so "half covered" really is half
+#pragma once
+#include "loading.h"
+static const int NOISE_N = 128;
+static std::vector<u8> makeNoise3() {
+    const int N = NOISE_N; std::vector<float> v[4]; for (auto& q : v) q.resize((size_t)N * N * N);
+    auto h3 = [](int x, int y, int z, int per, u32 s) { auto w = [&](int a) { return ((a % per) + per) % per; }; return hash2(w(x) + w(z) * 1031, w(y), s); };
+    auto soft = [&](float x, float y, float z, int per, u32 s) { const int X = (int)floorf(x), Y = (int)floorf(y), Z = (int)floorf(z); const float fx = x - X, fy = y - Y, fz = z - Z; auto q = [](float t) { return t * t * t * (t * (t * 6 - 15) + 10); }; const float u = q(fx), w = q(fy), r = q(fz); float o = 0;
+        for (int i = 0; i < 8; i++) { const int a = i & 1, b = i >> 1 & 1, c = i >> 2; const u32 h = h3(X + a, Y + b, Z + c, per, s); static const float G[12][3] = { {1,1,0},{-1,1,0},{1,-1,0},{-1,-1,0},{1,0,1},{-1,0,1},{1,0,-1},{-1,0,-1},{0,1,1},{0,-1,1},{0,1,-1},{0,-1,-1} }; const float* g = G[(h >> 8) % 12]; o += (g[0] * (fx - a) + g[1] * (fy - b) + g[2] * (fz - c)) * (a ? u : 1 - u) * (b ? w : 1 - w) * (c ? r : 1 - r); } return o; };
+    auto heads = [&](float x, float y, float z, int per, u32 s) { const int X = (int)floorf(x), Y = (int)floorf(y), Z = (int)floorf(z); float best = 9; for (int c = -1; c < 2; c++) for (int b = -1; b < 2; b++) for (int a = -1; a < 2; a++) { const u32 h = h3(X + a, Y + b, Z + c, per, s); const float dx = X + a + (h & 1023) / 1023.0f - x, dy = Y + b + (h >> 10 & 1023) / 1023.0f - y, dz = Z + c + (h >> 20 & 1023) / 1023.0f - z; best = tmin(best, dx * dx + dy * dy + dz * dz); } return -best; };
+    Jobs J; for (int z = 0; z < N; z++) J.add(1, [&, z] { for (int y = 0; y < N; y++) for (int x = 0; x < N; x++) { const size_t i = ((size_t)z * N + y) * N + x; const float a = x / (float)N, b = y / (float)N, c = z / (float)N;
+        v[0][i] = soft(a * 4, b * 4, c * 4, 4, 11) + .5f * soft(a * 8, b * 8, c * 8, 8, 12) + .25f * soft(a * 16, b * 16, c * 16, 16, 13) + .12f * soft(a * 32, b * 32, c * 32, 32, 14); v[1][i] = heads(a * 5, b * 5, c * 5, 5, 21); v[2][i] = heads(a * 11, b * 11, c * 11, 11, 22); v[3][i] = heads(a * 23, b * 23, c * 23, 23, 23); } }); J.run();
+    std::vector<u8> o((size_t)N * N * N * 4); for (int k = 0; k < 4; k++) { float lo = 1e9f, hi = -1e9f; for (float q : v[k]) { lo = tmin(lo, q); hi = tmax(hi, q); } const int M = 4096; std::vector<u32> n(M + 1, 0); auto at = [&](float q) { return (int)((q - lo) / (hi - lo) * (M - 1)); }; for (float q : v[k]) n[at(q) + 1]++; for (int i = 0; i < M; i++) n[i + 1] += n[i]; for (size_t i = 0; i < v[k].size(); i++) { const int b = at(v[k][i]); o[i * 4 + k] = (u8)(255.0 * (n[b] + n[b + 1]) * .5 / v[k].size()); } }
+    return o; }

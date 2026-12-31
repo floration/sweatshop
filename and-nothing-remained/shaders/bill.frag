@@ -22,7 +22,7 @@ void main() {
     vec4 full = unpackUnorm4x8(S[pal*256u + ix]); vec3 q = full.rgb;
     if (gun) {   // held right in front of the eye, lit by whatever lights that spot. c.b: the frame with the muzzle flash, which is its own light
         vec3 rel = v.fwd.xyz*0.55 - v.up.xyz*0.2, n = normalize(v.up.xyz*0.6 - v.fwd.xyz*0.8), l; float fire = c.b*smoothstep(0.72, 0.90, max(q.r, max(q.g, q.b)));
-        if (dark()) { vec3 sp; l = expose(q*(darkLights(rel, n, 0.0, sp)*2.2 + 0.07)); } else l = q*0.92*dayl()*(1.0 + v.env.y*0.5) + q*lamps(rel, n)*1.6;
+        if (dark()) { vec3 sp; l = expose(q*(darkLights(rel, n, 0.0, sp)*2.2 + 0.07)); } else l = q*0.92*dayl()*v.day.rgb*(1.0 + v.env.y*0.5) + q*lamps(rel, n)*1.6;
         o = vec4(mix(l, q, fire), 1); return; }
     float d = length(r), lum = dot(q, vec3(0.35, 0.50, 0.15)); vec3 n = normalize(-r/d + vec3(0.0, 0.5, 0.0));
     if (thermal()) { float T = item ? 0.12 + 0.12*lum : mix(0.16, 0.66, c.r) + (0.10 + 0.55*c.r)*min(lum, 0.5); o = vec4(vec3(mix(T, 0.10, fogAmt(r, 1.0))), 1); return; }   // the thermo sniper's sight. c.r: how warm he still is
@@ -31,6 +31,6 @@ void main() {
     if (!item && who == 9u && c.b > 1.01) { float g = clamp((c.b - 1.0)*2.2, 0.0, 1.0), k = lum*1.6 + g*0.75; if (g > 0.12) { q = mix(q, k > 0.9 ? vec3(1.0, 0.82, 0.38) : k > 0.6 ? vec3(1.0, 0.42, 0.06) : vec3(0.62, 0.10, 0.012), floor(g*5.0 + 0.5)/5.0); o = vec4(mix(q, dark() ? vec3(0.0) : skyCol(r/d), fogAmt(r, 1.3)), 1); return; } }   // about to burst: he glows from the inside
     if (full.a < 0.999) { if (rage) q = vec3(1.0, 0.42, 0.34); o = vec4(mix(q, skyCol(r/d), fogAmt(r, v.fog.y)), 1); return; }   // the lamps in his mask
     if (dark()) { vec3 sp; o = vec4(mix(expose(q*(darkLights(r, n, 0.0, sp)*2.1 + 0.02 + daylight(n)*DIM)), vec3(0.0), fogAmt(r, 1.0)), 1); return; }
-    q = q*(item ? 0.80 : mask ? 0.66 : who >= 6u ? 0.72 : who == 5u ? 0.80 : who == 4u ? 0.64 : 0.50)*dayl()*(1.0 + v.env.y*1.6) + q*lamps(r, n)*1.5;
+    q = q*(item ? 0.80 : mask ? 0.66 : who >= 6u ? 0.72 : who == 5u ? 0.80 : who == 4u ? 0.64 : 0.50)*dayl()*v.day.rgb*(1.0 + v.env.y*1.6) + q*lamps(r, n)*1.5;
     o = vec4(mix(q, skyCol(r/d), fogAmt(r, 1.0)), 1);
 }

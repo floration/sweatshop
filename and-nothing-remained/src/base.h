@@ -60,6 +60,8 @@ static inline float rndGauss() { return (rnd() + rnd() + rnd() + rnd() - 2.0f) *
 static inline u32 hash2(int x, int y, u32 seed) {
     u32 h = seed ^ (u32)x * 0x27d4eb2du ^ (u32)y * 0x165667b1u; h ^= h >> 15; h *= 0x85ebca6bu; h ^= h >> 13; h *= 0xc2b2ae35u; h ^= h >> 16; return h;
 }
+static float h01(int a, int b, int c = 7) { return (hash2(a, b, c) & 0xffff) / 65536.0f; }
+static const int SK_N = 50;   // how many rows of numbers sky.frag gets about a sky (packSky in skyprops.h, sk in common.glsl)
 
 void logf_(const char* fmt, ...);
 #define LOG(...) logf_(__VA_ARGS__)

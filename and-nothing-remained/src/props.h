@@ -6,7 +6,7 @@
 #include <stddef.h>
 #include <string>
 
-enum { K_NUM, K_PCT, K_INT, K_YES, K_LIST, K_ITEM };   // the first two are kept as floats (a percentage as 0..1), the rest as ints. K_ITEM: lo says where it has to be worn (WT_), 0 anything, -1 weapons only
+enum { K_NUM, K_PCT, K_INT, K_YES, K_LIST, K_ITEM, K_COLOR };   // the first two are kept as floats (a percentage as 0..1), a color as a vec3, the rest as ints. K_ITEM: lo says where it has to be worn (WT_), 0 anything, -1 weapons only
 struct Tune { const char *group, *key, *label; int kind; size_t at; float lo, hi, step; const char* unit; const char* const* names; };   // group: the heading it stands under; a digit in front puts it on that page
 
 // ------------------------------------------------------------------ enemies
@@ -203,17 +203,20 @@ template<int N> static constexpr int countOf(const Tune (&)[N]) { return N; }
 static float& tuneF(void* p, const Tune& t) { return *(float*)((u8*)p + t.at); }
 static int& tuneI(void* p, const Tune& t) { return *(int*)((u8*)p + t.at); }
 static bool tuneIsF(const Tune& t) { return t.kind <= K_PCT; }
-static bool tuneSame(const void* a, const void* b, const Tune& t) { return !memcmp((const u8*)a + t.at, (const u8*)b + t.at, 4); }
+static size_t tuneSize(const Tune& t) { return t.kind == K_COLOR ? sizeof(vec3) : 4; }
+static bool tuneSame(const void* a, const void* b, const Tune& t) { return !memcmp((const u8*)a + t.at, (const u8*)b + t.at, tuneSize(t)); }
 static std::string neat(float v) { char b[32]; snprintf(b, 32, fabsf(v) >= 100 ? "%.3f" : "%.4f", v); char* e = b + strlen(b); while (e[-1] == '0') *--e = 0; if (e[-1] == '.') *--e = 0; return !strcmp(b, "-0") ? "0" : b; }
 static std::string tuneText(const void* p, const Tune& t) {   // what goes into the files
+    if (t.kind == K_COLOR) { const float* c = &tuneF((void*)p, t); std::string s; for (int i = 0; i < 3; i++) s += (i ? " " : "") + std::to_string((int)(c[i] * 255 + .5f)); return s; }
     if (t.kind == K_NUM) return neat(tuneF((void*)p, t)); if (t.kind == K_PCT) return neat(tuneF((void*)p, t) * 100); int v = tuneI((void*)p, t); if (t.kind == K_ITEM) return v < 0 ? "nothing" : ITEM0[v].name; if (t.kind == K_LIST) return t.names[v]; return std::to_string(v); }
 static std::string tuneShow(const void* p, const Tune& t) { std::string s = tuneText(p, t); if (t.kind == K_NUM || t.kind == K_INT || t.kind == K_PCT) s += t.unit; return s; }   // and onto the screen
 static int itemCalled(const std::string& s) { for (int i = 0; i < I_N; i++) if (s == ITEM0[i].name) return i;
     static const struct { const char* was; int is; } OLD[] = { { "pistol", W_PISTOL }, { "smg", W_SMG }, { "sniper rifle", W_RIFLE }, { "thermo sniper", W_RIFLE }, { "revolver", W_SHOTGUN }, { "revolver rounds", I_MAG } }; for (auto& o : OLD) if (s == o.was) return o.is; return -1; }   // worlds from before these guns have the old names in them
 static void tuneClamp(void* p, const Tune& t) {
+    if (t.kind == K_COLOR) { float* c = &tuneF(p, t); for (int i = 0; i < 3; i++) c[i] = c[i] >= 0 && c[i] <= 1 ? c[i] : c[i] > 1 ? 1.0f : 0.0f; return; }
     if (tuneIsF(t)) { float& v = tuneF(p, t); if (!(fabsf(v) < 1e9f)) v = t.lo; v = clampf(v, t.lo, t.hi); return; } int& v = tuneI(p, t); if (t.kind == K_ITEM) { bool ok = v >= 0 && v < I_N && (t.lo == 0 || (t.lo < 0 ? v < W_N : ITEM0[v].worn == (int)t.lo && v >= W_N)); if (!ok) v = -1; return; }
     int hi = (int)t.hi; if (t.kind == K_LIST) for (hi = 0; t.names[hi + 1];) hi++; v = (int)clampf((float)v, t.lo, (float)hi); }
 static bool tuneRead(const Tune* T, int n, void* p, const std::string& key, const std::string& v) {
-    for (int i = 0; i < n; i++) if (key == T[i].key) { const Tune& t = T[i]; if (t.kind == K_NUM) tuneF(p, t) = (float)atof(v.c_str()); else if (t.kind == K_PCT) tuneF(p, t) = (float)atof(v.c_str()) / 100; else if (t.kind == K_ITEM) tuneI(p, t) = itemCalled(v); else if (t.kind == K_LIST) { for (int k = 0; t.names[k]; k++) if (v == t.names[k]) tuneI(p, t) = k; } else tuneI(p, t) = atoi(v.c_str()); tuneClamp(p, t); return true; } return false; }
+    for (int i = 0; i < n; i++) if (key == T[i].key) { const Tune& t = T[i]; if (t.kind == K_COLOR) { int q[3] = {}; sscanf(v.c_str(), "%d %d %d", q, q + 1, q + 2); for (int k = 0; k < 3; k++) (&tuneF(p, t))[k] = q[k] / 255.0f; } else if (t.kind == K_NUM) tuneF(p, t) = (float)atof(v.c_str()); else if (t.kind == K_PCT) tuneF(p, t) = (float)atof(v.c_str()) / 100; else if (t.kind == K_ITEM) tuneI(p, t) = itemCalled(v); else if (t.kind == K_LIST) { for (int k = 0; t.names[k]; k++) if (v == t.names[k]) tuneI(p, t) = k; } else tuneI(p, t) = atoi(v.c_str()); tuneClamp(p, t); return true; } return false; }
 static std::string tuneAll(const Tune* T, int n, const void* p, const void* normal, const char* pad = "") { std::string o; for (int i = 0; i < n; i++) if (!normal || tuneText(p, T[i]) != tuneText(normal, T[i])) o += pad + std::string(T[i].key) + " " + tuneText(p, T[i]) + "\n"; return o; }   // normal: only what's different from that
 static int armorOf(const EnemyP& p, const ItemDef* it) { int n = 0; for (int w : p.wear) if (w >= 0) n += it[w].armor; return n; }

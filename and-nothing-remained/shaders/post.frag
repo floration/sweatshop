@@ -169,7 +169,8 @@ void main() {
     float gray = 0.0; vec3 c = p.g.y == 0.0 && p.q.x + p.q.y + p.q.z > 0.004 ? hurt(vec2(px) + 0.5, gray) : base(px, vec2(px) + 0.5);
     c = (c - 0.5)*p.e.x + 0.5 + p.e.y;   // contrast, brightness
     bool inScope = p.a.w > 0.5 && length(vec2(px) + 0.5 - p.a.xy) < p.a.z + 4.0;   // the thermal scope keeps its own colours: no palette pull, no gradient map over it
-    if (p.c.x > 0.001 && !inScope) { vec3 cc = clamp(c, 0.0, 1.0); float sat = max(cc.r, max(cc.g, cc.b)) - min(cc.r, min(cc.g, cc.b)); c = mix(c, afr(cc), p.c.x*(1.0 - gray)*(1.0 - smoothstep(0.55, 0.9, sat))); }
+    float pull = p.c.x > 1.5 ? (texelFetch(depthT, px, 0).r >= 0.999999 ? 0.10 : p.c.x - 2.0) : p.c.x;   // + 2: a zone without fog, its sky keeps its own colors
+    if (pull > 0.001 && !inScope) { vec3 cc = clamp(c, 0.0, 1.0); float sat = max(cc.r, max(cc.g, cc.b)) - min(cc.r, min(cc.g, cc.b)); c = mix(c, afr(cc), pull*(1.0 - gray)*(1.0 - smoothstep(0.55, 0.9, sat))); }
     if (gm == 8 && !inScope) { vec2 w = f/p.b.xy - 0.5; w.x *= p.b.x/p.b.y; float rim = min(length(w - vec2(0.30, 0.0)), length(w + vec2(0.30, 0.0))), n = h(floor(f), p.b.z); c = c*1.5 + (n - 0.5)*0.11 + step(0.9985, h(floor(f/2.0), p.b.z))*0.4; c *= 1.0 - 0.94*smoothstep(0.50, 0.66, rim); }   // goggles: grain, stray sparkles and the edges of two round pictures
     bool quant = dm > 0 || lv >= 2; float L = float(lv >= 2 ? lv : 2) - 1.0;
     float t = dm > 0 ? thresh(dm, f, cell) : 0.5;

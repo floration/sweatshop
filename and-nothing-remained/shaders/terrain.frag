@@ -5,7 +5,7 @@ layout(location=0) in vec3 rel; layout(location=1) in vec2 wxz; layout(location=
 layout(location=0) out vec4 o;
 #include "rooms.glsl"
 void main() {   // like mesh.frag: every big function is called in one place only
-    if (mouth(vec3(wxz.x, v.cam.y + rel.y, wxz.y))) discard;
+    if ((!open() || max(abs(rel.x), abs(rel.z)) < WORLD*0.5) && mouth(vec3(wxz.x, v.cam.y + rel.y, wxz.y))) discard;
     vec3 n = normalize(nrm); float d = length(rel); const bool th = thermal(), dk = dark();
     int W = int(WORLD);   // every pattern repeats exactly once across the map, whichever size it is
     float big = vnoise(wxz/8.0, W/8, 1), med = vnoise(wxz, W, 2);
@@ -21,12 +21,13 @@ void main() {   // like mesh.frag: every big function is called in one place onl
         if (th) { float T = 0.12 + 0.06*big + 0.05*med + 0.04*tex2 + 0.10*dot(n, vec3(-0.6,0.35,-0.72)); o = vec4(vec3(mix(T, 0.10, fogAmt(rel,1.0)) + li.r*0.15), 1); return; }
         o = vec4(mix(expose(c*(li*3.0 + daylight(n)*DIM) + s_*sp), vec3(0.0), fogAmt(rel, 1.0)), 1); return;
     }
+    if (open()) { med = mix(med, 0.5, smoothstep(60.0, 260.0, d)); big = mix(big, 0.5, smoothstep(500.0, 1500.0, d)); }   // you see far here: what's smaller than a pixel would only flicker
     vec3 li = lamps(rel, n);
     if (th) { float T = 0.12 + 0.06*big + 0.05*med + 0.04*tex2 + 0.10*dot(n, vec3(-0.6,0.35,-0.72)); o = vec4(vec3(mix(T, 0.10, fogAmt(rel,1.0)) + li.r*0.15), 1); return; }
     float grass = smoothstep(0.30, 0.62, big*0.65 + med*0.35 + (n.y-0.9)*0.9);
     vec3 soil = vec3(0.105, 0.098, 0.088), turf = vec3(0.150, 0.158, 0.118);
     if (frost()) { float rock = smoothstep(0.80, 0.70, n.y) * 0.8 + smoothstep(0.62, 0.78, med*0.7 + big*0.3)*0.25; soil = vec3(0.17, 0.17, 0.18); turf = vec3(0.40, 0.42, 0.45); grass = 1.0 - rock; }   // snow, with dark rock showing where it's steep
     vec3 c = mix(soil, turf, grass) * (0.66 + 0.40*tex + 0.20*tex2 + 0.12*med);
-    c *= daylight(n); c += c*li*5.0;
+    c *= daylight(n)*v.day.rgb; c += c*li*5.0;
     o = vec4(mix(c, skyCol(rel/d), fogAmt(rel, 1.0)), 1);
 }

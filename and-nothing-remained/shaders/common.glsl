@@ -10,7 +10,11 @@ layout(set=0,binding=0) uniform View {
     vec4 ex;            // x: fog start (m), y: the map's size (512, or 256 for murk and skiibal), zw: target size in pixels
     vec4 men[8];        // blackout: everyone who can throw a shadow, feet relative to eye, w their height (0: nobody)
     vec4 air;           // rgb: the color of the zone's fog, which the sky and the daylight follow
+    vec4 day;           // rgb: what color the daylight is (white where there's fog), w: 1 in a zone without fog, whose sky is in sk
+    vec4 sun;           // xyz: where the light on the ground comes from, w: how many more copies of the zone are drawn on each side of you
+    vec4 sk[50];        // everything about that sky, only for sky.frag (packSky in skyprops.h)
 } v;
+bool open() { return v.day.w > 0.5; }
 #define WORLD (v.ex.y)
 #define CELL (v.ex.y / 256.0)
 layout(std430,set=0,binding=1) readonly buffer Heights { float H[]; };
@@ -177,4 +181,4 @@ vec3 lamps(vec3 rel, vec3 n) {   // outside: no shadows
     return s;
 }
 vec3 lights(vec3 rel, vec3 n) { if (dark()) { vec3 sp; return darkLights(rel, n, 0.0, sp); } return lamps(rel, n); }
-float daylight(vec3 n) { if (space()) return 0.56 + 0.80*max(dot(n, v.men[5].xyz), 0.0) + 0.22*max(dot(n, v.men[0].xyz), 0.0); if (dark()) return v.lc[0].w*(0.26 + 0.10*n.y + 0.07*n.x); if (jungle()) return max(0.08, 0.50 + 0.42*n.y + 0.30*dot(n, vec3(-0.52, 0.45, -0.72)))*gloom; return dayl() * (0.66 +0.34*n.y + 0.34*dot(n, vec3(-0.52, 0.45, -0.72))) * (1.0 - 0.30*v.lc[0].w) * (1.0 +v.env.y*(0.8 + 0.8*max(n.y, 0.0))); }
+float daylight(vec3 n) { if (space()) return 0.56 + 0.80*max(dot(n, v.men[5].xyz), 0.0) + 0.22*max(dot(n, v.men[0].xyz), 0.0); if (dark()) return v.lc[0].w*(0.26 + 0.10*n.y + 0.07*n.x); if (jungle()) return max(0.08, 0.50 + 0.42*n.y + 0.30*dot(n, vec3(-0.52, 0.45, -0.72)))*gloom; return dayl() * (0.66 +0.34*n.y + 0.34*dot(n, v.sun.xyz)) * (1.0 - 0.30*v.lc[0].w) * (1.0 +v.env.y*(0.8 + 0.8*max(n.y, 0.0))); }

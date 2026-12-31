@@ -33,6 +33,9 @@ Explosions, the knife and enemies' bullets do it too.
 The fifth zone, 512 x 512 m, has no ground: it is a concrete structure hanging in the sky, platforms, stairs and
 walkways that all hang together. It is reached from the first zone. Falling off kills you. In the editor "sky" is
 one of the two lands a theme can have, so any zone can be like that; every seed builds another one.
+A zone has fog or it doesn't. Without it you see the land go on to the horizon (the zone repeats itself) under a moving
+sky with moons, planets, stars and lightning, on all sides, also below you. Zone 4 has one of those. Weather and
+hazards are the same in both. The lightning up in the clouds is only to look at.
 
 ENEMIES
 -------
@@ -219,7 +222,17 @@ building Click a building or a tunnel on the map or the graph to go into it. Unt
          Buildings and tunnels nobody has changed get a mix of the texture sets and props on their own. What they're
          made of, how much stands around in them, how bright their lamps are, how far they reach, how dark the
          corners are, and how many lamps are colored, flicker or are broken is on the game page.
-themes   The land (hills, or a concrete structure in the sky). Weather (clear, rain or snow up to 2000%), wind and the direction it blows in, thunder, hazards
+themes   The land (hills, or a concrete structure in the sky). Then fog or no fog, which decides what the rest of the page is.
+         no fog     weather   the same weather and hazards as with fog, and how far the land goes on
+                    skies     nine ready-made ones: red whirl, violet storm, moonlit, cloud towers, red moon, pink
+                              lightning, blue storm, crimson, black sky. A click puts all of it into the theme
+                    top, middle, bottom   three layers of sky, each with its own color, stars and clouds (how many,
+                              their bright and dark side, size, flat, torn or heaped, soft, how fast they go)
+                    light     where the layers meet and how far they blend, the light in the clouds, the light on the ground
+                    moon 1-4  moon, planet or sun: where, how wide, colors, phase, glow, rings, how fast it moves
+                    stars, storms   turning, twinkling, falling stars, milky way; a whirling storm, lightning
+                    Colors have three short lines for red, green and blue; click the color itself to write the numbers.
+         Weather (clear, rain or snow up to 2000%), wind and the direction it blows in, thunder, hazards
          (barbed wire, how many props stand around outside, lightning strikes, rock hail, deep acid, rats outside and rats inside up to 500%, up to 12 drones hunting you), fog color, how far you see into it and where it starts.
          Copy murk to make another one.
 enemies  The kinds of enemies. Make as many as you like: the model (soldier, orange hazmat, white hazmat, masked
@@ -288,10 +301,12 @@ build.bat finds the Visual Studio Build Tools, or g++. No libraries needed.
                     boot (the real start and the real game loop, hidden: may never leave Windows without an answer)
                     bootagain (the next start) bootcold (a driver that has never seen the shaders). Run boot and
                     bootcold after every change to the shaders or to what gets loaded, the log says what took how long
+                    skies (every sky in all directions, in every weather, the land to the horizon, the editor's pages)
                     trailer: films the trailer again (src\trailer.h) into trailer\, needs ffmpeg and ..\logo\intro
   obj\before\       pictures (sheet_t_*.png) from before a change that must not change the look: the self-tests' new
                     ones are compared with them (tools\compare.ps1)
 Every number of the game is in src\props.h (enemies, weapons, items, recipes, game). A line in one of its tables
-puts it into the editor, the world file and the layout.
+puts it into the editor, the world file and the layout. The skies' numbers and the ready-made ones are in
+src\skyprops.h, they are drawn by openSky() in shaders\sky.frag out of the noise from src\noise3.h.
 
 Font: Determination. The Vulkan headers in vkheaders\ are Khronos' own.
