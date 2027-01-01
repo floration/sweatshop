@@ -18,11 +18,19 @@ VEHICLES, proposed: quad bike; one truck with three backs (troops, supply, anti-
 per army. With the four there are now that makes 13 for the game, 10 of them shared. Per army: the same hull, with its own turret, armor plates,
 wheels or tracks, lights and add-ons. Halden thick square plates, Verdant open frames and cages, Accord smooth sloped covers.
 DECIDED: the highest level is 50, with optional prestiges after it.
-PROPOSED, no answer yet: control by level: 5 bots at level 5, 25 at 15, 100 at 30, the army at 50. A prestige sets the level back to 1
-and the levels of control with it; guns, upgrades, medals and looks are kept. 10 prestiges. Every one gives a pick of one signature gun (a one-off version
-of a gun with its own model and way of firing, not stronger) and a veteran for your fireteam (a named bot with a better brain and own
-look, who stays with you from war to war, at most 4). Fixed ones on top: 1 prestige armor, 3 own vehicle look, 5 own banner on bases
-you take, 7 call in your army's giant once a war, 10 gold general's armor and your name on the giant. Never plain damage or health.
+DECIDED: command, once earned, is never lost, not by a prestige either.
+DECIDED: the start is the base class with the base weapons and no vehicles. Every gun and vehicle is open by level 50.
+DECIDED: every prestige gives: a gold skin for one weapon or vehicle of your choice, of one army; a small upgrade to everything, like
++1% fire rate; smarter bots under your own command (all other bots stay as they are); and some of them something huge, like the giants.
+PROPOSED, no answer yet: control by level: 5 bots at level 5, 25 at 15, 100 at 30, the army at 50. 10 prestiges. A prestige sets the level
+back to 1 and locks classes, guns and vehicles again, except what has a gold skin; upgrades, medals and looks are kept. The small upgrades, one per
+prestige: fire rate, reload, aiming speed, recoil, running speed, shield, ability wait, vehicle armor, vehicle guns, supply; +1% each.
+Huge ones: 2 Verdant's drilling machine, 4 Halden's land battleship, 6 Accord's flying carrier, 8 a veteran company of 25 with own armor,
+10 a one-off gold general's armor and all three giants at half the price. Before that only bots bring the giants.
+PROPOSED, no answer yet: a war (30 minutes at most) played well takes a new player to level 8, the second to 13, later ones give 2 to 4
+levels; level 50 after about 13 good wars, 6 to 7 hours. Winning and orders count more than kills.
+PROPOSED, no answer yet: the base class is a new plain one, the Rifleman (rifle, grenades), which makes 9 classes. A class, gun kind, vehicle, gadget or
+level of control opens at nearly every level; a gun kind opens for all three armies at once.
 CLASSES, proposed: one F ability and a choice of two gadgets each. Recon (drone / motion sensor), Airborne (slam / grappling hook),
 Medic (smoke / healing station), Engineer (cover wall / ammo station), Heavy (bipod / ammo belt), Saboteur (disguise; bomb / hacking),
 Shield Bearer (planted shield; charge / flash), maybe Crewman (vehicles). Halden stronger shields, Verdant faster abilities, Accord
