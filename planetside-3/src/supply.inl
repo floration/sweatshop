@@ -356,11 +356,11 @@
     int stealable() const {
         const Fighter& q = f[me];
         int at = -1;
-        float b = 2.6f;
+        float b = 2.2f;
         for (size_t k = 0; k < m.size(); k++) {
             const Machine& o = m[k];
             if (!o.alive || o.crew == q.crew || isGiant(o.kind) || (o.riders() > 0 && (q.job != J_SABO || len(o.v) > 5)) || fabsf(o.p.y - q.p.y) > 4) continue;
-            const float d = flat(o.p - q.p) - CRAFT[o.kind].rad;
+            const float d = gapTo(o, q.p + V(0, 1, 0));
             if (d < b) b = d, at = (int)k;
         }
         return at;

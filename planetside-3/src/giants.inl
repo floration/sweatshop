@@ -34,15 +34,11 @@
     }
     bool giantHit(const Machine& e, vec3 p, vec3 d, float& t, vec3& n) const {
         if (under(e)) return false;
-        bool any = false;
-        const Xf x = aimXf(e.p, e.yaw);
-        const float co = cosf(e.yaw), si = sinf(e.yaw);
-        for (int j = 0; j < GPARTS; j++) {
-            const Piece& P = pieces(e.kind)[j];
-            if (P.name && e.part[j] > 0 && World::hitBox({ mul(x, P.c), P.h, e.yaw, co, si, false }, p, d, t, n)) any = true;
-        }
         const Craft& K = CRAFT[e.kind];
-        if (World::hitBox({ e.p + V(0, K.mid, 0), K.half * .70f, e.yaw, co, si, false }, p, d, t, n)) any = true;
+        bool any = false;
+        const vec3 c_ = e.p + V(0, K.mid, 0) - p; // far past it: not worth asking every piece
+        const float r0 = K.half.z + K.half.y + 16, u = clampf(dot(c_, d) / tmax(dot(d, d), 1e-6f), 0, 1);
+        if (dot(c_ - d * u, c_ - d * u) < r0 * r0) any = hitCraft(e, p, d, t);
         if (e.kind == C_GIANT + 7 && left(e, GP_OWN) > 0) { // the dome: from outside nothing gets in
             const vec3 o = p - e.p;
             const float c = dot(o, o) - DOME * DOME, b = dot(o, d), a = dot(d, d), q = b * b - a * c;

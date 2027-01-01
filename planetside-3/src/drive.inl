@@ -29,11 +29,14 @@
         Machine& o = m[k];
         const float s_ = flat(o.v);
         if (s_ < from && !isGiant(o.kind)) return;
-        const float rad = CRAFT[o.kind].rad * (isGiant(o.kind) ? .8f : 1);
+        const Craft& K = CRAFT[o.kind];
+        const bool round_ = o.kind == C_GIANT + 4; // on legs: whoever is under it
+        const float near_ = .5f + s_ * DT * 2;
         for (int c = 0; c < CREWS; c++)
-            if (c != o.crew) eachOf(c, o.p, rad + 1, [&](const Body& b) {
+            if (c != o.crew) eachOf(c, o.p, K.half.z + K.half.x + 1, [&](const Body& b) {
                 Fighter& q = f[b.k];
-                if (!q.alive || q.ride >= 0 || flat(q.p - o.p) > rad + .3f || fabsf(q.p.y - o.p.y) > 3 || q.calm < .3f) return;
+                if (!q.alive || q.ride >= 0 || fabsf(q.p.y - o.p.y) > 3 || q.calm < .3f) return;
+                if (round_ ? flat(q.p - o.p) > K.rad * .8f : boxGap(toHull(aimXf(o.p, o.yaw), V(q.p.x, o.p.y, q.p.z)), V(0, 0, 0), K.half) > near_) return;
                 wound(b.k, isGiant(o.kind) ? 400 : s_ * 11, o.driver, G_RAMMED, o.p - norm(o.v) * 3);
             });
     }
@@ -86,9 +89,14 @@
         }
         vec3 p = o.p + o.v * DT;
         const float was = len(o.v);
-        vec3 foot = V(p.x, p.y - K.half.y, p.z);
-        if (w->shove(foot, K.rad * .75f, K.half.y * 2, .4f)) {
-            p.x = foot.x, p.z = foot.z;
+        bool wall_ = false;
+        const vec3 nose_ = aimDir(o.yaw, o.pitch);
+        rounds(o, [&](float ahead_, float r_) {
+            const vec3 c0 = p + nose_ * ahead_ - V(0, K.half.y, 0);
+            vec3 c1 = c0;
+            if (w->shove(c1, tmin(r_, K.rad * .75f), K.half.y * 2, .4f)) p.x += c1.x - c0.x, p.z += c1.z - c0.z, wall_ = true;
+        });
+        if (wall_) {
             if (was > 11) dent(k, (was - 8) * (wing ? 11.0f : 7.0f), -1, -1, p), o.v = o.v * .25f;
         }
         if (p.y < land_) {

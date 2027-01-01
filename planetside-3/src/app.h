@@ -55,6 +55,7 @@ struct App {
     // ---- getting ready
     void init(Renderer* r, World* world, models::Builder* m) {
         R = r, w = world, mb = m;
+        makeShapes(*m);
         Stage::crowd(*m);
         R->setModels(*m);
         m->sheet = std::vector<Sheet>(); // the card has them now
@@ -331,6 +332,7 @@ struct App {
 
     // ---- your wishes
     int slotWas = 0;
+    float seatT = 0; // the list of seats says how to change them for a while
     bool aimOn = false, runOn = false, lowOn = false; // for who presses once instead of holding
     void wishes(const Keys& k_, float dt) {
         const Fighter& q = g.f[g.me];
@@ -399,6 +401,18 @@ struct App {
             }
             my.slot = at;
         }
+        seatT -= dt;
+        if (in && !g.range) { // another seat: its number, or the wheel of the mouse through all of them
+            const Machine& o = g.m[q.ride];
+            int to = -1;
+            for (int i = 0; i < SLOTS; i++) if (T(KB_GUN1 + i)) to = i;
+            if (k.wheel)
+                for (int i = 1, n = g.seatsOf(o); i < n && to < 0; i++) { const int c_ = (q.chair + (k.wheel < 0 ? i : n - i)) % n; if (g.mayTake(o, c_)) to = c_; }
+            if (to >= 0 && to != q.chair) {
+                if (g.swapTo(g.me, to)) yaw = q.yaw, pitch = clampf(q.pitch, -1.2f, 1.1f), camD = 0, hush = true, tapFire = false, my.fire = false, seatT = 6, g.tell(S_MAGIN, .6f);
+                else g.tell(S_NO, .5f);
+            }
+        }
         if (T(KB_USE) && !hall) {
             if (in) {
                 g.leave(g.me), pitch = 0;
@@ -406,7 +420,7 @@ struct App {
                 const int m = g.range ? -1 : g.within(g.me), d = g.lying(q);
                 if (m < 0 && d >= 0) g.take(g.me, d), rackArmy = -1;
                 if (m >= 0) {
-                    g.sit(g.me, m, g.freeSeat(g.m[m])), yaw = g.m[m].yaw, pitch = 0, camD = 0, g.tell(S_MAGIN, .6f);
+                    g.climbIn(g.me, m), yaw = g.m[m].yaw, pitch = 0, camD = 0, seatT = 6, g.tell(S_MAGIN, .6f);
                 }
             }
         }
@@ -509,7 +523,7 @@ struct App {
         yaw = y, pitch = 0, camD = 0;
         if (o < 0 && ride >= 0 && isGiant(ride)) o = g.callGiant(q.crew, ride, g.me);
         else if (o >= 0) g.board(g.me, o);
-        if (o >= 0) yaw = g.m[o].yaw;
+        if (o >= 0) yaw = g.m[o].yaw, seatT = 6;
         ride = -1, lives++, my = Ctl(), my.yaw = yaw, held = Hold1(), climb = drift = 0, aimOn = runOn = lowOn = false, slotWas = 0;
     }
 
@@ -1168,6 +1182,22 @@ struct App {
             else if (m->kind == C_TRUCK) snprintf(b, sizeof b, m->back_ == BK_SUPPLY ? "%d supply on board" : m->back_ == BK_FLAK ? "Flak in the back" : "Room for twelve", (int)m->load);
             else if (m->kind == C_ARTY) snprintf(b, sizeof b, "%d rockets. Stand still to fire", (int)m->ammo);
             if (b[0]) u.fit(T_SMALL, W - 422, by + 62, b, m->parked ? FOAM : DIM, 0, 364);
+            // the seats: yours in gold, those with somebody of your side in your color, the empty ones dark
+            const int seats = g.seatsOf(*m);
+            if (seats > 1) {
+                const float cell = tmin(46.0f, 400.0f / seats), top = by - (g.range ? 46.0f : g.calls ? 154.0f : 84.0f); // above the supply
+                for (int i = 0; i < seats; i++) {
+                    const float sx = W - 40 - (seats - i) * cell;
+                    const bool yours = i == q.chair, taken = g.inSeat(*m, i) >= 0;
+                    u.rect(sx + 3, top, cell - 6, 34, yours ? GOLD : taken ? mine * .75f : Rgba{ .02f, .04f, .05f, .8f }), u.frame(sx + 3, top, cell - 6, 34, yours ? GOLD : LINE, 2);
+                    snprintf(b, sizeof b, "%d", i + 1), u.text(T_SMALL, sx + cell / 2, top + 5, b, yours || taken ? Rgba{ .02f, .03f, .04f, 1 } : DIM, .5f);
+                }
+                const char* who = q.chair == 0 ? "Driver" : q.chair == 1 && g.hasGun2(*m) ? "Gunner" : "Passenger";
+                const int last = tmin(seats, (int)SLOTS) - 1;
+                if (seatT > 0) snprintf(b, sizeof b, "%s.  %s %s %s or mouse wheel: another seat", who, key(KB_GUN1), last > 1 ? "to" : "", key(KB_GUN1 + last));
+                else snprintf(b, sizeof b, "%s", who);
+                u.fit(T_SMALL, W - 43, top - 28, b, INK, 1, 400);
+            }
         } else {
             u.fit(T_TEXT, W - 422, by + 10, GUN[gun].name, INK, 0, 250);
             if (is(gun, TR_TUBE)) { // the grenade under it
@@ -1265,7 +1295,7 @@ struct App {
         } else {
             const int k = g.range ? -1 : g.within(g.me), d = g.lying(q);
             if (k < 0 && d >= 0) snprintf(b, sizeof b, "%s  pick up the %s", key(KB_USE), GUN[g.drop[d].gun].name), u.text(T_TEXT, mid, H * .64f, b, INK, .5f);
-            if (k >= 0) snprintf(b, sizeof b, "%s  climb into the %s%s", key(KB_USE), craftName(g.m[k].kind, g.m[k].make), g.m[k].driver >= 0 ? ", there is a seat left" : ""), u.text(T_TEXT, mid, H * .64f, b, INK, .5f);
+            if (k >= 0) snprintf(b, sizeof b, "%s  climb into the %s%s", key(KB_USE), craftName(g.m[k].kind, g.m[k].make), g.m[k].driver < 0 ? "" : g.freeSeat(g.m[k]) >= 0 ? ", there is a seat left" : ", a bot makes room"), u.text(T_TEXT, mid, H * .64f, b, INK, .5f);
             else if (!g.range && g.stealAt >= 0 && g.stealAt < (int)g.m.size()) {
                 const Machine& o = g.m[g.stealAt];
                 snprintf(b, sizeof b, "Hold %s  %s the %s", key(KB_USE), o.riders() ? "throw them out of" : "steal", craftName(o.kind, o.make)), u.text(T_TEXT, mid, H * .64f, b, GOLD, .5f);

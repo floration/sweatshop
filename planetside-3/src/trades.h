@@ -61,7 +61,7 @@ struct Craft {
     const char* text;
     float hp, cost, speed;
     float rad, mid; // how wide it is for others, and how high its middle is
-    vec3 half;      // the block that stops shots
+    vec3 half;      // the block people, walls and explosions meet; shots hit the model itself (shape.h)
     int gun, gun2, seats, level;
     const char* part; // the fifth thing that can be made better
 };
@@ -74,12 +74,12 @@ static bool isGiant(int k) { return k >= C_GIANT; }
 
 // the guns of machines, by the numbers of game.h's list; -1 none
 #define CRAFT_LIST                                                                                                                                                                                                                       \
-    { { "HT-4 MULE", "V1 GRASSHOPPER", "NA-10 GLIDE" }, "Two people, four wheels, very fast. No gun.", 320, 50, 25, 1.2f, .75f, { .65f, .75f, 1.15f }, -1, -1, 2, 3, "SUSPENSION" },                                                          \
-    { { "HT-6 JACKAL", "V6 MAYFLY", "NA-16 SKATE" }, "Twin guns on four fast wheels. Thin skin. SHIFT boosts.", 560, 100, 27, 1.7f, 1.0f, { 1.15f, 1.05f, 1.95f }, G_BUGGY, -1, 2, 6, "BOOST" },                                         \
-    { { "HT-8 OX", "V8 CARAVAN", "NA-18 TRANSIT" }, "Takes twelve people, 500 supply, or a flak gun to where they are needed.", 950, 150, 19, 2.2f, 1.6f, { 1.35f, 1.5f, 3.6f }, -1, G_FLAKT, 12, 9, "LOAD BED" },                     \
-    { { "HT-2 ANVIL", "V3 BADGER", "NA-12 MERIDIAN" }, "A 120 mm cannon and thick plates. Climbs steep ground.", 1900, 350, 10.5f, 2.35f, 1.45f, { 1.75f, 1.35f, 3.1f }, G_TANK, G_TOP, 2, 18, "SMOKE LAUNCHER" },                      \
+    { { "HT-4 MULE", "V1 GRASSHOPPER", "NA-10 GLIDE" }, "Two people, four wheels, very fast. No gun.", 320, 50, 25, 1.2f, .75f, { .75f, .75f, 1.25f }, -1, -1, 2, 3, "SUSPENSION" },                                                          \
+    { { "HT-6 JACKAL", "V6 MAYFLY", "NA-16 SKATE" }, "Twin guns on four fast wheels. Thin skin. SHIFT boosts.", 560, 100, 27, 1.7f, 1.0f, { 1.15f, 1.05f, 2.25f }, G_BUGGY, -1, 2, 6, "BOOST" },                                         \
+    { { "HT-8 OX", "V8 CARAVAN", "NA-18 TRANSIT" }, "Takes twelve people, 500 supply, or a flak gun to where they are needed.", 950, 150, 19, 2.2f, 1.6f, { 1.42f, 1.5f, 3.6f }, -1, G_FLAKT, 12, 9, "LOAD BED" },                     \
+    { { "HT-2 ANVIL", "V3 BADGER", "NA-12 MERIDIAN" }, "A 120 mm cannon and thick plates. Climbs steep ground.", 1900, 350, 10.5f, 2.35f, 1.45f, { 1.8f, 1.35f, 3.35f }, G_TANK, G_TOP, 2, 18, "SMOKE LAUNCHER" },                      \
     { { "HT-30 BARGE", "V30 PELICAN", "NA-30 STRATUS" }, "Fourteen people through the air. Heavy, slow to turn, guns only in the doors.", 900, 250, 36, 3.4f, 0, { 2.3f, 1.7f, 6.2f }, -1, G_DOOR, 14, 23, "LANDING GEAR" },              \
-    { { "HT-10 GARRISON", "V10 BURROW", "NA-20 HAVEN" }, "Parked, its ramp opens and your side can deploy at it.", 1700, 250, 12, 2.6f, 1.5f, { 1.6f, 1.5f, 3.3f }, G_APC, -1, 8, 27, "DEPLOYING" },                                       \
+    { { "HT-10 GARRISON", "V10 BURROW", "NA-20 HAVEN" }, "Parked, its ramp opens and your side can deploy at it.", 1700, 250, 12, 2.6f, 1.5f, { 1.75f, 1.5f, 3.45f }, G_APC, -1, 8, 27, "DEPLOYING" },                                       \
     { { "HT-64 VULTURE", "V64 HERON", "NA-64 EQUINOX" }, "Cannons and rockets on the nose, a turning gun for the second seat.", 760, 300, 40, 2.3f, 0, { 1.5f, 1.2f, 3.4f }, G_SHIP, G_TOP, 2, 31, "FLARES" },                         \
     { { "HT-90 AVALANCHE", "V90 THUNDERHEAD", "NA-90 EPICYCLE" }, "Twelve rockets, 120 to 900 m. Has to stand still to fire.", 820, 350, 12, 2.5f, 1.7f, { 1.6f, 1.7f, 3.9f }, G_ARTY, -1, 1, 35, "LAUNCHER" },                          \
     { { "HT-70 PIKE", "V70 SWALLOW", "NA-70 PERIHELION" }, "Cannot hover. Made to take others out of the sky.", 430, 300, 78, 2.6f, 0, { 2.8f, .8f, 3.4f }, G_AIRGUN, -1, 1, 37, "AFTERBURNER" },                                         \

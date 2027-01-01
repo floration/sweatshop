@@ -51,6 +51,8 @@ static int testCampaign(int wars) { // the war over ten maps, only the numbers: 
 }
 static int testWar(int secs, u32 seed, int per, int map) {
     static World w;
+    static models::Builder mb;
+    models::all(mb), makeShapes(mb); // shots cost what they cost in the game
     double t0 = nowMs();
     w.make(map);
     LOG("war %d %u: world in %.0f ms, %d blocks, %d props, %d beacons", secs, seed, nowMs() - t0, (int)w.box.size(), (int)w.prop.size(), (int)w.beacon.size());
@@ -527,6 +529,7 @@ static int testShots(int part) {
     } else if (part == 2) { // machines
         a.play(0);
         run(15, nop);
+        char n_[32];
         for (int j = 0; j < CRAFTS; j++) {
             a.g.respawn = 0;
             if (a.alive()) a.g.die(a.g.me, -1, -1, false), a.g.respawn = 0;
@@ -544,6 +547,20 @@ static int testShots(int part) {
             snprintf(n, sizeof n, "ride%d", j);
             L.snap(n);
             k.mb[0] = k.down['W'] = k.down[VK_SPACE] = false;
+            if (j == C_TRUCK || j == C_TANK) { // other seats, with the keys: bots get in, one of them drives on
+                const int o = q.ride, n = a.g.seatsOf(a.g.m[o]);
+                for (int c = 1, i = a.g.me + 20; c < n - (j == C_TRUCK ? 3 : 0); i++) if (a.g.f[i].alive && a.g.f[i].ride < 0) a.g.sit(i, o, c++);
+                run(.1f, nop);
+                auto press = [&](const char* what) {
+                    a.frame(DT, k, L.R.W, L.R.H), k.next();
+                    LOG("%s: seat %d, at the wheel %s, %d on board", what, q.chair + 1, a.g.m[o].driver < 0 ? "nobody" : a.g.m[o].driver == a.g.me ? "you" : "a bot", a.g.m[o].riders());
+                };
+                k.next(), k.hit[a.cfg.key[KB_GUN1 + (j == C_TANK ? 1 : 3)]] = true, press("a number");
+                run(.8f, nop);
+                snprintf(n_, sizeof n_, "seat%d", j), L.snap(n_);
+                k.next(), k.wheel = -1, press("the mouse wheel");
+                k.next(), k.hit[a.cfg.key[KB_GUN1]] = true, press("1");
+            }
         }
     } else if (part == 3) { // the strongholds and the land, from the air
         run(40, nop);
@@ -734,7 +751,7 @@ static int testShots(int part) {
             }
             if (step == 0 && a.tutorRide >= 0 && since > 1) {
                 const Machine& o = g.m[a.tutorRide];
-                if (tick % 60 == 1) { vec3 p; if (g.beside(o, p)) jumpTo(p); }
+                if (tick % 60 == 1) { vec3 p; if (g.beside(o, p)) jumpTo(mix(p, o.p, .3f)); }
                 if (tick % 60 == 30) k.hit[use] = true;
             } else if (step == 1 && q.ride >= 0) a.yaw = aimYaw(a.w->toward(g.m[q.ride].p, s.beacon0) - g.m[q.ride].p), k.down['W'] = true, g.m[q.ride].hp = CRAFT[C_TRUCK].hp;
             else if (step == 2) {
@@ -743,7 +760,7 @@ static int testShots(int part) {
             } else if (step == 3 || step == 4) {
                 if (q.ride < 0 && tick % (60 * 20) == 1) jumpTo(a.w->beacon[s.beacon0 + (tick / (60 * 20)) % tmax(1, s.beacons)] + V(1.5f, .1f, 0));
             } else if (step == 6 && a.tutorRide >= 0 && since > 1) {
-                if (tick % 60 == 1) { vec3 p; if (g.beside(g.m[a.tutorRide], p)) jumpTo(p); }
+                if (tick % 60 == 1) { vec3 p; if (g.beside(g.m[a.tutorRide], p)) jumpTo(mix(p, g.m[a.tutorRide].p, .3f)); }
                 if (tick % 60 == 30) k.hit[use] = true;
             } else if (step == 7 && a.tutorRide >= 0 && q.ride >= 0) {
                 Machine& o = g.m[q.ride];
@@ -1068,6 +1085,117 @@ static int testPerf(int W, int H) {
     }
     return 0;
 }
+// vehicles: do shots end where the drawn triangles are, can nobody walk through them, and does everybody end up in a seat of their own?
+template <class C, class E, class S> static void testHulls(World& w, Game& g, vec3 at, C check, E empty, S stand) {
+    static models::Builder mb;
+    double t0 = nowMs();
+    models::all(mb);
+    const double t1 = nowMs();
+    makeShapes(mb);
+    LOG("models in %.0f ms, their shapes in %.0f ms", t1 - t0, nowMs() - t1);
+    const int me = g.me;
+    char s[96];
+    for (int kind : { 0, 1, 2, 3, 4, 5, 6, 7, 8, (int)C_GIANT, C_GIANT + 1, C_GIANT + 4, C_GIANT + 6 }) {
+        Machine o;
+        const bool big = isGiant(kind);
+        o.alive = true, o.kind = kind, o.crew = o.make = big ? giantArmy(kind) : 1, o.hp = 1000, o.p = at + V(0, isAir(kind) ? 40.0f : 0, 0), o.yaw = .7f, o.aim = at + V(90, 10, 40);
+        if (big) g.fit(o);
+        else o.pitch = .2f, o.roll = -.15f, o.tyaw = 1.6f, o.tpitch = .1f, o.gyaw = 2.2f, o.steer = .3f;
+        static std::vector<Inst> parts[M_COUNT];
+        for (auto& p : parts) p.clear();
+        Stage st;
+        st.list = parts, st.w = &w, st.time = 0, g.tick = 0;
+        st.machine(o, o.p, o.yaw);
+        std::vector<vec3> tri;
+        for (int m = 0; m < M_COUNT; m++) {
+            if (m == M_ROTOR) continue;
+            for (const Inst& i : parts[m])
+                for (u32 n = mb.range[m].first; n < mb.range[m].first + mb.range[m].count; n++) {
+                    const float *p = mb.v[n].p, *r = i.r;
+                    tri.push_back(V(r[0] * p[0] + r[4] * p[1] + r[8] * p[2] + r[3], r[1] * p[0] + r[5] * p[1] + r[9] * p[2] + r[7], r[2] * p[0] + r[6] * p[1] + r[10] * p[2] + r[11]));
+                }
+        }
+        vec3 lo = V(1e9f, 1e9f, 1e9f), hi = lo * -1.0f;
+        const Xf x = Game::frameOf(o);
+        for (vec3 p : tri) { const vec3 l = Game::toHull(x, p); for (int k = 0; k < 3; k++) (&lo.x)[k] = tmin((&lo.x)[k], (&l.x)[k]), (&hi.x)[k] = tmax((&hi.x)[k], (&l.x)[k]); }
+        const Craft& K = CRAFT[kind];
+        LOG("  %s: model %.2f..%.2f, %.2f..%.2f, %.2f..%.2f; block %.2f, %.2f..%.2f, %.2f", K.name[o.make][0] ? K.name[o.make] : K.name[0], lo.x, hi.x, lo.y, hi.y, lo.z, hi.z, K.half.x, K.mid - K.half.y, K.mid + K.half.y, K.half.z);
+        int wrong = 0, hits = 0, old = 0;
+        const int rays = big ? 60 : 200;
+        for (int i = 0; i < rays; i++) { // from all around at some place in or near it
+            const vec3 to = mul(x, V(g.R(lo.x, hi.x), g.R(lo.y, hi.y), g.R(lo.z, hi.z))), d = norm(V(g.R(-1, 1), g.R(-.3f, .6f), g.R(-1, 1))) * (big ? 120.0f : 30.0f), from = to - d * .5f;
+            float real = 1, got = 1, box = 1;
+            for (size_t n = 0; n + 2 < tri.size(); n += 3) {
+                const vec3 e1 = tri[n + 1] - tri[n], e2 = tri[n + 2] - tri[n], h = cross(d, e2);
+                const float det = dot(e1, h);
+                if (fabsf(det) < 1e-9f) continue;
+                const vec3 q = from - tri[n], z = cross(q, e1);
+                const float u = dot(q, h) / det, v = dot(d, z) / det, t = dot(e2, z) / det;
+                if (u >= 0 && v >= 0 && u + v <= 1 && t > 0 && t < real) real = t;
+            }
+            g.hitCraft(o, from, d, got);
+            vec3 no;
+            World::hitBox({ o.p + V(0, K.mid, 0), K.half, o.yaw, cosf(o.yaw), sinf(o.yaw), false }, from, d, box, no);
+            // wrong: it goes through something drawn, or ends where nothing is drawn. Just brushing past an edge may count as a hit
+            auto fails = [&](float t) {
+                const float L = len(d), slack = big ? .8f : .25f;
+                if ((real - t) * L < -slack) return true;
+                if (t >= 1 || fabsf(real - t) * L < slack) return false;
+                const vec3 p = from + d * t;
+                float b = 1e9f;
+                for (size_t n = 0; n + 2 < tri.size() && b > slack; n += 3) {
+                    const vec3 e1 = tri[n + 1] - tri[n], e2 = tri[n + 2] - tri[n], q = p - tri[n];
+                    const float a = dot(e1, e1), c = dot(e1, e2), f = dot(e2, e2), g1 = dot(q, e1), g2 = dot(q, e2), D = a * f - c * c;
+                    if (D > 1e-12f) { const float u = (f * g1 - c * g2) / D, v = (a * g2 - c * g1) / D; if (u >= 0 && v >= 0 && u + v <= 1) b = tmin(b, len(q - e1 * u - e2 * v)); }
+                    for (int k = 0; k < 3; k++) { const vec3 A = tri[n + k], B = tri[n + (k + 1) % 3] - A; b = tmin(b, len(p - A - B * clampf(dot(p - A, B) / tmax(dot(B, B), 1e-9f), 0, 1))); }
+                }
+                return b > slack;
+            };
+            hits += real < 1, wrong += fails(got), old += fails(box);
+        }
+        snprintf(s, sizeof s, "shots at %s: %d of %d meet the model, wrong (the old block: %d)", K.name[o.make], hits, rays, old);
+        check(wrong == 0, s, (float)wrong);
+    }
+    for (int kind : { (int)C_TANK, (int)C_TRUCK, (int)C_BUGGY }) // on foot against it from the side and from the front, and on its roof
+        for (int side = 0; side < 3; side++) {
+            empty();
+            Machine& o = g.m[0];
+            o = Machine(), o.alive = true, o.kind = kind, o.crew = o.make = 0, o.hp = 1000, o.p = at, o.yaw = o.tyaw = .4f;
+            const float a = o.yaw + (side ? 0 : PI / 2);
+            const vec3 from = at + V(sinf(a), 0, cosf(a)) * (side == 2 ? 0.0f : 7.0f) + V(0, side == 2 ? 5.0f : 0, 0);
+            stand(me, from, a + PI, J_ENGI);
+            Ctl z;
+            z.yaw = a + PI, z.fwd = side == 2 ? 0.0f : 1.0f;
+            float least = 1e9f;
+            for (int i = 0; i < 110; i++) g.step(z), least = tmin(least, Game::boxGap(Game::toHull(Game::frameOf(o), g.f[me].p + V(0, 1, 0)), V(0, CRAFT[kind].mid, 0), CRAFT[kind].half));
+            if (side < 2) snprintf(s, sizeof s, "walking into the %s from the %s stops, meters from it", CRAFT[kind].name[0], side ? "front" : "side"), check(least > .2f && least < .5f, s, least);
+            else snprintf(s, sizeof s, "standing on top of the %s, meters up", CRAFT[kind].name[0]), check(g.f[me].ground && g.f[me].p.y - at.y > 1, s, g.f[me].p.y - at.y);
+        }
+    { // seats
+        empty();
+        Machine& o = g.m[0];
+        o = Machine(), o.alive = true, o.kind = C_TRUCK, o.crew = o.make = 0, o.hp = 1000, o.p = at, o.run = 1, o.dest = 1;
+        stand(me, at + V(3, 0, 0), 0, J_ENGI);
+        for (int c = 0; c < g.seatsOf(o); c++) stand(20 + c, at, 0, J_RIFLE), g.f[20 + c].goal = 0, g.sit(20 + c, 0, c);
+        auto right = [&] { // everybody sits where the machine says, nobody twice
+            int bad = 0;
+            for (int c = 0; c < g.seatsOf(o); c++) { const int i = g.inSeat(o, c); bad += i >= 0 && (g.f[i].ride != 0 || g.f[i].chair != c); }
+            int n = 0;
+            for (const Fighter& q : g.f) n += q.ride == 0;
+            return bad == 0 && n == o.riders();
+        };
+        check(g.within(me) < 0 ? false : g.climbIn(me, 0), "climbing into a full truck: a bot makes room, seat", (float)g.f[me].chair);
+        check(right() && o.riders() == 12, "nobody lost, on board", (float)o.riders());
+        check(g.swapTo(me, 0) && o.driver == me && right() && o.riders() == 12 && o.run == 0, "the wheel from a bot, driver", (float)o.driver);
+        check(g.swapTo(me, 5) && o.seat[5] == me && o.driver >= 0 && right(), "a bot takes the wheel you leave, driver", (float)o.driver);
+        const int out = o.seat[3];
+        g.leave(out);
+        check(g.swapTo(me, 3) && o.seat[5] < 0 && o.seat[3] == me && right(), "an empty seat, on board", (float)o.riders());
+        check(!g.swapTo(me, 12) && !g.swapTo(me, 3), "no seat there", 0);
+        for (int i = 0; i < 300; i++) g.step(Ctl());
+        check(right() && g.f[me].ride == 0, "5 s later all is well, meters gone", flat(o.p - at));
+    }
+}
 static int testRules() { // things that once went wrong: nothing passes through a wall, bodies fall, a reload is never lost, a tie is fair
     static World w;
     w.make(8);
@@ -1177,6 +1305,7 @@ static int testRules() { // things that once went wrong: nothing passes through 
         while (n < 100 && g.eyeT < 1) g.step(z), n++;
         check(n > 3 && n < 15, "the long rifle is accurate once the sight is up, ticks", (float)n);
     }
+    testHulls(w, g, a[1], check, empty, stand);
     int spots = 0, lost = 0, walls = 0;
     for (int i = 0; i < w.sites; i++)
         for (vec3 p : w.site[i].pad)

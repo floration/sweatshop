@@ -67,6 +67,15 @@ BEING REVIVED (usbTypeF: "you cant redeploy because people revive you lol")
 - a medic no longer pulls you off the deploy screen: Game::getUp = 1 offers it, E or the button takes it (Game::stand). REDEPLOY sets 2: medics stay away.
   Bots are revived at once, as before. "shots 0" checks it
 
+VEHICLE HITBOXES AND SEATS (usbTypeF: "the vehicle hitboxes are wonky", "take any seat on any vehicle ... as long as its empty or a bot has the spot")
+- before: one upright block per vehicle that ignored tilt, turret and wings. About half of all test shots ended in the wrong place, and people walked through
+- src/shape.h cuts the models into cubes (7 cm, giants 30 cm; 30 ms at the start, 12 MB). src/hull.inl: hitCraft asks them, hullParts has to place the
+  pieces exactly as Stage::machine and Stage::giant do. "rules" compares both with the drawn triangles: change one, change the other
+- CRAFT half and mid (the block) is still what explosions, mines, people on foot and walls use, tilted with the vehicle: gapTo, bump, rounds
+- seats: swapTo, seatFor, climbIn. A bot who gets the wheel drives to its own goal; a bot thrown out of a full vehicle walks on
+- people can stand on roofs and ride along. Flying giants and the walker do not block people
+- "rules" has all of it, "shots 2" the seat keys. Machine jams of "war 300 1 1000" went from 10 to 16: long vehicles no longer cut through corners
+
 HOW IT IS BUILT
 - jobs: J_RIFLE J_RECON J_JUMP J_MEDIC J_ENGI J_HEAVY J_SABO J_SHIELD J_CREWMAN J_MASON, in the order of the first ten kinds of guns.h: class gun = job,
   second class gun = KD_TUBED + job. JOBLEVEL = KINDLEVEL[job].

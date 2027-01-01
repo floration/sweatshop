@@ -44,6 +44,9 @@ Gadgets (G): frag grenades, smoke, rocket launcher, motion sensor, grappling hoo
 
 VEHICLES, nine for each army, each with its own model. Five parts with five levels each for 80, 160, 300, 440 and 620 credits, and skins
   quad, buggy, truck (troops, supply or flak), tank, air transport, carrier (your side deploys at it), gunship, rocket artillery, interceptor
+You can have any seat of any vehicle of your side, giants too, if it is empty or a bot has it. E gets you in, and if it is full a bot makes room.
+Inside, 1 to 5 picks the seat and the mouse wheel goes through all of them. A bot takes the seat you leave.
+Shots hit vehicles exactly where you see them. Nobody can walk through one, but you can stand on top.
 Every enemy vehicle can be stolen: hold E for 3 seconds beside an empty one. A saboteur can
 throw the driver out of a slow one in 5.
 GIANTS, three for each army, one a battle. They come apart piece by piece, and the heart can only be hurt at the end
@@ -100,6 +103,7 @@ CONTROLS
   R                reload
   1 2 3            class weapon, second weapon, pistol
   4 5              class tool, rocket launcher
+  1 to 5, wheel    in a vehicle: another seat
   F                class ability
   G B              gadget, second gadget
   V                rifle butt

@@ -7,6 +7,7 @@
 #include "day.h"
 #include "trades.h"
 #include "medals.h"
+#include "shape.h"
 
 static const float DT = 1 / 60.0f, TIDE = 30 * 60; // a battle ends when somebody holds WIN bases, takes the fortress, keeps the core for COREHOLD seconds, or after TIDE
 static const int WIN = 7;
@@ -183,6 +184,7 @@ struct Fighter {
     int gad = GD_FRAG, gad2 = -1, nades2 = 0; // what hangs on the belt
     float back = 0, back2 = 0;           // until one more of it is there
     int second = 0;                      // a bot: 1 with the second gun of its class
+    int beside_ = -1;                    // a bot on foot: the vehicle it has to walk round
     int errand = 0;                      // a bot: 1 is after the power switch of the base it goes to
     int via = 0, route = 0;              // a bot: 0 straight in, else the flank it walks to first, plus 1. route: how it came, kept after it got there
     float wall = 0;                      // seconds of building that are still in its hands (bots)
@@ -981,7 +983,7 @@ struct Game {
         for (int k = 0; k < 8; k++) { // left, right, then whichever way is open
             static const float TURN[8] = { 0, PI, PI / 2, -PI / 2, PI / 4, -PI / 4, PI * .75f, -PI * .75f };
             const float a = o.yaw - PI / 2 + TURN[k];
-            vec3 p = o.p + V(sinf(a), 0, cosf(a)) * (CRAFT[o.kind].rad + .9f + (q.chair & 3) * .8f);
+            vec3 p = o.p + V(sinf(a), 0, cosf(a)) * (edge(o, a) + .8f + (q.chair & 3) * .8f);
             p.y = tmax(isAir(o.kind) ? o.p.y - 1 : o.p.y, w->heightAt(p.x, p.z));
             vec3 was = p;
             if (!w->clear(o.p + V(0, 1.6f, 0), p + V(0, 1.6f, 0)) || w->shove(was, .36f, 1.8f)) continue;
@@ -1026,7 +1028,7 @@ struct Game {
         if (o.kind == C_GIANT + 6) { p = o.p + V(sinf(from) * 9, -7, cosf(from) * 9); return true; } // out of the hangar, and down
         for (int k = 0; k < 12; k++) {
             const float a = from + k * 2.4f;
-            const float out = isGiant(o.kind) ? CRAFT[o.kind].rad + 3 : 5;
+            const float out = isGiant(o.kind) ? tmax(CRAFT[o.kind].rad, edge(o, a)) + 3 : tmax(5.0f, edge(o, a) + 1);
             vec3 t = o.p + V(sinf(a) * out, 0, cosf(a) * out);
             t.y = w->floorAt(t + V(0, 1, 0), .4f);
             vec3 was = t;
@@ -1430,8 +1432,9 @@ struct Game {
             if (q.crew != crew && len(q.p - p) < rad + 1.5f) q.hp -= dmg * .7f, q.flash = .2f;
         for (size_t i = 0; i < m.size(); i++)
             if (m[i].alive && m[i].crew != crew) {
-                if (isGiant(m[i].kind)) { if (len(m[i].p - p) < CRAFT[m[i].kind].half.z + rad + 12) dent((int)i, dmg * .5f, by, gun, p); continue; }
-                float d = len(m[i].p + V(0, CRAFT[m[i].kind].mid, 0) - p) - CRAFT[m[i].kind].rad;
+                if (len(m[i].p - p) > CRAFT[m[i].kind].half.z + rad + 30) continue;
+                const float d = gapTo(m[i], p); // from its side, not from its middle
+                if (isGiant(m[i].kind)) { if (d < rad) dent((int)i, dmg * .5f, by, gun, p); continue; }
                 if (d < rad && (d < .5f || w->clear(p + V(0, .15f, 0), m[i].p + V(0, CRAFT[m[i].kind].mid + .4f, 0)))) dent((int)i, dmg * .6f * (1 - clampf(d / rad, 0, 1)), by, gun, p);
             }
         for (Sentry& q : s) {
@@ -1606,7 +1609,7 @@ struct Game {
             if (fabsf(e.p.x - mid.x) > far2 || fabsf(e.p.z - mid.z) > far2) continue;
             vec3 no = n;
             float a = t;
-            if (isGiant(e.kind) ? giantHit(e, q.p, d, a, no) : World::hitBox({ e.p + V(0, K.mid, 0), K.half, e.yaw, cosf(e.yaw), sinf(e.yaw), false }, q.p, d, a, no))
+            if (isGiant(e.kind) ? giantHit(e, q.p, d, a, no) : hitCraft(e, q.p, d, a))
                 if (a < t) t = a, mach = (int)k, who = -1, scr = -1;
         }
         for (size_t k = 0; k < s.size(); k++)
@@ -1644,7 +1647,7 @@ struct Game {
             if (is(q.gun, TR_FLAK))
                 for (size_t k = 0; k < m.size(); k++) {
                     const Machine& o = m[k];
-                    if (!o.alive || !isAir(o.kind) || o.crew == q.crew || len(o.p - q.p) > CRAFT[o.kind].rad + 3) continue;
+                    if (!o.alive || !isAir(o.kind) || o.crew == q.crew || len(o.p - q.p) > CRAFT[o.kind].half.z + 20 || gapTo(o, q.p) > 3) continue;
                     boom(q.p, .6f), dent((int)k, 45 * q.k * GUN[q.gun].dmg / KIND[KD_FLAK].dmg, q.owner, q.gun, q.p), q.life = -1;
                     break;
                 }
@@ -1863,6 +1866,8 @@ struct Game {
             float l = flat(out);
             if (l > .01f) p += out * (tmin(l * 5, 3.0f) / l * DT);
         }
+        vec3 carried = V(0, 0, 0);
+        const float roof = m.empty() ? -1e9f : bump(i, p, carried);
         if (person || made.empty() || !throughOwn(q, p)) w->shove(p, .36f, 1.8f); // bots step through what their own side has built
         if (q.at >= 0 && hold[q.at].owner != q.crew && w->site[q.at].home != q.crew) { // the doors of a spawn room know who you are
             const Box& r_ = w->site[q.at].room;
@@ -1888,6 +1893,7 @@ struct Game {
             p = q.p + V(dn.x, 0, dn.z) * (2 * DT);
             fl = w->floorAt(V(p.x, q.p.y, p.z), .36f);
         }
+        fl = tmax(fl, roof);
         const float vy = q.v.y;
         if (p.y <= fl || (q.ground && vy <= 0 && p.y < fl + .45f)) {
             if (!q.ground && vy < -14) q.fall = (-vy - 14) * 11, sound(S_LAND, p, .8f, .8f);
@@ -1896,7 +1902,7 @@ struct Game {
             p.y = q.ground && fl > p.y && fl - q.p.y > .15f ? tmin(fl, q.p.y + 5 * DT) : person && q.ground && q.p.y - fl > down ? q.p.y - down : fl;
             q.v.y = 0, q.ground = true;
         } else q.ground = false;
-        const float gone = flat(p - q.p);
+        const float gone = flat(p - q.p - carried);
         q.p = p;
         if (person) lastAt = p;
         if (slides && gone / DT < flat(q.v) * .4f) slideT = 0, slideWait = 1, q.v.x *= .2f, q.v.z *= .2f; // against a wall
@@ -2153,7 +2159,7 @@ struct Game {
                 for (int c = 0; c < CREWS && !go; c++)
                     if (c != q.crew) eachOf(c, q.p, 2, [&](const Body& b) { go = go || (f[b.k].alive && f[b.k].ride < 0 && len(f[b.k].p - q.p) < 1.3f); });
                 for (size_t k = 0; k < m.size() && craft < 0; k++)
-                    if (m[k].alive && m[k].crew != q.crew && !isAir(m[k].kind) && flat(m[k].p - q.p) < 2.6f + (isGiant(m[k].kind) ? 8 : 0) && fabsf(m[k].p.y - q.p.y) < 2) craft = (int)k, go = true;
+                    if (m[k].alive && m[k].crew != q.crew && !isAir(m[k].kind) && fabsf(m[k].p.y - q.p.y) < 4 && gapTo(m[k], q.p + V(0, .4f, 0)) < .6f) craft = (int)k, go = true;
             }
             if (!go && q.t < 120) continue;
             trap[i] = trap.back(), trap.pop_back(), i--;
@@ -2317,7 +2323,7 @@ struct Game {
             for (size_t j = 0; j < m.size(); j++) {
                 const Machine& o = m[j];
                 if (!o.alive || o.crew != q.crew || o.hp >= hpOf(o)) continue;
-                float l = len(o.p + V(0, CRAFT[o.kind].mid, 0) - e) - CRAFT[o.kind].rad;
+                float l = gapTo(o, e);
                 if (l < b && l < 4) b = l, best = (int)j;
             }
             if (best >= 0) {
@@ -2367,7 +2373,7 @@ struct Game {
             int craft = -1;
             if (q.kind == TH_TANK)
                 for (size_t k = 0; k < m.size() && craft < 0; k++)
-                    if (m[k].alive && m[k].crew != q.crew && len(m[k].p + V(0, CRAFT[m[k].kind].mid, 0) - q.p) < CRAFT[m[k].kind].rad + .5f) craft = (int)k, q.t = 0;
+                    if (m[k].alive && m[k].crew != q.crew && gapTo(m[k], q.p) < .35f) craft = (int)k, q.t = 0;
             if (q.t <= 0) {
                 const Nade o = q;
                 const int gun = o.kind == TH_TANK ? G_ATNADE : o.kind == TH_MINE ? G_MINE : G_NADE;
@@ -2412,6 +2418,7 @@ struct Game {
     }
     float power(const Machine& o, int part) const { return upg(o, part) * (o.owner == me && me >= 0 ? pk(PK_VGUN) : 1); } // times a gun's damage
 #include "drive.inl"
+#include "hull.inl"
     void drive(int k) {
         Machine& o = m[k];
         const Craft& K = CRAFT[o.kind];
@@ -2461,15 +2468,27 @@ struct Game {
             vec3 p = o.p + V(o.v.x, 0, o.v.z) * DT;
             if ((o.kind == C_TANK || o.kind == C_APC || o.kind == C_ARTY) && flat(o.v) > 2) {
                 int what = -1;
-                if (land()->crush(p, K.rad * 1.1f, &what)) sound(what < 0 ? S_CLANG : S_DIRT, p, 1, .5f), o.v.x *= .85f, o.v.z *= .85f;
+                const bool under_ = land()->crush(p, K.rad * 1.1f, &what), ahead_ = land()->crush(p + hd1 * ((along < 0 ? -1 : 1) * (K.half.z - K.half.x + .3f)), K.half.x * 1.3f, &what);
+                if (under_ || ahead_) sound(what < 0 ? S_CLANG : S_DIRT, p, 1, .5f), o.v.x *= .85f, o.v.z *= .85f;
             }
-            if (w->shove(p, K.rad * .82f, 3, o.kind == C_TANK ? .9f : .7f)) o.v.x *= .96f, o.v.z *= .96f;
+            bool wall_ = false;
+            rounds(o, [&](float ahead_, float r_) { // its whole length keeps out of walls
+                const vec3 c0 = p + hd1 * ahead_ + V(0, sinf(o.pitch) * ahead_, 0);
+                vec3 c1 = c0;
+                if (w->shove(c1, r_, 3, o.kind == C_TANK ? .9f : .7f)) p.x += c1.x - c0.x, p.z += c1.z - c0.z, wall_ = true;
+            });
+            if (wall_) o.v.x *= .96f, o.v.z *= .96f;
             runOver(k, 9);
             for (size_t j = 0; j < m.size(); j++)
-                if ((int)j != k && m[j].alive && !isAir(m[j].kind)) {
-                    vec3 d = p - m[j].p;
-                    float a = (K.rad + CRAFT[m[j].kind].rad) * .85f, q = flat(d);
-                    if (q < a && q > .01f && fabsf(d.y) < 3) p.x += d.x / q * (a - q) * .5f, p.z += d.z / q * (a - q) * .5f;
+                if ((int)j != k && m[j].alive && !isAir(m[j].kind) && fabsf(p.y - m[j].p.y) < 3 && !under(m[j]) && flat(p - m[j].p) < K.half.z + CRAFT[m[j].kind].half.z + 2) {
+                    const vec3 other = aimDir(m[j].yaw, 0);
+                    rounds(o, [&](float a0, float r0) {
+                        rounds(m[j], [&](float a1, float r1) {
+                            const vec3 d = p + hd1 * a0 - m[j].p - other * a1;
+                            const float a = r0 + r1 + .1f, q = flat(d);
+                            if (q < a && q > .01f) p.x += d.x / q * (a - q) * .5f, p.z += d.z / q * (a - q) * .5f;
+                        });
+                    });
                 }
             vec3 n = w->normalAt(p.x, p.z);
             float land_ = w->floorAt(V(p.x, o.p.y, p.z), .3f, o.kind == C_TANK ? .9f : .7f);
@@ -3120,12 +3139,10 @@ struct Game {
     int within(int i) const {
         const Fighter& q = f[i];
         int at = -1;
-        float b = 3.2f;
+        float b = 2.4f;
         for (size_t k = 0; k < m.size(); k++)
-            if (m[k].alive && m[k].crew == q.crew && freeSeat(m[k]) >= 0) {
-                const float y = fabsf(m[k].p.y - q.p.y) - CRAFT[m[k].kind].half.y;
-                float d = flat(m[k].p - q.p) - CRAFT[m[k].kind].rad;
-                if (y > 3) continue;
+            if (m[k].alive && m[k].crew == q.crew && !under(m[k]) && flat(m[k].p - q.p) < CRAFT[m[k].kind].half.z + 12 && seatFor(i, m[k]) >= 0) {
+                const float d = gapTo(m[k], q.p + V(0, 1, 0));
                 if (d < b) b = d, at = (int)k;
             }
         return at;
