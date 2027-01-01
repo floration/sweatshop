@@ -1,6 +1,9 @@
 // clip.h - the clipart drawer: animated motifs in a 100 x 100 box, built from vector parts so every style can paint them its own way
 #pragma once
 #include "draw.h"
+#ifdef _MSC_VER
+#pragma optimize("s", on)   // the motifs are many and short: small code instead of fast code, until the end of motifs.h
+#endif
 
 static float W(float t) { return sinf(TAU * t); }
 static float K(float t) { return cosf(TAU * t); }

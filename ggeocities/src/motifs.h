@@ -2,6 +2,7 @@
 #pragma once
 #include "clip7.h"
 #include "clip8.h"
+#include "clip9.h"
 
 struct Motif { const char* name; void (*fn)(G&, float); int cat; };
 enum { CT_ANIMALS, CT_PEOPLE, CT_FACES, CT_SPOOKY, CT_FOOD, CT_NATURE, CT_SPACE, CT_TECH, CT_MUSIC, CT_TRAVEL, CT_PLAY, CT_MAGIC, CT_THINGS, CT_SIGNS, CT_ABSTRACT, CT_PIXEL, CT_COUNT };
@@ -205,6 +206,40 @@ static const Motif MOTIFS[] = {
 #define CAT CT_PIXEL
     M_(pixelspray), M_(pixelcrash), M_(pixelplane), M_(pixelpin), M_(pixelbeanie), M_(pixelstacks), M_(pixelatom),
 #undef CAT
+    // the fifth ten
+#define CAT CT_ABSTRACT
+    M_(y2ksparkle), M_(y2ktwins), M_(y2korbit), M_(y2kcrescent), M_(y2kshuriken), M_(y2klinks), M_(y2kbolt), M_(y2kheartstar), M_(y2krays), M_(y2kflower), M_(y2kcross), M_(chromethorn), M_(chromespine), M_(chromeclaw), M_(chromeweb), M_(chromepuddle), M_(primcylinder), M_(primx), M_(primring), M_(primcubes), M_(primdrop), M_(primprism), M_(primcone), M_(primspring), M_(primarch), M_(primstar),
+#undef CAT
+#define CAT CT_SPACE
+    M_(y2kcomet), M_(y2kgalaxy), M_(y2kglobe), M_(measuremoon), M_(startrail), M_(swooshsphere), M_(orbitlogo),
+#undef CAT
+#define CAT CT_MAGIC
+    M_(sigilwing), M_(sigilspine), M_(sigilheart), M_(sigilcross), M_(sigilstar), M_(sigilcrown), M_(sigileye), M_(sigilmoth), M_(sigilblade), M_(sigilhalo),
+#undef CAT
+#define CAT CT_PLAY
+    M_(pointys), M_(checkershoe), M_(flameeyeball), M_(doodlecube), M_(fortuneteller), M_(passednote), M_(initialsheart), M_(doodlemaze), M_(rocketpencil), M_(googlyglasses), M_(joybuzzer), M_(whoopee), M_(snakecan), M_(rubberchicken), M_(instantpets), M_(disguise),
+#undef CAT
+#define CAT CT_MUSIC
+    M_(doodleguitar), M_(smokebreath), M_(wallofsound),
+#undef CAT
+#define CAT CT_SIGNS
+    M_(tagzerk), M_(tagmoth), M_(tagmop), M_(taghalo), M_(hellosticker), M_(tagcrown), M_(tagarrows), M_(signslip), M_(signzap), M_(signufo), M_(signduck), M_(signdanger), M_(signcaution), M_(signnotice), M_(nofunsign), M_(blockletters), M_(flippedr), M_(hugeamp), M_(letterstack), M_(flamelogo), M_(butterflylogo), M_(splatlogo), M_(heartbeatlogo),
+#undef CAT
+#define CAT CT_THINGS
+    M_(markerpen), M_(rolldowngate), M_(hypnocoin), M_(frogsteps), M_(mailorderbox), M_(tapemeasure), M_(stopwatch), M_(bathscale), M_(blastdoor),
+#undef CAT
+#define CAT CT_PEOPLE
+    M_(adman), M_(beforeafter),
+#undef CAT
+#define CAT CT_ANIMALS
+    M_(measurefish), M_(measuregiraffe), M_(orcalogo),
+#undef CAT
+#define CAT CT_TECH
+    M_(moleculelogo), M_(atomlogo),
+#undef CAT
+#define CAT CT_PIXEL
+    M_(pixelpointys), M_(pixelsparkle), M_(pixelwarning), M_(pixelsigil), M_(pixelbuzzer), M_(pixelstopwatch), M_(pixelflamejob),
+#undef CAT
 };
 #undef M_
 static const int NMOTIF = (int)(sizeof MOTIFS / sizeof *MOTIFS);
@@ -214,3 +249,6 @@ static int motifNear(const std::string& n) {
     int m = motifId(n); if (m >= 0) return m; static const char* const A[][2] = { { "sword", "longsword" }, { "shield", "shieldcrest" }, { "gun", "crosshair" }, { "racecar", "car" }, { "flag", "checkerflag" }, { "wheel", "roulette" }, { "book", "spellbook" }, { "pyramid", "eyepyramid" }, { "dinosaur", "trex" }, { "atom", "orbit" }, { "keyboard_", "keyboard" }, { "hand", "wavehand" }, { "fishhook", "anchor" }, { "boat", "sailboat" }, { "ship", "sailboat" }, { "tank", "tractor" }, { "plane", "airplane" }, { "jetplane", "spaceshuttle" }, { "compass", "compassrose" }, { "lighthouse_", "lighthouse" }, { "treasure", "treasurechest" }, { "rabbit", "bunny" }, { "bug", "beetle" }, { "mouse", "labmouse" }, { "tear", "raindrop" }, { "feather", "wings" }, { "lightbulb", "bulb" }, { "lightningbolt", "bolt" }, { "lightning", "bolt" }, { "balloon", "hotairballoon" }, { "missile", "rocket" }, { "cube_", "rubikcube" }, { "cube", "isocubes" }, { "vinyl_", "vinyl" }, { "doctor_", "microscope" }, { "bird", "toucan" }, { "train", "steamtrain" }, { "piano", "pianokeys" }, { "telephone", "phone" }, { "mobilephone", "cellphone" }, { "hamster", "hamsterwheel" }, { "whistle", "stopsign" }, { "diamond", "gem" }, { "kiss", "lips" }, { "spoon", "soupcan" }, { "chair", "house" }, { "gradcap", "scroll" }, { "bell", "jinglebell" }, { "cctv", "webcam" }, { "wrench", "wrenches" }, { "truck", "monstertruck" }, { "house_", "house" }, { "tv", "television" }, { "sock", "sockpair" }, { "planet", "saturn" }, { "speech", "speechbubble" }, { "fire", "flame" }, { "ladder", "saw" }, { "explosion", "boom" }, { "coin", "pixelcoin" }, { "crystal", "crystals" }, { "wave", "bigwave" }, { "mask", "theater" }, { "disc", "cd" }, { "record", "vinyl" }, { "mic", "microphone" }, { "sunglass", "sunglasses" }, { "drop", "raindrop" }, { "note", "notes" }, { "burst", "newburst" }, { "ring", "diamondring" }, { "shoe", "sneaker" }, { "pan", "friedegg" }, { "pot", "teapotpour" }, { "vacuum", "deskfan" }, { "knife", "dagger" }, { "map", "globe" }, { "gorilla", "monkey" }, { "prism", "crystals" }, { "church", "castle" }, { "plant", "bonsai" }, { "teapot", "teapotpour" }, { "sportscar", "car" } };
     for (auto& q : A) if (n == q[0]) return motifId(q[1]); return -1;
 }
+#ifdef _MSC_VER
+#pragma optimize("", on)   // back to fast code
+#endif

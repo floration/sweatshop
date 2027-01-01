@@ -1,13 +1,22 @@
 // xlist.h - the list of the table modes (see xtable.h) and the dice they share. Included by gen.h after the icons, whose drawings they borrow.
 #pragma once
 #include "xmode.h"
+#ifdef _MSC_VER
+#pragma optimize("s", on)   // layouts made of rectangles and words: small code is fast enough, and the exe has to stay under 20 MB
+#endif
 #include "phone.h"
 #include "keygen.h"
 #include "ansi.h"
 #include "teletext.h"
 #include "cursors.h"
+#ifdef _MSC_VER
+#pragma optimize("", on)
+#endif
 #include "emerge.h"
 #include "emerge2.h"
+#ifdef _MSC_VER
+#pragma optimize("s", on)
+#endif
 #include "logos.h"
 #include "pieces.h"
 #include "homepage.h"
@@ -17,10 +26,16 @@
 #include "tvident.h"
 #include "ads.h"
 #include "themes.h"
+#ifdef _MSC_VER
+#pragma optimize("", on)
+#endif
 #include "userpic.h"
 #include "ascii.h"
 #include "bgtile.h"
 #include "wallpaper.h"
+#ifdef _MSC_VER
+#pragma optimize("s", on)
+#endif
 #include "more.h"
 #include "albums.h"
 #include "games.h"
@@ -31,6 +46,9 @@
 #include "magazines.h"
 #include "tattoos.h"
 #include "receipts.h"
+#ifdef _MSC_VER
+#pragma optimize("", on)
+#endif
 
 static const XMode& xmode(int m) { static const XMode V[] = { phoneMode(), keygenMode(), ansiMode(), teletextMode(), cursorMode(), emergeMode(), logoMode(), homeMode(), skinMode(), boxMode(), flyerMode(), tvMode(), adMode(), themeMode(), picMode(), asciiMode(), tileMode(), wallMode(), albumMode(), gameMode(), mapMode(), cardMode(), errorMode(), labelMode(), magazineMode(), tattooMode(), receiptMode() }; static_assert(cnt(V) == NMODE - 6, "a table mode is missing"); return V[clampv(m - 6, 0, cnt(V) - 1)]; }
 
