@@ -31,10 +31,12 @@ if ! command -v curl >/dev/null; then apt-get update; apt-get install -y curl ca
 
 # A user of its own that can't log in and owns nothing but this folder
 id moles >/dev/null 2>&1 || useradd --system --home-dir "$DIR" --shell /usr/sbin/nologin moles
-mkdir -p "$DIR"
+mkdir -p "$DIR/data"
 curl -fsSL "$URL" -o "$DIR/moles.exe.new"
+chmod 644 "$DIR/moles.exe.new"
 mv "$DIR/moles.exe.new" "$DIR/moles.exe"
-chown -R moles: "$DIR"
+chown moles: "$DIR/data"
+RUN=/run/user/$(id -u moles)
 
 cat > /etc/systemd/system/moles.service <<EOF
 [Unit]
@@ -44,17 +46,30 @@ Wants=network-online.target
 
 [Service]
 User=moles
-WorkingDirectory=$DIR
-Environment=HOME=$DIR WINEPREFIX=$DIR/wine WINEDEBUG=-all "WINEDLLOVERRIDES=mscoree=;mshtml=;winemenubuilder.exe="
+WorkingDirectory=$DIR/data
+Environment=HOME=$DIR/data WINEPREFIX=$DIR/data/wine WINEDEBUG=-all "WINEDLLOVERRIDES=mscoree=;mshtml=;winemenubuilder.exe="
+# Wine stops at the start without this folder
+ExecStartPre=+/usr/bin/install -d -o moles -g moles -m700 $RUN
 ExecStart=$WINE $DIR/moles.exe --server $*
 Restart=always
 RestartSec=5
+TimeoutStopSec=10
+# It must not get in the way of whatever else runs here
+Nice=5
+CPUQuota=100%
+MemoryMax=600M
+TasksMax=200
 NoNewPrivileges=true
 ProtectSystem=strict
-ReadWritePaths=$DIR
-ProtectHome=true
+ReadWritePaths=$DIR/data -$RUN
+InaccessiblePaths=/root
 PrivateTmp=true
-MemoryMax=700M
+PrivateDevices=true
+ProtectKernelTunables=true
+ProtectKernelModules=true
+ProtectControlGroups=true
+CapabilityBoundingSet=
+RestrictAddressFamilies=AF_UNIX AF_INET AF_INET6 AF_NETLINK
 
 [Install]
 WantedBy=multi-user.target
@@ -66,7 +81,7 @@ systemctl restart moles
 if command -v ufw >/dev/null && ufw status | grep -q "Status: active"; then ufw allow "$PORT/udp"; fi
 
 echo "Starting. The first time takes a minute."
-LOG="$DIR/moles_server.log"
+LOG="$DIR/data/moles_server.log"
 for _ in $(seq 90); do
   sleep 1
   if [ -n "$(find "$LOG" -newer /etc/systemd/system/moles.service 2>/dev/null)" ] && grep -q "Server is up" "$LOG"; then

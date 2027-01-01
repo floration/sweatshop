@@ -88,7 +88,7 @@ ARCHIPELAGO
   new match. What happens is written to moles_server.log.
     Linux VPS      (Ubuntu or Debian, 64 bit Intel/AMD) copy server\install.sh there and run it as root: bash install.sh
                    It installs Wine, downloads the exe from GitHub, and makes a service that starts again after a reboot.
-                   Run it again after every new version. Under Wine it has not been tried yet
+                   Run it again after every new version. Runs on Ubuntu 24.04: about 210 MB, 6% of a core with one player
     Windows        server\start_server.bat
     Settings       --map 1 or 2, --kills 20, --bots 3, --port 47620, --name Server, after either of the two
   UDP port 47620 has to be open there. To join, type its address in the lobby (address:port if the port is another one).
@@ -177,6 +177,7 @@ BUILDING
   version, digs into the caves, fights every enemy without a window and writes pictures and log.txt to test_results\.
   That takes minutes; with the word light in that file it only tests the light on the graves, with acid only the
   acid and what things cost, with isles only the archipelago, with sky only pictures of the sky.
+  "join" and an address in it joins that server over the internet and plays there for 40 seconds.
 
 FILES
   src\terrain.h  masks, carving, fog, map maker     src\game.h   mole, weapons, enemies, HUD

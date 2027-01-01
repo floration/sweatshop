@@ -35,6 +35,17 @@ static void serverTest() {
     LOG("a server on its own: in the match for %d and %d ticks, with %d and %d others, who moved %d and %d times; asleep it uses %.1f%% of a core", in[0], in[1], others[0], others[1], moved[0], moved[1], cpu);
     expect(code == STILL_ACTIVE && in[0] > 300 && in[1] > 300 && others[0] == 7 && others[1] == 7 && moved[0] > 500 && moved[1] > 500, "a server without a player can be joined, also after it was empty"); expect(cpu < 3, "an empty server rests");
 }
+// "join address" in obj\autotest: joins a server somewhere on the internet and plays there for a while. The server throws out whoever has another map
+static void joinTest(const char* where) {
+    LOG("---- a server on the internet ----"); timeBeginPeriod(1); g_still = false; strcpy(g_selfName, "Test"); if (!joinGame(where)) { LOG("%s", g_why); expect(false, "the address is fine"); return; }
+    double next = netNow(), t0 = next, in = 0, last = 0, gap = 0; int ticks = 0, others = 0, moved = 0; u32 seen = 0; float lx[PLAYERS] = {};
+    while (netNow() - t0 < 40) {
+        netPoll(); double t = netNow(); if (g_net == NET_OFF) { LOG("thrown out: %s", g_why); break; } if (!g_joined) { Sleep(5); next = t; continue; } if (in == 0) in = last = t; if (g_frames != seen) { seen = g_frames; if (t - in > 3) gap = tmax(gap, t - last); last = t; }
+        realTime(next); Pl& me = g_pl[g_self]; tickGame(me.in ? botHands(me) : Input()); ticks += me.in; int n = 0; for (int i = 0; i < PLAYERS; i++) if (i != g_self && g_pl[i].in) { n++; moved += fabsf(g_pl[i].m.x - lx[i]) > .5f; lx[i] = g_pl[i].m.x; } others = tmax(others, n); if (ticks == 600) { shotB("g_online"); next = last = netNow(); }
+    }
+    bool stayed = g_net == NET_CLIENT; LOG("in after %.2f s, map %s, %d ticks in the match as number %d with %d others, who moved %d times; %u bundles, the longest wait for one %.0f ms", in - t0, ISLEMAP[g_isleMap].name, ticks, g_self, others, moved, g_frames, gap * 1000);
+    expect(stayed && ticks > 1200 && moved > 500, "can play on that server"); leaveGame(""); timeEndPeriod(1);
+}
 static void netTest(int bad, bool alone = false) {   // alone: the host is a server and doesn't play
     g_dedicated = alone;
     DeleteFileA("obj/guest_stop"); DeleteFileA("obj/guest.bin"); g_still = false; if (!hostGame(true)) { expect(false, "can host"); return; } g_bots = 5; g_limit = 50; isleNew(bad ? 1 : 0); for (int i = 0; i < 600; i++) tickGame(alone ? Input() : botHands(g_pl[0]));   // some of it is dug up before they come
