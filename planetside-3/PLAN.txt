@@ -27,8 +27,10 @@ back to 1 and locks classes, guns and vehicles again, except what has a gold ski
 prestige: fire rate, reload, aiming speed, recoil, running speed, shield, ability wait, vehicle armor, vehicle guns, supply; +1% each.
 Huge ones: 2 Verdant's drilling machine, 4 Halden's land battleship, 6 Accord's flying carrier, 8 a veteran company of 25 with own armor,
 10 a one-off gold general's armor and all three giants at half the price. Before that only bots bring the giants.
-PROPOSED, no answer yet: a war (30 minutes at most) played well takes a new player to level 8, the second to 13, later ones give 2 to 4
-levels; level 50 after about 13 good wars, 6 to 7 hours. Winning and orders count more than kills.
+DECIDED: level 50 takes about 10 hours of play for a really good player, 15 for an average one, 20 for a bad one (20, 30 and 40 full wars).
+PROPOSED, no answer yet: the first war ends at about level 6, 5 or 4 for the three; after that about 2, 1.5 and 1 levels a war. So that
+a bad player gets half of a good one's points and not a tenth, about half of the points come from playing the war (orders, bases, reviving,
+driving, winning) and a kill streak is worth less the longer it gets. All 10 prestiges: about 100, 150 and 200 hours.
 PROPOSED, no answer yet: the base class is a new plain one, the Rifleman (rifle, grenades), which makes 9 classes. A class, gun kind, vehicle, gadget or
 level of control opens at nearly every level; a gun kind opens for all three armies at once.
 CLASSES, proposed: one F ability and a choice of two gadgets each. Recon (drone / motion sensor), Airborne (slam / grappling hook),
