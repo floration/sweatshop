@@ -17,6 +17,12 @@ DECIDED: the armies share the kinds of vehicles and how they work, but each army
 VEHICLES, proposed: quad bike; one truck with three backs (troops, supply, anti-air); dropship; rocket artillery; interceptor; one giant
 per army. With the four there are now that makes 13 for the game, 10 of them shared. Per army: the same hull, with its own turret, armor plates,
 wheels or tracks, lights and add-ons. Halden thick square plates, Verdant open frames and cages, Accord smooth sloped covers.
+DECIDED: vehicles and giants can be upgraded. The upgrades only count for the ones you spawn yourself.
+PROPOSED, no answer yet: same rules as for guns: bought with credits, never a downside, every one a part you see on the model, reset by a prestige.
+Vehicles have five parts: main gun, second gun, armor, engine, and one of its own (tank smoke launcher, gunship flares, troop carrier faster
+deploying, truck plates for the load). About 8,000 credits for all of a vehicle, 20,000 for a giant. The upgrades stay on the vehicle
+whoever drives it, so also when it is stolen; one you took over or stole has what its owner put on it. Bots' own vehicles are plain,
+those of commanders and the general have some parts. Upgrades do not raise the supply price.
 DECIDED: bases have to be supplied. Vehicles are paid from what the base has in store; when it runs dry, none can be spawned there until
 more is shipped in.
 PROPOSED, no answer yet: one currency only, supply, as now, but lying in the bases and not in one pot. Refineries make it, every home base makes a
