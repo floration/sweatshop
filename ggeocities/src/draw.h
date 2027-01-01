@@ -9,7 +9,8 @@ enum { F_CLIP, F_FLAT, F_GRAD, F_BEVEL, F_CHROME, F_GOLD, F_LIQUID, F_GEL, F_NEO
        F_ECHO, F_MISPRINT, F_FLASH, F_COMIC, F_NIGHTCUT, F_WOVEN, F_MESH, F_GLOWGRAIN, F_LABYF, F_WORMF, F_CELLF, F_KRACKF, F_LATTICEF, F_STEPF, F_DAISYF, F_SCATTERF, F_LEDF, F_SPECTRUMF, F_HEXSTARF, F_COILF, F_EARF, F_FACETF, F_MINIMAZEF, F_TENDRILF,
        F_STICKER, F_MARKER, F_TWOTONE, F_GUMSHADE, F_DUSTPIX, F_WOBBLE, F_SMILEF, F_FACEF, F_TOOTHF, F_SCALLOPF, F_GEOMIXF, F_ARCF, F_GEESEF, F_LEAFSTEMF, F_MOSAICF, F_BEADF, F_SQUIGGLEF, F_CHARTF, F_HATCHBLOCKF, F_PIEF, F_GOOGLYF, F_WIGGLEF,
        F_THROWUP, F_GRAINF, F_SKETCH, F_SOFTTOY, F_SPRAYF, F_SKINF, F_MOIREF, F_WIREBODY, F_DOODLEF, F_INKSTARF, F_BUBBLEF, F_TOYF, F_TUBEF, F_BLOBF, F_BLOCKCLOUDF, F_CRASHF, F_SMEARF, F_ATOMF, F_BOOMERF, F_ATOMWINF, F_STRINGF, F_PAINTDRIPF, F_TALLYF,
-       F_DARKCHROME, F_CANDYCHROME, F_BICPEN, F_FLATTIP, F_ADDOTS, F_DUOLINE, F_ENGRAVED, F_HOTRODF, F_LIQUIDBG, F_SPARKF, F_THORNF, F_POINTYF, F_HANDTAGF, F_ADSF, F_COINF, F_TAPEF, F_WARNF, F_ORBITF, F_FATSTARF, F_LETTERF, F_TRIBALF, F_BARBEDF, F_MAILF, F_MOLECULEF, F_PULSEF, F_FOILF, F_COUNT };
+       F_DARKCHROME, F_CANDYCHROME, F_BICPEN, F_FLATTIP, F_ADDOTS, F_DUOLINE, F_ENGRAVED, F_HOTRODF, F_LIQUIDBG, F_SPARKF, F_THORNF, F_POINTYF, F_HANDTAGF, F_ADSF, F_COINF, F_TAPEF, F_WARNF, F_ORBITF, F_FATSTARF, F_LETTERF, F_TRIBALF, F_BARBEDF, F_MAILF, F_MOLECULEF, F_PULSEF, F_FOILF,
+       F_NEEDLE, F_ETCHING, F_KNIFE, F_MARKERART, F_PENCILART, F_AIRART, F_SCREEN, F_RENDER, F_GOUACHE, F_XEROX, F_PENART, F_COUNT };
 static const char* const F_NAMES[] = { "clipart", "flat", "gradient", "bevel", "chrome", "gold", "liquid metal", "gel", "neon", "line art", "woodcut", "halftone", "1-bit dither", "glitter", "crayon", "hologram", "rainbow", "fire", "ice", "blood", "marble", "stripes", "checker", "leopard", "space", "code rain", "static",
     "polka dots", "zigzag", "zebra", "tiger", "camo", "bricks", "plaid", "heart print", "star print", "flower print", "honeycomb", "houndstooth", "maze", "circuit", "water", "plasma", "op art", "color bars",
     "wood", "stone", "copper", "rose gold", "slime", "lava", "sunset", "candy cane", "dithered fade", "mosaic", "stained glass", "pearl", "scanlines", "x-ray", "fur", "snow cap", "brushed steel", "oil slick", "knitted", "embers", "toy bricks", "lava lamp", "cow print", "giraffe print", "snakeskin", "disco tiles", "bolt print", "loops", "paint splats", "swimming pool",
@@ -17,7 +18,8 @@ static const char* const F_NAMES[] = { "clipart", "flat", "gradient", "bevel", "
     "echo rings", "misprint", "tattoo flash", "comic ink", "night cut", "woven", "wire mesh", "glow grain", "labyrinth", "worms", "cell net", "space crackle", "lattice", "stairs", "daisies", "loose pixels", "led readout", "spectrum grid", "hexagon stars", "scaly coils", "cat ears", "facets", "pixel maze", "tendrils",
     "sticker", "marker pen", "two-tone", "chewing gum", "pixel dust", "wobbly rings", "smiley rows", "little faces", "teeth", "scallops", "toy tiles", "corner arcs", "flying geese", "leaf stems", "tiny tiles", "bead curtain", "squiggles", "shape chart", "marker blocks", "quarter pies", "googly eyes", "wobbly net",
     "bubble letter", "grainy glow", "scratched ink", "soft toy", "spray fade", "skin lines", "moire bands", "wire body", "pen signs", "ink stars", "bubble wall", "toy pieces", "toy tubes", "blob chains", "block clouds", "crash text", "scan smear", "atomic stars", "boomerangs", "tv windows", "string art", "paint drips", "tally marks",
-    "dark chrome", "candy chrome", "ballpoint", "flat marker", "ad dots", "double outline", "engraved", "hot rod", "liquid chrome", "chrome sparkles", "thorn lace", "pointy esses", "hand tags", "small ads", "hypno coins", "measuring tapes", "warning signs", "orbit logos", "fat stars", "letter blocks", "tribal claws", "barbed wire", "chain mail", "molecules", "heartbeat", "holo foil" };
+    "dark chrome", "candy chrome", "ballpoint", "flat marker", "ad dots", "double outline", "engraved", "hot rod", "liquid chrome", "chrome sparkles", "thorn lace", "pointy esses", "hand tags", "small ads", "hypno coins", "measuring tapes", "warning signs", "orbit logos", "fat stars", "letter blocks", "tribal claws", "barbed wire", "chain mail", "molecules", "heartbeat", "holo foil",
+    "needle and ink", "etching", "woodblock print", "marker drawing", "pencil drawing", "airbrush painting", "screen print", "cd-rom render", "gouache", "photocopy", "pen drawing" };
 enum { B_NONE, B_SOLID, B_GRAD, B_STARS, B_MARBLE, B_CLOUDS, B_GRID, B_CHECKER, B_STRIPES, B_HALFTONE, B_PLASMA, B_BURST, B_STATIC, B_MATRIX, B_BUBBLES, B_SWIRL, B_LEOPARD, B_WATER, B_CIRCUIT, B_CAMO, B_STEEL, B_PAPER, B_GRAPH, B_WARP, B_TUNNEL, B_CONFETTI, B_BRICK, B_FIRE, B_RIBBONS, B_CONTOUR, B_OPART, B_PLAID, B_HEARTS,
        B_DOTS, B_ZIGZAG, B_SCALES, B_HONEY, B_ZEBRA, B_TIGER, B_WOOD, B_SUNSET, B_CITY, B_MOUNT, B_SEA, B_RAIN, B_SNOW, B_LIGHTNING, B_GALAXY, B_MAZE, B_BLOCKS, B_ARGYLE, B_HOUND, B_BARS, B_BULLSEYE, B_MOIRE, B_BASKET, B_STARP, B_TERRAZZO,
        B_LAVA, B_MEADOW, B_EMBOSS, B_FLOWERP, B_PLATE, B_CURTAIN, B_BOKEH, B_DAMASK, B_BLUEPRINT, B_NOTEBOOK, B_PUZZLE, B_RIPPLES, B_DIGICAMO, B_EYES, B_FENCE, B_DENIM, B_CORK, B_VHS, B_SPOTS, B_LEDS, B_FLOOR, B_KALEIDO,
@@ -65,6 +67,7 @@ static float leopard(float x, float y, int px, int py, int s) {   // 0 ground, .
 }
 
 static C4 fillColor(const Sty& s, const Reg& r, int x, int y, float d) {
+    if (s.fill >= F_NEEDLE && s.fill <= F_PENART) { static const int PLAIN[] = { F_FLASH, F_ENGRAVED, F_INK, F_FLATTIP, F_SKETCH, F_AIRBRUSH, F_HALFTONE, F_BEVEL, F_CRAYON, F_WORN, F_BICPEN }; Sty z = s; z.fill = PLAIN[s.fill - F_NEEDLE]; return fillColor(z, r, x, y, d); }   // as a mere pattern
     float u = (float)(x - s.pad) / std::max(1, r.w - 2 * s.pad), v = (float)(y - s.pad) / std::max(1, r.h - 2 * s.pad), S = s.S; int X = (int)((x + r.x0) / S), Y = (int)((y + r.y0) / S);
     float nx = 0, ny = 0, bw = std::min(r.dmax, 3.2f * S); auto normal = [&](float w) { if (d < w) { int k = std::max(1, (int)(S * .5f)); nx = r.D(x - k, y) - r.D(x + k, y); ny = r.D(x, y - k) - r.D(x, y + k); float l = sqrtf(nx * nx + ny * ny); if (l > 0) { nx /= l; ny /= l; } } };
     C4 a = s.a, o = a; float t = s.t;
@@ -112,7 +115,13 @@ static void shade(Cv& cv, const Reg& r, const Sty& s) {
     }
 }
 static bool fillNeedsDist(int f) { return !(f == F_FLAT || f == F_GRAD || f == F_RAINBOW || f == F_STRIPES || f == F_CHECK || f == F_LEOPARD || f == F_MATRIX || f == F_STATIC || f == F_HALFTONE || f == F_GLITTER || f == F_CRAYON || (f >= F_DOTS && f <= F_BARS) || f == F_LAVA || f == F_SUNSET || f == F_DFADE || f == F_MOSAIC || f == F_SCANF || f == F_SNOWCAP || f == F_KNITF || (f >= F_LAVALAMP && f <= F_POOL) || f == F_WORN || (f >= F_SPLITF && f <= F_BURSTF) || f == F_WOVEN || (f >= F_LABYF && f <= F_TENDRILF) || f == F_DUSTPIX || (f >= F_SMILEF && f <= F_WIGGLEF) || (f >= F_DOODLEF && f <= F_TALLYF) || f >= F_LIQUIDBG); }
-static void paintPath(Cv& cv, const Path& p, const M23& m, Sty s) { s.pad = (int)(s.ow + 1.5f + (s.fill == F_NEON ? s.S * 4.5f : 0)); Reg r = fillPath(p, m, cv.w, cv.h, s.pad, s.ow > 0 || fillNeedsDist(s.fill)); if (r.ok()) shade(cv, r, s); }
+#include "inks.h"
+static void paintPath(Cv& cv, const Path& p, const M23& m, Sty s) {
+    if (g_parts) { s.pad = (int)(s.ow + 1.5f); const Reg r = fillPath(p, m, cv.w, cv.h, s.pad, s.fill != F_FLAT || s.ow > 0); if (r.ok()) capture(r, s); return; }
+    if (isInkFill(s.fill)) {   // letters and lone shapes, drawn by hand the same way
+        const int f = s.fill, pad = (int)(s.S * 7); s.pad = 0; Reg r = fillPath(p, m, cv.w, cv.h, pad, true); if (!r.ok()) return; const int x0 = r.x0, y0 = r.y0; Parts P(r.w, r.h); P.cap = std::max(2.f, r.dmax * .9f); r.x0 = r.y0 = 0; Sty c = s; c.fill = F_CLIP; c.ow = 0; g_parts = &P; capture(r, c); g_parts = nullptr; s.fill = f; inkDraw(cv, x0, y0, P, s, clampv(r.dmax / s.S * 6, 30.f, 160.f), (float)x0, (float)y0); return;
+    }
+    s.pad = (int)(s.ow + 1.5f + (s.fill == F_NEON ? s.S * 4.5f : 0)); Reg r = fillPath(p, m, cv.w, cv.h, s.pad, s.ow > 0 || fillNeedsDist(s.fill)); if (r.ok()) shade(cv, r, s); }
 
 // flames that rise from whatever is in the mask
 static void flames(Cv& cv, const Reg& r, float t, float S, float H, int seed, const C4* rp = FIRE_RAMP) {
@@ -236,7 +245,7 @@ static Glyph glyph(int font, wchar_t ch, int k = 0) {   // k: which version of t
     SelectObject(dc, of); DeleteObject(f); DeleteDC(dc); g_gc[key] = g; return g;
 }
 struct Run { struct It { Path p; float x, adv; }; std::vector<It> g; float w = 0, y0 = 0, y1 = 0; };
-static Run shapeText(const std::string& s, int font) {
+static Run shapeText(const std::string& s_, int font) { const std::string s = ed(s_);
     Run r; std::wstring w = widen(s); float x = 0, lo = 1e9f, hi = -1e9f, xl = 1e9f, xh = -1e9f; const FontDef& fd = g_fonts[clampv(font, 0, (int)g_fonts.size() - 1)]; int at_ = 0; for (wchar_t c : w) { const int n_ = at_++; Glyph g = glyph(font, c, fd.pen >= 0 ? (n_ * 5 + c * 3 + (int)w.size()) & 7 : 0); V2 a, b;
         if (fd.shake > 0 && g.p.bounds(a, b)) { const int q = n_ * 31 + c; const float an = (hashf(q, 1, 77) - .5f) * .1f * fd.shake, k = 1 + (hashf(q, 2, 77) - .5f) * .12f * fd.shake, cs = cosf(an) * k, sn = sinf(an) * k, cx = (a.x + b.x) / 2; g.p.xf({ cs, sn, -sn, cs, cx - cs * cx, -sn * cx + (hashf(q, 3, 77) - .5f) * .05f * fd.shake }); }   // nobody writes the same letter twice
  if (g.p.bounds(a, b)) { lo = std::min(lo, a.y); hi = std::max(hi, b.y); xl = std::min(xl, a.x + x); xh = std::max(xh, b.x + x); } r.g.push_back({ g.p, x, g.adv }); x += g.adv; }
@@ -251,8 +260,8 @@ static_assert(sizeof WP_NAMES / sizeof *WP_NAMES == WP_COUNT, "a letter shape ha
 struct TextOpt { int lm = 0, warp = 0; float stretch = 1.35f, t = 0; int align = 0, lines = 0; };   // lines: 0 picks one or two, whichever comes out bigger
 static bool splitTwo(const std::string& s, std::string& a, std::string& b) { int best = -1; for (int i = 1; i + 1 < (int)s.size(); i++) if (s[i] == ' ' && (best < 0 || abs(2 * i - (int)s.size()) < abs(2 * best - (int)s.size()))) best = i; if (best < 0) return false; a = s.substr(0, best); b = s.substr(best + 1); return true; }
 // letters laid into a box (canvas units), ready to paint
-static Path textPath(const std::string& s, int font, float x, float y, float w, float h, const TextOpt& o) {
-    Path out; if (font < 0 || font >= (int)g_fonts.size() || s.empty()) return out; Run r = shapeText(s, font); std::string l1, l2;
+static Path textPath(const std::string& s_, int font, float x, float y, float w, float h, const TextOpt& o) {
+    const std::string s = ed(s_); Raw raw_; Path out; if (font < 0 || font >= (int)g_fonts.size() || s.empty()) return out; Run r = shapeText(s, font); std::string l1, l2;
     if (o.lines != 1 && splitTwo(s, l1, l2)) {
         Run a = shapeText(l1, font), b = shapeText(l2, font); float h1 = std::max(.05f, r.y1 - r.y0), k1 = std::min(w / r.w, h / h1), k2 = std::min(w / std::max(a.w, b.w), h / (h1 * 2.15f));
         if (o.lines == 2 || k2 > k1 * 1.25f) { TextOpt q = o; q.lines = 1; Path p = textPath(l1, font, x, y, w, h * .48f, q); p.add(textPath(l2, font, x, y + h * .52f, w, h * .48f, q)); return p; }

@@ -7,10 +7,10 @@
     std::vector<u8>& xticks() { auto& v = xgrp[mode - 6]; if (v.empty()) v.assign(groupN(xx()), 1); return v; }
     void xLeft(int x, int y, int iw, int bottom, const std::function<void(std::vector<u8>&, int, int, int)>& all) {
         if (mode == 20) { y = picHead(x, y, iw); if (mode != 20) return; } if (mode == 23) y = wpHead(x, y, iw);
-        const XMode& m = xx(); const int k0 = this->k0(), k1 = this->k1(), gn = groupN(m); auto& gv = xticks(); rowH = clampv((bottom - y - leftScroll - 195) / ((k1 - k0 + 1) / 2 + (gn + 1) / 2), 11, 16); int yy = y; head(x, y, iw, "Kinds"); all(opt.kinds, yy, k0, k1); toggles(x, y, iw, opt.kinds, [](int i) { return std::string(KD_NAMES[i]); }, "kind", k0, k1);
-        yy = y; head(x, y, iw, m.group); all(gv, yy, 0, gn); toggles(x, y, iw, gv, [&](int i) { return groupName(m, i); }, "one", 0, gn); head(x, y, iw, "Your words"); field(1, x, y, iw, words, m.hint); y += 23; head(x, y, iw, "The dice");
-        for (int i = 0; i < 5; i++) { static std::vector<std::string> L[NMODE - 6][5]; static std::string N[NMODE - 6][5]; auto& l = L[mode - 6][i]; if (l.empty()) { l.push_back("mixed"); for (auto& q : m.f) if (q.f == m.sel[i]) { for (auto& s : q.v) l.push_back(s); std::string n = *q.name ? q.name : R_NAMES[q.f]; n[0] = (char)toupper((u8)n[0]); N[mode - 6][i] = n; } } select(i, x, y, 78, iw, N[mode - 6][i].c_str(), xsel[mode - 6][i], l); y += 17; }
-        y += 2; leftEnd = y; if (y + 12 < bottom) text(x, y, "These apply from the next roll.", 0x505050);
+        const XMode& m = xx(); const int k0 = this->k0(), k1 = this->k1(), gn = groupN(m); auto& gv = xticks(); rowH = clampv((bottom - y - leftScroll - 216) / ((k1 - k0 + 1) / 2 + (gn + 1) / 2), 11, 16); int yy = y; head(x, y, iw, "Kinds"); kindsA(yy); all(opt.kinds, yy, k0, k1); toggles(x, y, iw, opt.kinds, [](int i) { return std::string(KD_NAMES[i]); }, "kind", k0, k1);
+        yy = y; head(x, y, iw, m.group); ticksA(7, x + iw + 10, yy, { m.gf }, [&](const Recipe& r) { return !fieldUsed(r, m.gf) || (m.gf == R_OBJ ? thingOn(gv, r) : r[m.gf] >= (int)gv.size() || gv[r[m.gf]] != 0); }); all(gv, yy, 0, gn); toggles(x, y, iw, gv, [&](int i) { return groupName(m, i); }, "one", 0, gn); y = wordsA(x, y, iw, m.hint) + 2; head(x, y, iw, "The dice");
+        for (int i = 0; i < 5; i++) { static std::vector<std::string> L[NMODE - 6][5]; static std::string N[NMODE - 6][5]; auto& l = L[mode - 6][i]; if (l.empty()) { l.push_back("mixed"); for (auto& q : m.f) if (q.f == m.sel[i]) { for (auto& s : q.v) l.push_back(s); std::string n = *q.name ? q.name : R_NAMES[q.f]; n[0] = (char)toupper((u8)n[0]); N[mode - 6][i] = n; } } selectA(i, x, y, 78, iw, N[mode - 6][i].c_str(), xsel[mode - 6][i], l, { m.sel[i] }); y += 17; }
+        y += 2; leftEnd = y;
     }
     // the selected one with a knob on another value: what a new kind needs is rolled, always the same way, so the thumbnail does not lie
     Recipe xWith(int f, int v) {
@@ -21,7 +21,7 @@
     // ---- files next to the gif, the way each of these really traveled
     static bool put(const std::wstring& f, const std::string& s) { return writeFile(f, std::vector<u8>(s.begin(), s.end())); }
     static std::string saveMore(const Recipe& r, const std::wstring& gif) {   // says what it wrote, "!" when something went wrong
-        const std::wstring b = gif.substr(0, gif.size() - 4); bool ok = true; std::string s; switch (kindMode(r[R_KIND])) {
+        Words own_; own_.e = &r.edits; WordsOn on_(&own_); const std::wstring b = gif.substr(0, gif.size() - 4); bool ok = true; std::string s; switch (kindMode(r[R_KIND])) {
         case 6: if (phSaves(r)) { ok = writeFile(b + (r[R_KIND] == KD_P_LOGO ? L".ngg" : L".wbmp"), r[R_KIND] == KD_P_LOGO ? phNgg(r) : phWbmp(r)); s = r[R_KIND] == KD_P_LOGO ? ".ngg" : ".wbmp"; } else if (r[R_KIND] == KD_P_RING) { const Tune t = phTune(r); ok = writeFile(b + L".wav", tuneWav(t, true)) && put(b + L".txt", tuneRtttl(t, r.text)); s = ".wav and the ring tone as text"; } break;
         case 7: if (r[R_X6]) { ok = writeFile(b + L".wav", tuneWav(makeTune(r[R_X6], r[R_SEED]))); s = ".wav"; } break;
         case 8: ok = writeFile(b + L".ans", anAns(r)); s = ".ans"; if (r[R_KIND] == KD_A_NFO || r[R_KIND] == KD_A_DIZ) { ok &= writeFile(b + (r[R_KIND] == KD_A_NFO ? L".nfo" : L".diz"), anNfo(r)); s += r[R_KIND] == KD_A_NFO ? " and .nfo" : " and .diz"; } break;

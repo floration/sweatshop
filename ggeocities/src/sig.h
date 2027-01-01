@@ -124,7 +124,7 @@ struct Sg {
         if (p.c.empty()) return; halo(p, o, 2.4f, .45f); flat(p, al(c, a));
     }
     float px(const std::string& s, float x, float y, C4 c, int k = 1, const C4* ol = nullptr) { return pixText(f, s, floorf(x), floorf(y), k, c, ol); }
-    std::string clipTo(std::string s, float wd, int k = 1) const { while (s.size() > 1 && pixW(s, k) > wd) s.pop_back(); return s; }
+    std::string clipTo(std::string s, float wd, int k = 1) const { s = ed(s); { Raw raw_; while (s.size() > 1 && pixW(s, k) > wd) s.pop_back(); } return edMade(s); }
 
     // ---------------------------------------------------------------- overlays, each drawn into a free corner of the picture
     void hud(int k, Rc b, int id) {

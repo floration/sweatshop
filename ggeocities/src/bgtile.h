@@ -198,7 +198,7 @@ struct Bt {
 };
 
 // ------------------------------------------------------------------ colors, finish, light
-static Size btTile(const Recipe& r) { Size z = BT_SIZES[clampv(r[R_SIZE], 0, cnt(BT_SIZES) - 1)]; if (r[R_KIND] == KD_BGT + BK_SIDE) z = { 1200, clampv(z.h, 32, 256) }; return z; }
+static Size btTile(const Recipe& r) { if (r.cw > 0 && r.ch > 0) return { r.cw, r.ch }; Size z = BT_SIZES[clampv(r[R_SIZE], 0, cnt(BT_SIZES) - 1)]; if (r[R_KIND] == KD_BGT + BK_SIDE) z = { 1200, clampv(z.h, 32, 256) }; return z; }
 static thread_local const C4* g_btMood = nullptr;   // a wallpaper lends its colors
 static void btColors(const Recipe& r, C4* c) {
     const int k = clampv(r[R_X0], 0, cnt(BT_COLS) - 1); for (int i = 0; i < 4; i++) c[i] = hex(BT_COLS[k].c[i]); if (g_btMood) for (int i = 0; i < 4; i++) c[i] = g_btMood[i]; else if (k == btOwn()) { static const int M[] = { 0, 1, 2, 3 }; for (int i = 0; i < 4; i++) c[i] = palOf(r).c[M[i]]; } const C4 g = c[0]; auto all = [&](auto f) { for (int i = 0; i < 4; i++) c[i] = satc(f(c[i])); }; const bool dark = lum(g) < .5f;

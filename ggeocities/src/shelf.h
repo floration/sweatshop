@@ -24,7 +24,7 @@
 
     // ---- your own pictures
     bool wantPick = false; ItemP srcIt;
-    void useSource(const std::string& s, const char* how) { g_picSrc = s; setPage(0); if (mode != 20) setMode(20); sel = nullptr; roll(); say(how); }
+    void useSource(const std::string& s, const char* how) { g_picSrc = s; setPage(0); if (mode == 20 && !wall.empty()) { apply({ AP_SRC }); say(how); return; } if (mode != 20) setMode(20); sel = nullptr; roll(); say(how); }
     void usePicture(const Px& p) { const std::string s = upKeep(p); if (s.empty()) { say("That picture did not save"); return; } useSource(s, "Your picture, through every machine of the time"); }
     void openFile(const std::wstring& f) {
         std::wstring e = f.size() > 5 ? f.substr(f.find_last_of(L'.') == std::wstring::npos ? f.size() : f.find_last_of(L'.')) : L""; for (wchar_t& c : e) c = (wchar_t)towlower(c); if (e == L".demo") { setPage(2); demoOpen(f); return; } if (e == L".tune" || e == L".txt") { const auto d = readTail(f, 200000); if (!openText(std::string(d.begin(), d.end()))) say("There is no code in that file"); return; }
@@ -33,7 +33,7 @@
     void asPicture() { if (!sel) return; useSource(kindMode(sel->r[R_KIND]) == 20 && sel->r.text2.size() > 900 ? sel->r.text2 : codeOf(sel->r), "That one, through every machine of the time"); }
     int picHead(int x, int y, int iw) {   // the top of the left side of that tab: what the next roll is made from
         head(x, y, iw, "The picture"); const int h = 78; bev(x, y, 104, h, true, 0x606068); if (g_picSrc.empty()) { textC(x, y + 28, 104, "something", 0xE0E0E0); textC(x, y + 41, 104, "random", 0xE0E0E0); srcIt = nullptr; } else { if (!srcIt || srcIt->r.text2 != g_picSrc) { srcIt = std::make_shared<Item>(); srcIt->r = Recipe(); srcIt->r[R_KIND] = KD_UP; srcIt->r[R_SIZE] = 0; srcIt->r.text2 = g_picSrc; srcIt->r[R_COLORS] = at(COLORS, 256); } std::shared_ptr<Gif> g; { std::lock_guard<std::mutex> l(m); g = srcIt->g; if (!g && (nowMs() - srcIt->asked > 9000 || (jobs.empty() && !busy && nowMs() - srcIt->asked > 300))) { srcIt->asked = nowMs(); jobs.insert(jobs.begin(), Job{ srcIt, srcIt->r, srcIt->ver, 0 }); cv.notify_one(); } } if (g) { const int cxa = cx0, cya = cy0, cxb = cx1, cyb = cy1; clip(std::max(cxa, x + 2), std::max(cya, y + 2), std::min(cxb, x + 102), std::min(cyb, y + h - 2)); blitFit(*g, frameAt(*g, nowMs()), x + 2, y + 2, 100, h - 4); cx0 = cxa; cy0 = cya; cx1 = cxb; cy1 = cyb; } }
-        const int bx = x + 108, bw = iw - 108; if (button(bx, y, bw, 22, "Open", "Any picture from your disk. Dropping one on the window or Ctrl+V works too", 0x000080)) wantPick = true; if (button(bx, y + 25, bw, 22, "Paste", "A picture you copied (Ctrl+V)")) pasteAny(); if (button(bx, y + 50, bw, 22, "Random", "Back to something random every time")) { g_picSrc.clear(); roll(); } return y + h + 6;
+        const int bx = x + 108, bw = iw - 108; if (button(bx, y, bw, 22, "Open", "Any picture from your disk. Dropping one on the window or Ctrl+V works too", 0x000080)) wantPick = true; if (button(bx, y + 25, bw, 22, "Paste", "A picture you copied (Ctrl+V)")) pasteAny(); if (button(bx, y + 50, bw, 22, "Random", "Back to something random for every one of them")) { g_picSrc.clear(); apply({ AP_SRC }); } return y + h + 6;
     }
 
     // ---- breeding. Two of the same tab mix their knobs; two of different tabs mix what both know, or one is seen through the medium of the other

@@ -29,8 +29,14 @@ static bool arrTwo(int a) { return a == AR_PAIR || a == AR_TRIO || a == AR_FOUR 
 #include "digidata.h"
 #include "smiledata.h"
 #include "icondata.h"
-struct Recipe { int v[R_N] = {}; std::string text, text2; int& operator[](int i) { return v[i]; } int operator[](int i) const { return v[i]; } };
+struct Recipe { int v[R_N] = {}; std::string text, text2; int cw = 0, ch = 0; Edits edits;   // cw, ch: an own size, 0 is the usual one; edits: texts in the picture that were written over
+ int& operator[](int i) { return v[i]; } int operator[](int i) const { return v[i]; } };
 struct Size { int w, h; };
+static const int OWN_MIN = 8, OWN_MAX = 2000;   // an own size: what both sides may be, and together at most three million pixels
+static void ownClamp(int& w, int& h) { if (w < 1 || h < 1) { w = h = 0; return; } w = std::max(OWN_MIN, std::min(OWN_MAX, w)); h = std::max(OWN_MIN, std::min(OWN_MAX, h)); while ((long long)w * h > 3000000) { w = w * 9 / 10; h = h * 9 / 10; } }
+static Size ownOr(const Recipe& r, Size s) { return r.cw > 0 && r.ch > 0 ? Size{ r.cw, r.ch } : s; }   // for pictures that can be laid out at any size
+static Size fitOr(const Recipe& r, Size s) { if (r.cw < 1 || r.ch < 1) return s; const float k = std::min((float)r.cw / s.w, (float)r.ch / s.h); return { std::max(4, (int)(s.w * k + .001f)), std::max(4, (int)(s.h * k + .001f)) }; }   // for things with a shape of their own: a record stays round
+static std::string recKey(const Recipe& r) { std::string k((const char*)r.v, sizeof r.v); k += r.text + "\1" + r.text2; if (r.cw) k += "\2" + std::to_string(r.cw) + "x" + std::to_string(r.ch); for (auto& e : r.edits) k += "\3" + e.a + "\4" + e.b + (e.typed ? "\5" : ""); return k; }
 static int madeIn(const Recipe& r, int rolled) { const int y = r.v[R_SEED] / 100000; return y > 0 && y < 25 ? 1987 + y : rolled; }   // things from a time capsule carry their year above the seed
 #include "xtable.h"
 // what "layout" means for each kind
@@ -180,7 +186,8 @@ static Recipe rollRecipe(const RollOpts& o, Rng& g, const Recipe* like = nullptr
 // ------------------------------------------------------------------ small text straight from GDI, hinted and without smoothing, like a real 1997 button
 struct Small { int w = 0, h = 0; std::vector<u8> b; };
 static std::mutex g_sm; static std::map<std::string, Small> g_sc;
-static Small smallText(const std::string& s, int face, int px) {
+static Small smallText(const std::string& s_, int face, int px) {
+    const std::string s = ed(s_); Raw raw_;
     static const struct { const wchar_t* f; int w; } FC[] = { { L"Verdana", 700 }, { L"Tahoma", 400 }, { L"Arial", 700 }, { L"Courier New", 700 }, { L"Times New Roman", 700 }, { L"Comic Sans MS", 700 }, { L"Tahoma", 700 }, { L"Arial", 400 } };
     if (face >= HF) { Small o; const int f = std::min(face - HF, (int)g_fonts.size() - 1); const HandInk q = handShade(handLine(s, f, px), handSize(f).pen * handEm(f, px)); o.w = q.w; o.h = q.h; for (u8 a : q.a) o.b.push_back(a > 96); return o; }
     std::lock_guard<std::mutex> lk(g_sm); std::string key = s + "|" + std::to_string(face) + "|" + std::to_string(px); auto it = g_sc.find(key); if (it != g_sc.end()) return it->second; Small o; std::wstring w = widen(s); HDC dc = CreateCompatibleDC(0); HFONT f = CreateFontW(-px, 0, 0, 0, FC[face & 7].w, 0, 0, 0, DEFAULT_CHARSET, OUT_TT_PRECIS, 0, NONANTIALIASED_QUALITY, 0, FC[face & 7].f); HGDIOBJ of = SelectObject(dc, f); SIZE z = {}; GetTextExtentPoint32W(dc, w.c_str(), (int)w.size(), &z); int W = z.cx + 4, H = z.cy + 2;
@@ -209,7 +216,11 @@ struct Fx {
     static float W_(float t) { return sinf(TAU * t); }
     void one(int id, float x, float y, float sz, int look, int mv, bool flip = false, float turn = 0, int tm = -1) {   // a single motif, centered on x, y
         if (sz < 1) return; if (look < 0) look = sz < 30 ? (id & 1 ? F_TWOTONE : F_FLAT) : autoLook(id, seed()); if (tm < 0) tm = r[R_TINT]; G g; g.cv = &cv; g.S = (float)S; g.t = t; g.fill = look; g.seed = seed(); g.tm = tm; g.tint = tm >= TM_STYLE && tm <= TM_CUT; g.hue = .15f + .7f * hs(21); memcpy(g.pal, pal, sizeof pal); g.ow = std::max(.8f * S, std::min(1.25f * S, sz * S / 55.f)); if (mv == MV_SPIN || mv == MV_STEP) sz *= .85f; if (mv == MV_BOUNCE || mv == MV_FLOAT || mv == MV_ROCK) sz *= .9f;
-        float k = sz / 100, c = cosf(turn * TAU) * k, n = sinf(turn * TAU) * k, f = flip ? -1.f : 1.f; M23 q = { c * f, n * f, -n, c, 0, 0 }; q.e = x - (q.a * 50 + q.c * 50); q.f = y - (q.b * 50 + q.d * 50); g.m = mulm(out(), mulm(move(mv, x, y, sz), q)); MOTIFS[id].fn(g, t);
+        float k = sz / 100, c = cosf(turn * TAU) * k, n = sinf(turn * TAU) * k, f = flip ? -1.f : 1.f; M23 q = { c * f, n * f, -n, c, 0, 0 }; q.e = x - (q.a * 50 + q.c * 50); q.f = y - (q.b * 50 + q.d * 50); g.m = mulm(out(), mulm(move(mv, x, y, sz), q));
+        static const int S0 = motifId("marblehead"); const bool flat_ = !strncmp(MOTIFS[id].name, "pixel", 5); if (id < S0 && !flat_ && sz >= 30) { static const int TWIN[][2] = { { F_FLASH, F_NEEDLE }, { F_ENGRAVED, F_ETCHING }, { F_INK, F_KNIFE }, { F_MARKER, F_MARKERART }, { F_BICPEN, F_PENART }, { F_AIRBRUSH, F_AIRART }, { F_SKETCH, F_PENCILART } }; for (auto& w : TWIN) if (look == w[0]) { look = w[1]; break; } }   // the old quick versions
+        if (isInkFill(look) && (flat_ || sz < 22)) g.fill = look = F_CLIP; if (!isInkFill(look) && !(look == F_CLIP && id < S0 && !flat_ && sz >= 30)) { MOTIFS[id].fn(g, t); return; }
+        float x0 = 1e9f, y0 = 1e9f, x1 = -1e9f, y1 = -1e9f; for (int i = 0; i < 4; i++) { const V2 p = g.m.at({ i & 1 ? 116.f : -16.f, i & 2 ? 116.f : -16.f }); x0 = std::min(x0, p.x); x1 = std::max(x1, p.x); y0 = std::min(y0, p.y); y1 = std::max(y1, p.y); } const int X0 = std::max(0, (int)x0), Y0 = std::max(0, (int)y0), X1 = std::min(cv.w, (int)x1 + 1), Y1 = std::min(cv.h, (int)y1 + 1); if (X1 <= X0 || Y1 <= Y0) return;
+        Cv tmp; tmp.w = X1 - X0; tmp.h = Y1 - Y0; Parts P(tmp.w, tmp.h); P.cap = sz * S * .17f; const V2 o = g.m.at({ 50, 50 }); Sty s = g.sty(0x808080); s.fill = isInkFill(look) && sz < 30 ? (int)F_CLIP : look; g.cv = &tmp; g.m = mulm({ 1, 0, 0, 1, -(float)X0, -(float)Y0 }, g.m); g.fill = F_CLIP; g.ow = 0; g_parts = &P; MOTIFS[id].fn(g, t); g_parts = nullptr; inkDraw(cv, X0, Y0, P, s, sz, o.x, o.y);
     }
     void motif(int id, float x, float y, float sz, int look, int mv) { one(id, x, y, sz, look, mv); }
     template <class F> void each(float x, float y, float w, float h, F f); void erase(float cx, float cy, float rad); Fx sub(int w, int h) const; void paste(const Fx& f, float x, float y, float x0, float x1); void group(float x, float y, float s, int look, int mv); bool border2(int b, int i, int j, int e, int a, int w, int h, C4& c); void deco2(int d, float x, float y, float w, float h); void dot2(float x, float y, float q, C4 c); void lateGroup(int a, float x, float y, float s, int look, int mv); bool lateBorder(int b, int i, int j, int e, int a, C4& c); void lateDeco(int d, float x, float y, float w, float h); bool latePoster(int v); void divider2(int v); void popup2(int v); void poster2(int v); void stuck(int id, float x, float y, float q, int look, float turn, float lift, C4 edge_); void faced(float x, float y, float q); void loader(); void webring(); void avatar(); void ticket(); void card();
@@ -361,9 +372,12 @@ void Fx::frame() {
 }
 
 static Size icSize(const Recipe& r);
+// how a kind takes an own size. 0: it is laid out anew at exactly that size. 1: it keeps its shape, grows or shrinks to fit and the rest stays see-through. 2: made of fixed pixels, so whole steps only. 3: its own code knows
+static int sizeWay(int kind) { if (kind == KD_TILE) return 3; const int m = kindMode(kind); switch (m) { case 4: case 5: case 6: case 8: case 9: case 10: case 12: case 14: case 21: case 25: return 2; case 15: case 24: case 27: return 1; case 22: case 23: return 3; } return 0; }
 static Size recipeSize(const Recipe& r) {
+    Words own_; own_.e = &r.edits; WordsOn on_(g_w ? g_w : &own_); if (r.cw > 0 && r.ch > 0 && sizeWay(r[R_KIND]) != 3) return camKind(r[R_KIND]) ? Size{ std::max(32, r.cw), std::max(32, r.ch) } : Size{ r.cw, r.ch };   // no lens takes less than 32 pixels
     if (xKind(r[R_KIND])) return xOf(r[R_KIND]).size(r); if (icKind(r[R_KIND])) return icSize(r);
-    Size s = kindSizes(r[R_KIND])[r[R_SIZE]]; if (r[R_KIND] == KD_COUNTER) s.w = (int)(s.h * .68f) * 6 + 4;
+    Size s = ownOr(r, kindSizes(r[R_KIND])[r[R_SIZE]]); if (r[R_KIND] == KD_COUNTER) s.w = (int)(s.h * .68f) * 6 + 4;
     std::string l1, l2; if (r[R_KIND] == KD_WORD && r.text.size() > 11 && splitTwo(r.text, l1, l2)) { Run a = shapeText(l1, r[R_FONT]), b = shapeText(l2, r[R_FONT]); s.h = std::max(44, std::min(84, (int)(s.h * 1.5f))); float h = s.h * (r[R_FILL] == F_FIRE ? .68f : r[R_FILL] == F_BLOOD ? .74f : 1.f) - 4, rh = std::max(.05f, a.y1 - a.y0); s.w = clampv((int)(std::max(a.w, b.w) / rh * h * .5f + 14), 40, 250); }
     else if (r[R_KIND] == KD_WORD) { Run q = shapeText(r.text, r[R_FONT]); float h = s.h * (r[R_FILL] == F_FIRE ? .68f : r[R_FILL] == F_BLOOD ? .74f : 1.f) - 4, rh = std::max(.05f, q.y1 - q.y0); float w = q.w / rh * h * 1.04f + 10 + (r[R_DEPTH] ? 4 : 0) + (r[R_WARP] == WP_SLANT || r[R_WARP] == WP_BACK ? h * .24f : 0); s.w = (int)w; if (s.w > 250) { s.h = std::max(18, (int)(s.h * 250.f / s.w * 1.25f)); s.w = 250; } s.w = std::max(s.w, 24); }
     int p = r[R_PIX] + 1; if (r[R_KIND] == KD_TILE) { int a = bgPeriod(r[R_BG], false) * p, b = bgPeriod(r[R_BG], true) * p; if (a) s.w = std::max(1, (s.w + a / 2) / a) * a; if (b) s.h = std::max(1, (s.h + b / 2) / b) * b; }   // a tile has to end where the pattern does
@@ -381,8 +395,8 @@ static Size recipeSize(const Recipe& r) {
 #include "icons.h"
 #include "iconroll.h"
 #include "xlist.h"
-static Frames renderFrames(const Recipe& r, int& W, int& H, int nf) {
-    if (xKind(r[R_KIND])) return xFrames(r, W, H, nf); Size z = recipeSize(r); W = z.w; H = z.h; if (icKind(r[R_KIND])) return iconFrames(r, W, H, nf); if (smKind(r[R_KIND])) return smileFrames(r, W, H, nf); if (svKind(r[R_KIND])) return saverFrames(r, W, H, nf, DELAYS[r[R_DELAY]]); int px = r[R_PIX] + 1, w = W / px, h = H / px; bool three = r[R_KIND] == KD_WORD3D || r[R_KIND] == KD_ICON3D || (sigKind(r[R_KIND]) && fieldUsed(r, R_SOLID) && fieldUsed(r, R_MOTIF)); int S = px > 1 ? 1 : three ? 2 : W * H > 22000 ? 2 : 3; Frames out; Cut cut; bool haveCut = false;
+static Frames renderPlain(const Recipe& r, int& W, int& H, int nf) {
+    if (xKind(r[R_KIND])) return xFrames(r, W, H, nf); Size z = recipeSize(r); W = z.w; H = z.h; if (icKind(r[R_KIND])) return iconFrames(r, W, H, nf); if (smKind(r[R_KIND])) return smileFrames(r, W, H, nf); if (svKind(r[R_KIND])) return saverFrames(r, W, H, nf, DELAYS[r[R_DELAY]]); int px = r[R_PIX] + 1, w = (W + px - 1) / px, h = (H + px - 1) / px; bool three = r[R_KIND] == KD_WORD3D || r[R_KIND] == KD_ICON3D || (sigKind(r[R_KIND]) && fieldUsed(r, R_SOLID) && fieldUsed(r, R_MOTIF)); int S = px > 1 ? 1 : three ? (W * H > 90000 ? 1 : 2) : W * H > 300000 ? 1 : W * H > 22000 ? 2 : 3; Frames out; Cut cut; bool haveCut = false;
     for (int i = 0; i < nf; i++) {
         Fx f; f.r = r; f.W = w; f.H = h; f.S = S; f.t = (float)i / nf; f.fi = i; f.fn = nf; memcpy(f.pal, PALS[r[R_PAL]].c, sizeof f.pal); f.cv = Cv(w * S, h * S);
         if (three) { if (!haveCut || r[R_KIND] == KD_ICON3D) {
@@ -395,7 +409,7 @@ static Frames renderFrames(const Recipe& r, int& W, int& H, int nf) {
         for (int y = 0; y < h; y++) for (int x = 0; x < w; x++) {
             C4 a = { 0, 0, 0, 0 }; for (int j = 0; j < S; j++) for (int k = 0; k < S; k++) { const C4& c = f.cv.p[(size_t)(y * S + j) * f.cv.w + x * S + k]; a.r += c.r; a.g += c.g; a.b += c.b; a.a += c.a; } float n = 1.f / (S * S); a = { a.r * n, a.g * n, a.b * n, a.a * n }; u32 v = 0;
             if (halo ? a.a > .14f : a.a >= .5f) { C4 c; if (halo) { C4 m = HL[halo]; float q = 1 - a.a; c = { a.r + m.r * q, a.g + m.g * q, a.b + m.b * q, 1 }; } else c = { a.r / a.a, a.g / a.a, a.b / a.a, 1 }; if (r[R_MOTION] == MV_HUE && !sigKind(r[R_KIND])) c = huerot(c, f.t); c = satc(c); v = 0xFF000000u | (u32)(c.r * 255 + .5f) << 16 | (u32)(c.g * 255 + .5f) << 8 | (u32)(c.b * 255 + .5f); }
-            for (int j = 0; j < px; j++) for (int k = 0; k < px; k++) o[(size_t)(y * px + j) * W + x * px + k] = v;
+            for (int j = 0; j < px; j++) for (int k = 0; k < px; k++) if (x * px + k < W && y * px + j < H) o[(size_t)(y * px + j) * W + x * px + k] = v;
         }
         if (r[R_MOTION] == MV_GLITCH && fieldUsed(r, R_MOTION) && hashf(i, 4, r[R_SEED]) < .6f) { std::vector<u32> q = o; for (int b = 0; b < 4; b++) { int y0 = (int)(hashf(i, b, 11) * H), n = 1 + (int)(hashf(i, b, 12) * H * .2f), dx = (int)((hashf(i, b, 13) - .5f) * W * .22f); for (int y = y0; y < std::min(H, y0 + n); y++) for (int x = 0; x < W; x++) { u32 A = q[(size_t)y * W + imod(x + dx, W)], B = q[(size_t)y * W + imod(x + dx + 3, W)]; o[(size_t)y * W + x] = (A >> 24) || (B >> 24) ? 0xFF000000u | (A & 0xFF0000) | (B & 0xFFFF) : 0; } } }
         if (r[R_MOTION] >= MV_VHS && r[R_MOTION] <= MV_MELT && fieldUsed(r, R_MOTION)) postFx(o, W, H, r[R_MOTION], i, f.t, r[R_SEED]);
@@ -405,7 +419,18 @@ static Frames renderFrames(const Recipe& r, int& W, int& H, int nf) {
     // a gif that never moves only needs one frame
     bool same = true; for (size_t i = 1; i < out.size() && same; i++) same = out[i] == out[0]; if (same && out.size() > 1) out.resize(1); return out;
 }
-static Gif makeGif(const Recipe& r, int weight = 0, int cores = 1) {   // cores: only for large photos
+// into exactly W x H: whole steps up, averaged down, centered, the rest see-through
+static void fitFrames(Frames& f, int w, int h, int W, int H) {
+    if (w == W && h == H) return; const float k = std::min((float)W / w, (float)H / h); const int up = std::max(1, (int)(k + .001f)), nw = k >= .999f ? w * up : std::max(1, (int)(w * k + .5f)), nh = k >= .999f ? h * up : std::max(1, (int)(h * k + .5f)), x0 = (W - nw) / 2, y0 = (H - nh) / 2;
+    for (auto& q : f) { Px a; a.w = w; a.h = h; a.p.swap(q); const Px b = nw == w && nh == h ? a : k >= 1 ? a.big(up) : fitPx(a, nw, nh); Px o(W, H); o.put(b, x0, y0); q.swap(o.p); }
+}
+static Frames renderFrames(const Recipe& r, int& W, int& H, int nf) {
+    const int way = sizeWay(r[R_KIND]); if (r.cw < 1 || r.ch < 1 || way == 3) return renderPlain(r, W, H, nf); Frames f; int w = 0, h = 0; const auto right = [&] { if (f.empty()) return false; for (auto& q : f) if (q.size() != (size_t)w * h) return false; return true; }; Recipe q = r; q.cw = q.ch = 0;
+    if (way < 2) { Recipe big = r; if ((xKind(r[R_KIND]) && kindMode(r[R_KIND]) != 18) || svKind(r[R_KIND])) { const Size z = recipeSize(q); float k = 1; while ((big.cw < z.w * .45f || big.ch < z.h * .45f) && k < 60) { k *= 1.25f; big.cw = (int)(r.cw * k); big.ch = (int)(r.ch * k); } } if ((long long)big.cw * big.ch < 4000000) try { f = renderPlain(big, w, h, nf); } catch (const std::exception&) { f.clear(); } }   // smaller than its words can be read: laid out larger and brought down
+    if (!right()) { int best = -1, top = -1; if (way == 2) { const int n = fieldCount(q, R_SIZE), was = q[R_SIZE]; for (int k = 0; k < n; k++) { q[R_SIZE] = k; const Size z = recipeSize(q); const int u = std::min(r.cw / std::max(1, z.w), r.ch / std::max(1, z.h)), a = u * z.h; if (u > 0 && a >= top) { top = a; best = k; } } q[R_SIZE] = best >= 0 ? best : n > 1 && fieldUsed(r, R_SIZE) ? 0 : was; } f = renderPlain(q, w, h, nf); }
+    fitFrames(f, w, h, r.cw, r.ch); W = r.cw; H = r.ch; return f;
+}
+static Gif makeGifOf(const Recipe& r, int weight, int cores) {
     if (camKind(r[R_KIND])) { Size z = recipeSize(r); Photo p = takePhoto(r, z.w, z.h, z.w * z.h > 50000 ? cores : 1, weight); Gif g; g.w = z.w; g.h = z.h; g.fr.resize(1); g.pic.swap(p.px); g.file.swap(p.file); g.note = p.date; return g; }
     if (kindMode(r[R_KIND]) == 22) return btGif(r); if (kindMode(r[R_KIND]) == 23) return wpGif(r);
     int w, h, nf = FRAMES[r[R_FRAMES]], col = COLORS[r[R_COLORS]], di = r[R_DITHER], del = DELAYS[r[R_DELAY]]; if (icKind(r[R_KIND]) || xKind(r[R_KIND])) { col = 256; di = 0; } if (xKind(r[R_KIND])) weight = 0; Frames f = renderFrames(r, w, h, nf); Gif g = encodeGif(f, w, h, del, col, r[R_PALM], di);

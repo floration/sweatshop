@@ -315,6 +315,7 @@ struct Shoot : Stage {
 // one picture: the pixels as a viewer shows them, and the .jpg itself
 struct Photo { int w = 0, h = 0; std::vector<u32> px; std::vector<u8> file; std::string date; };
 static Photo takePhoto(const Recipe& r, int W, int H, int cores = 1, int weight = 0) {
+    Words own_; own_.e = &r.edits; WordsOn on_(g_w ? g_w : &own_);
     dg::Shoot t(r, W, H); t.compose(); const dg::Cam& c = dg::CAMS[r[R_CAM]]; dg::Film f; int w = std::max(24, (int)(W * c.res + .5f)), h = std::max(24, (int)(H * c.res + .5f)); int spp = w * h < 9000 ? 8 : 4; dg::render(t.s, f, w, h, spp, cores, c.bar, r[R_SEED] + 11); std::vector<u32> px = dg::develop(f, c, t.e, t.goof, r[R_STAMP], t.date, W, H, (u64)r[R_SEED] * 31 + 5);
     char b[32]; snprintf(b, sizeof b, "%04d:%02d:%02d %02d:%02d:%02d", t.date.y, t.date.m, t.date.d, t.date.h, t.date.n, r[R_SEED] % 60); Photo p; p.w = W; p.h = H; p.date = b; int q = c.q; dg::Jpeg j = dg::makeJpeg(px, W, H, q, c.name, b); while (weight && (int)j.file.size() > weight && q > 4) { q = std::max(4, q * 4 / 5); j = dg::makeJpeg(px, W, H, q, c.name, b); } p.px.swap(j.px); p.file.swap(j.file); return p;
 }

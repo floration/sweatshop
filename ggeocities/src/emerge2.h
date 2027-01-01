@@ -14,13 +14,14 @@ static const EmRamp EM_RAMPS[] = { { "from its genes", {} }, { "patchwork", {} }
     { "night city", { 0x080810, 0x1C1C38, 0x3C3C68, 0x8C6070, 0xF0A850, 0xFFF0C0 } }, { "swimming pool", { 0xF0FCFF, 0xA8E4F0, 0x58C0DC, 0x2090C0, 0x145C98, 0x0C2C5C } }, { "terracotta", { 0xF4E4D0, 0xE8B890, 0xD08058, 0xA85038, 0x683028, 0x281818 } }, { "faded poster", { 0x283848, 0x4C7078, 0x88A898, 0xD8C898, 0xD89068, 0xB05048 } }, { "grape", { 0x180820, 0x401848, 0x743080, 0xA868B0, 0xD0B0D8, 0xF0F0C8 } } };
 
 static bool emGrows(int k) { return k == KD_E_CRYSTAL || k == KD_E_SAND; }
-static bool emSmall(const Recipe& r) { return EM_SIZE[r[R_SIZE]].h < 60; }
+static Size emSize(const Recipe& r) { return ownOr(r, EM_SIZE[r[R_SIZE]]); }
+static bool emSmall(const Recipe& r) { return emSize(r).h < 60; }
 static int emDish(const Recipe& r) { return emSmall(r) && r[R_X3] != EH_WORDS ? EH_FULL : r[R_X3]; }
 static int emCell(const Recipe& r) {   // how many pixels a cell gets
-    static const int Z[] = { 0, 1, 2, 3, 4, 5, 6, 8 }, FIT[] = { 2, 4, 5, 5, 6, 5, 2, 2, 5, 5, 4, 5, 6, 4, 6, 6 }; static_assert(cnt(FIT) == EL_COUNT, "a look has no cell size"); const Size s = EM_SIZE[r[R_SIZE]]; const int k = r[R_KIND], L = r[R_X2]; int c = Z[r[R_X7]]; if (!c) { c = FIT[L]; if (c == 2 && (k == KD_E_CELLS || k == KD_E_CARS || k == KD_E_TIDY || k == KD_E_EVOLVE) && s.w >= 128 && L == EL_SQUARE) c = 3; if (s.w <= 64 && L == EL_SQUARE) c = 1; }
+    static const int Z[] = { 0, 1, 2, 3, 4, 5, 6, 8 }, FIT[] = { 2, 4, 5, 5, 6, 5, 2, 2, 5, 5, 4, 5, 6, 4, 6, 6 }; static_assert(cnt(FIT) == EL_COUNT, "a look has no cell size"); const Size s = emSize(r); const int k = r[R_KIND], L = r[R_X2]; int c = Z[r[R_X7]]; if (!c) { c = FIT[L]; if (c == 2 && (k == KD_E_CELLS || k == KD_E_CARS || k == KD_E_TIDY || k == KD_E_EVOLVE) && s.w >= 128 && L == EL_SQUARE) c = 3; if (s.w <= 64 && L == EL_SQUARE) c = 1; }
     const int least = k == KD_E_SOFT || k == KD_E_SAND || k == KD_E_CRYSTAL || k == KD_E_LOVE || k == KD_E_EVOLVE ? std::max(s.w, s.h) > 128 ? 2 : 1 : 1; const int in = std::min(s.w, s.h) - (r[R_X3] == EH_FULL ? 0 : 14); const int rows = L == EL_SQUARE ? 22 : L == EL_LETTER ? 6 : 9; while (c > least && in / c < rows) c--; return std::max(c, least);
 }
-static void emInner(const Recipe& r, int& x, int& y, int& w, int& h) { const Size s = EM_SIZE[r[R_SIZE]]; x = y = 0; w = s.w; h = s.h; switch (emDish(r)) { case EH_WINDOW: x = 4; y = 18; w -= 8; h -= 22; break; case EH_CARD: x = 5; y = 5; w -= 10; h -= 24; break; case EH_ROUND: case EH_SCOPE: { const int k = std::min(w, h); x = (w - k) / 2; y = (h - k) / 2; w = h = k; break; } } }
+static void emInner(const Recipe& r, int& x, int& y, int& w, int& h) { const Size s = emSize(r); x = y = 0; w = s.w; h = s.h; switch (emDish(r)) { case EH_WINDOW: x = 4; y = 18; w -= 8; h -= 22; break; case EH_CARD: x = 5; y = 5; w -= 10; h -= 24; break; case EH_ROUND: case EH_SCOPE: { const int k = std::min(w, h); x = (w - k) / 2; y = (h - k) / 2; w = h = k; break; } } }
 
 // ------------------------------------------------------------------ is there anything to see? A law is good when it neither dies, nor freezes, nor boils
 static float emWorth(const Recipe& r) {
@@ -29,7 +30,7 @@ static float emWorth(const Recipe& r) {
     float s = 0; if (most < .97f) s += 1; if (most < .85f) s += .5f; s += clampv(order * 2.2f, 0.f, 1.2f); s += go < .003f ? 0 : go < .02f ? .6f : go < .4f ? 1.2f : .5f; return s;
 }
 static void emGenes(Recipe& r, Rng& g) {   // keep throwing the dice until a law is worth watching
-    const int k = r[R_KIND]; const int tries = k == KD_E_CELLS || k == KD_E_CARPET || k == KD_E_BRAIN ? 24 : k == KD_E_SOFT ? 7 : k == KD_E_CYCLE ? 5 : 1; float best = -1; std::string b; Recipe q = r; q[R_X1] = ES_SOUP;
+    const int k = r[R_KIND]; const int tries = k == KD_E_CELLS || k == KD_E_CARPET || k == KD_E_BRAIN ? 24 : k == KD_E_SOFT ? 7 : k == KD_E_CYCLE ? 5 : 1; float best = -1; std::string b; Recipe q = r; q.cw = q.ch = 0; q[R_X1] = ES_SOUP;
     for (int i = 0; i < tries; i++) { q.text2 = dnaText(dnaRandom(g)); if (tries == 1) { b = q.text2; break; } const float s = emWorth(q); if (s > best) { best = s; b = q.text2; } if (s > 3.05f) break; } r.text2 = b;
 }
 static bool emAlive(const Recipe& r) {   // a small copy of the world with its real start: does more than an empty dish come out of it?
@@ -74,7 +75,6 @@ static void emDraw(Px& p, const EmView& e, int X, int Y, int W, int H, int c, in
         }
     }
 }
-static Size emSize(const Recipe& r) { return EM_SIZE[r[R_SIZE]]; }
 static Frames emFrames(const Recipe& r, int nf) {
     const Size z = emSize(r); const int c = emCell(r); int X, Y, W, H; emInner(r, X, Y, W, H); const int gw = (W + c - 1) / c + ((W + c - 1) / c & 1), gh = (H + c - 1) / c + ((H + c - 1) / c & 1); const Dna d = dnaOf(r.text2); auto w = makeWorld(r, gw, gh); const int N = w->cells(), by = r[R_X6], loop = nf < 4 ? EO_CUT : r[R_X5], fold = r[R_X4];
     static const float PACE[] = { .5f, 1, 2, 5 }; const float per = std::max(1.f, w->per() * PACE[r[R_X8]]); const int hold = r[R_X8] == 0 && w->per() == 1 ? 2 : 1; int warm = r[R_X9] == 0 ? 0 : w->warm() * (r[R_X9] == 1 ? 1 : 3); if (emGrows(r[R_KIND])) warm = r[R_X9] * nf / 5; std::vector<u8> old = w->v, age(N, 0); std::vector<float> busy(N, 0.f); const int sh = w->n ? 0 : 4;

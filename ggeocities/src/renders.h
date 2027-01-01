@@ -17,15 +17,15 @@ static const Pix5& pix5() {
         Pix5 q; for (auto& t : T) { int row = 0, col = 0; for (const char* c = t.d;; c++) { if (*c == ' ' || !*c) { q.w[(u8)t.c] = (u8)col; row++; col = 0; if (!*c) break; continue; } if (*c == 'x') q.r[(u8)t.c][row] |= 16 >> col; col++; } } q.w[' '] = 5; for (int c = 'a'; c <= 'z'; c++) if (!q.w[c]) { memcpy(q.r[c], q.r[c - 32], 6); q.w[c] = q.w[c - 32]; } return q; }();
     return P;
 }
-static int pixW(const std::string& s, int k = 1) { const Pix5& P = pix5(); int w = 0; for (char c : s) w += (c > 0 ? (P.w[(u8)c] ? P.w[(u8)c] : 3) : 3) + 1; return std::max(0, w - 1) * k; }
-static float pixText(Fx& f, const std::string& s, float x, float y, int k, C4 c, const C4* ol = nullptr) {
-    const Pix5& P = pix5(); for (int pass = ol ? 0 : 1; pass < 2; pass++) { float X = x; for (char ch : s) { int g = ch > 0 ? ch : ' ', w = P.w[g] ? P.w[g] : 3; for (int j = 0; j < 6; j++) for (int i = 0; i < w; i++) if (P.r[g][j] >> (4 - i) & 1) { if (pass) f.rect(X + i * k, y + j * k, (float)k, (float)k, c); else if (ol->a > .9f) f.rect(X + i * k - 1, y + j * k - 1, k + 2.f, k + 2.f, *ol); else f.rect(X + i * k + 1, y + j * k + 1, (float)k, (float)k, *ol); } X += (w + 1) * k; } } return x + pixW(s, k);
+static int pixW(const std::string& s_, int k = 1) { const std::string s = edLook(s_); const Pix5& P = pix5(); int w = 0; for (char c : s) w += (c > 0 ? (P.w[(u8)c] ? P.w[(u8)c] : 3) : 3) + 1; return std::max(0, w - 1) * k; }
+static float pixText(Fx& f, const std::string& s_, float x, float y, int k, C4 c, const C4* ol = nullptr) {
+    const std::string s = ed(s_); Raw raw_; const Pix5& P = pix5(); for (int pass = ol ? 0 : 1; pass < 2; pass++) { float X = x; for (char ch : s) { int g = ch > 0 ? ch : ' ', w = P.w[g] ? P.w[g] : 3; for (int j = 0; j < 6; j++) for (int i = 0; i < w; i++) if (P.r[g][j] >> (4 - i) & 1) { if (pass) f.rect(X + i * k, y + j * k, (float)k, (float)k, c); else if (ol->a > .9f) f.rect(X + i * k - 1, y + j * k - 1, k + 2.f, k + 2.f, *ol); else f.rect(X + i * k + 1, y + j * k + 1, (float)k, (float)k, *ol); } X += (w + 1) * k; } } return x + pixW(s, k);
 }
 
 static std::string pixCase(std::string s, int how) { bool first = true; for (char& c : s) { c = how == CA_BIG || (how == CA_FIRST && first) ? (char)toupper((u8)c) : (char)tolower((u8)c); first = c == ' ' || c == '-' || c == '('; } return s; }
 // the outlined caption. The outline is one pixel: square (corners filled) or round (corners left open), both were common
-static void pixCap(Fx& f, const std::string& s, int x, int y, int look, C4 ink) {
-    const Pix5& P = pix5(); const int W = pixW(s) + 8, H = 14; std::vector<u8> m((size_t)W * H); int X = 3; for (char ch : s) { int g = ch > 0 ? ch : ' ', w = P.w[g] ? P.w[g] : 3; for (int j = 0; j < 6; j++) for (int i = 0; i < w; i++) if (P.r[g][j] >> (4 - i) & 1) m[(size_t)(j + 3) * W + X + i] = 1; X += w + 1; }
+static void pixCap(Fx& f, const std::string& s_, int x, int y, int look, C4 ink) {
+    const std::string s = ed(s_); Raw raw_; const Pix5& P = pix5(); const int W = pixW(s) + 8, H = 14; std::vector<u8> m((size_t)W * H); int X = 3; for (char ch : s) { int g = ch > 0 ? ch : ' ', w = P.w[g] ? P.w[g] : 3; for (int j = 0; j < 6; j++) for (int i = 0; i < w; i++) if (P.r[g][j] >> (4 - i) & 1) m[(size_t)(j + 3) * W + X + i] = 1; X += w + 1; }
     auto on = [&](int i, int j) { return i >= 0 && j >= 0 && i < W && j < H ? (int)m[(size_t)j * W + i] : 0; }; C4 o = hex(0); if (look == CP_INVERSE) { o = hex(0xFFFFFF); ink = hex(0); }
     for (int j = 0; j < H; j++) for (int i = 0; i < W; i++) {
         C4 c = ink; if (!on(i, j)) { int plus = on(i - 1, j) + on(i + 1, j) + on(i, j - 1) + on(i, j + 1), diag = on(i - 1, j - 1) + on(i + 1, j - 1) + on(i - 1, j + 1) + on(i + 1, j + 1); bool round = look == CP_ROUND || look == CP_SHADOW, edge = look != CP_PLAIN && (plus || (diag && !round)); c = o; if (edge) c.a = look == CP_SOFT ? .55f : 1; else if (look == CP_SHADOW) { int n = 0; for (int b = -2; b <= 2; b++) for (int a = -2; a <= 2; a++) n += on(i - 1 + a, j - 2 + b); c.a = std::min(.5f, n * .055f); } else continue; if (c.a <= 0) continue; }

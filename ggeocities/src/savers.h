@@ -20,7 +20,7 @@ struct Saver {
     int num(int a, int b, int c, int d, int e) const { const int n[] = { a, b, c, d, e }; return n[r[R_AMT]]; }
     float big() const { static const float B[] = { .5f, .72f, 1, 1.4f, 1.95f }; return B[r[R_BIG]]; }
     u32 col(int i) const { return vis[imod(i, (int)vis.size())]; } u32 col(float q) const { q = fractf(q) * vis.size(); int i = (int)q; return mixu(col(i), col(i + 1), q - i); }
-    template <class F> void each(int n, F f) { if (cores < 2 || n < 2) { for (int i = 0; i < n; i++) f(i); return; } std::atomic<int> k{ 0 }; std::vector<std::thread> th; for (int c = 0; c < std::min(cores, n); c++) th.emplace_back([&] { SetThreadPriority(GetCurrentThread(), THREAD_PRIORITY_BELOW_NORMAL); for (int j; (j = k++) < n;) f(j); }); for (auto& q : th) q.join(); }
+    template <class F> void each(int n, F f) { if (cores < 2 || n < 2) { for (int i = 0; i < n; i++) f(i); return; } std::atomic<int> k{ 0 }; std::vector<std::thread> th; Words* up = g_w; std::mutex um; for (int c = 0; c < std::min(cores, n); c++) th.emplace_back([&] { SetThreadPriority(GetCurrentThread(), THREAD_PRIORITY_BELOW_NORMAL); Words own; if (up) { own.e = up->e; own.raw = up->raw; } WordsOn on(up ? &own : nullptr); for (int j; (j = k++) < n;) f(j); if (up) { std::lock_guard<std::mutex> l(um); for (auto& s : own.seen) if (up->seen.size() < 900 && !up->id.count(s)) { up->id[s] = (int)up->seen.size(); up->seen.push_back(s); } } }); for (auto& q : th) q.join(); }
 
     // ---- the screen
     void clear(u32 c = 0) { std::fill(cv.begin(), cv.end(), c); }

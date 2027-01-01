@@ -60,7 +60,7 @@ struct Kg {
     Kg(const Recipe& q, int I, int N) : r(q), c(KG_COLS[q[R_X1]]), t((float)I / N), i(I), nf(N) { static const int H[] = { 9, 9, 7, 7, 9, 5 }; f = q[R_X7]; fh = H[f]; }
     u32 h(int k) const { return hash2(k, 57, r[R_SEED]); }
     int tw(const std::string& s) const { return f == 0 ? wG(s, 1, 11) : f == 1 ? wG(s, 0, 11) : f == 4 ? wG(s, 3, 12) : f == 5 ? w3(s) : w5(s, f == 3); }
-    std::string fit(std::string s, int w) const { while (s.size() > 1 && tw(s) > w) s.pop_back(); return trim(s); }
+    std::string fit(std::string s, int w) const { s = ed(s); { Raw raw_; while (s.size() > 1 && tw(s) > w) s.pop_back(); } return edMade(trim(s)); }
     void say(int x, int y, const std::string& s, u32 k, int al = -1) { const int w = al < 0 ? 0 : tw(s); x -= al == 0 ? w / 2 : al > 0 ? w : 0; if (f == 0) textG(p, x, y, s, 1, 11, k); else if (f == 1) textG(p, x, y, s, 0, 11, k); else if (f == 4) textG(p, x, y, s, 3, 12, k); else if (f == 5) text3(p, x, y, s, k); else text5(p, x, y, s, k, f == 3); }
     void sunk(int x, int y, int w, int H) { const bool win = r[R_X1] == 0; p.box(x, y, w, H, c.pan); p.bevel(x, y, w, H, pxMix(c.a, 0, .55f), pxMix(c.a, 0xFFFFFF, .55f)); if (win) p.box(x + 1, y + 1, w - 2, 1, 0x000000), p.box(x + 1, y + 1, 1, H - 2, 0x000000); }
     void button(int x, int y, int w, int H, const std::string& s, bool dn) { const u32 k = r[R_X1] == 0 ? 0xC0C0C0 : pxMix(c.a, c.b, .25f); const int st = h(9) % 3; p.box(x, y, w, H, k); if (st == 1) for (int j = 1; j < H / 2; j++) p.box(x + 1, y + j, w - 2, 1, pxMix(k, 0xFFFFFF, .28f)); p.bevel(x, y, w, H, dn ? pxMix(k, 0, .6f) : pxMix(k, 0xFFFFFF, .7f), dn ? pxMix(k, 0xFFFFFF, .7f) : pxMix(k, 0, .7f)); if (st == 2) p.rim(x - 1, y - 1, w + 2, H + 2, 0x000000); say(x + w / 2 + dn, y + (H - fh) / 2 + dn, s == "Generate" && tw(s) > w - 4 ? std::string("Make") : fit(s, w - 4), pxOn(k), 0); }
@@ -113,7 +113,7 @@ struct Kg {
 };
 #include "keygen2.h"
 #include "keygen3.h"
-static Size kgSize(const Recipe& r) { if (kgFull(r)) return KT_[r[R_SIZE]]; Size s = KZ_[r[R_SIZE]]; const KgIn m = kgRoom(r[R_X0]); return { s.w + m.l + m.r + 8, s.h + m.t + m.b + 8 }; }
+static Size kgSize(const Recipe& r) { if (r.cw > 0 && r.ch > 0) return { r.cw, r.ch };if (kgFull(r)) return KT_[r[R_SIZE]]; Size s = KZ_[r[R_SIZE]]; const KgIn m = kgRoom(r[R_X0]); return { s.w + m.l + m.r + 8, s.h + m.t + m.b + 8 }; }
 static Frames kgFrames(const Recipe& r, int nf) {
     const Size z = kgSize(r); Frames o; for (int i = 0; i < nf; i++) { Kg k(r, i, nf); k.p = Px(z.w, z.h); if (kgFull(r)) k.tro(z.w, z.h); else { const KgIn m = kgRoom(r[R_X0]); k.surface(z.w, z.h, r[R_X0]); k.window(m.l + 4, m.t + 4, z.w - m.l - m.r - 8, z.h - m.t - m.b - 8); if (r[R_X0] == KS_HEAD) { const int n = 56; Px q = thingPx(r[R_OBJ], n, k.t); for (int y = 0; y < m.t + 1; y++) for (int x = 0; x < n; x++) if (q.at(x, y)) k.p.set(z.w / 2 - n / 2 + x, y, q.at(x, y)); } if (r[R_X0] == KS_TAB) { const std::string s = k.fit(k.app(), z.w / 2 - 30); k.say(16, 7, s, k.inkOn(16, 9)); } } o.push_back(std::move(k.p.p)); } return o;
 }
