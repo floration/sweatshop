@@ -2,7 +2,7 @@
 // The sky of theme 1: a blood red night. It has a palette of its own, SKY_PAL (goochie's nine reds and the white of the moon),
 // and like the spider it is written as finished pixels. Everything big is drawn once into strips that repeat every SKP pixels;
 // a frame only slides them past each other, back to front:
-//   glow and rays, stars, moon, high streaks, far bank, mountains, near bank, cliffs with two ruined churches, dark shelf, rocks with trees
+//   glow and rays, stars, moon, high clouds, far bank, mountains, near bank, cliffs with two ruined churches, dark shelf, rocks with trees
 static const uint32_t SKY_PAL[10] = { RAW(0x130310), RAW(0x1d0518), RAW(0x270721), RAW(0x3c0921), RAW(0x520b20), RAW(0x7d0f1f), RAW(0xa8141d), RAW(0xd3181c), RAW(0xff252b), PURE };
 static const int SKP = 1280, SBW = W + 64, SBH = H + 112, MOONX = 452, MOONY = 102, MOONR = 92, LIT = 200;
 struct Strip { int h; std::vector<u8> p; void init(int hh) { h = hh; p.assign(SKP * hh, 255); } void set(int x, int y, int v) { if (y >= 0 && y < h) p[y * SKP + ((x % SKP) + SKP) % SKP] = (u8)tclamp(v, 0, 9); } int get(int x, int y) const { return y < 0 || y >= h ? 255 : p[y * SKP + ((x % SKP) + SKP) % SKP]; } };
@@ -14,30 +14,7 @@ static inline int skyDither(float v, int x, int y, float soft) { return (int)flo
 // noise that repeats every SKP pixels
 static float skyNoise(float x, float y, float sx, float sy, uint32_t seed) { float t = smooth01(SKP - 260.f, (float)SKP, x); float a = fbm(x / sx, y / sy, seed); return t > 0 ? a * (1 - t) + fbm((x - SKP) / sx, y / sy, seed) * t : a; }
 
-// One puff: a round ball with a clean edge, lit from where the light is, in flat steps, and darkest along the edge turned away
-// from it, which is what sets it off from the puffs around it. Many of them, back to front, make a towering cloud.
-static void puff(Strip& s, float cx, float cy, float r, float lx, float ly, float base, float rim) {
-    int R = (int)r + 1;
-    for (int j = -R; j <= R; j++) for (int i = -R; i <= R; i++) {
-        float d2 = (float)(i * i + j * j) / (r * r); if (d2 > 1) continue; float lit = (i * lx + j * ly) / r, nz = sqrtf(1 - d2), l = lit * .85f + nz * .30f;
-        float v = base - .5f + (rim - base + .5f) * smooth01(.20f, 1.0f, l) - 1.3f * smooth01(.72f, 1.f, d2) * smooth01(.15f, -.55f, lit);
-        int x = (int)floorf(cx) + i, y = (int)floorf(cy) + j; s.set(x, y, tmin(8, skyDither(v, x, y, 0.22f)));
-    }
-}
-struct Puffy { float x, y, r, u; };
-// A bank of cumulus. top: how high the towers reach; the lower a puff sits, the bigger, darker and closer it is
-static void makeBank(Strip& s, int h, int n, float r0, float r1, float base, float rim, float haze, uint32_t seed) {
-    s.init(h); uint32_t q = seed; for (int i = 0; i < 6; i++) xrand(q); std::vector<Puffy> p; float a = frand(q) * TAU, b = frand(q) * TAU;
-    auto top = [&](float x) { float k = x * TAU / SKP; float t = 0.5f + 0.30f * sinf(k * 3 + a) + 0.22f * sinf(k * 5 + b) + 0.12f * sinf(k * 11 + a * 2); return r1 * 0.7f + (1 - tclamp(t, 0.f, 1.f)) * h * 0.62f; };
-    for (int i = 0; i < n; i++) { float x = frand(q) * SKP, u = powf(frand(q), 0.8f), t = top(x); p.push_back({ x, t + u * (h - t), (r0 + (r1 - r0) * u) * frange(q, 0.7f, 1.25f), u }); }
-    for (float x = 0; x < SKP; x += r1 * 0.5f) for (int k = 0; k < 2; k++) p.push_back({ x + frange(q, 0, r1 * 0.4f), h * (0.76f + 0.17f * k), r1 * frange(q, 0.5f, 0.85f), 0.55f + 0.3f * k });   // no gaps along the foot
-    std::sort(p.begin(), p.end(), [](const Puffy& c, const Puffy& d) { return c.y + c.r * 0.4f < d.y + d.r * 0.4f; });
-    for (size_t i = p.size(); i-- > 0;) {   // from the foot up: a puff stays only if two others carry it
-        int hold = 0; for (size_t j = i + 1; j < p.size() && hold < 2; j++) { float dx = fabsf(p[i].x - p[j].x), sum = p[i].r + p[j].r; dx = tmin(dx, SKP - dx); if (dx < sum * 0.5f && p[j].y - p[i].y < sum * 0.62f) hold++; }
-        if (hold < 2 && p[i].y < h * 0.7f) p.erase(p.begin() + i);
-    }
-    for (auto& c : p) puff(s, c.x, c.y, c.r, 0.30f, -0.95f, base + haze * c.u * c.u, rim - 2.6f * c.u);
-}
+#include "clouds.h"
 
 static void skyBranch(Strip& s, float x, float y, float an, float len, float r, int depth, int col, uint32_t& q) {
     for (float t = 0; t < len; t += 0.6f) { x += cosf(an) * 0.6f; y += sinf(an) * 0.6f; an += frange(q, -0.16f, 0.16f); float w = r * (1 - t / len * 0.5f); int k = (int)w; for (int j = -k; j <= k; j++) for (int i = -k; i <= k; i++) if (i * i + j * j <= w * w + 0.3f) s.set((int)floorf(x) + i, (int)floorf(y) + j, col); }
@@ -139,16 +116,7 @@ static void makeSky() {
         }
     }
     for (int y = 0; y < LIT; y++) for (int x = 0; x < LIT; x++) g_moonlight[y][x] = (u8)(tclamp(1.25f - sqrtf((float)(x * x + y * y)) / 155, 0.f, 1.f) * 150);
-    // high streaks, torn by the wind and lit from below
-    g_streaks.init(190); for (int y = 0; y < 190; y++) for (int x = 0; x < SKP; x++) {
-        auto D = [&](float px, float py) { px = fmodf(px + SKP, (float)SKP); float yy = py + sinf(px * TAU * 2 / SKP) * 16 + skyNoise(px, py, 60, 26, 7) * 22; return skyNoise(px, yy, 105, 13, 5) + 0.10f * sinf(px * TAU * 3 / SKP + 1) - fabsf(py - 95) / 95 * 0.20f - sat((fabsf(py - 95) - 62) / 30) * 0.35f; };   // gone before the strip ends
-        float d = D((float)x, (float)y); if (d < 0.52f) continue; float lit = tclamp((d - D(x + 2.f, y + 4.f)) * 9, -0.5f, 1.4f); int v = skyDither(3.4f + lit * 3.2f + (d - 0.52f) * 3, x, y, 0.8f); if (d < 0.55f && bayer8(x, y) > (d - 0.52f) / 0.03f * 64) continue; g_streaks.set(x, y, tclamp(v, 2, 8));
-    }
-    makeBank(g_bankA, 175, 520, 7, 24, 3.4f, 7.4f, 1.6f, 101); makeBank(g_bankB, 190, 520, 10, 38, 1.7f, 8.6f, 0.9f, 233);
-    // the shelf hangs into the picture from above, black, with the fire of the horizon on its belly
-    { Strip& s = g_shelf; s.init(120); uint32_t q = 77; for (int i = 0; i < 6; i++) xrand(q); std::vector<Puffy> p; for (int i = 0; i < 330; i++) { float x = frand(q) * SKP, k = x * TAU / SKP, len = 26 + 34 * sinf(k * 2 + 0.6f) + 20 * sinf(k * 5 + 2); if (len < 4) continue; float u = frand(q); p.push_back({ x, u * len - 6, (22 - 13 * u) * frange(q, 0.7f, 1.3f), u }); }
-      std::sort(p.begin(), p.end(), [](const Puffy& c, const Puffy& d) { return c.y + c.r > d.y + d.r; }); for (auto& c : p) puff(s, c.x, c.y, c.r, 0.25f, 0.97f, 0.7f, 2.6f + 4.2f * c.u); }
-    makeRidges();
+    makeClouds(); makeRidges();
 }
 #include "vortex.h"
 static float g_moonX, g_moonY;   // the middle of the lit part of the moon on the screen
@@ -176,10 +144,10 @@ static void drawSkyC(double camx, int camy, float time, int kind, bool loop) {
     else { static int full = 0; if (!full) for (auto& r : g_moonPx) for (u8 v : r) full += v == 9; g_skyFull = full; for (int j = 0; j < 2 * MOONR; j++) for (int i = 0; i < 2 * MOONR; i++) if (g_moonPx[j][i] != 255) pset(mx + i - MOONR, my + j - MOONR, SKY_PAL[g_moonPx[j][i]]); }
     lay(g_streaks, 2 - camy * 0.13f, 0.045f, 1.6f, true);   // every cloud is in front of the moon
     if (vortex) drawFloes(true, camx, camy, time, mx, my);
-    lay(g_bankA, 106 - camy * 0.17f, 0.08f, 3.0f, true);
+    lay(g_bankA, 56 - camy * 0.17f, 0.08f, 3.0f, true);
     if (!vortex) lay(g_ridge[0], 78 - camy * 0.22f, 0.12f, 0, false);
     if (vortex) drawFloes(false, camx, camy, time, mx, my);
-    lay(g_bankB, 128 - camy * 0.25f, 0.17f, 6.5f, true);
+    lay(g_bankB, 68 - camy * 0.25f, 0.17f, 6.5f, true);
     if (!vortex) lay(g_ridge[1], 92 - camy * 0.34f, 0.24f, 0, false);
     // bats crossing the glow
     for (int i = 0; i < 9; i++) { uint32_t h = hash2(i, 505); float fx = (float)posMod(time * 13. + i * 11 + (h & 15) - camx * 0.2, 900.) - 130; int x = fl0(fx), y = fl0(74 + (h >> 4 & 31) + sinf(time * 1.3f + i) * 7 - camy * 0.18f), f = (int)(time * 7 + i) & 1; for (int s = -1; s <= 1; s += 2) { pset(x + s, y, SKY_PAL[0]); pset(x + s * 2, y - (f ? 1 : 0), SKY_PAL[0]); pset(x + s * 3, y - (f ? 2 : -1), SKY_PAL[0]); pset(x + s * 4, y - (f ? 1 : -2), SKY_PAL[0]); } pset(x, y, SKY_PAL[0]); pset(x, y + 1, SKY_PAL[0]); }

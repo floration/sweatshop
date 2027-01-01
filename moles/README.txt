@@ -48,6 +48,7 @@ THEMES
   four greens (ACID_PAL).
   The sky (src\sky.h) has its own ten colors too, SKY_PAL: nine reds and the white of the crescent moon. Four layers of
   clouds, three of land, stars, bats and embers slide past each other at their own speeds; clouds near the moon light up.
+  The clouds (src\clouds.h) are dark masses that grow together, drawn only by the light on their edges, in hard flat tones.
   What stands on the hill is lit by that sky, frame by frame (src\moonlight.h): a pale rim on the side of the moon, red
   light on whatever is in front of a burning cloud, shadow on the side toward you. It changes as you walk and as the clouds
   drift, and gets weaker when they cover the moon. This light uses the sky's reds and the spider's bone tones.
@@ -175,7 +176,7 @@ BUILDING
   With a file called obj\autotest present it also runs moles.exe --test: checks the bitmap code against a per-pixel
   version, digs into the caves, fights every enemy without a window and writes pictures and log.txt to test_results\.
   That takes minutes; with the word light in that file it only tests the light on the graves, with acid only the
-  acid and what things cost, with isles only the archipelago.
+  acid and what things cost, with isles only the archipelago, with sky only pictures of the sky.
 
 FILES
   src\terrain.h  masks, carving, fog, map maker     src\game.h   mole, weapons, enemies, HUD

@@ -38,6 +38,14 @@ static void shotB(const char* name, bool hud = true, int scale = 2) {
     int was = g_offB; u32 odd = 0; for (int y = 0; y < H; y++) for (int x = 0; x < W; x++) { u32 c = FB[y * W + x]; if (c >> 24 || !in(c, zoneAt(x + g_scrX, y + g_scrY))) { g_offB++; odd = c; } } if (g_offB > was) LOG("%s: %d pixels in colors that aren't in the palettes, such as %08x", name, g_offB - was, odd);
     if (hud) { drawHud(); drawCursor(fl(g_mx) - g_scrX, fl(g_my) - g_scrY); paintRest(hudZone()); for (u32 c : FB) if (c >> 24) g_offB++; } writePNG(fmt("test_results/%s.png", name).c_str(), 0, 0, W, H, scale);
 }
+// the sky: its strips one by one, then both skies from several places ("sky" in obj\autotest)
+static void skyTests() {
+    if (g_madeMap < 0 && !g_surf[9]) newGame(4); double a = nowUs(); drawSky(300, -140, 0); LOG("sky made in %.0f ms", (nowUs() - a) / 1000); const Strip* S[4] = { &g_streaks, &g_bankA, &g_bankB, &g_shelf };
+    for (int n = 0; n < 4; n++) for (int part = 0; part < 2; part++) { for (int y = 0; y < H; y++) for (int x = 0; x < W; x++) { int v = S[n]->get(x + part * W, y); FB[y * W + x] = v == 255 ? SKY_PAL[y < 130 ? 2 : 5] : SKY_PAL[v]; } writePNG(fmt("test_results/84_strip%d_%d.png", n, part).c_str(), 0, 0, W, S[n]->h, 2); }
+    for (int k = 0; k < 3; k++) { drawSky(120 + k * 420, k == 1 ? 40 : -140, k * 40.f); int bad = 0; for (u32 c : FB) { bool in = false; for (u32 s : SKY_PAL) in |= s == c; bad += !in; } g_offB += bad; writePNG(fmt("test_results/83_sky%d.png", k).c_str(), 0, 0, W, H, 2); }
+    for (int k = 0; k < 6; k++) { drawSkyC(k * 430, (int)lerpf(-200, 56, (k / 2) * .4f), 8 + k * 5.5f, k & 1, true); writePNG(fmt("test_results/85_sky%d.png", k).c_str(), 0, 0, W, H, 2); }
+    a = nowUs(); for (int i = 0; i < 50; i++) drawSky(i * 20, 40, i * .1f); LOG("drawing the sky: %.2f ms", (nowUs() - a) / 50000);
+}
 // the light of the sky on the graves: pictures along the whole hill, and whether it comes from where the moon is
 static void lightTests() {
     newGame(4); g_me.dead = true; for (int k = 0; k < 3; k++) { snapCam(420.f + k * 560, 300); shotB(fmt("75_surface%d", k).c_str(), false); static u32 keep[H * W]; memcpy(keep, FB, sizeof keep);
@@ -60,7 +68,7 @@ static void spiderTests() {
     { int per[ZONES] = {}, soil[ZONES] = {}; for (auto& c : g_caves) per[zoneHere(c.d[0].x, c.d[0].y)]++; for (int y = 400; y < WH; y += 7) for (int x = 0; x < WW; x += 7) if (g_lay[y][x] >= L_DEEP && g_lay[y][x] < L_DEEP + ZONES) { if (g_lay[y][x] - L_DEEP != zoneAt(x, y)) soil[0] = -999999; soil[g_lay[y][x] - L_DEEP]++; }
       std::string s; bool ok = true; for (int z = 0; z < ZONES; z++) { s += fmt(" %d", per[z]); ok &= per[z] >= 3 && soil[z] > 0; } LOG("caves per layer:%s", s.c_str()); expect(ok, "ten layers in order, each with caves"); }
     expect(!openCaves() && WH == 8192, "all of them sealed");
-    { double a = nowUs(); drawSky(300, -140, 0); for (int y = 0; y < H; y++) for (int x = 0; x < W; x++) { int v = g_bankB.get(x + (y / 180) * W, y % 180); FB[y * W + x] = v == 255 ? 0x406080 : SKY_PAL[v]; } writePNG("test_results/84_bank.png", 0, 0, W, H, 3); LOG("sky made in %.0f ms", (nowUs() - a) / 1000); for (int k = 0; k < 3; k++) { drawSky(120 + k * 420, k == 1 ? 40 : -140, k * 40.f); int bad = 0; for (u32 c : FB) { bool in = false; for (u32 s : SKY_PAL) in |= s == c; bad += !in; } g_offB += bad; writePNG(fmt("test_results/83_sky%d.png", k).c_str(), 0, 0, W, H, 2); } a = nowUs(); for (int i = 0; i < 50; i++) drawSky(i * 20, 40, i * .1f); LOG("drawing the sky: %.2f ms", (nowUs() - a) / 50000); }
+    skyTests();
     snapCam(g_me.x, g_me.y); shotB("70_start"); t = nowUs(); for (int i = 0; i < 50; i++) { drawWorld(i * 0.1f); drawHud(); paintRest(hudZone()); } LOG("drawing a frame: %.2f ms", (nowUs() - t) / 50000);
     // walk, then dig all the way from the surface to the bottom, taking a picture in every layer
     for (int i = 0; i < 50; i++) { Input k = aimAt(g_me.x + 60, g_me.y); k.mx = 1; tickGame(k); } snapCam(g_me.x, g_me.y); shotB("71_walk");
@@ -181,7 +189,7 @@ static int runTests() {
     strcpy(g_logPath, "test_results/log.txt"); SetPriorityClass(GetCurrentProcess(), IDLE_PRIORITY_CLASS);
     expect(g_theme == 1 && g_hero == 0, "the game starts as the skull spider"); g_theme = 0;   // the mole hill is tested first
     // "light" written in obj\autotest: only the light on the graves, which takes seconds instead of minutes
-    if (FILE* f = fopen("obj/autotest", "rb")) { char s[8] = {}; fread(s, 1, 5, f); fclose(f); if (!strncmp(s, "isles", 5)) { islesTests(); expect(!g_offB && !g_off, "no color that isn't in the palettes"); LOG("%d failures (only the archipelago was tested)", g_fails); return g_fails; } if (!strncmp(s, "acid", 4)) { g_theme = 1; acidTests(); expect(!g_offB && !g_off, "no color that isn't in the palettes"); LOG("%d failures (only the acid was tested)", g_fails); return g_fails; } if (!strcmp(s, "light")) { g_theme = 1; lightTests(); expect(!g_offB, "no color that isn't in the palettes"); LOG("%d failures (only the light was tested)", g_fails); return g_fails; } }
+    if (FILE* f = fopen("obj/autotest", "rb")) { char s[8] = {}; fread(s, 1, 5, f); fclose(f); if (!strncmp(s, "sky", 3)) { g_theme = 1; skyTests(); LOG("%d failures (only the sky was drawn)", g_fails); return g_fails; } if (!strncmp(s, "isles", 5)) { islesTests(); expect(!g_offB && !g_off, "no color that isn't in the palettes"); LOG("%d failures (only the archipelago was tested)", g_fails); return g_fails; } if (!strncmp(s, "acid", 4)) { g_theme = 1; acidTests(); expect(!g_offB && !g_off, "no color that isn't in the palettes"); LOG("%d failures (only the acid was tested)", g_fails); return g_fails; } if (!strcmp(s, "light")) { g_theme = 1; lightTests(); expect(!g_offB, "no color that isn't in the palettes"); LOG("%d failures (only the light was tested)", g_fails); return g_fails; } }
     // the font: which characters it has, and every one of them big enough to read
     { std::string miss; int lo = 0; for (int c = 1; c < 95; c++) { if (!g_pf.has[c]) miss += (char)(c + 32); for (int y = 0; y < 32; y++) if (g_pf.rows[c][y]) lo = tmax(lo, y); }
       LOG("font: cell %d, capitals on rows %d-%d, lowest row %d, space %d wide, missing: %s", g_pf.h, g_pf.top, g_pf.base, lo, g_pf.adv[0], miss.empty() ? "none" : miss.c_str());
