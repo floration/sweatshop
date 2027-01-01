@@ -347,6 +347,16 @@ DECIDED: it is bonus credits, a "wars won" number on the record, and a log of ev
 - PROPOSED, no answer yet: the same trick inside a map: fights far from every player are worked out per group of 25, not per soldier, and turn
   into real soldiers before anybody can see them. That makes room for bigger armies on the bigger map.
 - PROPOSED order: one map done well first, but built so that a second is only new land and bases, then the others one by one.
+- DECIDED: flying is more complex, so that aircraft are not a free win over people on foot. Shooting well while flying is really difficult.
+  PROPOSED, no answer yet, how: aircraft have weight. You control tilt, turn and engine power, not the direction you go: tilting forward gains speed
+  and loses height, stopping takes 3 to 4 seconds and room, hard turns cost speed. Too slow or too steep and it drops. It does not level itself.
+  Shooting: the pilot's guns are fixed to the nose, so aiming means flying. Shots take time to arrive and fall, no marker shows where to
+  aim. Firing pushes the nose up, damage makes it pull to one side. Hovering to aim is possible but makes an easy target. A second seat has a
+  turning gun, so two together (or with a bot gunner) are stronger than one alone.
+  Gunship: slow, hovers, for ground targets. Interceptor: cannot hover, only for aircraft, weak against soldiers. Dropship: heavy and
+  sluggish, no gun for the pilot, easiest to learn.
+  From the ground: rifles scratch aircraft, heavy guns hurt, flak and rockets bring them down; a hit tail or engine still allows a rough landing.
+  Practice flight in the armory, no cost. Bot pilots follow the same rules and miss like people do.
 - Time of day and weather: night, dust storms.
 - Vehicles with seats for the fireteam, others on the guns.
 - Transport: troop truck, dropship, quad bike.
@@ -363,7 +373,6 @@ NOT PLANNED YET
   7 the other 3 maps and the full war. 8 giants, second class weapons, skins. 9 multiplayer. Playable after every step.
 - The unlock list: what opens at which level, 1 to 50.
 - Exact numbers of guns, vehicles and abilities (damage, range, health).
-- Aircraft: how flying and fights in the air should feel.
 - Menus and screens for all the new things: loadout, shop, prestige, map of the war, giving orders, votes.
 - The player's own soldier: looks, name, and what the trophy room is like.
 - Sound and music: 48 or more guns, vehicles, giants, weather.
