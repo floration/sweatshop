@@ -179,7 +179,8 @@ static int roomMove(char c) { const char* q = strchr("wsad^v ", c); return q && 
 // ---- going through everything a room allows. A man with empty hands just goes in one of four directions here
 struct RoomAct { uint8_t w, m, d; };   // d: which way he looks for it, 4 if it doesn't matter
 struct RoomSeek {
-    struct Node { RoomS s; int from; RoomAct a; uint32_t mk; }; std::vector<Node> q; std::vector<uint64_t> tab; bool full = false;
+    struct Node { RoomS s; int from; RoomAct a; uint32_t mk; }; std::vector<Node> q; std::vector<uint64_t> tab; bool full = false, apart = false;   // apart: it matters which of the men is which
+    uint64_t keyOf(const RoomS& s) const { return apart ? s.key() + RoomS::mix(3ull << 60 | s.p[0] | s.f[0] << 8 | (s.held(0) >= 0) << 12) : s.key(); }
     bool fresh(uint64_t k) { if (!k) k = 1; const size_t M = tab.size() - 1; for (size_t i = (size_t)(k * 0x9e3779b97f4a7c15ull >> 20) & M;; i = (i + 1) & M) { if (tab[i] == k) return false; if (!tab[i]) { tab[i] = k; return true; } } }
     template <class F> static void next(const RoomRules& R, const RoomS& s, F f) {
         RoomS o, t; uint32_t mk; for (int w = 0; w < 2; w++) {
@@ -188,8 +189,8 @@ struct RoomSeek {
     }
     // ban: tricks nobody may use. veto: any other step that isn't allowed. Returns the first position where the goal is reached, or -1; with all it goes on to the end
     template <class V> int run(const RoomRules& R, const RoomS& s0, uint32_t ban, size_t cap, bool all, V veto) {
-        size_t want = 1024; while (want < cap * 2) want *= 2; if (tab.size() != want) tab.assign(want, 0); else std::fill(tab.begin(), tab.end(), 0); q.clear(); full = false; q.push_back({ s0, -1, { 0, 0, 4 }, 0 }); fresh(s0.key()); int hit = R.done(s0) ? 0 : -1; if (hit >= 0 && !all) return 0;
-        for (size_t i = 0; i < q.size(); i++) { if (q.size() + 40 > cap) { full = true; return hit; } const RoomS a = q[i].s; bool stop = false; next(R, a, [&](const RoomS& o, RoomAct c, uint32_t mk) { if (stop || (mk & ban) || veto(a, o, c, mk) || !fresh(o.key())) return; q.push_back({ o, (int)i, c, mk }); if (hit < 0 && R.done(o)) { hit = (int)q.size() - 1; if (!all) stop = true; } }); if (stop) return hit; }
+        size_t want = 1024; while (want < cap * 2) want *= 2; if (tab.size() != want) tab.assign(want, 0); else std::fill(tab.begin(), tab.end(), 0); q.clear(); full = false; q.push_back({ s0, -1, { 0, 0, 4 }, 0 }); fresh(keyOf(s0)); int hit = R.done(s0) ? 0 : -1; if (hit >= 0 && !all) return 0;
+        for (size_t i = 0; i < q.size(); i++) { if (q.size() + 40 > cap) { full = true; return hit; } const RoomS a = q[i].s; bool stop = false; next(R, a, [&](const RoomS& o, RoomAct c, uint32_t mk) { if (stop || (mk & ban) || veto(a, o, c, mk) || !fresh(keyOf(o))) return; q.push_back({ o, (int)i, c, mk }); if (hit < 0 && R.done(o)) { hit = (int)q.size() - 1; if (!all) stop = true; } }); if (stop) return hit; }
         return hit;
     }
     int run(const RoomRules& R, const RoomS& s0, uint32_t ban, size_t cap, bool all = false) { return run(R, s0, ban, cap, all, [](const RoomS&, const RoomS&, RoomAct, uint32_t) { return false; }); }

@@ -202,6 +202,7 @@ static std::string report(const Cand& c, int need) { char h[300]; const Hard d =
 #include "lab.h"
 #include "hunt.h"
 #include "rooms.h"
+#include "spice.h"
 #include <atomic>
 // ---- a finished room turned over. A turned puzzle is the same puzzle, only the keys have to be written down again
 struct Turned { std::string map, things, keys; int v = 0, use[4] = {}; float cost = 0; };
@@ -262,6 +263,9 @@ int main(int argc, char** argv) {
             const std::string d = std::to_string(C.deed.size()); res[i] = std::string(ok && P.forced == P.deeds && (int)C.deed.size() == P.deeds ? "ok    " : "CHECK ") + std::to_string(i) + " " + L.name + ": " + (ok ? "all " + d + " deeds of the written way forced" : C.why) + ", " + std::to_string(P.forced) + " of " + std::to_string(P.deeds) + " in the proof, " + std::to_string(C.len) + " steps, needs " + trickList(P.needs) + dead; } }); for (auto& x : th) x.join(); for (const auto& r : res) if (!r.empty()) fprintf(out, "%s\n", r.c_str()); fclose(out); return 0; }
     // "-5 o": turns and mirrors every finished room so that it can be seen best and no lever has to be worked from behind it, looking at the screen. Writes src\roomlist.inc
     if (secs == -5 && argc > 2 && argv[2][0] == 'o') { turnRooms(out); fclose(out); return 0; }
+    // "-5 l", "-5 W 300 2 3", "-5 S 300 8 9", "-5 N 300 0 4": see src\spice.h. A k behind the seconds again is thousands of positions; without numbers it is every room, or every notion
+    if (secs == -5 && argc > 2 && argv[2][0] == 'l') { spiceList(out); fclose(out); return 0; }
+    if (secs == -5 && argc > 3 && strchr("WSN", argv[2][0])) { const int m = argv[2][0] == 'W' ? 1 : argv[2][0] == 'S' ? 2 : 3; const char* k = strchr(argv[3], 'k'); std::vector<int> which; for (int i = 4; i < argc; i++) which.push_back(atoi(argv[i])); if (which.empty()) for (int i = m < 3 ? 2 : 0; i < (m < 3 ? NROOM : (int)O_N); i++) which.push_back(i); for (int i : which) { spice(out, m, (float)atof(argv[3]), i, k ? atoi(k + 1) * 1000 : 300000); printf("%d done\n", i); fflush(stdout); } fclose(out); return 0; }
     if (secs == -5 && argc > 2 && argv[2][0] == 'w') { huntWalls(out, 9); fclose(out); return 0; }   // "-5 w": the outer walls of finished rooms, cut down as far as the puzzle stays the same
     if (secs == -5) { const float each = argc > 2 ? (float)atof(argv[2]) : 0; const char* kk = argc > 2 ? strchr(argv[2], 'k') : 0; const size_t cap = kk ? (size_t)atoi(kk + 1) * 1000 : 60000; if (each <= 1) { const int bad = roomTest([&](const std::string& w, bool c) { fprintf(out, "%s %s\n", c ? "ok  " : "FAIL", w.c_str()); fflush(out); }); fprintf(out, "%d wrong\n\n", bad); huntRead(out, each == 1); } else if (argc > 3) { for (int i = 3; i < argc; i++) if (argv[i][0] == 'r') huntTune(out, each, 9, cap); else if (argv[i][0] == 'f') { if (atoi(argv[i] + 1) < D_N) huntFor(out, each, atoi(argv[i] + 1), 9, cap); } else if (atoi(argv[i]) >= 0 && atoi(argv[i]) < NBREED) hunt(out, each, atoi(argv[i]), 9, cap); } else for (int i = 0; i < NBREED; i++) hunt(out, each, i, 9, cap); fclose(out); return 0; }
     if (secs == -4) { g_tryPush = argc > 2 ? atoi(argv[2]) : 1; const float each = argc > 3 ? (float)atof(argv[3]) : 0; if (each <= 0) labOld(out); else for (int h = P_ANY; h < H_N; h++) { bool on = argc <= 4; for (int i = 4; i < argc; i++) on |= atoi(argv[i]) == h; if (on) labSearch(out, each, h); } fclose(out); return 0; }   // the try-out rule of sim.h: "-4 1 0" goes through the finished jobs with it, "-4 1 20" looks for what it makes possible
