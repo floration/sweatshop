@@ -236,6 +236,16 @@ PROPOSED, no answer yet: Armies go after the leader harder; truces between the t
 - PROPOSED, no answer yet: a walk to the fight is never longer than about 1 minute (450 m sprinting).
   Trucks and dropships leave own bases for the front every minute, driven by bots, also with an empty store. Get in, or pick one on the
   deploy screen and start in its seat. One key calls the nearest bot with a free seat to pick you up. Parked troop carriers stay a place to deploy.
+- usbTypeF likes the 19 base map, and asks about several maps, with the places you are not in simulated simply.
+- PROPOSED, no answer yet: 4 maps, 6 km each: the basin of today in the middle, and one home land per army around it: Halden red rock and mines,
+  Verdant overgrown river delta, Accord snow and a frozen lake. All four are at war at the same time. The one you are in runs in full. The
+  other three are only numbers: per base the owner, soldiers, vehicles and supply; every 10 seconds the fights are worked out from those
+  and the general's choices. Costs next to nothing. Traveling: a dropship from the fort, a short flight, then that map is built from its
+  numbers and yours turns into numbers. Maps help each other: who holds one sends supply and soldiers on. A map battle stays 30 minutes at
+  most; the campaign over all four is kept in the save and is won by holding 3 of 4. In multiplayer everybody is on the same map.
+- PROPOSED, no answer yet: the same trick inside a map: fights far from every player are worked out per group of 25, not per soldier, and turn
+  into real soldiers before anybody can see them. That makes room for bigger armies on the bigger map.
+- PROPOSED order: one map done well first, but built so that a second is only new land and bases, then the others one by one.
 - Time of day and weather: night, dust storms.
 - Vehicles with seats for the fireteam, others on the guns.
 - Transport: troop truck, dropship, quad bike.
@@ -247,7 +257,7 @@ PROPOSED, no answer yet: Armies go after the leader harder; truces between the t
 - A short first mission that teaches bases, supply and orders.
 
 SAVED FOR LATER
-- A region of several basins with a moving front.
+- A region of several basins with a moving front (being talked about again, see THE WORLD).
 - Destruction: walls, towers, bridges; engineers build cover.
 - Rivals who hunt you from war to war (lukewarm).
 
