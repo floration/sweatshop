@@ -125,6 +125,11 @@ bare steel, Verdant green with cloth wraps and tape, Accord clean blue and white
 DECIDED: guns of dead enemies can be picked up; they vanish after some time.
 PROPOSED, no answer yet: they lie for 30 seconds, the nearest 40 or so are shown. Picking one up swaps it for your class or generic weapon until you
 die, with the upgrades its owner had, also if you have not unlocked it. Points for kills with it as always; no credits saved, nothing unlocked.
+DECIDED: enemy vehicles can be stolen, and the player can take the wheel from a bot driver of the own army.
+PROPOSED, no answer yet: stealing: an empty one by getting in (3 seconds), only the Saboteur can throw a driver out, from behind and in
+5 seconds, heard by everyone near. Stolen ones keep their shape and get a stripe in your color, so your side does not shoot; they cannot be repaired
+at your base and giants cannot be stolen. Bringing one to an own base gives points and half its price as supply. Own army: one key at the door,
+the bot moves to a gun or a seat, and drives on when you get out. Never from a real player; no asking for the seat of a giant.
 PROPOSED, no answer yet (usbTypeF finds ammo in such games a pain): no ammo boxes and no running dry with guns. Magazines and reloading stay, spare
 magazines never end. Only strong things are limited: rockets, grenades and gadgets come back with time, faster at a base. A
 picked up gun has only what its owner had left, 3 magazines at most, then it is thrown away.
