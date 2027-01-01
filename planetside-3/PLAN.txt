@@ -237,11 +237,15 @@ PROPOSED, no answer yet: Armies go after the leader harder; truces between the t
   Trucks and dropships leave own bases for the front every minute, driven by bots, also with an empty store. Get in, or pick one on the
   deploy screen and start in its seat. One key calls the nearest bot with a free seat to pick you up. Parked troop carriers stay a place to deploy.
 - usbTypeF likes the 19 base map, and asks about several maps, with the places you are not in simulated simply.
-- WANTED by usbTypeF: one home map per army, a ring of 6, and a center map. Read as 3 + 6 + 1 = 10 maps (to confirm; could be 7 if the homes are
-  part of the ring). They make a triangle: homes on the corners, the ring along the edges, the center in the middle. Rows from the top:
+- DECIDED: 10 maps: one home map per army, a ring of 6, and a center map. Only 4 different ones are made: home, left ring, right ring, center.
+  Home, left and right are used three times, once per army, which also makes it fair. Left ring (seen from its home toward the center):
+  1 Halden, 4 Accord, 5 Verdant. Right ring: 2 Halden, 6 Accord, 3 Verdant.
+- PROPOSED, no answer yet: the three copies share the shape of the land and the places of the bases, but not the look: each has the ground,
+  plants, sky, weather and buildings of the army it lies next to (Halden red rock and dust storms, Verdant jungle and rain, Accord snow and
+  fog). Left ring: canyons and a town. Right ring: a coast with a dry harbor.
+- They make a triangle: homes on the corners, the ring along the edges, the center in the middle. Rows from the top:
   Halden / 1 2 / 3 Center 4 / Verdant 5 6 Accord. Every home touches two ring maps, every ring map touches the center.
-- PROPOSED, no answer yet: 6 km and 19 bases each. Lands: Halden red rock and mines, Verdant river delta, Accord snow and a frozen lake, the
-  center is the basin. Ring: 1 canyons, 2 high plateau, 3 burnt forest, 4 glacier valley, 5 salt coast, 6 ruined city. You can only attack a
+- PROPOSED, no answer yet: 6 km and 19 bases each. The center is the basin of today, made bigger. You can only attack a
   map that touches one you hold. The campaign is won with the center and 4 of the ring. All maps are at war at the same time. The one you
   are in runs in full. The others are only numbers: per base the owner, soldiers, vehicles and supply; every 10 seconds the fights are worked out from those
   and the general's choices. Costs next to nothing. Traveling: a dropship from the fort, a short flight, then that map is built from its
