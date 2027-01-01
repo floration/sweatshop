@@ -1,6 +1,6 @@
 // motifs.h - the catalog of every motif, by subject. The list order is the order in the picker; styles refer to motifs by name or to a whole subject as @subject.
 #pragma once
-#include "clip6.h"
+#include "clip7.h"
 
 struct Motif { const char* name; void (*fn)(G&, float); int cat; };
 enum { CT_ANIMALS, CT_PEOPLE, CT_FACES, CT_SPOOKY, CT_FOOD, CT_NATURE, CT_SPACE, CT_TECH, CT_MUSIC, CT_TRAVEL, CT_PLAY, CT_MAGIC, CT_THINGS, CT_SIGNS, CT_ABSTRACT, CT_PIXEL, CT_COUNT };
@@ -130,6 +130,39 @@ static const Motif MOTIFS[] = {
 #undef CAT
 #define CAT CT_PIXEL
     M_(pixelgasmask), M_(pixelserpent), M_(pixelchess), M_(pixelcamper), M_(pixelringeye), M_(pixelcarp), M_(pixelcircuiteye), M_(pixelmilk),
+#undef CAT
+#define CAT CT_ABSTRACT
+    M_(scallopring), M_(starhole), M_(petalburst), M_(wonkyburst), M_(liquidstar), M_(softstar), M_(fourpetal), M_(asterisk8), M_(beadcolumn), M_(wavypillar), M_(squiggleworm), M_(shapesheet), M_(bowltotem), M_(pinquarter), M_(archlines), M_(spiroheart), M_(twistdisc), M_(mosaicgrid), M_(spinquarters),
+#undef CAT
+#define CAT CT_NATURE
+    M_(lollyflower), M_(geotulip), M_(leafstem), M_(geopalm), M_(smileflower),
+#undef CAT
+#define CAT CT_ANIMALS
+    M_(geobutterfly), M_(foldbird), M_(sidecroc), M_(slowsnail), M_(furball),
+#undef CAT
+#define CAT CT_PEOPLE
+    M_(topknotgirl), M_(hosestar), M_(hosecup), M_(hosebulb), M_(hosedisc), M_(markerheads), M_(hoselimbs),
+#undef CAT
+#define CAT CT_FACES
+    M_(hoseface), M_(markerhead), M_(smileysun), M_(smileychain), M_(smileystar), M_(smileyrays), M_(yinyangsun), M_(yinyangmoods), M_(flamesmile), M_(meltsmile), M_(halosmile), M_(capsmile), M_(moodswitch), M_(anymouth), M_(toothgrin), M_(fangmouth), M_(tonguemouth), M_(talkingmouths),
+#undef CAT
+#define CAT CT_FOOD
+    M_(geocherries), M_(smilejar), M_(peapod), M_(bananaslices), M_(smilecherry), M_(grumpyegg), M_(carrotfellow), M_(donutfellow),
+#undef CAT
+#define CAT CT_SPOOKY
+    M_(skullsmile), M_(monstermaw), M_(tentaclebeard),
+#undef CAT
+#define CAT CT_SPACE
+    M_(astrosmile), M_(partyplanet),
+#undef CAT
+#define CAT CT_PLAY
+    M_(paddlesmile),
+#undef CAT
+#define CAT CT_THINGS
+    M_(watchhouse), M_(stumpfellow), M_(teapotfellow), M_(pencilfellow), M_(acornfellow), M_(mailfellow), M_(grumpycloud),
+#undef CAT
+#define CAT CT_PIXEL
+    M_(pixelphone), M_(pixelbrain), M_(pixelglass), M_(pixelwifi), M_(pixelsnack), M_(pixelhug), M_(pixelbubble), M_(pixelcycle),
 #undef CAT
 };
 #undef M_

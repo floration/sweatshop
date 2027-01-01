@@ -78,7 +78,7 @@ the day. Put your own .ttf or .otf files in fonts\ next to the program and they
 show up in the font list.
 
 WHAT IS IN IT
-  118 styles    homepage 96, construction, acid, brutalist, Y2K, aero, vaporwave,
+  134 styles    homepage 96, construction, acid, brutalist, Y2K, aero, vaporwave,
                 memphis, rave, goth, hacker, metalheart, swiss, risograph,
                 psychedelic, neo tribal, bling, kidcore, win95, coffeehouse,
                 scene, glitch, bauhaus, weirdcore, office clipart, 8-bit, zine
@@ -100,14 +100,18 @@ WHAT IS IN IT
                 cosmic vector, festival totem, tattoo sheet, spirit cats, lucky
                 insect, black light comic, pastel desktop, grown patterns, mission
                 control, four-color pixels, garden of eyes, endless stairs, analog
-                dream, toy geometry, speaker culture
+                dream, toy geometry, speaker culture, three-color pixels, smiley
+                stickers, cut shapes, happy geometry, rubber hose, sad smiley ink,
+                tiny characters, monster mouths, marker heads, loud mouths, scandi
+                kitchen, cereal mascot, kindergarten wall, googly eyes, dentist
+                waiting room, felt tip notebook
   22 kinds     word art, 3D letters, clipart, 3D object, sticker, badge, picture,
                 poster, 88x31 button, 468x60 banner, blinkie, stamp, divider, hit
                 counter, popup, bullet, tiling background, loading bar, web ring,
                 avatar, ticket, trading card. Most have several layouts.
-  650 animated motifs in 16 categories, with many ways to arrange one or two of
-  them and to color them. 123 fills, 250 backgrounds, solids in many materials,
-  738 palettes, 202 fonts, plus borders, extras, motions and letter shapes.
+  733 animated motifs in 16 categories, with many ways to arrange one or two of
+  them (any of them can get a face, or arms and legs) and to color them.
+  145 fills, 287 backgrounds, solids in many materials, 834 palettes, 202 fonts, plus borders, extras, motions and letter shapes.
   68 of the backgrounds are after the Windows 3.1 to 98 desktop and other 90s
   surfaces: 8x8 desktop patterns, wallpapers, setup screens, screen savers, bus
   seats, arcade carpet. Type "win" in the background picker to see the Windows
@@ -153,7 +157,7 @@ SCREENSAVERS
                 spotlight, life, fractal, spirograph, clock, flyover, worms,
                 night city, slideshow, defrag, balls, desert island and twelve
                 more. Most have three or four versions.
-  Knobs         the 118 web styles, motifs, words, fonts and backgrounds where a
+  Knobs         the 134 web styles, motifs, words, fonts and backgrounds where a
                 kind uses them, plus how many, how big, pace, trails, resolution
                 (120 to 480 lines, shown as big square pixels) and monitor:
                 scanlines, curved tube, glow, snowy reception, color bleed.
@@ -213,8 +217,8 @@ ICONS
                 drives, machines, disks, messages, lettering, status, users, in
                 over 100 layouts: a thing on a folder, in a window, inside a monitor,
                 flying over to another thing, crossed out, on a floppy and so on.
-  Things        402 drawn for this in eight groups (computers, paper, tools, sound
-                and film, signs, people, household, clip art), plus the 650 motifs
+  Things        427 drawn for this in eight groups (computers, paper, tools, sound
+                and film, signs, people, household, clip art), plus the 733 motifs
                 of the web gifs
   12 systems    Windows 3.1, 95 and 98, the millennium look, 1984 black and white,
                 System 7, four grays, Workbench, handheld, CGA, DOS shell, and one
@@ -373,11 +377,11 @@ ASCII
   Photos use what is open in Your pictures, or something the program makes up.
 
 BACKGROUNDS
-  Seamless tiles, 24 kinds in 210 patterns: greek keys, cubes, studs, rings, chrome
+  Seamless tiles, 24 kinds in 221 patterns: greek keys, cubes, studs, rings, chrome
   balls, weaves, tartans, bricks, stone, cloth, metal, circuits, night skies, 8 x 8
   dot patterns, mazes, kaleidoscopes, side borders, two mixed...
   The wall shows swatches of several tiles, the file is one tile.
-  knobs         18 tile sizes from 8 x 8 to 256 x 256, 58 sets of colors or any
+  knobs         18 tile sizes from 8 x 8 to 256 x 256, 104 sets of colors or any
                 palette, repeats, line weight, arrangement (half drop, mirrored...),
                 16 finishes (embossed, carved, chrome, foil, one bit...), relief,
                 where the light comes from, contrast (faint, for text), texture,
@@ -404,7 +408,7 @@ WALLPAPERS
 
 ALBUMS
   12 kinds      covers, back covers, jewel cases, burned discs, mixtapes, sleeves,
-                record labels, bootlegs, gold records, minidiscs, in 29 kinds of music.
+                record labels, bootlegs, gold records, minidiscs, in 34 kinds of music.
                 No band here exists. New, used, folded, stained or photocopied
 
 GAMES
@@ -613,7 +617,7 @@ BUILD
   src\app.h      the program; app_x.h is the part for the newer modes
   If obj\autotest exists the build also runs a self test (all, or any of: motifs
   arr layouts borders extras motions letters ptypes newkinds zoomfx fills bgs
-  poster1 poster2 (styles6.h and styles7.h and what came with them)
+  poster1 poster2 poster3 (styles6.h to styles8.h and what came with them)
   winbgs solids kinds styles strip files ui sigs sigfiles savers folk camland
   camsub0 to camsub5 cambig camwall camopts camfiles smileopts smileplay
   smilewall smilefiles icobj icomp icwall icfile xfiles emergentgenes
