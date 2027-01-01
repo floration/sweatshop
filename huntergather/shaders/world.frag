@@ -7,8 +7,11 @@
 #include "peep.glsl"
 // broken things: every shard is the whole model, showing only the part nearest to its own point. The same points are in src\craft.inc
 const vec3 SHARD[7] = vec3[7](vec3(0.02, -0.02, 0.30), vec3(-0.24, 0.26, 0.16), vec3(0.22, 0.30, 0.14), vec3(-0.34, -0.06, 0.14), vec3(0.36, -0.04, 0.12), vec3(-0.18, -0.36, 0.18), vec3(0.20, -0.34, 0.16));
-layout(location = 0) in vec3 vP; layout(location = 1) in vec3 vN; layout(location = 2) in vec2 vUv; layout(location = 3) in vec4 vC; layout(location = 4) flat in uvec4 vM; layout(location = 5) in vec3 vL; layout(location = 6) in vec3 vLn; layout(location = 7) in float vAo; layout(location = 8) flat in vec4 vK; layout(location = 9) in vec3 vQ; layout(location = 10) flat in float vFace;   // vFace 1: a head, which looks for shadows from above its own hat
+layout(location = 0) in vec3 vP; layout(location = 1) in vec3 vN; layout(location = 2) in vec2 vUv; layout(location = 3) in vec4 vC_; layout(location = 4) flat in uvec4 vM; layout(location = 5) in vec3 vL; layout(location = 6) in vec3 vLn; layout(location = 7) in float vAo_; layout(location = 8) flat in vec4 vK; layout(location = 9) in vec3 vQ; layout(location = 10) flat in float vFace;   // vFace 1: a head, which looks for shadows from above its own hat
 layout(location = 0) out vec4 o; layout(set = 0, binding = 9) uniform sampler2DArray photos;
+// at the edge of a triangle seen from the side these overshoot, and a color below zero turns into a black or white speck
+#define vC clamp(vC_, 0.0, 1.0)
+#define vAo clamp(vAo_, 0.0, 1.0)
 void main() {
     CUT; vec3 n = normalize(vN), alb = lin(vC.rgb), v = u.cam.xyz - vP; float a = 1.0, layer = float(vM.x), gloss = float(vM.z) / 255.0; vec3 t;
     if (vM.y == 2u) { vec4 q = texture(tex, vec3(vUv.x, 1.0 - vUv.y, layer)); a = clamp((q.a - 0.5) / max(fwidth(q.a), 0.001) + 0.5, 0.0, 1.0); a = mix(a, min(q.a * 1.25, 1.0), smoothstep(2.5, 5.0, textureQueryLod(tex, vec2(vUv.x, 1.0 - vUv.y)).y)); /* far away a card is only a few pixels: as much of it as the leaves cover, or the crowns would get thin */ t = q.rgb * (4.3 / 1.72); if (a < 0.05) discard; }

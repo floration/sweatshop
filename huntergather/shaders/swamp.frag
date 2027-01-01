@@ -10,7 +10,7 @@ float farAt(vec2 uv) { float z = textureLod(depthTex, uv, 0.0).r; return 0.15 * 
 void main() {
     float t = u.pool[2].z, deep = max(vDeep, 0.0), away = length(vP - u.cam.xyz), fine = smoothstep(34.0, 9.0, away); vec2 g; swampWave(vP.xz, u.pool[2].y - (vP.y - vDeep), g);
     // two bump pictures sliding across each other
-    vec2 b = texture(fx, vec3(vP.xz * 0.34 + vec2(t * 0.031, t * 0.017), 0.0)).rg + texture(fx, vec3(vP.zx * 0.61 + vec2(-t * 0.026, t * 0.037), 0.0)).gr - 1.0; g += b * 0.12 * u.pool[0].w * mix(0.35, 1.0, fine); g *= mix(0.55, 1.0, fine);
+    vec2 b = texture(fx, vec3(vP.xz * 0.34 + vec2(t * 0.031, t * 0.017), 0.0)).rg + texture(fx, vec3(vP.zx * 0.61 + vec2(-t * 0.026, t * 0.037), 0.0)).gr - 1.0; g += b * 0.12 * u.pool[0].w * mix(0.35, 1.0, fine); g *= mix(0.55, 1.0, fine); vec2 foot = fwidth(vP.xz); g *= mix(0.12, 1.0, smoothstep(0.55, 0.10, max(foot.x, foot.y))); // waves narrower than a pixel would only sparkle
     vec3 n = normalize(vec3(-g.x, 1.0, -g.y)), v = (u.cam.xyz - vP) / away; float nv = clamp(dot(n, v), 0.0, 1.0); vec2 size = vec2(textureSize(underTex, 0)), uv = gl_FragCoord.xy / size;
     vec2 push = vec2(dot(n.xz, u.camR.xz), -dot(n.xz, normalize(u.camF.xz + 1e-4))) * u.pool[0].w;
     // what lies below. The bent look must not catch something that stands in front of the water

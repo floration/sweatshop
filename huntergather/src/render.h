@@ -1,5 +1,5 @@
 // render.h - raw Vulkan 1.3, vulkan-1.dll opened at runtime (nothing linked, no SDK needed).
-// Four passes a frame: the sun's shadow map around the player, the world with 4x multisampling, the tilt shift blur at half size, then both put together with the interface on top.
+// Five passes a frame: the sun's two shadow maps (a sharp one around the player, a wide one to 150 m), the world with 4x multisampling, the tilt shift blur at half size, then both put together with the interface on top.
 #pragma once
 #define VK_NO_PROTOTYPES
 #define VK_USE_PLATFORM_WIN32_KHR

@@ -464,6 +464,13 @@ compiled again; otherwise the committed ones in src\spv are used.
               habitat.h makes the tanks, beds, digs and outcrops at the start
               and says which room has which, habitat.inc fills them, seats
               every piece and moves the ones that swim, fly or hop
+              lod.h makes up to eight coarser versions of every model at the
+              start. render.h uses one only where its steps are smaller than
+              a pixel, so the change cannot be seen, and leaves nothing out
+              that is larger than a pixel. Shadows come from two maps, a sharp
+              one nearby and a wide one to about 150 m. poptests.h checks all
+              of it: the same views with full and with coarser models must
+              look the same, and nothing may jump while walking
   shaders\    GLSL. skins.glsl paints the colors and patterns onto the families,
               fx.glsl has the scrolling ripples and the sphere map reflections,
               grass.vert the grass, glint.vert the twinkles, water.frag the water,
@@ -508,7 +515,8 @@ only the slides, which takes a minute, "guide" only Atlas, "decor" only the
 decorations of the wings in all five stages ("decor 4" only those of wing 4,
 counted from 0 for the bugs), "habitat" only the tanks, beds and rocks the pieces
 live in ("habitat 1" only the sea), "arcade" only the arcade machine and its four
-drivers ("arcade 5" searches for the perfect line from nothing). "info" draws two posters
+drivers ("arcade 5" searches for the perfect line from nothing), "pop" whether
+anything pops in, in twelve views. "info" draws two posters
 about the game, info_world.png and info_game.png, from its current numbers.
 "all" takes all.
 Pacing test: put any text into bot.req as well. A bot (src\bot.h) then plays
