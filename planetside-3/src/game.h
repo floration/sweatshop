@@ -188,6 +188,7 @@ struct Fighter {
     int gone_ = 0;                       // limbs lost, for the picture: bits of the bones
     vec3 push = { 0, 0, 0 };             // which way the last hit shoved it
     int hits = 0, shots = 0;             // for the war report
+    int doll = 0;                        // its bones in Game::doll once it has fallen, plus one
 };
 struct Machine {
     bool alive = false, parked = false;
@@ -624,6 +625,7 @@ struct Game {
 #include "giants.inl"
 #include "supply.inl"
 #include "works.inl"
+#include "ragdoll.inl"
     void start(const World& world, u32 seed, int per_, int crew) { // crew: yours, or -1 to only watch
         w = &world, r = seed | 1, per = per_, wars++;
         for (Crowd& c : crowd) c.first.clear(), c.b.clear(); // they point at people of the last war
@@ -635,7 +637,7 @@ struct Game {
         for (int& n : gunKills) n = 0;
         memset(got, 0, sizeof got), rideAt.clear(), truckT[0] = 5, truckT[1] = 8, truckT[2] = 11;
         f.assign((size_t)per * CREWS, Fighter()), m.assign(48 * many(), Machine()), s.assign(64 * many(), Sentry());
-        shot.clear(), puff.clear(), cue.clear(), feed.clear(), news.clear(), pop.clear(), trail.clear(), mark.clear(), nade.clear(), sup.clear(), drop.clear(), cloud.clear(), trap.clear();
+        shot.clear(), puff.clear(), cue.clear(), feed.clear(), news.clear(), pop.clear(), trail.clear(), mark.clear(), nade.clear(), sup.clear(), drop.clear(), cloud.clear(), trap.clear(), doll.clear();
         lockOn = -1, lockT = blind = 0, toss = range ? toss : 0, pierce = false;
         streak = bestStreak = chain = order = 0, chainT = scan = callWait = 0, alert = -1, alertT = 200;
         for (int& t : tally) t = 0;
@@ -1267,6 +1269,7 @@ struct Game {
         letFall(q);
         torn(i, by, gun, head_);
         q.alive = false, q.body = gore ? 24.0f : 14.0f, q.wait = range ? 1.6f : R(5, 10), q.deaths++, q.killer = by, q.active = 0, q.revive = 0, q.flash = 0;
+        collapse(i, by, head_);
         sound(S_DOWN, q.p + V(0, 1, 0), .7f, R(.9f, 1.1f));
         spark(q.p + V(0, 1.1f, 0), V(0, .6f, 0), .7f, .2f, 1.1f, CREWCOL[q.crew], .5f, 3, 0, 3);
         stat[0]++;
@@ -1398,6 +1401,7 @@ struct Game {
             wound(i, dmg * k * (i == by ? .5f : 1), by, gun, p);
             q.v += norm(c - p) * (4 * k);
         });
+        toss_(p, rad);
         for (Made& q : made) // what a mason built comes down
             if (q.crew != crew && q.done >= 1 && len(q.p - p) < rad + 3) q.hp -= dmg * (is(gun, TR_BREACH) ? 3 : 1) * .8f * (1 - clampf((len(q.p - p) - 3) / rad, 0, .85f)), q.flash = .15f;
         for (Screen& q : screen)
@@ -3048,6 +3052,7 @@ struct Game {
         lock();
         supports();
         works();
+        dolls();
         if (!range) ground(), supplies(), steal();
         if (me >= 0) {
             const Fighter& q = f[me];

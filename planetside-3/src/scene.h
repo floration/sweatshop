@@ -131,11 +131,58 @@ struct Stage {
             bone[b0] = mul(root, mul(leg(h, k), REST[r].leg)), bone[b0 + 1] = mul(root, mul(leg(k, a1), REST[r].shin));
             bone[b0 + 2] = mul(root, mul(aimXf(a1, s * .10f, -toe), REST[r].foot));
         }
+        whole(q, bone, fl, cl);
+    }
+    void whole(const Fighter& q, const Xf* bone, float fl, float cl) { // the skin over all those bones
         std::vector<Inst>& to = bones ? *bones : v->bones;
-        Inst whole = inst(bone[B_CHEST], 1, tint, fl, cl);
-        whole.spare[0] = (u32)to.size() + 1, whole.spare[1] = armor;
-        list[M_SOLDIER0 + q.crew].push_back(whole);
-        for (const Xf& b : bone) to.push_back(inst(b, 1, V(0, 0, 0)));
+        Inst one = inst(bone[models::B_CHEST], 1, paintCol(q.crew), fl, cl);
+        one.spare[0] = (u32)to.size() + 1, one.spare[1] = armor;
+        list[M_SOLDIER0 + q.crew].push_back(one);
+        for (int k = 0; k < models::BONES; k++) to.push_back(inst(bone[k], 1, V(0, 0, 0)));
+    }
+    void fallen(const World& w_, const Fighter& q, const Game::Doll& d, float a, float sink) { // the same soldier on the joints of a body that fell, see ragdoll.inl
+        using namespace models;
+        static const Rest REST[2] = { Rest(-1), Rest(1) };
+        vec3 p[Game::DOLLS];
+        for (int k = 0; k < Game::DOLLS; k++) p[k] = mix(d.old[k], d.p[k], a) - V(0, sink, 0);
+        auto frame = [](vec3 at, vec3 up, vec3 left) { // y along up, x as near to the left side as it goes
+            const vec3 y = norm(up), z = norm(cross(left, y));
+            return Xf{ cross(y, z), y, z, at };
+        };
+        auto pole = [](vec3 from, vec3 mid, vec3 to, vec3 usual) { const vec3 k = mid - (from + to) * .5f; return k * 4 + usual * .12f; }; // which way a knee or an elbow points
+        Xf bone[BONES];
+        const int gone = q.gone_;
+        const vec3 up = p[Game::D_NECK] - p[Game::D_HIP];
+        const Xf chest = frame(p[Game::D_HIP], up, p[Game::D_SHL] - p[Game::D_SHR]);
+        const vec3 legs = (p[Game::D_KNL] + p[Game::D_KNR]) * .5f - p[Game::D_HIP];
+        bone[B_CHEST] = chest, bone[B_HIP] = frame(p[Game::D_HIP], chest.y * .8f - legs * .8f, p[Game::D_HIL] - p[Game::D_HIR]);
+        const u32 keep = skin;
+        skin = armor;
+        if (q.job >= J_RECON && q.job <= J_HEAVY) put(M_PACK0 + q.job - J_RECON, chest, paintCol(q.crew));
+        put(M_GEAR0 + q.job * 3 + q.crew, chest, paintCol(q.crew));
+        skin = keep;
+        bone[B_HEAD] = gone & 1 ? none(p[Game::D_NECK]) : mul(frame(p[Game::D_NECK], p[Game::D_HEAD] - p[Game::D_NECK] - chest.z * .02f, rotAxis(chest.x, chest.y, -TWIST * d.twist)), REST[1].head);
+        for (int k = 0; k < 2; k++) { // k: 1 the left side, as above
+            const int o = 1 - k;
+            const vec3 a0 = p[Game::D_SHL + o], e = p[Game::D_ELL + o], w = p[Game::D_WRL + o], out = pole(a0, e, w, chest.z * -1.0f);
+            bone[k ? B_ARML : B_ARMR] = mul(hang(a0, e, out * -1.0f), REST[k].arm), bone[k ? B_FOREL : B_FORER] = mul(hang(e, w, out * -1.0f), REST[k].fore);
+            if (gone >> (k ? 1 : 2) & 1) bone[k ? B_ARML : B_ARMR] = bone[k ? B_FOREL : B_FORER] = none(a0);
+            else {
+                vec3 tip = w + norm(w - e) * .15f; // the hand lies flat on the floor, its fingers do not go in
+                tip.y = tmax(tip.y, w_.floorAt(w + V(0, sink, 0), .1f, .1f) + .07f - sink);
+                Xf m = hang(w, tip, out * -1.0f);
+                if (!k) m.x = -m.x;
+                put(M_FIST, m, CLOTHES[q.crew]);
+            }
+            const vec3 h = p[Game::D_HIL + o], n = p[Game::D_KNL + o], f = p[Game::D_ANL + o], toe = p[Game::D_TOL + o], fore = pole(h, n, f, norm(cross(f - h, bone[B_HIP].x)));
+            const int b0 = k ? B_LEGL : B_LEGR;
+            if (gone >> (k ? 3 : 4) & 1) { bone[b0] = bone[b0 + 1] = bone[b0 + 2] = none(h); continue; }
+            auto limb = [&](vec3 from, vec3 to) { const vec3 y = norm(from - to), x = norm(cross(y, fore)); return Xf{ x, y, cross(x, y), from }; };
+            bone[b0] = mul(limb(h, n), REST[k].leg), bone[b0 + 1] = mul(limb(n, f), REST[k].shin);
+            const vec3 z = norm(toe - f + norm(n - f) * .04f), x = norm(cross(n - f, z));
+            bone[b0 + 2] = mul(Xf{ x, cross(z, x), z, f }, REST[k].foot);
+        }
+        whole(q, bone, 0, 0);
     }
     static Xf none(vec3 at) { return { V(0, 0, 0), V(0, 0, 0), V(0, 0, 0), at }; } // a limb that is gone draws together where it was
     // far away a fighter is one piece: six steps of a walk, standing, and fallen, melted together from the real parts
@@ -221,7 +268,13 @@ struct Stage {
                 if (flat(q.v) > 1) turn = clampf(wrapAngle(aimYaw(q.v) - q.yaw), -.9f, .9f) * .5f;
             }
             const float sink = q.alive ? 0 : smooth(1.5f, 0, q.body) * .5f, y = q.oldYaw + turn;
-            m = { { q.old.x, q.old.y - sink, q.old.z, y }, { q.p.x, q.p.y - sink, q.p.z, y + wrapAngle(q.yaw - q.oldYaw) }, (u32)(q.crew * POSES + k), tint[q.crew], packMisc(glare(q), q.alive && q.job == J_RECON && q.active > 0 ? 1.0f : 0), 0 };
+            vec3 o_ = V(0, 0, 0);
+            if (const Game::Doll* d = g.dollOf(i)) { // the piece that lies on its back, laid where the bones are
+                const vec3 up = d->p[Game::D_NECK] - d->p[Game::D_HIP];
+                if (up.y > .42f) k = STEPS;
+                else o_ = aimDir(q.yaw, 0) * .92f;
+            }
+            m = { { q.old.x + o_.x, q.old.y - sink, q.old.z + o_.z, y }, { q.p.x + o_.x, q.p.y - sink, q.p.z + o_.z, y + wrapAngle(q.yaw - q.oldYaw) }, (u32)(q.crew * POSES + k), tint[q.crew], packMisc(glare(q), q.alive && q.job == J_RECON && q.active > 0 ? 1.0f : 0), 0 };
         });
     }
     void machine(const Machine& o, vec3 p, float yaw) {
@@ -607,8 +660,9 @@ struct Stage {
             list = lit(p, 15, 30), armor = armorOf(g, i);
             if (q.alive) fighter(q, p, q.oldYaw + wrapAngle(q.yaw - q.oldYaw) * a, GUN[g.gunOf(q, q.slot)].mesh, 0);
             else {
-                p.y -= smooth(1.5f, 0, q.body) * .5f;
-                fighter(q, p, q.yaw, 0, clampf((14 - q.body) * 2.6f, .05f, 1));
+                const float sink = smooth(1.5f, 0, q.body) * .5f;
+                if (const Game::Doll* d_ = g.dollOf(i)) fallen(*g.w, q, *d_, a, sink);
+                else p.y -= sink, fighter(q, p, q.yaw, 0, clampf(((g.gore ? 24 : 14) - q.body) * 2.6f, .05f, 1));
                 if (q.revive > 0) glow(p + V(0, .5f, 0), .8f, V(.3f, 1, .8f) * q.revive);
             }
         });

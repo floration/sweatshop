@@ -778,6 +778,121 @@ static int testShots(int part) {
             char n[32];
             snprintf(n, sizeof n, "battlemap%d", j), L.snap(n);
         }
+    } else if (part == 12) { // how somebody falls: five ways to die in a row, film of it, then a blast, a tank and a wall; and whether the bones hold together
+        a.cfg.army = 100, a.cfg.taught = 5, a.play(0), run(1, nop);
+        Game& g = a.g;
+        g.weather = W_CLEAR, g.dayClock = 11 * 60;
+        auto clear = [&] {
+            for (Fighter& q : g.f) q.alive = false, q.body = 0, q.wait = 1e9f, q.ride = -1;
+            for (Machine& o : g.m) o = Machine(), o.back = -1e9f;
+            for (float& t : g.shellT) t = 1e9f;
+            g.shot.clear(), g.sup.clear(), g.nade.clear(), g.bits.clear(), g.respawn = 1e9f;
+        };
+        clear();
+        vec3 p = V(0, 0, 0);
+        for (int i = 0; i < 20000; i++) {
+            p = V(g.R(-900, 900), 0, g.R(-900, 900)), p.y = a.w->heightAt(p.x, p.z);
+            if (a.w->normalAt(p.x, p.z).y > .995f && !a.w->solidAt(p.x, p.z, 12)) break;
+        }
+        vec3 cam = V(0, 0, 0), look = V(0, 0, 0);
+        auto shoot = [&](const char* n) {
+            View& c = a.f.view;
+            a.f.ui.clear(), c.clear(), a.f.time = a.time, a.acc = 0;
+            c.cam = cam, c.f = norm(look - cam), c.r = norm(cross(c.f, V(0, 1, 0))), c.u = cross(c.r, c.f);
+            c.x = c.y = 0, c.w = L.R.W, c.h = L.R.H, c.tx = .8f, c.ty = c.tx * c.h / c.w, c.zn = .05f, c.zf = 14000;
+            Stage st;
+            st.v = &c, st.time = a.time, a.crowd(1, -1), st.war(g, 1, -1), L.snap(n);
+        };
+        auto state = [&](const char* when) { // stretched bones, points under the ground or in a wall, who still moves
+            float stretch = 0, deep = 0;
+            int in = 0, awake = 0, n = 0;
+            for (const Game::Doll& d : g.doll) {
+                if (d.who < 0) continue;
+                n++, awake += !d.still;
+                if (d.still) { // does it lie on something
+                    int on = 0;
+                    for (int k = 0; k < Game::DOLLS; k++) on += d.p[k].y - Game::dollRad(k) - a.w->floorAt(d.p[k], .1f, .1f) < .03f;
+                    if (on < 8) LOG("    body %d rests on %d points only", d.who, on);
+                }
+                for (const Game::Tie& t : Game::ties()) if (t.lo == t.hi) stretch = tmax(stretch, fabsf(len(d.p[t.a] - d.p[t.b]) - t.lo));
+                for (int k = 0; k < Game::DOLLS; k++) {
+                    deep = tmax(deep, a.w->heightAt(d.p[k].x, d.p[k].z) - d.p[k].y);
+                    for (int id : a.w->cell(d.p[k].x, d.p[k].z)) in += World::inside(a.w->box[id], d.p[k], -.03f);
+                }
+            }
+            LOG("%-22s %d bodies, %d moving, bones off by %.3f m, %.3f m under the ground, %d points in walls", when, n, awake, stretch, deep, in);
+        };
+        auto steps = [&](int n) { for (int i = 0; i < n; i++) g.ear = cam, g.step(Ctl()); };
+        for (int i = 0; i < 6; i++) {
+            const int who = 100 * (1 + i % 2) + 5 + i;
+            static const int JOB[6] = { J_RIFLE, J_HEAVY, J_MEDIC, J_RECON, J_ENGI, J_JUMP };
+            vec3 at = p + V((i - 2.5f) * 1.7f, 0, 0);
+            at.y = a.w->heightAt(at.x, at.z);
+            g.rise(who, at, PI, JOB[i]);
+            Fighter& q = g.f[who];
+            q.safe = 0, q.shield = 0, q.hp = 5, q.ground = true;
+            if (i == 1) q.v = V(-6, 0, -2), q.pace = 6.4f, q.stride = 1;
+            if (i == 4) q.crouch = 1;
+        }
+        cam = p + V(1.5f, 1.9f, -8.5f), look = p + V(0, .6f, 0), g.ear = cam;
+        const vec3 from = p + V(0, 1.4f, -20);
+        g.gore = false;
+        g.wound(105, 30, -1, G_RIFLE0, from), g.f[105].push = V(0, 0, 0);
+        g.wound(206, 30, 3, G_RIFLE0, from), g.wound(107, 130, 3, G_LONG, from, true), g.wound(208, 90, 3, G_SCATTER, from + V(-25, 0, 20)), g.wound(109, 30, 3, G_RIFLE0, from), g.wound(210, 110, 3, G_LONG, p + V(4, 1, 20));
+        static const int AT[6] = { 8, 20, 36, 60, 110, 300 };
+        for (int j = 0, t = 0; j < 6; j++) {
+            steps(AT[j] - t), t = AT[j];
+            char n[32];
+            snprintf(n, sizeof n, "fall%d", j), shoot(n), state(n);
+        }
+        auto close_ = [&](const char* what) {
+            for (int j = 0; j < (int)g.doll.size() && j < 6; j++) {
+                if (g.doll[j].who < 0) continue;
+                char n[32];
+                look = g.doll[j].p[0], cam = look + V(sinf(j * 1.2f + 2.6f) * 2.1f, 1.3f, cosf(j * 1.2f + 2.6f) * 2.1f), snprintf(n, sizeof n, "%s%d", what, j), shoot(n);
+            }
+            cam = p + V(1.5f, 1.9f, -8.5f), look = p + V(0, .6f, 0);
+        };
+        for (Fighter& q : g.f) q.wait = 1e9f, q.body = q.body > 0 ? 60.0f : 0;
+        close_("lie");
+        g.boom(p + V(-1, .2f, .4f), 1), g.blast(p + V(-1, .2f, .4f), 6, 90, -1, 0, G_NADE), cam = p + V(1, 3.2f, -13), look = p + V(-1, .6f, 0), steps(18), shoot("fall_blast"), state("blast"), steps(400), shoot("fall_after"), state("after the blast");
+        { // a tank drives through them
+            Machine& o = g.m[0];
+            o = Machine(), o.alive = true, o.kind = C_TANK, o.hp = 1900, o.p = o.old = p + V(-7, .1f, 0), o.yaw = o.oldYaw = o.tyaw = PI / 2;
+            for (int i = 0; i < 90; i++) o.p.x += .1f, o.v = V(6, 0, 0), g.ear = cam, g.tick++, g.dolls();
+            shoot("fall_tank"), state("tank"), o.alive = false;
+        }
+        for (int s = 0; s < 2; s++) { // at a base: between walls, on steps, off a roof
+            clear(), g.doll.clear();
+            const Site& S = a.w->site[s ? 3 : 1];
+            int n = 0;
+            for (int i = 0; i < 4000 && n < 24; i++) {
+                vec3 at = S.p + V(g.R(-28, 28), g.R(0, 9), g.R(-28, 28));
+                at.y = a.w->floorAt(at, .36f);
+                vec3 o = at;
+                if (a.w->shove(o, .36f, 1.8f) || !a.w->solidAt(at.x, at.z, 1.5f)) continue;
+                const int who = 100 + n++;
+                g.rise(who, at, g.R(-PI, PI), n % 10), g.f[who].safe = g.f[who].shield = 0, g.f[who].hp = 5;
+                const vec3 hit_ = at + V(g.R(-9, 9), 1.2f, g.R(-9, 9));
+                cam = at + V(6, 4, 6), g.ear = cam, g.wound(who, 120, who < 200 ? 3 : 103, G_LONG, hit_);
+            }
+            for (Fighter& q : g.f) q.wait = 1e9f, q.body = q.body > 0 ? 60.0f : 0;
+            steps(30), state("base, falling"), steps(480), state("base, at rest");
+            for (int j = 0, k = 0; k < 3 && j < (int)g.doll.size(); j += 5) {
+                const Game::Doll& d = g.doll[j];
+                if (d.who < 0) continue;
+                const float y = j * 1.3f;
+                look = d.p[0], cam = look + V(sinf(y) * 3.6f, 1.9f, cosf(y) * 3.6f);
+                const float t = a.w->cast(look + V(0, .4f, 0), cam - look);
+                cam = look + V(0, .4f, 0) + (cam - look) * tmax(.25f, t - .08f);
+                char m[32];
+                snprintf(m, sizeof m, "fall_base%d_%d", s, k++), shoot(m);
+            }
+            const double t0 = nowMs();
+            for (Game::Doll& d : g.doll) d.still = false, d.t = 0;
+            for (int i = 0; i < 20; i++) { for (Game::Doll& d : g.doll) d.still = false, d.calm = 0; g.dolls(); }
+            LOG("  %.3f ms a tick for %d moving bodies", (nowMs() - t0) / 20, (int)g.doll.size());
+        }
     } else if (part == 10) { // the map in the middle, from several places
         a.cfg.army = 1500, a.leaveFor(MAP_CORE), run(.5f, nop);
         static const struct { int w; float h, yaw, d, up, look, wide; } AT[6] = { { W_PUFFS, 16.5f, .5f, 1500, 70, 420, 1.0f }, { W_WISPS, 18.3f, 1.05f, 260, 30, 60, 1.1f }, { W_PUFFS, 10, .52f, 75, 3, 22, 1.1f },

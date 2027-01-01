@@ -50,6 +50,15 @@ SOUND IN 3D (usbTypeF: "is it really 3d? use microhrtf")
 - your own gun, hit sounds, menus and music have no place on purpose
 - the "sound" check measures all this and writes shots\sound_3d.wav. 72 moving sounds take 0.26 ms of every 10. Nobody has listened to it yet
 
+RAGDOLLS (usbTypeF: "the dead bodies should have ragdoll physcs")
+- src/ragdoll.inl: 19 points held by lengths. Game::collapse starts a body in the pose and with the speed it died in plus the shove of the shot, toss_ is
+  a blast, dolls() runs them. They lie on land, steps, blocks and each other, vehicles push them. Stage::fallen in scene.h draws the soldier on them
+- only for the picture: within 230 m of you, 200 at most, own dice, off in "war" tests. Fighter::p follows the body, so medics still find it
+- a body is gone when that bot is back in the war, 5 to 10 seconds later, as before
+- old bug found on the way: with gore on, the dead close to you stayed on their feet for 10 seconds
+- "shots 12": six deaths, close-ups, a blast, a tank, two bases; prints bones out of place, points in walls or ground, time (about 0.1 ms a tick for 24)
+- seen close up: the night-vision mount on the green helmets floats 2 cm in front (so it was sculpted), a finger or a strap can poke into the ground
+
 HOW IT IS BUILT
 - jobs: J_RIFLE J_RECON J_JUMP J_MEDIC J_ENGI J_HEAVY J_SABO J_SHIELD J_CREWMAN J_MASON, in the order of the first ten kinds of guns.h: class gun = job,
   second class gun = KD_TUBED + job. JOBLEVEL = KINDLEVEL[job].

@@ -119,6 +119,7 @@ Success prints BUILD OK and copies the exe to lastascent_prebuilt.exe.
   src/main.cpp      window, input, settings file, loop
   src/app.h         player control, camera, deploy screen, HUD, menus; with ground, campaign, tutor, hall, report and shop.inl
   src/game.h        the war: fighters, bots, shots, control points, orders; with giants, supply, works and drive.inl
+  src/ragdoll.inl   how the dead fall and lie
   src/trades.h      classes, gadgets, vehicles, giants, prices, prestige rewards
   src/medals.h      the medals
   src/guns.h        the 81 guns; gunsmith.h and addons.h build their models, looks.h has ranks, prices and skins
@@ -138,8 +139,9 @@ Success prints BUILD OK and copies the exe to lastascent_prebuilt.exe.
   src/tests.h       checks without a window
 
 Checks: write lines into test.req and run build.bat. Each line is one run: "war 600 1 3000 3" (seconds, seed, fighters in every army, map),
-"campaign 20" (that many whole wars), "models", "rules", "sound", "window", "perf" (alone in the file), and "shots 0" to "shots 9":
-0 menus and trophy hall, 1 on foot, 2 machines, 3 bases, 4 and 5 speed, 6 hits, 7 range, 8 the first mission, 9 every map in two weathers.
+"campaign 20" (that many whole wars), "models", "rules", "sound", "window", "perf" (alone in the file), and "shots 0" to "shots 12":
+0 menus and trophy hall, 1 on foot, 2 machines, 3 bases, 4 and 5 speed, 6 hits, 7 range, 8 the first mission, 9 every map in two weathers,
+10 THE ASCENT, 11 a battle drawn as a map, 12 falling bodies.
 Results are printed, pictures are in shots.
 
 The sculpted models in assets/models.pak were made in Blender by the scripts in tools; building the game does not need it. Writing items
