@@ -7,6 +7,11 @@ DECIDED: 8 classes, the Crewman (vehicles, anti-air) included.
 DECIDED: one general per army, with the smartest AI; commanders of about 100 bots each, smarter than the rest. Few of them, so it costs
 little. By rank the player can take a commander's place, and at the highest rank the general's. It overrides the bot only when the
 player gives an order; nobody has to do it.
+DECIDED: four levels of control: 5 bots (player only), 25 bots, 100 bots, the whole army. Bots hold the upper three.
+PROPOSED, no answer yet: names Fireteam Leader (5), Sergeant (25), Commander (100), General (army). Each level gives a different kind of
+order: 5 = direct orders (go there, hold, shoot that, get in); 25 = a job (take this building, flank left, guard the truck);
+100 = a base to attack or defend, and the route; army = where the war is fought, and what the supplies and giants are spent on.
+Orders go down the chain, each level working out the details of the order from above. A dead leader is replaced after a moment.
 DECIDED: the armies are red (Halden), green (Verdant) and blue (Accord). Built.
 DECIDED: the armies share the kinds of vehicles and how they work, but each army's model is changed a little, not only its color.
 VEHICLES, proposed: quad bike; one truck with three backs (troops, supply, anti-air); dropship; rocket artillery; interceptor; one giant
