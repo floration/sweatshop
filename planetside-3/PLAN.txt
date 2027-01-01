@@ -44,6 +44,8 @@ NOTE: credits go back to 0 at a prestige, so a final skin means staying at level
 anything, 13 of them after level 50. Credits must keep coming in at level 50.
 DECIDED: a final skin is a special effect, covers one whole category (vehicles, weapons, buildings, player model) and applies to one army only.
 So there are 4 x 3 = 12 of them, 1,200,000 credits for all, about 260 hours for an average player who buys nothing else.
+DECIDED: only real players wear final skins, never bots, not even the player's own fireteam.
+OPEN: is the game meant to get multiplayer one day? Today it is one player and bots.
 PROPOSED, no answer yet: one effect per army: Halden glowing hot metal with sparks and heat haze, Verdant living camo that shifts with
 movement, Accord light running along the edges. Giants count as vehicles. Vehicles: the ones you drive or call in. Buildings: bases your
 army takes while you are there, until they are lost; the effect spreads over the walls at the moment of capture.
