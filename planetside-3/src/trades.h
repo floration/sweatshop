@@ -54,6 +54,7 @@ static const Work WORK[WORKS] = {
 
 // ---- vehicles: nine kinds, each in three versions
 enum { C_QUAD, C_BUGGY, C_TRUCK, C_TANK, C_DROP, C_APC, C_SHIP, C_ARTY, C_INTER, CRAFTS, C_GIANT = CRAFTS, MACHINES = CRAFTS + 9 };
+static const char* const CRAFTTYPE[CRAFTS] = { "QUAD BIKE", "BUGGY", "TRUCK", "TANK", "DROPSHIP", "CARRIER", "GUNSHIP", "ROCKET TRUCK", "INTERCEPTOR" }; // the same word in every menu, whatever each army calls its own
 enum { BK_TROOPS, BK_SUPPLY, BK_FLAK, BACKS }; // the three backs of the truck
 static const char* const BACKNAME[BACKS] = { "TROOPS", "SUPPLY", "FLAK" };
 static const int SEATS = 14, GPARTS = 8;

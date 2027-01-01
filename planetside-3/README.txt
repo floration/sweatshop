@@ -79,8 +79,9 @@ ARMORY
 81 guns: 27 kinds, each made by all three armies with its own model, name, numbers and sound. Barrel, bolt, magazine, stock and ammo have
 five levels each for 60, 110, 190, 310 and 450 credits. What each level adds to the gun as it was:
   DAMAGE +6%    FIRE RATE +4%    RECOIL -10%    SPREAD -10%    MAGAZINE +15%    RELOAD -8% time    HANDLING -10% (aiming, swapping)
-Skins: 17 that fit every gun for 500 or 2,000, and two special ones of each kind for 10,000 with a piece added to the gun. Soldiers and
-vehicles have skins in the same way. The final skins cost 100,000. Skins change nothing but the looks, and a gun from the ground never wears yours.
+Skins: 17 that fit every gun for 500 or 2,000, and two special ones of each kind for 10,000 with a piece added to the gun.
+The button under the parts gives the gun you look at to your class, the same as picking it in LOADOUT.
+Vehicles and soldiers have skins in the same way. The final skins cost 100,000. Skins change nothing but the looks, and a gun from the ground never wears yours.
 
 
 TESTING RANGE (on the first page)

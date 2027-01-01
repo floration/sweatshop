@@ -22,7 +22,7 @@
         snprintf(b, sizeof b, "%s belongs to %s", MAPDEF[w->map].name, CREW[g.winner]), u.fit(T_TEXT, x + 40, y + 92, b, rgba(CREWCOL[g.winner]), 0, 560);
         // the number everything else ends in
         snprintf(b, sizeof b, "%.1f", warScoreOf()), u.text(T_TITLE, x + pw - 40, y + 18, b, GOLD, 1, true, 1.25f);
-        u.text(T_SMALL, x + pw - 40, y + 96, "WAR SCORE: average soldiers you were worth", DIM, 1);
+        u.fit(T_SMALL, x + pw - 40, y + 96, "WAR SCORE: worth this many soldiers", DIM, 1, pw - 660);
         static const char* const N[8] = { "Kills", "Deaths", "Head shots", "Points turned", "Bases taken", "Revives", "Vehicles destroyed", "Accuracy" };
         const float top_ = y + 146;
         u.text(T_HEAD, x + 40, top_, "YOU", GOLD), u.text(T_HEAD, x + 420, top_, "BEST ON THE FIELD", GOLD), u.text(T_HEAD, x + 860, top_, "MEDALS", GOLD);
@@ -71,6 +71,13 @@
             snprintf(b, sizeof b, "Maps in this war: Halden %d, Verdant %d, Accord %d", mapsOf(0), mapsOf(1), mapsOf(2));
             u.fit(T_TEXT, u.W / 2, yy + 4, b, DIM, .5f, pw - 80);
         }
+        { // what it has brought you
+            const int r0 = rankOf(xp0), r1 = rankOf(cfg.xp);
+            size_t k = snprintf(b, sizeof b, "You earned %s points and %s credits.", num(tmax(0, cfg.xp - xp0)), num(paid));
+            if (r1 > r0) snprintf(b + k, sizeof b - k, " Rank %d, up from %d.", r1, r0);
+            else if (r1 < RANKS) snprintf(b + k, sizeof b - k, " %s points to rank %d.", num(xpFor(r1 + 1) - cfg.xp), r1 + 1);
+            u.fit(T_TEXT, u.W / 2, yy + 42, b, GOLD, .5f, pw - 80);
+        }
         if (u.button(u.W / 2 - 230, y + ph - 92, 460, 68, "TO THE MAP OF THE WAR", true, GOLD, true)) bank(), save = true, title();
     }
     int recordPage = 0;
@@ -80,7 +87,7 @@
         char b[128];
         static const char* const P[4] = { "NUMBERS", "MEDALS", "PRESTIGE", "WARS" };
         for (int i = 0; i < 4; i++) if (u.button(x + i * 236, 112, 224, 50, P[i], true, GOLD, recordPage == i)) recordPage = i;
-        if (u.button(x + 960, 112, 260, 50, "TROPHY HALL", !playing, FOAM)) { leaveFor(cfg.crew, 2); return; }
+        if (u.button(x + 960, 112, 260, 50, playing ? "HALL: AFTER THE BATTLE" : "TROPHY HALL", !playing, FOAM)) { leaveFor(cfg.crew, 2); return; }
         if (recordPage == 2) { prestigePage(x, 186, 1220), finalPage(x, 504, 1220); poorText(); u.fit(T_SMALL, x, 712, playing ? "The +1% can only be moved between battles." : "Click a number to give it a prestige point. With none left a click takes its points back.", DIM, 0, 1220); return; }
         if (recordPage == 1) {
             int have = 0;
@@ -129,7 +136,7 @@
             auto at = [&](int level) { return opensAt(level, cfg.prestige) == want; };
             for (int j = 0; j < JOBS; j++) if (at(jobLevel(j)) && !jobOpen(j)) line(TRADE[j].name, want);
             for (int k = JOBS; k < KINDS; k++) if (at(KINDLEVEL[k])) line(KIND[k].name, want);
-            for (int k = 0; k < CRAFTS + 3; k++) { const int c = k < CRAFTS ? k : giantOf(cfg.crew, k - CRAFTS); if (at(CRAFT[c].level)) line(craftName(c, cfg.crew), want); }
+            for (int k = 0; k < CRAFTS + 3; k++) { const int c = k < CRAFTS ? k : giantOf(cfg.crew, k - CRAFTS); if (at(CRAFT[c].level)) line(c < CRAFTS ? CRAFTTYPE[c] : craftName(c, cfg.crew), want); }
             for (int k = 0; k < GADGETS; k++) if (at(GADGET[k].level)) line(GADGET[k].name, want);
             for (int k = 0; k < GROUPS; k++) if (GROUPLEVEL[k] == want && !cfg.prestige) { snprintf(b, sizeof b, "COMMAND OF YOUR %s", GROUPNAME[k]); line(b, want); }
             for (int k = 0; k < CALLS; k++) if (at(CALL[k].rank)) line(CALL[k].name, want);

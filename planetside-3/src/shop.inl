@@ -223,7 +223,7 @@
                 }
                 if (tile(n++, KIND[kind].name, b, on, open, may ? FOAM : open ? GOLD : DIM * .75f)) {
                     if (may) cfg.with[bunk][slot] = kind, save = true;
-                    else { page = PG_UPGRADES, lay(kind, cfg.crew); return; } // open, but this army's own has to be bought
+                    else { back = PG_BARRACKS, page = PG_UPGRADES, lay(kind, cfg.crew); return; } // open, but this army's own has to be bought
                 }
             }
             y += ch + 10;
@@ -318,7 +318,7 @@
         const int rows = CRAFTS + 3;
         const int hit = listed(EDGE, y + 46, lw, 44, rows, hangar, [&](int i, char* s, size_t n, const char*& name, bool& on, Rgba& c) {
             const int k = i < CRAFTS ? i : giantOf(hangarArmy, i - CRAFTS);
-            name = craftName(k, hangarArmy), on = craftRank(k) && craftOwned(k, hangarArmy), c = craftRank(k) ? GOLD : DIM * .75f;
+            name = k < CRAFTS ? CRAFTTYPE[k] : craftName(k, hangarArmy), on = craftRank(k) && craftOwned(k, hangarArmy), c = craftRank(k) ? GOLD : DIM * .75f;
             int sum = 0;
             for (int p = 0; p < VPARTS; p++) sum += vpartOf(k, p);
             if (!craftRank(k)) snprintf(s, n, "RANK %d", opensAt(CRAFT[k].level, cfg.prestige));
@@ -335,7 +335,7 @@
             if (u.button(rx + i * (rw + 8) / 2, y, (rw - 8) / 2, 44, i ? "SKINS" : "PARTS", true, GOLD, benchPage == i)) benchPage = i, trying = -1;
         char b[160];
         u.fit(T_TITLE, mid, y, craftName(k, hangarArmy), INK, .5f, mw), u.fit(T_TEXT, mid, y + 64, K.text, DIM, .5f, mw);
-        snprintf(b, sizeof b, "%s health, %.0f km/h, %d supply, %d seat%s", num((int)(K.hp * (isGiant(k) ? 1 : A.hp) * (1 + VPART[V_ARMOR].step * vpartOf(k, V_ARMOR)))), K.speed * (isGiant(k) ? 1 : A.speed) * (1 + VPART[V_ENGINE].step * vpartOf(k, V_ENGINE)) * 3.6f, (int)K.cost, K.seats, K.seats == 1 ? "" : "s");
+        snprintf(b, sizeof b, "%s health, %.0f km/h, %d seat%s. Costs a base %d supply", num((int)(K.hp * (isGiant(k) ? 1 : A.hp) * (1 + VPART[V_ARMOR].step * vpartOf(k, V_ARMOR)))), K.speed * (isGiant(k) ? 1 : A.speed) * (1 + VPART[V_ENGINE].step * vpartOf(k, V_ENGINE)) * 3.6f, K.seats, K.seats == 1 ? "" : "s", (int)K.cost);
         u.fit(T_TEXT, mid, y + 94, b, GOLD, .5f, mw);
         const float bw = tmin(460.0f, mw), yy = u.H - 250;
         if (!own) {
@@ -442,7 +442,11 @@
             u.fit(T_TEXT, x + 28, yy + 2, FINALNAME[a], rgba(CREWCOL[a]), 0, 200);
             for (int i = 0; i < FINALS; i++) {
                 const bool have = finalHas(a, i), on = finalWorn(a, i);
-                if (!cell(x + 28 + 210 + i * (bw + 8), yy, bw, 34, FINALKIND[i], on, have ? FOAM : GOLD)) continue;
+                const int id = 20 + a * FINALS + i; // that much money asks first
+                const bool asked = sure == id && sureT > 0;
+                if (!cell(x + 28 + 210 + i * (bw + 8), yy, bw, 34, asked ? "SURE? CLICK AGAIN" : FINALKIND[i], on || asked, have ? FOAM : GOLD)) continue;
+                if (!have && !asked && cfg.credits >= FINALCOST) { sure = id, sureT = 4; continue; }
+                sureT = 0;
                 const int bit = 1 << (a * FINALS + i);
                 if (have) cfg.finalOn ^= bit, save = true;
                 else if (pay(FINALCOST)) cfg.finals |= bit, cfg.finalOn |= bit;

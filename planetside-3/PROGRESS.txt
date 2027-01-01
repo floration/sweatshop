@@ -87,6 +87,14 @@ ABILITIES EXPLAINED (usbTypeF: "it should also be more clear the abilities are a
 - the numbers on screen are those of your army and your upgrades (waitOf). Before, all armies read the Accord's seconds
 - HUD: a box with the key, the name and READY / ON FOR / READY IN, and the gadget has its name beside its key
 
+MENUS GONE THROUGH AS A PLAYER (usbTypeF: "go through the menus as a real player would find areas of confusion or shittiness bad flow")
+- bugs: the reset button for the keys lay over TOWER STRIKE; ESC after LOADOUT -> ARMORY led nowhere useful (App::back is the page to return to)
+- new players: FIRST MISSION is the gold button until it is done or a battle is over; the war page says how a war is won and that maps can be clicked
+- aimTarget(): the picked map is one you can fight for after a battle and after changing armies
+- armory: carry() gives the gun on the bench to your class. Battle report: points, credits and rank earned (xp0, paid, counted from begin())
+- in battle the first tab is BATTLE; deploy screen has a MENU button; locked gadgets show their names; vehicles are called the same everywhere (CRAFTTYPE)
+- final skins ask twice. The rocket vehicle is ROCKET TRUCK in the lists, because ARTILLERY is the support
+
 HOW IT IS BUILT
 - jobs: J_RIFLE J_RECON J_JUMP J_MEDIC J_ENGI J_HEAVY J_SABO J_SHIELD J_CREWMAN J_MASON, in the order of the first ten kinds of guns.h: class gun = job,
   second class gun = KD_TUBED + job. JOBLEVEL = KINDLEVEL[job].

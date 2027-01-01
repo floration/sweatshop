@@ -372,8 +372,25 @@ static int testShots(int part) {
         a.keys_ = true, a.asking = KB_RELOAD, run(.1f, nop), L.snap("keys");
         k.next(), k.hit['G'] = true, a.frame(DT, k, L.R.W, L.R.H);
         LOG("keys: reload on %s, grenade on %s (G and R are right)", a.key(KB_RELOAD), a.key(KB_NADE));
+        { // where the reset button used to lie is a key now, and the reset asks first
+            click(a.u.W - 400, 196 + 14 + 13 * 47 + 20), a.asking = -1, LOG("keys after a click on the last row: reload still on %s (G)", a.key(KB_RELOAD));
+            a.cfg.key[KB_RELOAD] = BIND[KB_RELOAD].key, a.cfg.key[KB_NADE] = BIND[KB_NADE].key;
+        }
         for (int i = 0; i < KB_COUNT; i++) a.cfg.key[i] = BIND[i].key;
         a.keys_ = false;
+        { // the way back: war, loadout, a gun that is not yours, and ESC twice. Then the button that hands a gun over
+            const Cfg keep = a.cfg;
+            auto esc = [&] { k.next(), k.hit[VK_ESCAPE] = true, a.frame(DT, k, L.R.W, L.R.H), k.next(), run(.05f, nop); };
+            a.from = PG_TITLE, a.back = PG_BARRACKS, a.page = PG_UPGRADES, a.benchPage = 0, a.lay(KD_BURST, 1), run(.1f, nop), L.snap("armory_back");
+            esc();
+            const int p0 = a.page;
+            esc(), LOG("ESC from the armory: page %d (%d), then %d (%d)", p0, PG_BARRACKS, a.page, PG_TITLE);
+            a.page = PG_UPGRADES, a.cfg.xp = xpFor(30), a.cfg.job = J_RIFLE, a.grant(1), a.lay(KD_SMG, 1), run(.1f, nop), L.snap("armory_give"), click(a.u.W - 50 - 250, 824 + 36);
+            LOG("handed over: the rifleman's second is kind %d (%d)", a.chosen(J_RIFLE, 1), KD_SMG), L.snap("armory_carried");
+            for (int i = 0; i < 6; i++) k.next(), a.frame(DT, k, L.R.H * 4 / 3, L.R.H); // a narrow window: the tabs make room
+            L.snap("narrow");
+            a.cfg = keep, a.back = -1, a.benchPage = 0, a.lay(0, 1), run(.1f, nop);
+        }
         for (int i = 0; i < 4; i++) { char n[32]; a.recordPage = i, a.cfg.prestige = i == 2 ? 3 : 0, a.page = PG_RECORD, run(.1f, nop), snprintf(n, sizeof n, "record%d", i), L.snap(n); }
         a.cfg.prestige = 0;
         { // the trophy hall, with something in it, and then out of it again

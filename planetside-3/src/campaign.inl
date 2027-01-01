@@ -203,6 +203,11 @@
     // ---- the page: ten maps in a triangle, what is known about the one you point at, and the way there
     int go = -1;      // a map that is being built; one picture says so first
     int goStep = 0, goWhat = 0; // goWhat: 0 a battle, 1 the first mission, 2 the trophy hall
+    void aimTarget() { // never leaves the page of the war on a map you cannot fight for while there is one you can
+        if (canFight(cfg.crew, target)) return;
+        for (int pass = 0; pass < 2; pass++)
+            for (int m = 0; m < MAPS; m++) if (canFight(cfg.crew, m) && (pass || fought(m))) { target = m; return; }
+    }
     void leaveFor(int map, int what = 0) { go = map, goStep = 0, goWhat = what; }
     bool traveling() { // shown while the next map is made
         if (go < 0) return false;
