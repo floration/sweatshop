@@ -3,10 +3,15 @@
 #include "scene.h"
 #include "ui.h"
 #include "keys.h"
+#include <string>
 
 struct Cfg {
     int key[KB_COUNT], aimSens = 100, holdAim = 1, holdRun = 1, holdCrouch = 1, fps = 0;
-    Cfg() { for (int i = 0; i < KB_COUNT; i++) key[i] = BIND[i].key; }
+    float feel[FEELS]; // as Game::feel
+    Cfg() {
+        for (int i = 0; i < KB_COUNT; i++) key[i] = BIND[i].key;
+        for (int i = 0; i < FEELS; i++) feel[i] = KNOB[i].set[FP_WAS];
+    }
     int volume = 80, music = 50, sens = 100, fov = 90, invert = 0, fullscreen = 0, vsync = 1, crew = 1, credits = 0, ups = 0, army = 3000; // army: fighters on each side
     int tune[MINE][TUNES] = {}; // how far each upgrade of each gun is
     int xp = 0, parts = 0, sight = 0, barrel = 0, best = 0, minutes = 0, taught = 0; // parts: which are bought. taught: how far the first lessons got
@@ -152,11 +157,124 @@ struct App {
     }
     void title() {
         page = PG_TITLE, paused = mapOpen = playing = false, watch = true;
-        g.quiet = false;
+        g.quiet = g.range = false;
         g.start(*w, 777, tmin(cfg.army, 1500), -1); // only scenery: never more than the menu can carry
         newMap = true;
     }
+    // ---- the testing range: no war, only targets and every number of how a gun feels
+    bool panel = true;
+    float copied = 0;
+    void openRange() {
+        g.quiet = false, g.range = true, g.rangeShoot = false;
+        if (g.rangeGun < 0) g.rangeGun = G_RIFLE0 + cfg.crew;
+        g.start(*w, 4242, 24, cfg.crew);
+        arm(), page = PG_PLAY, paused = mapOpen = false, playing = panel = true, watch = false, newMap = true, lives = 1, my = Ctl();
+        backToRange();
+    }
+    void backToRange() {
+        g.rise(g.me, g.rangeAt, g.rangeYaw, J_MEDIC);
+        yaw = g.rangeYaw, pitch = 0, climb = drift = camD = 0, held = Hold1(), slotWas = 0, aimOn = runOn = lowOn = false;
+    }
+    void setFeel(int preset) {
+        for (int i = 0; i < FEELS; i++) cfg.feel[i] = KNOB[i].set[preset];
+        save = true;
+    }
+    int presetNow() const { // which preset the numbers are, -1 once one of them was changed
+        for (int p = 0; p < FPRESETS; p++) {
+            bool same = true;
+            for (int i = 0; i < FEELS; i++) same = same && fabsf(cfg.feel[i] - KNOB[i].set[p]) < .002f;
+            if (same) return p;
+        }
+        return -1;
+    }
+    void copyFeel() { // as text, to be pasted into a message
+        std::string s = "FEEL, ";
+        char b[96];
+        const int p = presetNow();
+        s += p >= 0 ? FPNAME[p] : "MY OWN", s += ", ", s += GUN[g.gunOf(g.f[g.me], 0)].name, s += "\r\n";
+        for (int i = 0; i < FEELS; i++) {
+            char v[24];
+            knobText(v, sizeof v, i, cfg.feel[i]);
+            snprintf(b, sizeof b, "%s %s%s", KNOB[i].name, v, i + 1 < FEELS ? ", " : ""), s += b;
+        }
+        if (!OpenClipboard(0)) return;
+        EmptyClipboard();
+        if (HGLOBAL h = GlobalAlloc(GMEM_MOVEABLE, s.size() + 1)) {
+            if (void* d = GlobalLock(h)) memcpy(d, s.c_str(), s.size() + 1), GlobalUnlock(h);
+            if (!SetClipboardData(CF_TEXT, h)) GlobalFree(h);
+            else copied = 2;
+        }
+        CloseClipboard();
+    }
+    static constexpr float PANELW = 560;
+    void rangeMarks() { // how far each row is
+        static const float ROW[5] = { 10, 25, 50, 100, 200 };
+        char b[16];
+        for (float d : ROW) {
+            float x, y;
+            if (!onGlass(g.rangeSpot(d, d == 200 ? -14.0f : d == 10 ? 5.0f : d == 25 ? 8.5f : d == 50 ? 11.0f : 14.0f) + V(0, .6f, 0), x, y) || (panel && x > u.W - PANELW - 50)) continue;
+            snprintf(b, sizeof b, "%d m", (int)d), u.text(T_SMALL, x, y - 10, b, GOLD, .5f);
+        }
+    }
+    void rangePanel(const Keys& k) {
+        const float x = u.W - PANELW - 16, w_ = PANELW, in_ = x + 20, iw = w_ - 40;
+        float y = 14;
+        char b[128];
+        u.panel(x, y, w_, u.H - 28, { .04f, .08f, .10f, .93f });
+        const int now = presetNow(), gun = g.gunOf(g.f[g.me], 0);
+        u.text(T_HEAD, in_, y + 12, "GUN FEEL", INK), u.fit(T_SMALL, x + w_ - 20, y + 20, now >= 0 ? "Saved by itself" : "Your own mix. Saved by itself", DIM, 1, 300);
+        y += 54;
+        for (int i = 0; i < FPRESETS; i++) {
+            const float bw = (iw - 16) / 3, bx = in_ + i % 3 * (bw + 8), by = y + i / 3 * 46;
+            snprintf(b, sizeof b, "F%d  %s", i + 1, FPNAME[i]);
+            if (u.button(bx, by, bw, 40, b, true, GOLD, now == i)) setFeel(i);
+        }
+        y += 100;
+        for (int i = 0; i < MINE; i++) {
+            const float bw = (iw - 32) / 5, bx = in_ + i % 5 * (bw + 8), by = y + i / 5 * 38;
+            const char* n = strchr(GUN[MYGUN[i]].name, ' ');
+            const bool lit = gun == MYGUN[i], hit = u.button(bx, by, bw, 32, "", true, FOAM, lit);
+            u.fit(T_SMALL, bx + bw / 2, by + 5, n ? n + 1 : GUN[MYGUN[i]].name, lit ? Rgba{ .05f, .07f, .08f, 1 } : INK, .5f, bw - 8, !lit);
+            if (hit) {
+                Fighter& q = g.f[g.me];
+                g.rangeGun = MYGUN[i], q.slot = 0, q.reload = 0, q.swap = .34f * weight(MYGUN[i]), q.ammo[0] = g.magOf(q, 0);
+            }
+        }
+        y += 82;
+        const char* tip = "Drag a number, then shoot: hold the left button beside this panel.";
+        for (int i = 0; i < FEELS; i++, y += 29) {
+            const Knob& K = KNOB[i];
+            const float sx = in_ + 190, sw = iw - 190 - 84;
+            const bool hot = u.in(in_, y, iw, 29), on = grab == 200 + i;
+            if (!k.mb[0]) grab = 0;
+            else if (u.in(sx - 10, y, sw + 20, 29) && u.click) grab = 200 + i, u.click = false;
+            if (grab == 200 + i) {
+                const float step = K.unit == 's' || K.unit == '%' ? .01f : K.unit == 'n' ? .1f : .05f;
+                cfg.feel[i] = clampf(floorf((K.lo + (K.hi - K.lo) * clampf((u.mx - sx) / sw, 0, 1)) / step + .5f) * step, K.lo, K.hi), save = true;
+            }
+            const float v = cfg.feel[i], t = (v - K.lo) / (K.hi - K.lo), t0 = (K.set[FP_WAS] - K.lo) / (K.hi - K.lo);
+            u.over = u.over || hot;
+            if (hot || on) tip = K.tip;
+            u.fit(T_SMALL, in_, y + 3, K.name, hot || on ? GOLD : INK, 0, 180);
+            u.bar(sx, y + 11, sw, 7, t, GOLD, { .22f, .30f, .32f, 1 }), u.rect(sx + sw * t0 - 1, y + 7, 2, 15, DIM), u.disc(sx + sw * t, y + 14.5f, hot || on ? 9.0f : 7.0f, INK);
+            knobText(b, sizeof b, i, v), u.text(T_SMALL, in_ + iw, y + 3, b, INK, 1);
+        }
+        y += 6;
+        u.fit(T_SMALL, in_, y, tip, FOAM, 0, iw);
+        y += 26;
+        const Gun& G = GUN[gun];
+        const float rate = G.rate * cfg.feel[F_RATE], dmg = G.dmg * G.pellets * cfg.feel[F_DMG];
+        const int n = tmax(1, (int)ceilf(160 / dmg - .001f)), nh = tmax(1, (int)ceilf(160 / (dmg * cfg.feel[F_HEAD]) - .001f));
+        if (gun == G_TUBE) snprintf(b, sizeof b, "One rocket kills.");
+        else snprintf(b, sizeof b, "To kill up close: body %d hits, %.2f s.  Head %d hits, %.2f s.", n, (n - 1) / rate, nh, (nh - 1) / rate);
+        u.fit(T_SMALL, in_, y, b, GOLD, 0, iw);
+        y += 32;
+        const float bw = (iw - 8) / 2;
+        if (u.button(in_, y, bw, 42, g.rangeShoot ? "THEY SHOOT BACK" : "THEY HOLD FIRE", true, BAD, g.rangeShoot)) g.rangeShoot = !g.rangeShoot;
+        if (u.button(in_ + bw + 8, y, bw, 42, copied > 0 ? "COPIED" : "COPY AS TEXT", true, GOLD, copied > 0)) copyFeel();
+    }
     void play(int crew) {
+        g.range = false;
         cfg.crew = crew, save = true;
         g.start(*w, (u32)(time * 1000) * 2654435761u + 17, cfg.army, crew);
         arm(), g.credits = 0, g.xp = cfg.xp;
@@ -172,9 +290,10 @@ struct App {
     bool alive() const { return g.me >= 0 && g.f[g.me].alive; }
     bool deploying() const { return page == PG_PLAY && !alive(); }
     bool dying() const { return page == PG_PLAY && !alive() && lives && g.respawn > 3.6f; } // a moment to see what got you, before the map comes up
-    bool captured() const { return page == PG_PLAY && !paused && !mapOpen && (alive() || dying()); }
+    bool captured() const { return page == PG_PLAY && !paused && !mapOpen && !(g.range && panel) && (alive() || dying()); }
     const char* key(int b) const { return keyName(cfg.key[b]); }
     void bank() { // everything earned goes into the box at once, so nothing is lost by quitting
+        if (g.range) return;
         int n = (int)g.credits;
         if (n > 0) cfg.credits += n, g.credits -= n;
         cfg.xp = g.xp, cfg.best = tmax(cfg.best, g.bestStreak);
@@ -202,7 +321,7 @@ struct App {
         if (turn * drift < 0) drift = fabsf(turn) > fabsf(drift) ? 0 : drift + turn;
         if (g.sinceShot > .11f) {
             const float b = 1 - expf(-dt * 10);
-            pitch = clampf(pitch - climb * b * .8f, -1.5f, 1.5f), yaw -= drift * b * .8f, climb -= climb * b, drift -= drift * b;
+            pitch = clampf(pitch - climb * b * g.feel[F_BACK], -1.5f, 1.5f), yaw -= drift * b * g.feel[F_BACK], climb -= climb * b, drift -= drift * b;
         }
         bool c = true; // C crouches as well, until it is given to something else
         for (int b : cfg.key) c = c && b != 'C';
@@ -223,9 +342,9 @@ struct App {
         tapFire = tapFire || (k.mbHit[0] && !hush), tapJump = tapJump || T(KB_JUMP); // a tap shorter than a tick still counts
         my.fire = (k.mb[0] && !hush) || tapFire, my.jump = D(KB_JUMP) || tapJump, my.sprint = cfg.holdRun || in ? D(KB_RUN) : runOn, my.crouch = cfg.holdCrouch ? low : lowOn;
         my.reload = my.reload || T(KB_RELOAD), my.power = my.power || T(KB_POWER), my.nade = my.nade || T(KB_NADE), my.knife = my.knife || T(KB_KNIFE);
-        if (T(KB_TEAM)) g.point();
+        if (T(KB_TEAM) && !g.range) g.point();
         for (int i = 0; i < CALLS; i++)
-            if (T(KB_CALL1 + i)) g.call(i);
+            if (T(KB_CALL1 + i) && !g.range) g.call(i);
         for (int i = 0; i < 3; i++)
             if (T(KB_GUN1 + i)) my.slot = i;
         if (k.wheel && !in) {
@@ -653,7 +772,7 @@ struct App {
             if (flat(q.p - w->site[i].p) < 130) here = i;
         float x, y;
         bool back;
-        if (here != to) {
+        if (here != to && !g.range) {
             vec3 p = w->site[to].p + V(0, 30, 0);
             onGlass(p, x, y, &back);
             if (back) x = x < W / 2 ? W - 60 : 60, y = H * .5f;
@@ -696,8 +815,8 @@ struct App {
             }
         }
         // your rank and orders top left, your fireteam above the small map, support above what you hold
-        u.panel(28, 14, 354, 184, SEA * .55f), rankBar(40, 24, 330), orders(40, 82, 330);
-        {
+        if (!g.range) u.panel(28, 14, 354, 184, SEA * .55f), rankBar(40, 24, 330), orders(40, 82, 330);
+        if (!g.range) {
             float yy = H - 128 - 264 - 34 - MATES * 25;
             u.panel(28, yy - 12, 354, MATES * 25 + 40, SEA * .55f);
             u.text(T_SMALL, 40, yy - 4, g.order ? "FIRETEAM: AT THE MARK" : "FIRETEAM: ON YOU", GOLD), yy += 26;
@@ -710,7 +829,7 @@ struct App {
                 else u.text(T_SMALL, 372, yy, e.body > 0 ? "DOWN" : m ? "WAITING" : "COMING", e.body > 0 ? BAD : DIM * .6f, 1);
             }
         }
-        {
+        if (!g.range) {
             const float yy = H - 128 - 84;
             snprintf(b, sizeof b, "SUPPLY %d", (int)g.supply);
             u.text(T_SMALL, W - 40, yy - 28, b, INK, 1);
@@ -733,7 +852,7 @@ struct App {
         }
         if (g.streak > 2) snprintf(b, sizeof b, "%d in a row", g.streak), u.text(T_SMALL, W / 2 - 256, 26, b, GOLD, 1);
         // the campaign: bases held by each side
-        {
+        if (!g.range) {
             float cx = W / 2 - 150;
             u.panel(W / 2 - 240, 14, 480, 48, SEA);
             for (int c = 0; c < CREWS; c++) {
@@ -846,7 +965,7 @@ struct App {
             if (q.job == J_JUMP && q.fuel < 1) u.bar(mid - 60, mh + 90, 120, 6, q.fuel, FOAM);
         }
         // the ground around you
-        {
+        if (!g.range) {
             const float s = 250, ox = 40, oy = by - s - 14, z = .115f;
             float cu = mapU(q.p.x), cv = mapV(q.p.z);
             u.rect(ox - 3, oy - 3, s + 6, s + 6, { .02f, .04f, .05f, .8f });
@@ -914,7 +1033,7 @@ struct App {
             int k = g.within(g.me);
             if (k >= 0) snprintf(b, sizeof b, "%s  climb into the %s", key(KB_USE), CRAFT[g.m[k].kind].name),u.text(T_TEXT, mid, H * .64f, b, INK, .5f);
         }
-        if (!m) lessons(mid, H - 100);
+        if (!m && !g.range) lessons(mid, H - 100);
     }
     void scores() {
         const float pw = 1140, x = u.W / 2 - pw / 2, y = 180;
@@ -1034,7 +1153,8 @@ struct App {
             if (hot && u.click) cfg.crew = c, save = true, u.click = false, u.heard = true;
         }
         u.panel(x0, 644, all, 160, SEA), army(x0 + 28, 660, all - 56, k);
-        if (u.button(x0, 832, all - 194, 92, "START THE WAR", true, GOLD, true)) { play(cfg.crew); return; }
+        if (u.button(x0, 832, all - 194 - 344, 92, "START THE WAR", true, GOLD, true)) { play(cfg.crew); return; }
+        if (u.button(x0 + all - 194 - 320, 832, 320, 92, "TESTING RANGE", true, FOAM)) { openRange(); return; }
         if (u.button(x0 + all - 170, 832, 170, 92, "QUIT")) quit = true;
         u.text(T_SMALL, W / 2, H - 66, "Everyone but you is a bot.", INK, .5f);
     }
@@ -1087,7 +1207,7 @@ struct App {
     void wipe() { // everything earned is gone, everything set stays
         const Cfg old = cfg, fresh;
         cfg = fresh;
-        memcpy(cfg.key, old.key, sizeof cfg.key);
+        memcpy(cfg.key, old.key, sizeof cfg.key), memcpy(cfg.feel, old.feel, sizeof cfg.feel);
         cfg.aimSens = old.aimSens, cfg.holdAim = old.holdAim, cfg.holdRun = old.holdRun, cfg.holdCrouch = old.holdCrouch, cfg.fps = old.fps;
         cfg.volume = old.volume, cfg.music = old.music, cfg.sens = old.sens, cfg.fov = old.fov, cfg.invert = old.invert, cfg.fullscreen = old.fullscreen, cfg.vsync = old.vsync, cfg.crew = old.crew, cfg.army = old.army;
         if (playing) title(); // the war under way knows your old rank and would write it back
@@ -1102,6 +1222,10 @@ struct App {
         for (int i = 0; i < MINE; i++)
             for (int t = 0; t < TUNES; t++) g.lvl[MYGUN[i]][t] = (u8)cfg.tune[i][t];
         g.sight = cfg.sight, g.barrel = cfg.barrel;
+        if (g.range) { // the plain gun, so that the numbers mean the same for everybody
+            g.sight = g.barrel = 0, memset(g.lvl, 0, sizeof g.lvl);
+            for (bool& b : g.ups) b = false;
+        }
     }
     int poor = 0; // so many credits were missing
     float poorT = 0;
@@ -1328,12 +1452,25 @@ struct App {
             else if (page == PG_PLAY && mapOpen) mapOpen = false;
             else if (page == PG_PLAY) paused = !paused;
         }
-        if (page == PG_PLAY && alive() && !paused && k.hit[cfg.key[KB_MAP]]) mapOpen = !mapOpen;
+        memcpy(g.feel, cfg.feel, sizeof g.feel), copied -= dt;
+        const bool testing = g.range && page == PG_PLAY && !paused && alive();
+        if (testing) {
+            if (k.hit[cfg.key[KB_SCORES]]) panel = !panel, grab = 0;
+            for (int i = 0; i < FPRESETS; i++)
+                if (k.hit[VK_F1 + i]) setFeel(i), g.news.clear(), g.announce(-1, "%s", FPNAME[i]);
+        }
+        if (page == PG_PLAY && !g.range && alive() && !paused && k.hit[cfg.key[KB_MAP]]) mapOpen = !mapOpen;
         if (!alive()) mapOpen = false;
         const bool still = playing && (paused || page != PG_PLAY); // the war waits for you
         const float y0 = yaw, p0 = pitch;
         if (captured() && alive()) wishes(k, dt), warm += dt;
-        else {
+        else if (testing) { // the panel is open: the mouse is free, but beside the panel its buttons still fire and aim
+            Keys t = k;
+            const bool off = grab || u.mx > u.W - PANELW - 16;
+            t.mx = t.my = 0, t.wheel = 0;
+            if (off) memset(t.mb, 0, sizeof t.mb), memset(t.mbHit, 0, sizeof t.mbHit);
+            wishes(t, dt);
+        } else {
             Ctl z;
             z.yaw = yaw, z.pitch = pitch, my = z;
             tapFire = tapJump = false, hush = true;
@@ -1355,6 +1492,7 @@ struct App {
             if (g.winner >= 0 && g.over > 19.9f) save = true;
             if (!still && (played += dt) > 60) played -= 60, cfg.minutes++, save = true;
         }
+        if (g.range && page == PG_PLAY && !paused && !alive() && g.respawn < 3.9f) backToRange();
         const double c1 = clockMs();
         const float a = still ? 1 : clampf(acc / DT, 0, 1);
         camera(a, dt);
@@ -1399,8 +1537,16 @@ struct App {
             u.rect(tx + 7, yy + 13, 4, 4, rgba(CREWCOL[crew])), u.text(T_TEXT, tx + 34, yy, "One of your fighters", INK), yy += 60;
             snprintf(b, sizeof b, "%s closes it. The war goes on.", key(KB_MAP)), u.fit(T_SMALL, tx, yy, b, DIM, 0, u.W - tx - 20);
         } else {
-            const bool tab = k.down[cfg.key[KB_SCORES]];
+            const bool tab = k.down[cfg.key[KB_SCORES]] && !g.range;
             if (g.winner < 0 && !tab) hud();
+            if (g.range) {
+                rangeMarks();
+                char b[96];
+                const int p = presetNow();
+                snprintf(b, sizeof b, "%s     F1 to F6  change it     %s  %s", p >= 0 ? FPNAME[p] : "YOUR OWN MIX", key(KB_SCORES), panel ? "hide the panel and play" : "all the numbers");
+                u.text(T_TEXT, panel ? (u.W - PANELW) / 2 : u.W / 2, 22, b, INK, .5f);
+                if (panel) rangePanel(k);
+            }
             if (tab) scores();
             else if (g.winner >= 0) campaignEnd();
             if (cfg.fps) { char b[16]; snprintf(b, sizeof b, "%d FPS", (int)(fpsNow + .5f)), u.text(T_SMALL, u.W - 40, 20, b, INK, 1); }

@@ -62,8 +62,17 @@ From the third level of SPREAD on the gun carries a laser. The launcher has no f
 go on the guns they fit: scope, suppressor, compensator, long barrel. SOLDIER GEAR has eight upgrades that help with any gun.
 
 
+TESTING RANGE (on the first page)
+A flat place with targets at 10, 25, 50, 100 and 200 m, some of them walking, and an APC to shoot at. No war, nothing is earned or lost.
+  F1 to F6       six presets: As it was, Snappy, Weighty, Punchy, Tactical, Smooth
+  Tab            the panel with all 24 numbers and the ten guns. While it is open, the buttons of the mouse still fire and aim beside it
+The panel can also make the targets shoot back, and copy the numbers as text. They are saved by themselves and count for your own guns
+in the war too, never for the bots. The little line on each bar is where the number was before. In the range you hold the plain guns,
+without upgrades. The presets and numbers are in src/feel.h.
+
+
 CONTROLS
-  Mouse          look
+  Mouse         look
   W A S D        move
   Left button    fire
   Right button   aim; rockets in the gunship
@@ -104,7 +113,8 @@ Success prints BUILD OK and copies the exe to lowwater_prebuilt.exe.
   src/app.h       player control, camera, deploy screen, HUD, menus
   src/keys.h      which key does what
   src/game.h      the war: fighters, bots, vehicles, shots, control points, fireteam, orders, support
-  src/gang.h      spreads the bots over the processor's cores
+  src/feel.h      how the guns feel: the numbers, the presets, and where the range's targets stand
+  src/gang.h     spreads the bots over the processor's cores
   src/world.h     the basin, collision, walking maps
   src/sites.h     the bases
   src/mold.h      the tools the bases and props are made with
@@ -118,7 +128,7 @@ Success prints BUILD OK and copies the exe to lowwater_prebuilt.exe.
   src/tests.h     checks without a window
 
 Checks: write lines into test.req and run build.bat. Each line is one run: "war 600 1 3000" (seconds, seed,
-fighters in every army), "models", "rules", "shots 0" to "shots 6","sound", "window". Results are printed, pictures are in shots.
+fighters in every army), "models", "rules", "shots 0" to "shots 7" (7 is the range),"sound", "window". Results are printed, pictures are in shots.
 "sound" also writes obj/firefight.wav: every gun in turn, then with the war around it. "shots 5" is a war of 10,000 a side.
 "perf" (or "perf 2560 1440") measures the speed, alone in the file. Everybody further off than 48 m is sorted out and drawn by the
 graphics card itself (shaders/cull.comp, crowd.vert); only the fighters close to you are posed bone by bone on the processor.

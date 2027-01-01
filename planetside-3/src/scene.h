@@ -444,11 +444,13 @@ struct Hold1 {
         const int gun = g.gunOf(q, q.slot), mesh = GUN[gun].mesh;
         const bool sprint = q.c.sprint && q.c.fwd > .3f && q.pace > 5.5f && !q.c.aim && !q.c.fire;
         const float heft = weight(gun) * g.tune(q, gun, T_HANDLE);
-        aim = damp(aim, q.c.aim && q.reload <= 0 && gun != G_TOOL && q.swap <= 0 ? 1.0f : 0.0f, 19 / heft, dt), run = damp(run, sprint ? 1.0f : 0.0f, q.c.fire || q.c.aim ? 24.0f : 9.0f, dt);
-        sway[0] = damp(sway[0] + clampf(dyaw, -.1f, .1f) * .22f, 0, 11, dt), sway[1] = damp(sway[1] + clampf(dpitch, -.1f, .1f) * .22f, 0, 11, dt);
+        aim = damp(aim, q.c.aim && q.reload <= 0 && gun != G_TOOL && q.swap <= 0 ? 1.0f : 0.0f, 1.9f / (g.feel[F_AIM] * heft), dt), run = damp(run, sprint ? 1.0f : 0.0f, q.c.fire || q.c.aim ? tmin(24.0f, 2.6f / tmax(.01f, g.feel[F_READY] * heft)) : 9.0f, dt);
+        const float lag = .22f * g.feel[F_SWAY];
+        sway[0] = damp(sway[0] + clampf(dyaw, -.1f, .1f) * lag, 0, 11, dt), sway[1] = damp(sway[1] + clampf(dpitch, -.1f, .1f) * lag, 0, 11, dt);
         const int part = g.barrelOf(q);
         if (q.cool > was + .02f && gun != G_TOOL) {
-            const float s = (.62f + GUN[gun].kick * .45f) * (part == 1 + A_COMP ? .7f : 1) * (.4f + .6f * g.tune(q, gun, T_KICK)), k = 1 - .55f * aim;
+            const float s = (.62f + GUN[gun].kick * .45f) * (part == 1 + A_COMP ? .7f : 1) * (.4f + .6f * g.tune(q, gun, T_KICK)) * g.feel[F_KICK];
+            const float over = tmax(1.0f, g.feel[F_KICK]), k = (1 - .55f * aim) * lerpf(1, (1 + .15f * (over - 1)) / over, aim); // aiming, a hard kick goes straight back: the dot must not leave what you hit
             back.v += 1.7f * s * (1 - .3f * aim), tilt.v += 2.9f * s * k * rnd(.9f, 1.1f), roll.v += rnd(-1, 1) * 3.2f * s * k, side.v += rnd(-1, 1) * 1.1f * s * k, drop.v += .25f * s * k;
             punch = tmin(1.6f, punch + .30f * s), flash = .034f, turn_ = rnd() * PI;
         }
@@ -466,7 +468,7 @@ struct Hold1 {
         // a pump or a bolt between two shots
         const float since = g.sinceShot, cy = gun == G_SCATTER ? sinf(PI * clampf((since - .13f) / .26f, 0, 1)) : gun == G_LONG ? sinf(PI * clampf((since - .28f) / .48f, 0, 1)) : 0;
         dip = damp(dip, q.swap > 0 ? 1.0f : 0.0f, q.swap > 0 ? 26.0f : 15 / heft, dt);
-        const float bob = tmin(1.0f, q.pace / 6) * (q.ground ? 1 : 0) * (1 - .85f * aim), b1 = sinf(q.stride) * bob, b2 = fabsf(cosf(q.stride)) * bob;
+        const float bob = tmin(1.0f, q.pace / 6) * (q.ground ? 1 : 0) * (1 - .85f * aim) * g.feel[F_BOB], b1 = sinf(q.stride) * bob, b2 = fabsf(cosf(q.stride)) * bob;
         const float pis = mesh == M_G_PISTOL ? 1.0f : 0;
         vec3 hip = V(-.155f, -.175f, .30f + pis * .12f), ads = V(mesh == M_G_TUBE ? -.058f : 0, -sightOf(mesh), .21f + pis * .15f);
         vec3 o = mix(hip, ads, aim);
@@ -505,9 +507,9 @@ struct Hold1 {
                 if (len(at - v.cam) < 110) st.glow(at, .018f + len(at - v.cam) * .0016f, V(1, .08f, .04f) * 2.4f);
             }
         }
-        if (flash > 0 && !glass) {
+        if (flash > 0 && !glass && g.feel[F_FLASH] > .02f) {
             const vec3 m = mul(x, end + V(0, 0, part ? .14f : .02f));
-            const float s = (.045f + .035f * rnd()) * (1 + GUN[gun].kick * .30f) * (1 - .40f * aim) * (part == 1 + A_SUPP ? .22f : 1);
+            const float s = (.045f + .035f * rnd()) * (1 + GUN[gun].kick * .30f) * (1 - .40f * aim) * (part == 1 + A_SUPP ? .22f : 1) * g.feel[F_FLASH];
             st.glow(m, s, V(1, .80f, .45f) * 3.0f), st.glow(m, s * 3.2f, V(1, .5f, .2f) * .40f);
             for (int i = 0; i < 4; i++) { // tongues of fire out of the brake, another star with every shot
                 const float a = turn_ + i * PI / 2 + rnd(-.25f, .25f), l = s * rnd(.7f, 1.3f); // short, or they hide whom you shoot at

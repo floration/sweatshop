@@ -210,6 +210,10 @@ PLANNED, no answer yet on the details. Not started: waits for usbTypeF's go.
      6. Moving: starting and stopping with some weight, slide out of a sprint, climbing low walls, gun up or down with what you do.
      7. Reloading: quicker with a shot left than empty; stopping halfway keeps the step that was done.
      8. Time to kill: about 0.6 s with body hits today. Proposed to keep, quicker with head hits; a slider like the rest.
+  BUILT: the range (TESTING RANGE on the first page) with ten guns, 24 numbers on sliders and six presets (src/feel.h), targets at all distances,
+  shooting back on a switch, numbers copied as text. In it: 1, 2, 3 and 8, the shove of 5, the weight of 6, pitch, bass and echo of 4.
+  Waits for usbTypeF: which preset and numbers feel right. Not built: different echo by place, four kinds of hit, sliding, climbing,
+  reloads that keep their steps.
   D. Being shot: you see and hear from where, the screen stays readable, no shaking that throws off your aim.
   Done when usbTypeF says the one rifle feels right. Bots use the same guns and numbers.
 
@@ -403,7 +407,28 @@ DECIDED: it is bonus credits, a "wars won" number on the record, and a log of ev
 
 LATER, usbTypeF wants to tune these then: the soldier's look, music.
 
-NOT PLANNED YET
+WORKED OUT (usbTypeF: "you work out those things you can work out"). So everything marked PROPOSED above counts as the plan too, until vetoed.
+- WHAT OPENS WHEN, without a prestige:
+   1 Rifleman, carbine, light pistol, frag grenades    2 smoke           3 quad bike        4 Medic            5 command of 5
+   6 buggy           7 submachine gun    8 Mason           9 troop truck     10 Engineer         11 heavy revolver  12 Heavy
+  13 motion sensor  14 Rifleman's 2nd   15 command of 25  16 Recon           17 marksman rifle   18 tank            19 Medic's 2nd
+  20 Airborne       21 machine pistol   22 Mason's 2nd    23 dropship        24 Saboteur         25 rocket launcher 26 Engineer's 2nd
+  27 troop carrier  28 Shield Bearer    29 Heavy's 2nd    30 command of 100  31 gunship          32 grappling hook  33 Recon's 2nd
+  34 Crewman        35 rocket artillery 36 Airborne's 2nd 37 interceptor     38 Saboteur's 2nd   39 Shield Bearer's 2nd
+  40 first giant    42 Crewman's 2nd    45 second giant   50 third giant, command of the army.  41, 43, 44, 46 to 49 pay 1,000 credits each.
+- NUMBERS: soldier 100 health and 60 shield as today. Time to kill and recoil come out of the testing range. Kinds of guns: carbine 0.6 s
+  to kill, submachine gun 0.5 up close and 1.2 at 50 m, marksman rifle 3 hits, shotgun 1 or 2 up close, sniper rifle 1 to the head or 2. A tank
+  takes 4 rockets, a dropship 2, a gunship 2, an interceptor 1, a giant about 60 and only piece by piece. Army differences on top.
+- MENUS: one strip of tabs: WAR (map of the 10 maps, join, travel), LOADOUT (class, the 5 things you carry, the soldier on show), ARMORY (upgrades
+  and skins of guns and vehicles, buying the other armies' versions), COMMAND (only what your level allows), RECORD (levels, wars won, log,
+  trophy room, prestige), SETTINGS. In battle: hold one key for a wheel of orders; votes are a small line on the left, yes and no.
+- FIRST MISSION, 8 minutes, can be skipped: ride in on a truck, take a small base (command point), cut the power, hold against a counterattack,
+  escort a supply truck, get a tank from it. Ends with the night message from the station.
+- TROPHY ROOM: a hall in your home fortress you walk through: dog tags on a wall, wreck parts of giants, gold skins on stands, the war log.
+- SOUNDS: every kind of gun is one recipe with three army versions: Halden low and heavy, Verdant dry and quick, Accord clean with a hum.
+  Every giant has one sound that is heard across the map before you see it.
+
+NOT PLANNED YET (some of it is worked out above)
 - The order of building. DECIDED ("seems fine"), with GUNPLAY AND FEEL put in front of it: 1 safe spawning, spawn and power rooms, new name. 2 one real map (left ring, 12 bases, nature,
   LODs, bots that ride). 3 ten classes, abilities, first 48 guns. 4 levels, unlocks, credits, prestiges. 5 vehicles and supply. 6 command.
   7 the other 3 maps and the full war. 8 giants, second class weapons, skins. 9 multiplayer. Playable after every step.
