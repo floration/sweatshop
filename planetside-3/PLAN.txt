@@ -254,10 +254,14 @@ PROPOSED, no answer yet: Armies go after the leader harder; truces between the t
   CENTER: middle the Core at the foot of the tower. Tower city (high rises), debris field (fallen tower parts, cover everywhere), the
   anchor pits (deep holes of the cables, bridges above, tunnels below). Fighting goes up into the lowest floors of the tower.
   NAME: usbTypeF likes LAST ASCENT best. Renaming the game, exe and README comes with the first big update.
-- PROPOSED, no answer yet: THE LAND: nature gets less the closer you come to the tower: homes green or wild, the ring mixed, the center barren
-  and broken by the fall. Halden: red rock desert, plateaus, rock pillars, dunes, dry bushes, few trees. Verdant: forest and jungle, rivers,
+- DECIDED: THE LAND: the closer to the middle, the less nature, the more wrecked the land and the more technology.
+  PROPOSED, no answer yet, how that looks step by step (also inside each map: the side facing the tower is always the worse one):
+  homes = wild nature, small simple bases, dirt roads; ring = nature with scars, a fallen cable across it, tower pieces stuck in the
+  ground, paved roads, pipes, bigger bases; center = no living nature, ash and craters, huge machines, half buried tower halls, cables
+  and lights still powered, metal floor instead of ground near the stump.
+- PROPOSED, no answer yet: what each land has: Halden: red rock desert, plateaus, rock pillars, dunes, dry bushes, few trees. Verdant: forest and jungle, rivers,
   lakes, waterfalls, high grass. Accord: snow, pines, a frozen lake to walk and drive on, ice cliffs. Center: gray ash and bare rock,
-  craters big and small, burnt tree trunks, first green coming back. What things are for: plateaus = high ground and landing places;
+  craters big and small, burnt tree trunks. What things are for: plateaus = high ground and landing places;
   pillars = cover from aircraft; rivers = slow on foot, bridges worth holding; lakes = open ground with no cover, hover or go around;
   craters = ready-made trenches; forest = hides soldiers from aircraft, tanks push small trees over. High grass hides from bots too.
   Flat ground around every base and road so bots and vehicles do not get stuck. DECIDED: as much nature as we like, kept fast with LODs (simpler models further away), no holding back in the design because of speed.
