@@ -3,6 +3,7 @@
 #include "clip7.h"
 #include "clip8.h"
 #include "clip9.h"
+#include "sculpt.h"
 
 struct Motif { const char* name; void (*fn)(G&, float); int cat; };
 enum { CT_ANIMALS, CT_PEOPLE, CT_FACES, CT_SPOOKY, CT_FOOD, CT_NATURE, CT_SPACE, CT_TECH, CT_MUSIC, CT_TRAVEL, CT_PLAY, CT_MAGIC, CT_THINGS, CT_SIGNS, CT_ABSTRACT, CT_PIXEL, CT_COUNT };
@@ -239,6 +240,13 @@ static const Motif MOTIFS[] = {
 #undef CAT
 #define CAT CT_PIXEL
     M_(pixelpointys), M_(pixelsparkle), M_(pixelwarning), M_(pixelsigil), M_(pixelbuzzer), M_(pixelstopwatch), M_(pixelflamejob),
+#undef CAT
+    // the sculpted ones
+#define CAT CT_PEOPLE
+    M_(marblehead), M_(slicedhead), M_(threefaces), M_(curlybust), M_(pharaoh), M_(medusa), M_(boneskull), M_(reachinghand), M_(eyepalm), M_(hornshand), M_(cuffhand), M_(mudrahand), M_(woodwalker), M_(thinker), M_(hoodedone), M_(stoneangel), M_(spacesuit), M_(gasmask), M_(copperdiver), M_(knighthelm), M_(kabuto), M_(onimask), M_(liddedeye), M_(realheart),
+#undef CAT
+#define CAT CT_ANIMALS
+    M_(templecat), M_(tigerroar), M_(leopardroar), M_(pantherroar), M_(wolfhead), M_(horsehead), M_(bullskull), M_(ramskull), M_(stagskull), M_(cobra), M_(serpent), M_(eaglehead), M_(ravenperch), M_(hornedowl), M_(koi), M_(reefshark), M_(kraken), M_(seajelly), M_(scarab), M_(tarantula), M_(desertscorpion), M_(eyemoth), M_(wyrmhead), M_(wingedswan), M_(hare), M_(crocjaws), M_(gorilla),
 #undef CAT
 };
 #undef M_

@@ -3,6 +3,7 @@
 #pragma once
 #include "solid.h"
 #include "motifs.h"
+#include "tidy.h"
 #include "styles3.h"
 #include "sigdata.h"
 
@@ -257,5 +258,8 @@ static void initTrends() {
     }
     for (auto* p : LOOSE_PALS) loose(p);
     initSigs(); for (int i = OLD_WEB; i < OLD_WEB2; i++) pals(TR[i], i); for (auto* p : LATE_PALS) loose(p); for (int i = OLD_WEB2; i < OLD_WEB3; i++) pals(TR[i], i); for (auto* p : LATER_PALS) loose(p); for (int i = OLD_WEB3; i < OLD_WEB4; i++) pals(TR[i], i); for (auto* p : LATEST_PALS) loose(p); for (int i = OLD_WEB4; i < OLD_WEB5; i++) pals(TR[i], i); for (auto* p : NEWEST_PALS) loose(p); for (int i = OLD_WEB5; i < NWEB; i++) pals(TR[i], i); for (auto* p : LAST_PALS) loose(p);  // the younger ones go behind everything that codes already point at
+    initTidy(); if (!g_tidyBad.empty()) { g_badNames++; g_badList += "tidy:" + g_tidyBad; } for (size_t i = 0; i < TR.size(); i++) { Trend& t = TR[i]; if (loudStyle(t.name)) continue;   // what these lists are rolled from is grown up from the start
+        for (size_t k = 0; k < t.motifs.size(); k++) t.motifs[k] = tidyMotif(t.motifs[k], hash2((int)i, (int)k, 51)); for (size_t k = 0; k < t.kin.size(); k++) t.kin[k] = tidyMotif(t.kin[k], hash2((int)i, (int)k, 52)); for (size_t k = 0; k < t.looks.size(); k++) if (t.looks[k] == F_CLIP) t.looks[k] = inkLook(hash2((int)i, (int)k, 53)); }
+    for (auto& f : FANS) f.motif = tidyMotif(f.motif, hash2(f.motif, (int)f.name.size(), 54));
     for (auto& w : FONTS_MORE) { bool ok = false; for (auto& t : TR) if (t.name == w[0]) { ok = true; for (auto& f : split(w[1], ',')) { const int k = fontId(f); if (k >= 0) t.fonts.push_back(k); else { g_badNames++; g_badList += f + " "; } } } if (!ok) { g_badNames++; g_badList += std::string("fonts:") + w[0] + " "; } }
 }

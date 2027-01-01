@@ -20,8 +20,8 @@ static void rollSvField(Recipe& r, int f, const RollOpts& o, Rng& g) {
     const Trend& t = TR[std::min(r[R_TREND], NWEB - 1)]; const int k = r[R_KIND]; static const int MID[] = { 0, 1, 1, 2, 2, 2, 2, 3, 3, 4 };
     switch (f) {
     case R_LAYOUT: r[f] = g.i(fieldCount(r, f)); break; case R_SIZE: r[f] = g.ch(.8f) ? 0 : g.i(3); break; case R_PAL: r[f] = g.ch(.9f) ? t.pal0 + g.i(t.npal) : g.i((int)PALS.size()); break;
-    case R_MOTIF: r[f] = g.ch(.55f) ? any(t.motifs, g) : g.ch(.75f) ? any(t.kin, g) : g.i(NMOTIF); break; case R_MOTIF2: r[f] = g.ch(.5f) ? any(t.motifs, g) : any(t.kin, g); break; case R_TINT: r[f] = g.ch(.72f) ? TM_OWN : g.ch(.7f) ? TM_STYLE : TM_MONO + g.i(TM_COUNT - TM_MONO); break;
-    case R_LOOK: r[f] = g.ch(.6f) ? F_CLIP : any(t.looks, g); break; case R_FONT: r[f] = any(t.fonts, g); break; case R_FILL: r[f] = any(t.fills, g); break;
+    case R_MOTIF: r[f] = g.ch(.55f) ? any(t.motifs, g) : g.ch(.75f) ? any(t.kin, g) : any(g_grown, g); break; case R_MOTIF2: r[f] = g.ch(.5f) ? any(t.motifs, g) : any(t.kin, g); break; case R_TINT: r[f] = g.ch(.72f) ? TM_OWN : g.ch(.7f) ? TM_STYLE : TM_MONO + g.i(TM_COUNT - TM_MONO); break;
+    case R_LOOK: r[f] = g.ch(.6f) ? inkLook(g.i(1 << 20)) : any(t.looks, g); break; case R_FONT: r[f] = any(t.fonts, g); break; case R_FILL: r[f] = any(t.fills, g); break;
     case R_SOLID: { static const int A[] = { SH_MOTIF, SH_MOTIF, SH_MOTIF, SH_CUBE, SH_TORUS, SH_KNOT, SH_GEM, SH_BLOB, SH_SPIKES, SH_GLOBE, SH_TEAPOT, SH_SKULL, SH_COIN, SH_CD, SH_SMILEY }; r[f] = g.ch(.6f) ? A[g.i(cnt(A))] : 1 + g.i(SH_COUNT - 1); break; }
     case R_MAT: r[f] = any(t.mats, g); break; case R_SPIN: r[f] = k == KD_S_TEXT ? (g.ch(.45f) ? SP_TURN : g.ch(.5f) ? SP_SWAY : g.ch(.5f) ? SP_WOBBLE : SP_TUMBLE) : g.ch(.5f) ? SP_TUMBLE : g.i(SP_COUNT); break;
     case R_BG: { bool maybe = k == KD_S_FLOCK || k == KD_S_TEXT || k == KD_S_OBJECT || k == KD_S_MARQUEE || k == KD_S_LOGO || k == KD_S_CLOCK || k == KD_S_BALLS; if (maybe && g.ch(.66f)) { r[f] = B_NONE; break; } r[f] = g.ch(.25f) && !maybe ? B_P0 + g.i(B_COUNT - B_P0) : any(t.bgs, g); if (r[f] == B_NONE && !maybe) r[f] = B_CLOUDS; break; }

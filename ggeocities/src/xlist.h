@@ -61,7 +61,7 @@ static void rollXField(Recipe& r, int f, const RollOpts& o, Rng& g) {
     const XMode& m = xOf(r[R_KIND]); const int n = std::max(1, fieldCount(r, f)); if (o.mode >= 6) for (int i = 0; i < 5; i++) if (m.sel[i] == f && o.xs[i] > 0 && o.xs[i] <= n) { r[f] = o.xs[i] - 1; return; }
     if (f == R_OBJ) { if (m.gf != R_OBJ && m.roll(r, f, g)) return; RollOpts q; if (m.gf == R_OBJ && o.xg.size() == q.things.size()) q.things = o.xg; r[f] = icThing(q, g); return; }
     if (f == m.gf && (int)o.xg.size() >= n) { std::vector<int> v; for (int i = 0; i < n; i++) if (o.xg[i]) v.push_back(i); if (!v.empty() && (int)v.size() < n) { for (int i = 0; i < 40; i++) { if (!m.roll(r, f, g)) break; if (r[f] >= 0 && r[f] < n && o.xg[r[f]]) return; } r[f] = any(v, g); return; } }
-    if (!m.roll(r, f, g)) r[f] = g.i(n); r[f] = clampv(r[f], 0, n - 1);
+    if (!m.roll(r, f, g)) r[f] = g.i(n); r[f] = clampv(r[f], 0, n - 1); if (f == R_MOTIF && n == NMOTIF) r[f] = tidyMotif(r[f], (u32)g.i(1 << 24)); if (f == R_LOOK && n == F_COUNT && r[f] == F_CLIP) r[f] = inkLook((u32)g.i(1 << 24));
 }
 static Frames xFrames(const Recipe& r, int& W, int& H, int nf) {
     const XMode& m = xOf(r[R_KIND]); const Size z = m.size(r); W = z.w; H = z.h; Frames o = m.frames(r, m.moves(r) ? nf : 1); bool same = true; for (size_t i = 1; i < o.size() && same; i++) same = o[i] == o[0]; if (same && o.size() > 1) o.resize(1); return o;

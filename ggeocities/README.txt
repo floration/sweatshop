@@ -119,8 +119,13 @@ WHAT IS IN IT
                 poster, 88x31 button, 468x60 banner, blinkie, stamp, divider, hit
                 counter, popup, bullet, tiling background, loading bar, web ring,
                 avatar, ticket, trading card. Most have several layouts.
-  935 animated motifs in 16 categories, with many ways to arrange one or two of
+  986 animated motifs in 16 categories, with many ways to arrange one or two of
   them (any of them can get a face, or arms and legs) and to color them.
+  51 of them are sculpted figures: heads, hands, statues, masks, suits, big cats,
+  birds, sea life, insects and skulls, modeled in 3D, turned slowly and inked like
+  a print (stipple, engraving, flat shadow, chrome, halftone and more). When the
+  dice want a person or an animal they take one of these. The cartoon ones are
+  rare in the roll, but still in the picker, and the cartoon styles keep them.
   194 fills, 344 backgrounds, solids in many materials, 1058 palettes, 202 fonts,
   plus borders, extras, motions and letter shapes.
   The dice have a memory: what came up a moment ago on the wall is less likely to
@@ -232,7 +237,7 @@ ICONS
                 over 100 layouts: a thing on a folder, in a window, inside a monitor,
                 flying over to another thing, crossed out, on a floppy and so on.
   Things        488 drawn for this in eight groups (computers, paper, tools, sound
-                and film, signs, people, household, clip art), plus the 935 motifs
+                and film, signs, people, household, clip art), plus the 986 motifs
                 of the web gifs
   12 systems    Windows 3.1, 95 and 98, the millennium look, 1984 black and white,
                 System 7, four grays, Workbench, handheld, CGA, DOS shell, and one
@@ -580,6 +585,9 @@ BUILD
   libraries. The fonts in assets\fonts are from ..\fonts plus Determination.
   src\styles*.h  the styles, one row of plain text each; copy one to add one
   src\clip*.h    the motifs; motifs.h is the list with their categories
+  src\sculpts.h  the sculpted figures (sculpt.h draws them, sculptlist.h lists them)
+  src\tidy.h     which cartoon motifs the dice swap for what (test parts: sculpt,
+                 tidy)
   src\draw.h     fills, backgrounds, flames, lettering (more in fills2.h, bgs2.h,
                  winbgs.h)
   src\solid.h    3D (more in solids2.h)

@@ -173,7 +173,7 @@ struct Sg {
         if (!k) return; Fx& to = into ? *into : f; Fx l = to.sub(to.W, to.H); l.cv = Cv(to.cv.w, to.cv.h); C4 a = fan ? fan->a : pal[1], b = fan ? fan->b : pal[3]; if (r[R_KIND] != KD_BAR && r[R_KIND] != KD_BARS && r[R_TINT] != TM_OWN) { a = light ? pal[1] : pal[1]; b = pal[3]; }
         switch (k) {
         case RN_SOLID: { Solid q; q.shape = r[R_SOLID]; if (!f.cut && (q.shape == SH_TEXT || q.shape == SH_MOTIF || q.shape == SH_COIN)) q.shape = SH_KNOT; q.mat = r[R_MAT]; q.spin = tr > 0 || mv == SM_ALL || mv == SM_RENDER ? r[R_SPIN] : SP_WOBBLE; q.seed = s; q.t = mv == SM_ALL || mv == SM_RENDER ? f.t : .1f + .8f * hashf(s, 2, 7); if (q.shape == SH_TEXT || q.shape == SH_MOTIF) { if (!(tr > 0)) q.t = .12f; } memcpy(q.pal, pal, sizeof q.pal); q.cut = f.cut; if (lum(q.pal[1]) < .12f) std::swap(q.pal[1], q.pal[4]); renderSolid(l.cv, q, cx * S, cy * S, z * .5f * S); break; }
-        case RN_MOTIF: l.t = tr; l.one(r[R_KIND] == KD_BARS && fan ? fan->motif : r[R_MOTIF], cx, cy, z * .92f, F_CLIP, 0, flip, 0, TM_OWN); break;
+        case RN_MOTIF: l.t = tr; l.one(r[R_KIND] == KD_BARS && fan ? fan->motif : r[R_MOTIF], cx, cy, z * .92f, -1, 0, flip, 0, TM_OWN); break;
         case RN_FACE: portrait(l, cx, cy, z, s, 0, flip, tr, a, b); break;
         case RN_ANDROID: portrait(l, cx, cy, z, s, 1, flip, tr, a, b); break;
         case RN_OPERATOR: portrait(l, cx, cy, z, s, 2, flip, tr, a, b); break;
