@@ -89,8 +89,11 @@ cloak. Airborne grenade launcher, jump pack. Medic burst rifle, healing wave. En
 Saboteur silenced rifle, disguise. Shield Bearer one-handed hand cannon, planted shield. Crewman flak gun against aircraft, repairs the
 vehicle while driving. Medic and Engineer keep their healing and repair tools. Generic weapons: carbine, submachine gun, marksman rifle. Pistols:
 quick light one, heavy revolver, machine pistol. Gadgets: frag grenades, smoke, rocket launcher, motion sensor, grappling hook.
-DECIDED: 15 guns per army, 45 in all. The three guns of a kind share one model; each army's has its own stats, skin and name. So 15 models to
-make, every upgrade part only once per kind.
+DECIDED: 15 guns per army, 45 in all. The three guns of a kind work the same way, but each army's has its own model, stats, skin and name: 45
+models.
+PROPOSED, no answer yet: the three of a kind share only what is inside (how it loads, where the hands go, where parts attach), the whole outside is made per army:
+Halden thick, square, riveted; Verdant open frames, curved magazines, wraps; Accord slim, smooth, closed covers. Upgrade parts are
+shaped per army too. Made one kind at a time, all three armies together, starting with the assault rifles that exist already.
 PROPOSED, no answer yet: the army's stats, the same rule for all 15, measured against the plain gun of the kind. Halden: damage +10%, fire rate -10%.
 Verdant: magazine +25%, spread +10%. Accord: spread -20%, magazine -15%. The skin is more than a color: Halden dark red paint worn to
 bare steel, Verdant green with cloth wraps and tape, Accord clean blue and white with a small lit sight.
