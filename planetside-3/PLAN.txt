@@ -27,6 +27,13 @@ DECIDED: every class has its own model in every army, 9 x 3 = 27 soldiers.
 PROPOSED, no answer yet: the army gives the armor's style and color, the class the outline, so both can be told from afar: Recon hooded cloak,
 Airborne jump pack, Medic lit pack and light armor, Engineer tool pack, Heavy widest armor and ammo drum, Saboteur slim with a mask, Shield
 Bearer the shield on the arm, Crewman headset and short jacket, Rifleman the plain one. Commanders and generals carry an antenna and a banner.
+WANTED by usbTypeF: the Engineer can build walls and simple buildings.
+PROPOSED, no answer yet: his repair tool builds too: pick a piece, see its outline, place it, hold to build. Pieces: low wall (3 s), high wall with a
+slit to shoot through (6 s), ramp (4 s), sandbag nest for a heavy gun (8 s), watchtower (15 s), bunker with a roof (20 s), vehicle trap (5 s).
+Friends' tools build along and add up. Paid from a pack of 100 building material (low wall 10, bunker 60) that refills at bases and supply
+trucks. At most 12 pieces per Engineer, the oldest falls first; not in front of spawn room doors, on vehicle pads or in the
+power room. Everything can be shot down, explosives do it faster, and repaired. Bot Engineers fortify bases they hold, and a sergeant can
+order it. Each army's pieces look its own way. The sentry gun stays his ability. Hard part: bots have to find a way around new walls.
 PROPOSED, no answer yet: own name per army, and the army's touch on the ability: Halden's shields
 and walls take 15% more, Verdant's abilities come back 15% sooner, Accord's reach 15% further.
 PROPOSED, no answer yet: stats against the plain one of the type: Halden armor +15%, speed -10%. Verdant speed +15%, armor -10%. Accord
