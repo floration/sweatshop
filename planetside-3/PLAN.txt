@@ -45,7 +45,11 @@ anything, 13 of them after level 50. Credits must keep coming in at level 50.
 DECIDED: a final skin is a special effect, covers one whole category (vehicles, weapons, buildings, player model) and applies to one army only.
 So there are 4 x 3 = 12 of them, 1,200,000 credits for all, about 260 hours for an average player who buys nothing else.
 DECIDED: only real players wear final skins, never bots, not even the player's own fireteam.
-OPEN: is the game meant to get multiplayer one day? Today it is one player and bots.
+DECIDED: multiplayer eventually, for about 24 players at most, bots fill the rest. Not hundreds of players. Everything built before that should
+be made with it in mind: no rule that assumes there is only one player, and the war kept apart from the screen and the menus.
+PROPOSED, no answer yet: one player hosts the war, the others join; each gets sent only what is near them plus the state of the map. Players
+pick any army, so friends can play together or against each other. One general per army: the highest level player who wants it, the
+others can take commander, sergeant and fireteam places; the bots fill what is left.
 PROPOSED, no answer yet: one effect per army: Halden glowing hot metal with sparks and heat haze, Verdant living camo that shifts with
 movement, Accord light running along the edges. Giants count as vehicles. Vehicles: the ones you drive or call in. Buildings: bases your
 army takes while you are there, until they are lost; the effect spreads over the walls at the moment of capture.
