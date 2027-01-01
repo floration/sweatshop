@@ -255,7 +255,10 @@ PROPOSED, no answer yet: Armies go after the leader harder; truces between the t
   map that touches one you hold. DECIDED: the campaign goes on until only one army is left. No surrender, no winning by points.
   PROPOSED, no answer yet, so that it does end: every map gives its holder supply and soldiers, so the stronger gets stronger; the two weaker
   armies go after the leader while all three live; once two are left every lost map costs for good: the loser's reserves do not grow
-  back. Wanted length: 15 to 25 map battles, 8 to 12 hours, to be measured with bots only. All maps are at war at the same time. The one you
+  back. DECIDED: the hours to a prestige stay 10 to 20, however many wars that is: 3 or 4 full wars, or fewer.
+  WORDS: a war = the whole campaign over all 10 maps; a battle = one map, 30 minutes at most. Where this plan says "a war" about 30 minutes,
+  points or credits, it means a battle. PROPOSED, no answer yet: a war takes about 5 hours, 10 battles, to be measured with bots only; a
+  giant once per battle; the +1% points can be moved between battles, not only between wars. All maps are at war at the same time. The one you
   are in runs in full. The others are only numbers: per base the owner, soldiers, vehicles and supply; every 10 seconds the fights are worked out from those
   and the general's choices. Costs next to nothing. Traveling: a dropship from the fort, a short flight, then that map is built from its
   numbers and yours turns into numbers. Maps help each other: who holds one sends supply and soldiers on. A map battle stays 30 minutes at
