@@ -30,7 +30,11 @@ PROPOSED, no answer yet: class upgrades are its ability and its two gadgets, whi
 are open again a class carries the base rifle. Medals, the record and the +1% points are kept.
 DECIDED: the giant opens at level 40 without a prestige, and every prestige lowers that by 5: 35 at prestige 1, 30 at 2, 25 at 3, 20 at 4,
 15 at 5, 10 at 6.
-PROPOSED, no answer yet: 5 at prestige 7, and 5 stays the lowest. The giant is the one of the army you fight for.
+DECIDED: weapons, vehicles and classes (their upgrades) also open sooner with every prestige.
+PROPOSED, no answer yet: one rule for everything, the giant included: every prestige takes 1/8 of the first unlock level off, rounded up, up to
+prestige 7. Level 48 becomes 42, 36, 30, 24, 18, 12, 6; level 16 becomes 14, 12, 10, 8, 6, 4, 2; the giant ends at 5. Prestiges 8 to 10 stay
+there. The order of the unlocks never changes. The levels after the last unlock pay credits for upgrades.
+The giant is the one of the army you fight for.
 It costs the army's saved up supplies, comes at most once a war, and can be destroyed piece by piece.
 DECIDED: the player picks which stat gets the +1% at every prestige. The points can be moved around between wars, never during one.
 PROPOSED, no answer yet: the list to pick from: fire rate, reload, aiming speed, recoil, running speed, shield, ability wait, vehicle armor,
