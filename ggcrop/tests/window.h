@@ -1,6 +1,9 @@
 // Uses the real window the way a person would, only that nobody sees it. Pictures of it go to test_results\.
 #pragma once
 #include "exports.h"
+#ifdef _WIN32
+#include <shlobj.h>
+#endif
 
 static const wchar_t* const kCutOut = L"test_results\\clip_cut.mp4", * const kFitOut = L"test_results\\clip_0.23mb.mp4";
 
@@ -229,6 +232,40 @@ static void severalClips(App& a) {
     DeleteFileW(kCutOut);
 }
 
+#ifdef _WIN32
+// posts what Explorer posts when files are let go over the window
+static void drop(App& a, const std::vector<std::wstring>& files, int x, int y) {
+    std::wstring names;
+    for (auto& f : files) {
+        wchar_t full[MAX_PATH];
+        GetFullPathNameW(f.c_str(), MAX_PATH, full, 0);
+        names += full;
+        names += L'\0';
+    }
+    names += L'\0';
+    DROPFILES head = { sizeof head, { x, y }, FALSE, TRUE };
+    HGLOBAL h = GlobalAlloc(GHND, sizeof head + names.size() * 2);
+    char* to = (char*)GlobalLock(h);
+    memcpy(to, &head, sizeof head);
+    memcpy(to + sizeof head, names.data(), names.size() * 2);
+    GlobalUnlock(h);
+    PostMessageW(a.wnd, WM_DROPFILES, (WPARAM)h, 0);
+    pump(50);
+    settle(a);
+}
+static void droppedFiles(App& a) {
+    say("drop");
+    a.clear();
+    drop(a, { kClip }, 300, 300);
+    check(a.count() == 1 && a.player && a.player->picture(), "a file dropped on the empty window opens (%d)", a.count());
+    drop(a, { kTall, kSmall }, 300, 300);
+    check(a.count() == 3, "two more on the picture (%d)", a.count());
+    drop(a, { kMkv }, a.blockRect(1).left, a.blockRect(1).midY());
+    check(a.count() == 4 && a.clips[1].movie->mkv, "one between two blocks goes there (%d)", a.count());
+    a.clear();
+}
+#endif
+
 static void mixedClips(App& a) {
     for (auto p : { kClip, kSmall, kTall }) a.open(p);
     settle(a);
@@ -316,6 +353,9 @@ static void windowTest(const std::vector<const wchar_t*>& real) {
     AdjustWindowRect(&r, WS_OVERLAPPEDWINDOW, 0);
     SetWindowPos(a.wnd, 0, 0, 0, r.right - r.left, r.bottom - r.top, SWP_NOMOVE | SWP_NOZORDER | SWP_NOACTIVATE);
     severalClips(a);
+#ifdef _WIN32
+    droppedFiles(a);
+#endif
     mixedClips(a);
     manyClips(a);
     a.open(L"build.bat");

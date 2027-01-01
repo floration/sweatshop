@@ -906,6 +906,8 @@ inline void startSystem() {
     typedef BOOL(WINAPI * SetDpi)(HANDLE);
     SetDpi perMonitor = (SetDpi)GetProcAddress(GetModuleHandleW(L"user32.dll"), "SetProcessDpiAwarenessContext");
     if (perMonitor) perMonitor((HANDLE)-4); else SetProcessDPIAware();
+    // run as administrator, Windows throws away files dropped from Explorer unless these are let in. 0x49 carries their names
+    for (UINT m : { (UINT)WM_DROPFILES, (UINT)WM_COPYDATA, 0x49u }) ChangeWindowMessageFilter(m, MSGFLT_ADD);
     CoInitializeEx(0, COINIT_APARTMENTTHREADED);
     MFStartup(MF_VERSION, MFSTARTUP_LITE);
 }
