@@ -259,11 +259,10 @@ PROPOSED, no answer yet: Armies go after the leader harder; truces between the t
   WORDS: a war = the whole campaign over all 10 maps; a battle = one map, 30 minutes at most. Where this plan says "a war" about 30 minutes,
   points or credits, it means a battle. PROPOSED, no answer yet: a war takes about 5 hours, 10 battles, to be measured with bots only; a
   giant once per battle; the +1% points can be moved between battles, not only between wars. DECIDED: when your army wins a full war you get something for it.
-  PROPOSED, no answer yet: spoils of war: pick one gun or vehicle of a beaten army and use it in your own army from then on, in your colors with
-  the old owner's mark left on it. Kept for good, also through a prestige (its type still has to be open at your level). Giants cannot be picked.
-  On top: 10,000 credits, a star on your armor for every war won (a different one per army), and an entry on the wall of the trophy
-  room: army, hours, battles, best gun, the general you brought down. You must have played in at least half of the battles your army fought with you in
-  the war. A lost war: 3,000 credits and the entry, no spoils. All maps are at war at the same time. The one you
+DECIDED: it is bonus credits, a "wars won" number on the record, and a log of every war you were in. Nothing else. (Rejected as weird: picking a
+  gun of the beaten army.)
+  PROPOSED, no answer yet: 10,000 credits for a won war, 3,000 for a lost one. The log is a page in the menu, one line per war: won or
+  lost, your army, hours, battles, kills and deaths, WAR score, best gun, order in which the armies fell. Kept through every prestige. All maps are at war at the same time. The one you
   are in runs in full. The others are only numbers: per base the owner, soldiers, vehicles and supply; every 10 seconds the fights are worked out from those
   and the general's choices. Costs next to nothing. Traveling: a dropship from the fort, a short flight, then that map is built from its
   numbers and yours turns into numbers. Maps help each other: who holds one sends supply and soldiers on. A map battle stays 30 minutes at
