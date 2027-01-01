@@ -3,7 +3,7 @@ LOW WATER: THE PLAN
 Everything agreed on with usbTypeF so far. Nothing in here is built yet.
 
 DECIDED: three armies. Commander is a role, not a class, and bots get it too, so that armies stop running in single file.
-DECIDED: 8 classes, the Crewman (vehicles, anti-air) included.
+DECIDED: 9 classes: a base class to start with (proposed name Rifleman), Recon, Airborne, Medic, Engineer, Heavy, Saboteur, Shield Bearer, Crewman.
 DECIDED: one general per army, with the smartest AI; commanders of about 100 bots each, smarter than the rest. Few of them, so it costs
 little. By rank the player can take a commander's place, and at the highest rank the general's. It overrides the bot only when the
 player gives an order; nobody has to do it.
@@ -82,8 +82,16 @@ CLASSES, proposed: one F ability and a choice of two gadgets each. Recon (drone 
 Medic (smoke / healing station), Engineer (cover wall / ammo station), Heavy (bipod / ammo belt), Saboteur (disguise; bomb / hacking),
 Shield Bearer (planted shield; charge / flash), maybe Crewman (vehicles). Halden stronger shields, Verdant faster abilities, Accord
 longer range gadgets.
-PROPOSED, no answer yet: 7 classes (Commander is a role any class earns by rank), 8 kinds of gun, one of each kind per army = 24 guns,
-14 of them new; enemy guns can be picked up until you die. Armies go after the leader harder; truces between the two that are losing.
+DECIDED, replaces the gadgets per class above: a soldier carries the class weapon and the class ability, and picks 1 of 3 generic weapons, 1 of 3
+generic pistols and 1 of 5 generic gadgets. 9 class weapons + 3 + 3 = 15 kinds of gun.
+PROPOSED, no answer yet: class weapon and ability: Rifleman assault rifle, rush (faster running and reload for some seconds). Recon sniper rifle,
+cloak. Airborne grenade launcher, jump pack. Medic burst rifle, healing wave. Engineer shotgun, sentry gun. Heavy machine gun, extra shield.
+Saboteur silenced rifle, disguise. Shield Bearer one-handed hand cannon, planted shield. Crewman flak gun against aircraft, repairs the
+vehicle while driving. Medic and Engineer keep their healing and repair tools. Generic weapons: carbine, submachine gun, marksman rifle. Pistols:
+quick light one, heavy revolver, machine pistol. Gadgets: frag grenades, smoke, rocket launcher, motion sensor, grappling hook.
+PROPOSED, no answer yet: guns go like the vehicles: the same 15 kinds for all armies, each army with its own model of each = 45 models, and a small
+difference in feel (Halden hits harder, Verdant bigger magazines, Accord more precise).
+PROPOSED, no answer yet: enemy guns can be picked up until you die. Armies go after the leader harder; truces between the two that are losing.
 
 1. GUNS
 - A full set of guns for each army, pistol and launcher included. Halden slow and heavy, Verdant fast with big magazines, Accord precise.
