@@ -85,6 +85,11 @@ MOVING AND RELOADING
   Reload   with a shot left it takes x0.8 of the time. Changing weapons keeps what was done
 
 
+WHEN YOU ARE DOWN
+Choose where to go on, or wait for a medic. When one has treated you, E (or the button under the map) gets you up where you fell. Nobody is
+revived against their will, and after REDEPLOY in the pause menu medics leave you alone.
+
+
 CONTROLS
   Mouse, W A S D   look, move
   Left button      fire

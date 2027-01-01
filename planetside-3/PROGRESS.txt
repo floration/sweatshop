@@ -63,6 +63,10 @@ SUPPORT BEHIND RANKS (usbTypeF: locked behind ranks, pick 1, from prestige 1 on 
 - scan rank 4, supply pod 10, artillery 20 (CALL in game.h; the ranks are our choice), 1/8 sooner per prestige like everything else
 - picked on the deploy screen: App::pickCall, callBits; Game::calls is what you may call. "shots 0" checks it
 
+BEING REVIVED (usbTypeF: "you cant redeploy because people revive you lol")
+- a medic no longer pulls you off the deploy screen: Game::getUp = 1 offers it, E or the button takes it (Game::stand). REDEPLOY sets 2: medics stay away.
+  Bots are revived at once, as before. "shots 0" checks it
+
 HOW IT IS BUILT
 - jobs: J_RIFLE J_RECON J_JUMP J_MEDIC J_ENGI J_HEAVY J_SABO J_SHIELD J_CREWMAN J_MASON, in the order of the first ten kinds of guns.h: class gun = job,
   second class gun = KD_TUBED + job. JOBLEVEL = KINDLEVEL[job].

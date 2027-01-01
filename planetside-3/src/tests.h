@@ -427,6 +427,27 @@ static int testShots(int part) {
             run(.8f, nop), k.next(), k.hit[VK_RETURN] = true, a.frame(DT, k, L.R.W, L.R.H), L.snap("ready");
             LOG("map up: %s, waiting to go: %d", a.deploying() && !a.dying() ? "yes" : "NO", a.eager);
             run(4, nop), LOG("asked for early: %s", a.alive() && !a.eager ? "went by itself" : "STILL WAITING");
+            { // a medic reaches you: nothing happens before you say so, and not at all after REDEPLOY
+                Game& g = a.g;
+                int med = g.me + 1;
+                while (g.f[med].crew != g.f[g.me].crew || !g.f[med].alive || g.f[med].ride >= 0) med++;
+                auto treat = [&] {
+                    for (int i = 0; i < 180; i++) {
+                        Fighter &o = g.f[med], &q = g.f[g.me];
+                        o.job = J_MEDIC, o.p = o.old = q.p + V(0, 0, 1.5f), o.ride = -1;
+                        const vec3 d = q.p + V(0, .3f, 0) - g.eye(o);
+                        o.yaw = aimYaw(d), o.pitch = atan2f(d.y, flat(d)), g.tool(med);
+                    }
+                };
+                const int lay = g.f[g.me].deaths;
+                g.die(g.me, by, G_RIFLE0, false), run(1.8f, nop), g.f[g.me].body = 20, treat(), run(.1f, nop);
+                LOG("medic was there: still on the map %d, offered %d (1 1 is right)", a.deploying(), g.getUp), L.snap("deploy_getup");
+                k.next(), k.hit[a.cfg.key[KB_USE]] = true, a.frame(DT, k, L.R.W, L.R.H), k.next();
+                LOG("said yes: up %d with %.0f health, deaths %d (1 70 1)", a.alive(), g.f[g.me].hp, g.f[g.me].deaths - lay);
+                g.die(g.me, -1, -1, false), g.respawn = 3, g.getUp = 2, run(.2f, nop), treat(), run(.1f, nop);
+                LOG("redeploying: medic ignored %d (1)", a.deploying() && g.getUp == 2);
+                g.respawn = 0, a.pick = -1, run(.1f, nop), a.deploy(), run(.1f, nop), LOG("deployed: %d (1)", a.alive());
+            }
             // reset the save in the middle of a war: one click only asks, the second does it, and a new war starts from nothing
             a.g.bestStreak = 9, a.g.tally[0] = 12, run(.1f, nop), a.cfg.volume = 33, a.cfg.key[KB_RELOAD] = 'T';
             a.from = PG_PLAY, a.page = PG_SETTINGS, run(.1f, nop);

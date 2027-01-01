@@ -465,6 +465,10 @@ struct App {
         }
         return own < 500 && w->normalAt(p.x, p.z).y > .75f;
     }
+    void standUp() { // a medic was there, and you said yes
+        g.stand();
+        if (alive()) eager = false, my = Ctl(), my.yaw = yaw;
+    }
     void deploy() {
         Fighter& q = g.f[g.me];
         if (pick < 0) return;
@@ -693,7 +697,11 @@ struct App {
         const float S = tmin(900.0f, u.H - TOP - 104), x = EDGE, y = TOP + 30, px = x + S + 24, rx = px + 28, rw = u.W - rx - EDGE - 28;
         veil(.62f);
         u.panel(px, y, u.W - px - EDGE, S, SEA);
-        u.text(T_SMALL, x, y + S + 12, cfg.prestige >= 6 ? "Click a base of your color, or any place within 500 m of one. Gold ring: where your army pushes." : "Click a base of your color to arrive there. Gold ring: where your army pushes. Red line: no power, no way in.", DIM);
+        if (g.getUp == 1 && q.body > 0) { // a medic has been there
+            char s[96];
+            snprintf(s, sizeof s, "%s  GET UP WHERE YOU FELL  %d", key(KB_USE), (int)ceilf(q.body));
+            if (u.button(x, y + S + 8, S, 54, s, true, FOAM, true)) { standUp(); return; }
+        } else u.text(T_SMALL, x, y + S + 12, cfg.prestige >= 6 ? "Click a base of your color, or any place within 500 m of one. Gold ring: where your army pushes." : "Click a base of your color to arrive there. Gold ring: where your army pushes. Red line: no power, no way in.", DIM);
         if (pick != PODPICK && (pick < 0 || (pick < SITES ? !g.spawnsAt(q.crew, pick) : !g.m[pick - SITES].alive || !g.m[pick - SITES].parked || g.m[pick - SITES].crew != q.crew))) { // the closest one to the fighting
             float b = 1e9f;
             vec3 to = w->site[g.aim_[q.crew][0]].p;
@@ -833,7 +841,7 @@ struct App {
         } else if (about >= 0 && isGiant(about) && g.giantUsed[q.crew] >= g.giantsMay(q.crew)) u.fit(T_SMALL, rx, yy, g.giantsMay(q.crew) ? "Your army has already used its giant in this battle." : "No giants while your home fortress is lost.", BAD, 0, rw);
         else if (about >= 0) snprintf(b, sizeof b, "%s: %s", craftName(about, q.crew), CRAFT[about].text), u.fit(T_SMALL, rx, yy, b, DIM, 0, rw);
         else if (q.killer >= 0 && lives && q.killer != g.me) {
-            snprintf(b, sizeof b, "%s of the %s got you.%s", g.nameOf(q.killer), CREW[g.f[q.killer].crew], q.body > 1 ? " A medic can still get you up." : "");
+            snprintf(b, sizeof b, "%s of the %s got you.%s", g.nameOf(q.killer), CREW[g.f[q.killer].crew], q.body > 1 && !g.getUp ? " A medic can still reach you." : "");
             u.fit(T_SMALL, rx, yy, b, rgba(CREWCOL[g.f[q.killer].crew]), 0, rw);
         } else u.fit(T_SMALL, rx, yy, "Giants roll out of your landing, one a battle, for 3000 of its supply.", DIM, 0, rw);
         const char* at = pick == PODPICK ? "THE DROP POD" : pick >= SITES ? craftName(g.m[pick - SITES].kind, g.m[pick - SITES].make) : pick >= 0 ? w->site[pick].name : "";
@@ -1783,7 +1791,7 @@ struct App {
         }
         if (u.button(x, y, 420, 84, "BACK", true, GOLD, true)) paused = false;
         y += 100;
-        if (u.button(x, y, 420, 66, "REDEPLOY", alive() && !hall && !lesson)) paused = false, g.die(g.me, -1, -1, false), g.respawn = 3;
+        if (u.button(x, y, 420, 66, "REDEPLOY", alive() && !hall && !lesson)) paused = false, g.die(g.me, -1, -1, false), g.respawn = 3, g.getUp = 2;
         y += 82;
         if (u.button(x, y, 420, 66, "CHANGE KEYS")) from = page, page = PG_SETTINGS, keys_ = true;
         y += 122;
@@ -1956,6 +1964,7 @@ struct App {
         }
         if (strip) tabs();
         if (page == PG_PLAY && deploying() && !dying() && !paused && (k.hit[VK_RETURN] || (eager && g.respawn <= 0))) deploy();
+        else if (deploying() && !dying() && !paused && g.getUp == 1 && k.hit[cfg.key[KB_USE]]) standUp();
         if (!deploying()) eager = false;
         if (u.heard) g.tell(S_CLICK, .5f);
         cost[0] += c1 - c0, cost[1] += c2 - c1, cost[2] += clockMs() - c2;

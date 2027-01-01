@@ -372,6 +372,15 @@ struct Game {
     u8 vlvl[MACHINES][VPARTS] = {}, vskin[3][MACHINES] = {}, jobSkin[JOBS] = {}; // your vehicles' parts and skins, your armor's skin
     bool final_[FINALS] = {};              // what of your army's final skin you wear
     int prestige = 0, perk[PICKS] = {}, command_ = 0; // command_: how many groups listen to you, see GROUPS
+    int getUp = 0;                         // you are down: 0 a medic can come, 1 one has been there and it is your choice, 2 you want to go elsewhere
+    bool leaveMe(int i) const { return i == me && getUp; } // no work for a medic
+    void stand() { // you take it: up again where you fell
+        if (me < 0 || f[me].alive || getUp != 1 || f[me].body <= 0) return;
+        Fighter& o = f[me];
+        const int pr = o.primary;
+        rise(me, o.p, o.yaw, o.job);
+        o.primary = pr, o.hp = 70, o.shield = 0, getUp = 0;
+    }
     int calls = 0;                         // bits: the support you picked, see CALL
     int second = -1;                       // the ability you borrowed (ninth prestige)
     float power2 = 0, active2 = 0;
@@ -1321,7 +1330,7 @@ struct Game {
         if (i == me) tally[1]++, tally_(N_DEATH);
         if (feed.size() > 5) feed.erase(feed.begin());
         if ((me >= 0 && (by == me || i == me)) || (by >= 0 && !quiet && flat(q.p - ear) < 140)) feed.push_back({ by, i, gun, 0, head_ });
-        if (i == me) respawn = 5, lostGun = gun, lostHead = head_, lostFar = by >= 0 ? len(f[by].p - q.p) : 0, shake = .6f, tell(S_LOST, .5f);
+        if (i == me) respawn = 5, getUp = 0,lostGun = gun, lostHead = head_, lostFar = by >= 0 ? len(f[by].p - q.p) : 0, shake = .6f, tell(S_LOST, .5f);
     }
     void landed(int kind, int id, vec3 p, float n, bool head_, bool dead) { // you hit something: the cross in the middle, the sound, the number
         hitMark = HITTIME;
@@ -2277,7 +2286,7 @@ struct Game {
             eachOf(q.crew, q.p, 8, [&](const Body& z) {
                 const int j = z.k;
                 const Fighter& o = f[j];
-                if (j == i || o.crew != q.crew || o.ride >= 0 || (o.alive ? o.hp >= hpMax(o) : o.body < 1)) return;
+                if (j == i || o.crew != q.crew || o.ride >= 0 || (!o.alive && leaveMe(j)) || (o.alive ? o.hp >= hpMax(o) : o.body < 1)) return;
                 vec3 to = o.p + V(0, o.alive ? 1.0f : .3f, 0) - e;
                 float l = len(to), a = dot(to, d) / tmax(l, .1f) + (o.alive ? 0 : .1f) + (l < 2.5f ? .1f : 0);
                 if (l < 7 && a > b && w->clear(e, o.p + V(0, o.alive ? 1.0f : .6f, 0))) b = a, best = j;
@@ -2294,8 +2303,8 @@ struct Game {
                     if (o.revive >= 1) {
                         vec3 p = o.p;
                         int job = o.job, pr = o.primary;
-                        rise(best, p, o.yaw, job);
-                        o.primary = pr, o.hp = 70, o.shield = 0;
+                        if (best == me) getUp = 1, o.revive = 0, tell(S_MEND, .8f, 1.3f); // nobody is pulled off the map: you say when
+                        else rise(best, p, o.yaw, job), o.primary = pr, o.hp = 70, o.shield = 0;
                         if (i == me) this->did(O_REVIVE), tally[5]++, tally_(N_REVIVE);
                         earn(i, 75, "REVIVED"), sound(S_MEND, p, .8f, 1.3f), stat[1]++;
                     }
@@ -2606,7 +2615,7 @@ struct Game {
             eachOf(q.crew, q.p, 24, [&](const Body& e) {
                 const int k = e.k;
                 const Fighter& o = f[k];
-                if (k == i || o.ride >= 0) return;
+                if (k == i || o.ride >= 0 || (!o.alive && leaveMe(k))) return;
                 bool need = o.alive ? o.hp < 60 : o.body > (gore ? 14 : 4);
                 float d = len(o.p - q.p) * (o.alive ? 1.2f : 1);
                 if (need && d < b && fabsf(o.p.y - q.p.y) < 3) b = d, q.friend_ = k;
