@@ -163,12 +163,12 @@ passes meanwhile.
 
 THE ARCADE MACHINE
 Next to Atlas stands a cardboard cabinet with a paper theater in it: the island
-cut out of cardboard, and a steamboat on a stick. Steer it three laps around the
+cut out of cardboard, and a steamboat on a stick. Steer it two laps around the
 island as fast as you can. Nobody races against you, only the clock does. In the
 way are three rocks and a duck that slides from side to side.
-  Gold    41.00 seconds
-  Silver  43.50
-  Bronze  50.00
+  Gold    26.95 seconds
+  Silver  28.50
+  Bronze  33.00
 The machine keeps your best time, and the medal you have hangs on its front. It is
 free and pays nothing. Outside, no time passes meanwhile.
 

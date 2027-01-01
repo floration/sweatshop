@@ -10,12 +10,12 @@ struct ArDef {
     const char* name; int place; float cx, cz /* the middle, in the world */, turn /* how the island lies on the stage */, scale; float gap /* meters from the coast to the middle of the course */, hw; int laps; float start /* where the line is, 0 to 1 */;
     int rocks; ArRock rock[4]; float duckAt, duckSpan, duckTime /* seconds there and back, 0: no duck */; int gold, silver, bronze /* hundredths of a second for all laps */; };
 static const ArDef AR_DEF[] = {
-    { "Island Regatta", P_TOWN, -4, -26, PI / 2, 0.20f, 11.5f, 1.60f, 3, 0.955f, 3, { { 0.215f, 0.85f, 0.42f }, { 0.475f, -0.90f, 0.42f }, { 0.765f, 0.80f, 0.42f } }, 0.60f, 0.80f, 7.0f, 4100, 4350, 5000 },      // perfect line 39.49, pro 41.14, intermediate 48.32, noob 70.94
+    { "Island Regatta", P_TOWN, -4, -26, PI / 2, 0.20f, 11.5f, 1.60f, 2, 0.955f, 3, { { 0.215f, 0.85f, 0.42f }, { 0.475f, -0.90f, 0.42f }, { 0.765f, 0.80f, 0.42f } }, 0.60f, 0.80f, 7.0f, 2695, 2850, 3300 },      // perfect line 25.88, pro 26.99, intermediate 31.92, noob 46.76
 };
 static const int ARCADES = sizeof AR_DEF / sizeof AR_DEF[0];
 
 // ------------------------------------------------------------------ how the boat moves
-static const struct { float push = 7.4f, back = 5.0f, drag = 1.10f /* push / drag: the top speed */, grip = 3.0f /* how fast sliding sideways dies away */, turn = 2.15f, turnIn = 7.5f, r = 0.40f; } ARB = {};
+static const struct { float push = 7.65f, back = 5.0f, drag = 1.10f /* push / drag: the top speed */, grip = 3.0f /* how fast sliding sideways dies away */, turn = 2.15f, turnIn = 7.5f, r = 0.40f; } ARB = {};
 static constexpr float AR_DT = 1 / 120.0f, AR_START = -1.1f /* so far behind the line */;
 struct ArBoat { float x = 0, z = 0, vx = 0, vz = 0, yaw = 0, w = 0, t = 0, way = AR_START /* along the course, all laps together */, lat = 0, bump = 0 /* how hard it hit something in this step */; int i = -1, lap = 0, hits = 0; float split[8] = {}; bool done = false; };
 struct ArPt { float x, z, tx, tz, nx, nz; };      // the middle of the course: where, which way, and away from the island

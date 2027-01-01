@@ -102,10 +102,33 @@ RULES THAT DO NOT CHANGE
     uncover them
 
 8. ARCADE MACHINES
-[x] One next to Atlas: a cardboard paper theater, a boat on a stick, three laps
+[x] One next to Atlas: a cardboard paper theater, a boat on a stick, two laps
     around the starter island against the clock, bronze, silver and gold
 [ ] Adjust boat, course and medal times once goochie has raced
 [ ] One on every island, with a course around that island
+
+9. THE NEW SWAMP (planned, NOT to be built before goochie says go)
+    Map and pictures: src\concept.h, drawn by build.bat when there is a file
+    concept.req, into test_results\swamp_concept
+[ ] Four islands with sea in between: 1 large, where one lands; 2 middle, very
+    close; 3 small, hidden from 1 behind a ridge on 2; 4 small, close to the
+    landing place
+[ ] Nothing man-made except the shack, the grave, the signposts that point the
+    wrong way, the wrecked boat that rocks, and the boat to island 4. That boat
+    will belong to a quest, for now it is free
+[ ] Island 1: the huge living willow in the middle, glow lily pond, bubble bogs.
+    Island 2: fallen giant, mushroom grove. Island 3: the old shack, to be
+    entered (a small room of its own) with a locked chest inside
+[ ] Island 4: one dead willow and the grave. Bring it a number of certain flowers
+    and it moves aside: a hole to the swamp slide. Coming first there gives the
+    key to the chest in the shack
+[ ] One piece of a stained glass picture per island. The whole picture (for now
+    the design of the large island) shows where a chest is buried that nothing
+    else points to
+[ ] Frogs that jump between lily pads, fireflies at night, bubbles, dragonflies,
+    moss on rocks and trunks
+[ ] Open: how one gets to islands 2 and 3, which flowers and how many, what is in
+    the two chests, where each glass piece is found
 
 STILL TO BE DECIDED
 - Whether hunting stays that way (dart rifle and measuring), or becomes photos

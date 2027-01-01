@@ -1,5 +1,8 @@
 // huntergather - you run an empty museum. Raw C++17 + Vulkan + Win32, no libraries.
 #include "tests.h"
+#ifdef CONCEPT
+#include "concept.h"
+#endif
 #include <xinput.h>
 
 static const char* NAME = "Huntergather"; static FILE* g_log; static bool g_quiet; static HWND g_wnd; static bool g_keys[256], g_prev[256], g_focus = true, g_full = false, g_click = false, g_drag = false, g_moved = false; static int g_wheel = 0, g_dx = 0, g_dy = 0; static POINT g_at = { -1, -1 }; static WINDOWPLACEMENT g_wp = { sizeof(WINDOWPLACEMENT) }; static char g_dir[MAX_PATH];
@@ -48,10 +51,17 @@ static In readInput(const Game& G, float dt, int w, int h) {
 int WINAPI WinMain(HINSTANCE hi, HINSTANCE, LPSTR cmd, int) {
     GetModuleFileNameA(0, g_dir, MAX_PATH); { char* s = strrchr(g_dir, '\\'); if (s) s[1] = 0; else g_dir[0] = 0; } const bool test = strstr(cmd, "--test") != 0; char lp[MAX_PATH + 32]; if (test) CreateDirectoryA((std::string(g_dir) + "test_results").c_str(), 0); snprintf(lp, sizeof lp, test ? "%stest_results\\log.txt" : "%shuntergather.log", g_dir); g_log = fopen(lp, "w"); g_quiet = test; SetProcessDPIAware(); timeBeginPeriod(1);
     static Pack P; static Renderer R; static Audio A; static Game G; P.open(); loadSlides(P); loadCrust(P); loadArcade(P); g_rng = test ? 12345u : (u32)GetTickCount() * 2654435761u | 1; if (test) SetPriorityClass(GetCurrentProcess(), BELOW_NORMAL_PRIORITY_CLASS); else loadXInput();
+#ifdef CONCEPT
+    cpt::models(P); loadKinds(); loadHalls(); G.init(&P, 0);
+#else
     loadKinds(); loadHalls(); G.init(&P, test ? 0 : &A); if (test) playTests(G);
+#endif
     WNDCLASSA wc = {}; wc.lpfnWndProc = wndProc; wc.hInstance = hi; wc.hCursor = LoadCursor(0, IDC_ARROW); wc.lpszClassName = NAME; wc.hIcon = LoadIcon(0, IDI_APPLICATION); RegisterClassA(&wc); RECT rc = { 0, 0, 1280, 720 }; AdjustWindowRect(&rc, WS_OVERLAPPEDWINDOW, FALSE);
     g_wnd = CreateWindowExA(test ? WS_EX_NOACTIVATE | WS_EX_TOOLWINDOW : 0, NAME, NAME, WS_OVERLAPPEDWINDOW, test ? 60 : CW_USEDEFAULT, test ? 60 : CW_USEDEFAULT, rc.right - rc.left, rc.bottom - rc.top, 0, 0, hi, 0); ShowWindow(g_wnd, test ? SW_SHOWNOACTIVATE : SW_SHOW); if (test) SetWindowPos(g_wnd, HWND_BOTTOM, 0, 0, 0, 0, SWP_NOMOVE | SWP_NOSIZE | SWP_NOACTIVATE);
     LARGE_INTEGER fq, t0, t1; QueryPerformanceFrequency(&fq); QueryPerformanceCounter(&t0); R.init(g_wnd, hi, P); giveSkins(R, G); QueryPerformanceCounter(&t1); LOG("renderer ready in %.0f ms", (t1.QuadPart - t0.QuadPart) * 1000.0 / fq.QuadPart);
+#ifdef CONCEPT
+    cpt::shots(R, G); R.shutdown(); LOG("concept done"); return 0;
+#endif
     if (test) { shots(R, G, g_dir); R.shutdown(); LOG(g_bad ? "%d CHECKS FAILED" : "all checks passed", g_bad); if (g_log) fclose(g_log); return 0; }
     snprintf(G.path, sizeof G.path, "%shuntergather.sav", g_dir); G.load(); A.init(); FrameDesc fd; QueryPerformanceCounter(&t0);
     while (pump() && !G.quit) {
