@@ -243,10 +243,19 @@ PROPOSED, no answer yet: Armies go after the leader harder; truces between the t
 - PROPOSED, no answer yet: the three copies share the shape of the land and the places of the bases, but not the look: each has the ground,
   plants, sky, weather and buildings of the army it lies next to (Halden red rock and dust storms, Verdant jungle and rain, Accord snow and
   fog). Left ring: canyons and a town. Right ring: a coast with a dry harbor.
-- REJECTED by usbTypeF: the dried up sea, and the name LOW WATER with it ("stupid"). No water theme. The game needs a new theme and a new name.
-  PROPOSED instead, no answer yet: 1. a broken space elevator, its stump in the center map, seen from all 10 maps, the fallen cable across
-  the land (recommended); 2. a giant impact crater full of rare metal; 3. a mining colony on another planet, abandoned by its owners.
-  The idea of a middle and three sections per map that each fight differently can stay. What follows is the old, rejected version:
+- DECIDED: THE THEME: the broken tower. A lift to space stood in the center map and snapped. Its stump is seen from all 10 maps; who holds it
+  holds the way to orbit, so everybody fights for it.
+  PROPOSED, no answer yet: the stump is about 3 km high. It hung on three cables, one fell toward each army, so the three copies of a map
+  stay alike. Every map is a middle and three sections of 6 bases that each fight differently:
+  HOME: middle the fortress. Factories (tight, indoors), open pit mine (high and low ground), launch fields (open, vehicles).
+  LEFT RING, the cable: middle the broken cable end, a base inside it. The cable (on top, inside, along it), canyons it smashed open
+  (ambushes), hill town under it (street fights).
+  RIGHT RING, the supply land: middle a huge cargo station. Container yards (maze), rail yards and cranes (climbing), plains (tanks, aircraft).
+  CENTER: middle the Core at the foot of the tower. Tower city (high rises), debris field (fallen tower parts, cover everywhere), the
+  anchor pits (deep holes of the cables, bridges above, tunnels below). Fighting goes up into the lowest floors of the tower.
+  Names offered: TETHER, LAST ASCENT, GROUND ANCHOR, SKYBREAK.
+- REJECTED by usbTypeF: the dried up sea, and the name LOW WATER with it ("stupid"). No water theme. The game needs a new name.
+  What follows is the old, rejected version:
   a sea that has run dry. All 10 maps are one land: homes on the old coast, the ring on the slope below, the
   center at the deepest point, where the last water is. The closer to the center, the lower the ground. The armies fight over that water.
   Every map is a middle and three sections of 6 bases. Each section fights differently:
