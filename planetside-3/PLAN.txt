@@ -195,6 +195,10 @@ PROPOSED, no answer yet: Armies go after the leader harder; truces between the t
 
 4. THE WORLD
 - Bigger, better terrain: about 6 km across instead of 3, with canyons, a dry harbor and a town.
+- DECIDED: nobody should ever have to walk across the map; that is what the troop vehicles are for.
+- PROPOSED, no answer yet: about 25 bases, roughly 1.2 km apart. A walk to the fight is never longer than about 1 minute (450 m sprinting).
+  Trucks and dropships leave own bases for the front every minute, driven by bots, also with an empty store. Get in, or pick one on the
+  deploy screen and start in its seat. One key calls the nearest bot with a free seat to pick you up. Parked troop carriers stay a place to deploy.
 - Time of day and weather: night, dust storms.
 - Vehicles with seats for the fireteam, others on the guns.
 - Transport: troop truck, dropship, quad bike.
