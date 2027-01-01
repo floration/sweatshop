@@ -118,17 +118,30 @@ static inline void soilPixel(int x, int y, int d) {
     int z = g_isleSoil, u = texX(x, y), green = 4 + (hash2(x / 2, 77) & 3); g_colBack[y][x] = TK(dirtShade(z, u, y, true)); if (d >= green) { g_lay[y][x] = (u8)(L_DEEP + z); g_col[y][x] = TK(dirtShade(z, u, y)); return; }
     g_lay[y][x] = L_GRASS; u32 h = hash2(x, y + 60); g_col[y][x] = TK(d < 1 ? 3 + ((h & 3) == 0) : d < 2 ? 2 + (h & 1) : 1 + ((h & 3) == 0));
 }
-static void setIsleSize(int w, int h) { WW = w; WH = h; RW = WW / 64 + 2; LAKE = WH - 130; g_lith = WH; }
+static void setIsleSize(int w, int h) { WW = w; WH = h; RW = WW / 64 + 2; LAKE = WH - 130; }
 static void clearIsles() {
-    g_solid.clear(); g_back.clear(); g_caves.clear(); g_plants.clear(); for (int x = 0; x < WW; x++) g_surf[x] = -NOGROUND; if (g_headless) return;   // the rest was never used there
-    g_hard.clear(); g_burn.clear(); g_occ.clear(); g_fog.clear(); g_dark.clear(); g_hide.clear(); g_art.clear(); memset(g_nrm.p, 0, (size_t)WW * WH * 4); memset(g_lay.p, 0, (size_t)WW * WH);
+    g_solid.clear(); g_back.clear(); for (int x = 0; x < WW; x++) g_surf[x] = -NOGROUND; if (g_headless) return;   // the rest was never used there
+    g_burn.clear(); g_art.clear(); memset(g_nrm.p, 0, (size_t)WW * WH * 4); memset(g_lay.p, 0, (size_t)WW * WH);
 }
 // For a painted level: where the bots can go, which is every place with soil around it
 static void findIsles() { g_isle.clear(); for (int y = 32; y < LAKE - 40; y += 64) for (int x = 32; x < WW; x += 64) if (g_solid.countBox(x - 12, y - 12, 25, 25) > 500) { Isle e; addRib(e, (float)x, (float)y, (float)x, (float)y, 12, 12); g_isle.push_back(e); } }
 static void findSpots(int y0, int y1) { g_spots.clear(); for (int x = 0; x < WW; x += 6) for (int y = y0; y < y1; y++) if (g_back.get(x, y + 7) && !g_back.get(x, y + 6) && !bodyHit(x, y) && bodyHit(x, y + 1) && !g_solid.countBox(x - 14, y - 50, 29, 42)) g_spots.push_back({ (float)x, (float)y, 0 }); }
-static Bytes* g_rawRows = 0;   // the editor wants the bare ground of a map, without what stands on it
+// The heart (isleplay.h: 50 health) has its place as near to the middle of the map as it goes: in a little cave of its own, with so
+// much soil on all sides that the cave never shows on the outline of the island, or hovering over the ground in the open
+static Pt g_heart; static bool g_heartCave = false;
+static const int HEART_W = 59, HEART_H = 51;   // all of this has to be soil; the cave takes 30x20 in the middle of it
+static void placeHeart() {
+    int cx = WW / 2, cy = LAKE / 2; float best = 1e9f; g_heart = { (float)cx, (float)cy, 0 }; g_heartCave = false;
+    for (int y = 60; y < LAKE - 60; y += 3) for (int x = 0; x < WW; x += 3) {
+        float d = sqrtf((float)(x - cx) * (x - cx) + (float)(y - cy) * (y - cy)); if (d >= best) continue;
+        if (g_solid.get(x, y)) { if (g_solid.countBox(x - HEART_W / 2, y - HEART_H / 2, HEART_W, HEART_H) == HEART_W * HEART_H && g_back.countBox(x - HEART_W / 2, y - HEART_H / 2, HEART_W, HEART_H) == HEART_W * HEART_H) { best = d; g_heart = { (float)x, (float)y, 0 }; g_heartCave = true; } }
+        else if (g_back.countBox(x - 6, y + 14, 13, 8) > 90 && !g_solid.countBox(x - 14, y - 26, 29, 38)) { best = d; g_heart = { (float)x, (float)y, 0 }; g_heartCave = false; }
+    }
+    if (g_heartCave) { float x = g_heart.x, y = g_heart.y; carveCapsule(x - 5, y, x + 5, y, 9.5f); for (int i = 0; i < 9; i++) { uint32_t h = hash2((int)x + i, (int)y); float a = i * TAU / 9; carveDisc(x + cosf(a) * 11, y + sinf(a) * 7, 2.f + (h & 3) * .6f); } }
+}
+static Bytes* g_rawRows = 0;  // the editor wants the bare ground of a map, without what stands on it
 static void genIsles(uint32_t seed) {
-    const bool own = g_isleMap == OWNMAP; setIsleSize(own ? g_level.w : ISLE_W, own ? g_level.h : ISLE_H); g_mapSeed = seed; makeDirt(); makeRelics(); uint32_t s = seed * 2654435761u | 1; for (int i = 0; i < 8; i++) xrand(s);
+    const bool own = g_isleMap == OWNMAP; setIsleSize(own ? g_level.w : ISLE_W, own ? g_level.h : ISLE_H); makeDirt(); makeRelics(); uint32_t s = seed * 2654435761u | 1; for (int i = 0; i < 8; i++) xrand(s);
     clearIsles(); const int zone = g_isleSoil;
     if (own) { unpackRows(g_level, g_solid); g_back = g_solid; findSpots(60, LAKE - 60); if (g_spots.empty()) capsuleRows(WW / 2 - 70.f, LAKE / 2.f, WW / 2 + 70.f, LAKE / 2.f, 34, [](int y, int a, int b) { spanWords(a, b, [&](int w, u64 m) { g_solid.r[y][w] |= m; }); }); findIsles(); }   // with nowhere to stand there is one small island
     else placeIsles(seed);
@@ -150,9 +163,12 @@ static void genIsles(uint32_t seed) {
     for (auto& v : g_inside) v.clear(); for (int y = 0; y < LAKE; y += INSTEP) for (int x = 0; x < WW; x += INSTEP) if (g_solid.get(x, y)) g_inside[zone].push_back({ (float)x, (float)y, 0 });
     uint32_t tops = xrand(s) | 1;   // the graves roll their own dice, so that the soil has no say in where they are
     buryHorrors(s);
-    for (int i = 0, n = own ? tmin(420, (int)g_inside[zone].size() / 130) : 420; i < n; i++) { auto& in = g_inside[zone]; if (in.empty()) break; const Pt& p = in[xrand(s) % in.size()]; if (roomy((int)p.x, (int)p.y, 27) && !g_hard.countBox((int)p.x - 24, (int)p.y - 24, 49, 49)) fossil(i % 3 == 0 ? 1 : i % 3 == 1 ? 3 : 0, (int)p.x, (int)p.y, s); }
+    for (int i = 0, n = own ? tmin(420, (int)g_inside[zone].size() / 130) : 420; i < n; i++) { auto& in = g_inside[zone]; if (in.empty()) break; const Pt& p = in[xrand(s) % in.size()]; if (roomy((int)p.x, (int)p.y, 27)) fossil(i % 3 == 0 ? 1 : i % 3 == 1 ? 3 : 0, (int)p.x, (int)p.y, s); }
     if (!own || g_level.graves) decorate(tops); else g_stand.clear();
+    placeHeart();
     // what grows back: the map as it is now, with everything that stands on it. And where somebody can come in: on top of something, with air above
     g_orig = g_solid; if (own) findSpots(60, LAKE - 60); else findSpots(150, LAKE - 260);
+    // nobody starts in the little cave of the heart
+    if (g_heartCave && g_spots.size() > 1) { std::vector<Pt> far_; for (auto& p : g_spots) if (gapX((int)p.x, (int)g_heart.x) > 40 || fabsf(p.y - g_heart.y) > 40) far_.push_back(p); if (!far_.empty()) g_spots.swap(far_); }
     if (g_headless) { for (auto& v : g_inside) std::vector<Pt>().swap(v); g_spots.shrink_to_fit(); }
 }

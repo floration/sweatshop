@@ -1,6 +1,6 @@
 #pragma once
-// The sky of theme 1: a blood red night. It has a palette of its own, SKY_PAL (goochie's nine reds and the white of the moon),
-// and like the spider it is written as finished pixels. Everything big is drawn once into strips that repeat every SKP pixels;
+// The first sky: a blood red night. It has a palette of its own, SKY_PAL (goochie's nine reds and the white of the moon),
+// and like the centipedes it is written as finished pixels. Everything big is drawn once into strips that repeat every SKP pixels;
 // a frame only slides them past each other, back to front:
 //   glow and rays, stars, moon, high clouds, far bank, mountains, near bank, cliffs with two ruined churches, dark shelf, rocks with trees
 static const uint32_t SKY_PAL[10] = { RAW(0x130310), RAW(0x1d0518), RAW(0x270721), RAW(0x3c0921), RAW(0x520b20), RAW(0x7d0f1f), RAW(0xa8141d), RAW(0xd3181c), RAW(0xff252b), PURE };
@@ -157,7 +157,6 @@ static void drawSkyC(double camx, int camy, float time, int kind, bool loop, int
     for (int i = 0; i < 9; i++) { uint32_t h = hash2(i, 505); float fx = (float)posMod(time * 13. + i * 11 + (h & 15) - camx * 0.2, 900.) - 130; int x = fl0(fx), y = fl0(74 + (h >> 4 & 31) + sinf(time * 1.3f + i) * 7 - camy * 0.18f), f = (int)(time * 7 + i) & 1; for (int s = -1; s <= 1; s += 2) { pset(x + s, y, SKY_PAL[0]); pset(x + s * 2, y - (f ? 1 : 0), SKY_PAL[0]); pset(x + s * 3, y - (f ? 2 : -1), SKY_PAL[0]); pset(x + s * 4, y - (f ? 1 : -2), SKY_PAL[0]); } pset(x, y, SKY_PAL[0]); pset(x, y + 1, SKY_PAL[0]); }
     lay(g_shelf, tmin(-14.f, -14 - camy * 0.30f), 0.33f, 12.f, true);   // never lower: its upper end is a straight cut
     lay(g_ridge[2], 128 - camy * 0.48f, 0.42f, 0, false);
-    // embers, rising. (drawSkyB, the sky of the graveyard, follows below)
+    // embers, rising
     for (int i = 0; i < 46; i++) { uint32_t h = hash2(i, 606); float sp = 9 + (h & 15), life = 260.f, t = fmodf(time * sp + (h >> 4 & 1023), life); int x = (int)floor(posMod((h >> 9) % 900 + t * 0.55f + sinf(t * 0.05f + i) * 9 - camx * (0.2 + (h & 3) * 0.1), 700.)) - 30, y = fl0(330 - t - camy * 0.4f); if (((h >> 3) + (int)(time * 6)) % 7 == 0) continue; int c = t < 90 ? 8 : t < 180 ? 7 : 5; pset(x, y, SKY_PAL[c]); if ((h >> 20 & 3) == 0) pset(x + 1, y, SKY_PAL[c]); }
 }
-static void drawSkyB(int camx, int camy, float time) { drawSkyC(camx, camy, time, 0, false); }

@@ -1,14 +1,11 @@
 #pragma once
-// Themes swap the art, the texts and the size of the map; the rules stay the same.
-//   0  MOLES   the mole on its hill, 22 colors
-//   1  SPIDER  a white mechanical spider with a human skull for a body, in a shaft ten layers deep, 8 colors per layer
+// All colors of the game. A map is made of one of ten soils, and each soil has 8 colors.
 #include <thread>
 #include <atomic>
-static int g_theme = 1, g_hero = 0;   // the game starts in theme 1. g_hero, in theme 1: 0 the skull spider, 1 the centipede
 
-// The palettes of theme 1, from the surface down, each from its darkest color to its lightest. Nothing else decides the
-// colors of a layer, so this table is the only thing to edit. They all belong to the sky (SKY_PAL in sky.h): the dark half
-// starts in its purple black and passes through wine, and only the tint on top of that changes on the way down.
+// The palettes of the soils, each from its darkest color to its lightest. Nothing else decides the colors of a soil, so
+// this table is the only thing to edit. They all belong to the sky (SKY_PAL in sky.h): the dark half starts in its
+// purple black and passes through wine, and only the tint on top of that is different.
 static const int ZONES = 10;
 static const uint32_t PAL8[ZONES][8] = {
     { HX(0x0a0209), HX(0x190a17), HX(0x2b1524), HX(0x442533), HX(0x664045), HX(0x936860), HX(0xc4a08a), HX(0xf0dcc4) },   // grave earth under a red night
@@ -22,32 +19,18 @@ static const uint32_t PAL8[ZONES][8] = {
     { HX(0x100208), HX(0x240410), HX(0x3c0921), HX(0x5c0b20), HX(0x7d0f1f), HX(0xb4302e), HX(0xec9074), HX(0xfcdcc0) },   // open meat, the reds of the sky
     { HX(0x130310), HX(0x270616), HX(0x4a0a1a), HX(0x7d0f1f), HX(0xb4201a), HX(0xe0501a), HX(0xf49a2a), HX(0xffe66e) },   // embers in the dark
 };
-// Four accent colors more for each layer, dark to light, for what can't be destroyed and nothing else: always a hue that its
-// soil doesn't have, so that rock is told apart by color and not by brightness. Drawn as the shades TK(8) to TK(11).
-static const uint32_t ACCENT[ZONES][4] = {
-    { HX(0x0c2326), HX(0x17484a), HX(0x2f7a74), HX(0x86d6bc) },   // verdigris
-    { HX(0x101c30), HX(0x22405e), HX(0x44749a), HX(0x9cd0e4) },   // cold steel
-    { HX(0x200f33), HX(0x43205f), HX(0x744096), HX(0xc894e0) },   // bruise
-    { HX(0x10183a), HX(0x263a70), HX(0x4a68ac), HX(0xa0bcec) },   // dead blue
-    { HX(0x2e1606), HX(0x62330c), HX(0xa2621a), HX(0xf0b850) },   // old brass
-    { HX(0x14260a), HX(0x2f4f12), HX(0x5c8a20), HX(0xb8e05a) },   // venom
-    { HX(0x06262c), HX(0x0e4f58), HX(0x228a90), HX(0x7ce6dc) },   // corroded copper
-    { HX(0x1c0c3a), HX(0x3c2070), HX(0x6844ac), HX(0xb898f0) },   // amethyst
-    { HX(0x08282c), HX(0x12504e), HX(0x2c8c7c), HX(0x96ecc8) },   // jade
-    { HX(0x0a1a38), HX(0x16406e), HX(0x2c78aa), HX(0x8cdcf4) },   // ice
-};
 static const char* const ZONE_NAME[ZONES] = { "The Graveyard", "The Catacombs", "The Rot", "The Ossuary", "The Drowned Vault", "The Crystal Nerve", "The Ironworks", "The Sulfur Pits", "The Marrow", "The Furnace" };
 
-// Theme 1 draws with shades, 0 (darkest) to 7, instead of colors; the 22 named colors count as shades too. Which of the
+// Most things are drawn with shades, 0 (darkest) to 7, instead of colors; the 22 named colors count as shades too. Which of the
 // ten palettes a shade is looked up in is decided last, pixel by pixel. A pixel that is done has an alpha of 0.
 static constexpr uint32_t TK(int i) { return 0xFE000000u | (uint32_t)i; }
 static const uint32_t PURE = 0x00FFFFFF;
-// The spider keeps the same colors in every layer: white and two tones of dirty bone, then goochie's nine reds, darkest first.
+// Bone and blood are the same in every soil: white and two tones of dirty bone, then goochie's nine reds, darkest first.
 // Written as finished pixels (alpha 0), so no layer palette touches them.
 static constexpr uint32_t RAW(uint32_t c) { return HX(c) & 0xFFFFFF; }
 static const uint32_t SPIDER_PAL[12] = { PURE, RAW(0xd6c6ae), RAW(0x8c7266),
     RAW(0x130310), RAW(0x1d0518), RAW(0x270721), RAW(0x3c0921), RAW(0x520b20), RAW(0x7d0f1f), RAW(0xa8141d), RAW(0xd3181c), RAW(0xff252b) };
-static const uint32_t ACID_PAL[4] = { RAW(0xd4ff7a), RAW(0x74f02a), RAW(0x37b51c), RAW(0x1a6614) };   // the acid spray, the same in every layer too
+static const uint32_t GOLD[8] = { RAW(0x120603), RAW(0x3a1504), RAW(0x722f06), RAW(0xb0560a), RAW(0xe08812), RAW(0xf8ba2c), RAW(0xffe478), RAW(0xfffbe0) };   // the frame of the health bar
 static uint8_t g_shade[64]; static uint32_t g_magic;
 // The centipedes of the archipelago, one palette like SPIDER_PAL for each player, made from
 // one bright color: nine steps of it from nearly black, and bones with a tint of it. The 13th color is for their names.
@@ -66,7 +49,7 @@ static void initTheme() {
     for (int i = 0; i < 22; i++) g_shade[PALETTE[i] * g_magic >> 26] = S[i];
 }
 static inline int shadeOf(uint32_t c) { return c >> 24 == 0xFE ? (int)(c & 15) : g_shade[c * g_magic >> 26]; }
-static inline uint32_t toPal(uint32_t c, int zone) { if (!(c >> 24)) return c; int k = shadeOf(c); return (k < 8 ? PAL8[zone][k] : ACCENT[zone][k & 3]) & 0xFFFFFF; }
+static inline uint32_t toPal(uint32_t c, int zone) { if (!(c >> 24)) return c; return PAL8[zone][shadeOf(c) & 7] & 0xFFFFFF; }
 
 // Runs f(0) .. f(n-1) on up to eight threads.
 template <class F> static void par(int n, F f) {

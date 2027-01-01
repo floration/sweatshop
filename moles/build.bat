@@ -13,14 +13,11 @@ if not exist src\vk.h copy /y ..\nooper\src\vk.h src\vk.h >nul
 if not exist src\base.h copy /y ..\nooper\src\base.h src\base.h >nul
 if not exist shaders\blit.vert copy /y ..\nooper\shaders\blit.* shaders\ >nul
 if not exist src\spv\blit.vert.inc copy /y ..\nooper\src\spv\blit.* src\spv\ >nul
-rem The font is Unbalanced (from goochie), baked into the exe
-if not exist assets\unbalanced.ttf copy /y uploads\Unbalanced.ttf assets\unbalanced.ttf >nul
-if not exist src\font_unbalanced.inc powershell -NoProfile -Command "[IO.File]::WriteAllText('src\font_unbalanced.inc', ([IO.File]::ReadAllBytes('assets\unbalanced.ttf') -join ','))"
-rem The skull spider theme has its own font: Double Homicide (from goochie)
+rem The font is Double Homicide (from goochie), baked into the exe
 if not exist assets\doublehomicide.ttf copy /y uploads\DoubleHomicide.ttf assets\doublehomicide.ttf >nul
 if not exist src\font_doublehomicide.inc powershell -NoProfile -Command "[IO.File]::WriteAllText('src\font_doublehomicide.inc', ([IO.File]::ReadAllBytes('assets\doublehomicide.ttf') -join ','))"
-if exist assets\determination.ttf del assets\determination.ttf
-if exist src\font_determination.inc del src\font_determination.inc
+rem What belonged to the old single player games (they are in the git history)
+for %%f in (assets\determination.ttf assets\unbalanced.ttf src\font_determination.inc src\font_unbalanced.inc src\humans.h src\acid.h src\acidtest.h src\dev.h src\plants.h src\skull.h) do if exist %%f del %%f
 set "GLSLC="
 if defined VULKAN_SDK if exist "%VULKAN_SDK%\Bin\glslc.exe" set "GLSLC=%VULKAN_SDK%\Bin\glslc.exe"
 if not defined GLSLC for /d %%d in ("C:\VulkanSDK\*") do if exist "%%d\Bin\glslc.exe" set "GLSLC=%%d\Bin\glslc.exe"

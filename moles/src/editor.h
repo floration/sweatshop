@@ -1,5 +1,5 @@
 #pragma once
-// The level editor of the archipelago. Part of main.cpp. The level lies in the same masks as in a match (g_solid and g_back), only
+// The level editor. Part of main.cpp. The level lies in the same masks as in a match (g_solid and g_back), only
 // without graves, fossils and players, so what is painted looks the way it is going to look. Every change goes through begin(), which
 // keeps the whole level for Undo (a few KB, see level.h), and recolor(), which gives the touched pixels their soil and grass.
 enum { ET_BRUSH, ET_LINE, ET_FILL, ET_ISLE, ETS }; static const char* const ET_NAME[ETS] = { "Brush", "Line", "Fill", "Island" };
@@ -47,7 +47,7 @@ static void edIsle(bool add) { const Isle& e = g_edIsle; edShape(e.x0, e.y0, e.x
 // ---- levels in and out ----
 static void edCenter() { g_edVX = WW / 2.f - (EPW + (W - EPW) / 2) * g_edZoom; g_edVY = WH / 2.f - H * g_edZoom / 2.f; }
 static void edOpen(const Level& l, bool fresh) {   // fresh: nothing to undo, nothing to lose
-    keepLook(); g_theme = 1; g_hero = 1; g_isles = true; g_madeMap = -1; for (int i = 0; i < PLAYERS; i++) clearPl(i); g_self = 0; g_meP = &g_pl[0].m; g_bodyP = &g_pl[0].body; clearMatch(); g_evq.clear(); g_feed.clear(); g_msgT = 0; g_lap = 0; g_over = 0; makeDirt(); makeRelics(); g_stand.clear(); g_dread.clear();
+    g_live = false; g_madeMap = -1; for (int i = 0; i < PLAYERS; i++) clearPl(i); g_self = 0; clearMatch(); g_heartOn = false; g_evq.clear(); g_feed.clear(); g_msgT = 0; g_lap = 0; g_over = 0; makeDirt(); makeRelics(); g_stand.clear(); g_dread.clear();
     WW = 0; g_ed = l; g_ed.rows.clear(); edPut(l); g_isleMap = OWNMAP; g_mode = M_EDIT; g_field = -1; g_edStroke = 0; g_edAsk = ASK_NO; g_edList = g_edSized = g_edPan = false; g_edMsg.clear(); if (!fresh) return; g_undo.clear(); g_redo.clear(); g_edSaved = levelHash(edLevel()); g_edZoom = 4; edCenter();
 }
 static void edNew() {
@@ -62,7 +62,7 @@ static bool edSave(bool sure = false) {
     if (!g_ed.name[0]) { g_field = 2; edSay("Give it a name first"); return false; } if (!sure && _stricmp(g_edFile.c_str(), g_ed.name) && GetFileAttributesA(levelPath(g_ed.name).c_str()) != INVALID_FILE_ATTRIBUTES) { g_edAsk = ASK_REPLACE; return false; }
     Level l = edLevel(); if (!saveLevel(l)) { edSay("Could not write the file"); return false; } g_edFile = l.name; g_edSaved = levelHash(l); scanLevels(); edSay("Saved"); return true;
 }
-static void edKeep() { if (!g_isles || (g_mode != M_EDIT && !g_fromEdit)) return; Level l = g_mode == M_EDIT ? edLevel() : g_edTable; if (levelHash(l) == g_edSaved) return; strcpy(l.name, "unsaved"); saveLevel(l); }   // the window is being closed
+static void edKeep() { if (g_mode != M_EDIT && !g_fromEdit) return; Level l = g_mode == M_EDIT ? edLevel() : g_edTable; if (levelHash(l) == g_edSaved) return; strcpy(l.name, "unsaved"); saveLevel(l); }   // the window is being closed
 static void edDo(int what) { if (what == ASK_NEW) edNew(); else if (what == ASK_LOAD) edLoad(g_edAskAt); else if (what == ASK_MENU) { g_fromEdit = false; toTitle(); } }
 static void edLeave(int what) { if (edDirty()) g_edAsk = what; else edDo(what); }
 static void edPlay() { g_edTable = g_level = edLevel(); g_isleMap = OWNMAP; beginMatch(3); g_fromEdit = true; }
@@ -110,7 +110,7 @@ static void edDialogs() {
 }
 // One frame: what the mouse does, and then the picture. Returns right away when the editor was left
 static void drawEditor(float time) {
-    if (!g_lmb) g_devDrag = -1; const bool busy = g_edAsk || g_edList, off = g_curX < EPW || busy; const float z = (float)g_edZoom; static int px, py; bool ctrl = g_down[VK_CONTROL];
+    if (!g_lmb) g_drag = -1; const bool busy = g_edAsk || g_edList, off = g_curX < EPW || busy; const float z = (float)g_edZoom; static int px, py; bool ctrl = g_down[VK_CONTROL];
     if (g_lmbHit) g_field = -1;   // a click into the line for the name sets it again
     if (g_wheel && !off && !g_edStroke) { if (g_down[VK_SHIFT]) g_edR = tclamp(g_edR * (g_wheel < 0 ? 1.18f : 1 / 1.18f) + (g_wheel < 0 ? .5f : -.5f), 3.f, 140.f); else { float wx = g_edVX + g_curX * z, wy = g_edVY + g_curY * z; g_edZoom = g_wheel < 0 ? tmax(1, g_edZoom / 2) : tmin(8, g_edZoom * 2); g_edVX = wx - g_curX * (float)g_edZoom; g_edVY = wy - g_curY * (float)g_edZoom; } }
     if (g_mmb) { if (g_edPan) { g_edVX -= (g_curX - px) * z; g_edVY -= (g_curY - py) * z; } g_edPan = !busy; } else g_edPan = false; px = g_curX; py = g_curY;

@@ -1,12 +1,10 @@
 #pragma once
-// The second character of theme 1: a centipede made of dead people. A skull in profile without a jaw, two fangs where the
-// jaw was, a bare spine with raw flesh under it, and ribs for legs. It has the same 13x13 body as the spider, at its neck;
+// The players: centipedes made of dead people. A skull in profile without a jaw, two fangs where the
+// jaw was, a bare spine with raw flesh under it, and ribs for legs. What collides is the 13x13 body (terrain.h) at its neck;
 // the rest is a chain of segments that is dragged along behind, holds on to any ground in reach and hangs down where there is none.
 static const int SEGS = 18; static const float SEG = 4.6f;
 struct Seg { float x, y, vx, vy, nx, ny; int side; };   // n: away from the ground; side: which side of the chain its back is on
 struct Crawler { Seg s[SEGS]; float walk, gait; };      // s[0] is the neck; gait: 0 standing, 1 on the move
-static Crawler g_body0, *g_bodyP = &g_body0;
-#define g_body (*g_bodyP)   // in the archipelago: the body of whoever plays at this PC
 
 static bool segHit(float x, float y) { return boxHit((int)floorf(x), (int)floorf(y), 4, 4); }
 static void slideSeg(Seg& q, float dx, float dy) {   // pixel by pixel; around small steps, in whichever direction it is stopped
@@ -25,7 +23,7 @@ static void layBody(Crawler& b, float x, float y, int face) {   // stretched out
 }
 static void crawl(Crawler& b, float x, float y, int face) {
     float mx = x - b.s[0].x, my = y - b.s[0].y, moved = sqrtf(mx * mx + my * my); if (moved > 30) { layBody(b, x, y, face); return; }
-    const float top = g_isles ? 11.f : 6.f; b.s[0].x = x; b.s[0].y = y; b.walk += moved; b.gait += ((moved > .2f) - b.gait) * .2f;
+    const float top = 11; b.s[0].x = x; b.s[0].y = y; b.walk += moved; b.gait += ((moved > .2f) - b.gait) * .2f;
     for (int i = 1; i < SEGS; i++) {
         Seg& q = b.s[i]; const Seg& p = b.s[i - 1]; int ix = (int)floorf(q.x), iy = (int)floorf(q.y); bool hold = g_solid.countBox(ix - 7, iy - 7, 15, 15) > 0; float ox = q.x, oy = q.y;
         if (hold) q.vx = q.vy = 0; else { q.vx *= .98f; q.vy = tmin(q.vy * .99f + .18f, top); slideSeg(q, q.vx, q.vy); }
@@ -38,9 +36,9 @@ static void crawl(Crawler& b, float x, float y, int face) {
         const Seg& t = b.s[tmin(i + 1, SEGS - 1)]; float tx = p.x - t.x, ty = p.y - t.y, tl = tmax(.5f, sqrtf(tx * tx + ty * ty)), dot = (ty * q.nx - tx * q.ny) / tl; if (dot > .35f) q.side = 1; else if (dot < -.35f) q.side = -1;
     }
 }
-static bool underBody(float x, float y) { if (!g_theme || !g_hero) return false; for (int i = 1; i < SEGS; i++) { float dx = g_body.s[i].x - x, dy = g_body.s[i].y - y; if (dx * dx + dy * dy < 36) return true; } return false; }
 
 // ---- the head. It faces right, and turns to wherever the mouse is ----
+static u32 skullColor(char ch) { return ch == 'W' ? g_hue[0] : ch == 'B' ? g_hue[1] : ch == 'D' ? g_hue[2] : ch == 'd' ? g_hue[7] : g_hue[3]; }
 static const int CHW = 20, CHH = 15;
 static const char* const PROFILE_ART[CHH] = {
     "......kkkkkkkk......",
@@ -109,8 +107,4 @@ static void drawCentipede(const Crawler& b, float sx, float sy, bool ground, flo
         }
     }
     legs(0); drawHead(b.s[0].x - sx, b.s[0].y - sy, aim, open, kick, blink, flash, time);
-}
-// for the menu: coiled up, 60 x 52 pixels
-static void poseCentipede(Crawler& b, float x, float y, float time) {
-    b.walk = time * 5; b.gait = .6f; float a = PI; for (int i = 0; i < SEGS; i++) { b.s[i] = { x, y, 0, 0, 0, -1, -1 }; float turn = i < 1 ? 0 : i < 8 ? -PI / 7 : i < 12 ? 0 : -PI / 11 + sinf(time * 1.7f) * .05f; a += turn * .5f; x += cosf(a) * SEG; y += sinf(a) * SEG; a += turn * .5f; }
 }
