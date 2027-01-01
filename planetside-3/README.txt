@@ -91,7 +91,8 @@ crouching can be held or pressed once, and the mouse has its own speed for aimin
 A jump still counts up to 0.13 seconds before you land or 0.1 seconds after an edge, and a click while a weapon comes up fires once
 it is ready. Aimed shots are accurate once the sight is up.
 
-Settings, ranks, credits and upgrades are kept in lowwater.cfg next to the exe.
+Settings, ranks, credits and upgrades are kept in lowwater.cfg next to the exe. RESET SAVE in the settings deletes rank, credits,
+upgrades, orders and record after a second click; settings and keys stay.
 
 
 BUILDING

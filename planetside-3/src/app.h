@@ -1076,6 +1076,23 @@ struct App {
         flip("AIM", "Right mouse: hold, or press once", cfg.holdAim, "HOLD", "PRESS");
         snprintf(b, sizeof b, "%s: hold it, or press once", key(KB_RUN)), flip("RUN", b, cfg.holdRun, "HOLD", "PRESS");
         snprintf(b, sizeof b, "%s: hold it, or press once", key(KB_CROUCH)), flip("CROUCH", b, cfg.holdCrouch, "HOLD", "PRESS");
+        const bool on = sure == 3 && sureT > 0; // the first click only asks
+        const bool hit = u.button(x, y + h + 24, 420, 62, on ? "SURE? CLICK AGAIN" : "RESET SAVE", true, BAD, on);
+        u.text(T_SMALL, x + 448, y + h + 30, wiped > 0 ? "Done. You start from nothing." : "Deletes your rank, credits, upgrades, orders and record for good.", wiped > 0 ? GOLD : INK);
+        u.text(T_SMALL, x + 448, y + h + 58, playing ? "Ends this war. Settings and keys stay." : "Settings and keys stay.", DIM);
+        if (hit && on) sureT = 0, wipe();
+        else if (hit) sure = 3, sureT = 4, wiped = 0;
+    }
+    float wiped = 0;
+    void wipe() { // everything earned is gone, everything set stays
+        const Cfg old = cfg, fresh;
+        cfg = fresh;
+        memcpy(cfg.key, old.key, sizeof cfg.key);
+        cfg.aimSens = old.aimSens, cfg.holdAim = old.holdAim, cfg.holdRun = old.holdRun, cfg.holdCrouch = old.holdCrouch, cfg.fps = old.fps;
+        cfg.volume = old.volume, cfg.music = old.music, cfg.sens = old.sens, cfg.fov = old.fov, cfg.invert = old.invert, cfg.fullscreen = old.fullscreen, cfg.vsync = old.vsync, cfg.crew = old.crew, cfg.army = old.army;
+        if (playing) title(); // the war under way knows your old rank and would write it back
+        g.xp = 0, g.credits = 0, g.bestStreak = 0, played = 0, job = J_MEDIC, bench = 0, arm();
+        from = PG_TITLE, page = PG_SETTINGS, wiped = 5, save = true;
     }
     bool keys_ = false; // the settings show the keys
     int asking = -1, sure = 0; // the action that waits for its new key; what has been clicked once and needs a second click
@@ -1303,7 +1320,7 @@ struct App {
         u.s = tmin(ph / 1080.0f, pw / 1500.0f), u.W = pw / u.s, u.H = ph / u.s;
         if (fabsf(letters.made - u.s) > .001f) letters.make(u.s), R->setTex(R->font, Letters::SW, Letters::SH, VK_FORMAT_R8_UNORM, letters.pix.data(), 1);
         u.mx = k.cx / u.s, u.my = k.cy / u.s, u.click = k.mbHit[0], u.heard = u.over = false;
-        sureT -= dt, poorT -= dt, fpsNow = lerpf(fpsNow, 1 / tmax(dt, 1e-4f), .05f);
+        sureT -= dt, poorT -= dt, wiped -= dt, fpsNow = lerpf(fpsNow, 1 / tmax(dt, 1e-4f), .05f);
         if (page != PG_SETTINGS) asking = -1;
         if (k.hit[VK_ESCAPE]) {
             if (asking >= 0) asking = -1;

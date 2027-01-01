@@ -248,6 +248,17 @@ static int testShots(int part) {
             run(.8f, nop), k.next(), k.hit[VK_RETURN] = true, a.frame(DT, k, L.R.W, L.R.H), L.snap("ready");
             LOG("map up: %s, waiting to go: %d", a.deploying() && !a.dying() ? "yes" : "NO", a.eager);
             run(4, nop), LOG("asked for early: %s", a.alive() && !a.eager ? "went by itself" : "STILL WAITING");
+            // reset the save in the middle of a war: one click only asks, the second does it, and a new war starts from nothing
+            a.g.bestStreak = 9, a.g.tally[0] = 12, run(.1f, nop), a.cfg.volume = 33, a.cfg.key[KB_RELOAD] = 'T';
+            a.from = PG_PLAY, a.page = PG_SETTINGS, run(.1f, nop);
+            auto press = [&] { k.cx = (a.u.W / 2 - 500) * a.u.s, k.cy = (196 + 690 + 50) * a.u.s, k.next(), k.mbHit[0] = true, a.frame(DT, k, L.R.W, L.R.H), k.next(), k.cx = k.cy = 0; };
+            press(), run(.1f, nop), L.snap("reset"), LOG("reset, one click: %d points, %d kills (still there is right)", a.cfg.xp, a.cfg.all[0]);
+            press(), run(.1f, nop), L.snap("reset_done");
+            a.play(1), run(1, nop), a.deploy(), run(1, nop);
+            int left = a.cfg.credits + a.cfg.xp + a.cfg.ups + a.cfg.parts + a.cfg.best + a.cfg.minutes + a.cfg.sight + a.cfg.barrel + a.g.xp;
+            for (int v : a.cfg.all) left += v;
+            for (auto& t : a.cfg.tune) for (int v : t) left += v;
+            LOG("reset, two clicks and a new war: %d left over (0 is right), volume %d, reload on %s (33 and T are right)", left, a.cfg.volume, a.key(KB_RELOAD));
         }
     } else if (part == 1) { // on foot: each trade, standing where the fighting is
         a.play(1);
