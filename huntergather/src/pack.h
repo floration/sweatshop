@@ -51,8 +51,16 @@ struct Pack {
         nInst = u(); insts.resize(nInst); memcpy(insts.data(), p, nInst * sizeof(InstDef)); inst = insts.data(); p += nInst * sizeof(InstDef); nRect = u(); rects.resize(nRect); memcpy(rects.data(), p, nRect * sizeof(Rect)); rect = rects.data(); p += nRect * sizeof(Rect); nPts = u(); points.resize(nPts); memcpy(points.data(), p, nPts * sizeof(Pt)); pts = points.data();
         sortPlaces(); p = after; u32 n = u(); for (u32 i = 0; i < n; i++) { const char* nm = (const char*)p; p += 16; u32 len = u(); pics.push_back({ nm, { p, len } }); p += (len + 3) & ~3u; }
         // of the trees only the outside gets drawn. Their leaf cards are seen from both sides and come last, so a tree is drawn in two pieces
-        shell.assign(nModels, 0); for (u32 i = 0; i < nModels; i++) { const Model& m = models[i]; if (!isTree(m.name)) continue; u32 k = 0; while (k < m.in && v[m.vo + idx[m.io + k]].m[1] != 2) k += 3; shell[i] = k; }
+        shell.assign(nModels, 0); for (u32 i = 0; i < nModels; i++) { const Model& m = models[i]; if (!isTree(m.name)) continue; u32 k = 0; while (k < m.in && v[m.vo + idx[m.io + k]].m[1] != 2) k += 3; shell[i] = strncmp(m.name, "swtree", 6) ? k : beardsLast(m, k); }
         LOG("pack: %u models, %u vertices, %u things, %u pictures", nModels, nv, nInst, n);
+    }
+    // the moss under a cypress hangs in thin twisted strips, half of their triangles look away: they move behind the closed surface, to what is seen from both sides
+    u32 beardsLast(const Model& m, u32 k) {
+        std::vector<u32> up(m.vn), many(m.vn, 0); for (u32 i = 0; i < m.vn; i++) up[i] = i; auto top = [&](u32 a) { while (up[a] != a) a = up[a] = up[up[a]]; return a; };
+        for (u32 i = 0; i < k; i += 3) { const u16* t = &allIdx[m.io + i]; up[top(t[1])] = top(t[0]); up[top(t[2])] = top(t[0]); } struct Box { float a[3] = { 1e9f, 1e9f, 1e9f }, b[3] = { -1e9f, -1e9f, -1e9f }; }; std::vector<Box> box(m.vn); for (u32 i = 0; i < m.vn; i++) { const u32 o = top(i); many[o]++; const Vtx& q = v[m.vo + i]; const float e[3] = { q.x, q.y, q.z }; for (int c = 0; c < 3; c++) { box[o].a[c] = tmin(box[o].a[c], e[c]); box[o].b[c] = tmax(box[o].b[c], e[c]); } }
+        auto hangs = [&](u32 o) { const Box& q = box[o]; const float h = q.b[1] - q.a[1]; return many[o] <= 40 && h > 0.25f && tmax(q.b[0] - q.a[0], q.b[2] - q.a[2]) < h * 0.5f; };
+        std::vector<u16> solid, thin; for (u32 i = 0; i < k; i += 3) { const u16* t = &allIdx[m.io + i]; auto& to = hangs(top(t[0])) ? thin : solid; to.insert(to.end(), t, t + 3); }
+        LOG("pack: %s, %u triangles of moss are seen from both sides, %u from outside", m.name, (u32)thin.size() / 3, (u32)solid.size() / 3); std::copy(solid.begin(), solid.end(), allIdx.begin() + m.io); std::copy(thin.begin(), thin.end(), allIdx.begin() + m.io + solid.size()); return (u32)solid.size();
     }
     std::vector<u32> shell;      // how many numbers at the start of a model's list are the closed surface of a tree, 0: not a tree
     static bool isTree(const char* n) { if (!strcmp(n, "treebare")) return true; for (const char* t : { "tree", "pine", "bush", "palm", "jtree", "swtree" }) { const size_t l = strlen(t); if (!strncmp(n, t, l) && (!n[l] || !n[l + 1])) return true; } return false; }      // the same names are in tools\export.py

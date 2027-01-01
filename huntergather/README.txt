@@ -107,7 +107,9 @@ willow and a lonely grave. The boat is free for now. Do not trust the signposts.
                   you have all four, and look closely
 Frogs jump between the lily pads, dragonflies fly over the ponds, bubbles rise
 here and there, and at night the fireflies come out.
-You can run through the big muddy ponds, a little slower than on land. The water is made the way an early PlayStation 2 game would have done it:
+Most of the low ground is knee deep mud under duckweed, reeds and lily pads. Old
+boardwalks lead through it, and you can step off them anywhere, wade around, a
+little slower than on land, and climb back up. The water is made the way an early PlayStation 2 game would have done it:
 every step sends out a ring, rings pass through each other and die away, and the
 drift logs bob on them and give way when you walk into them.
 F1 opens the settings of that water: wave speed, ripple radius, amplitude and

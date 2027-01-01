@@ -92,7 +92,8 @@ struct Game {
 
     // ------------------------------------------------------------------ where one can stand
     static bool inRect(const Rect& r, float x, float z, float grow, float* lx = 0, float* lz = 0) { const float dx = x - r.x, dz = z - r.z, c = cosf(r.yaw), s = sinf(r.yaw), a = dx * c - dz * s, b = dx * s + dz * c; if (lx) *lx = a; if (lz) *lz = b; return fabsf(a) < r.hx + grow && fabsf(b) < r.hz + grow; }
-    float footing(float x, float z, float cur, bool* dry = 0) const { float h = P->ground(x, z); bool d = h > -0.50f; const int* of = P->rectOf[placeOf(V(x, 0, z))]; for (int i = of[0]; i < of[1]; i++) { const Rect& r = P->rect[i]; if (r.surf && r.h > h && r.h < cur + 0.55f && inRect(r, x, z, 0)) { h = r.h; d = true; } } if (dry) *dry = d; return h; }
+    static float climb(float y, int pl) { return pl == P_SWAMP && y < SWAMP_Y ? 0.85f : 0.55f; }      // how high a step one can take. Out of the mud one pulls oneself up
+    float footing(float x, float z, float cur, bool* dry = 0) const { float h = P->ground(x, z); const float most = cur + climb(cur, placeOf(V(x, 0, z))); bool d = h > -0.50f; const int* of = P->rectOf[placeOf(V(x, 0, z))]; for (int i = of[0]; i < of[1]; i++) { const Rect& r = P->rect[i]; if (r.surf && r.h > h && r.h < most && fabsf(r.x - x) < r.hx + r.hz && fabsf(r.z - z) < r.hx + r.hz && inRect(r, x, z, 0)) { h = r.h; d = true; } } if (dry) *dry = d; return h; }
     void pushOut(vec3& p, float rad) const {
         const int pl = placeOf(p), *io = P->instOf[pl], *ro = P->rectOf[pl]; if (pl > P_ISLE) { keepIn(pl, p.x, p.z); const float R = farRim(pl), z = p.z - pl * 1000, d = hypotf(p.x, z); if (d > R) { p.x *= R / d; p.z = pl * 1000 + z * R / d; } } pushRides(p, rad, pl); pushNeighbors(p, rad, pl); pushAlien(p, rad, pl); pushHoles(p, rad); pushGuide(p, rad, pl); pushArcade(p, rad); pushBog(p, rad, pl);
         for (int i = io[0]; i < io[1]; i++) { const InstDef& q = P->inst[i]; if (q.rad <= 0) continue; const float dx = p.x - q.x, dz = p.z - q.z, R = q.rad + rad, d2 = dx * dx + dz * dz; if (d2 < R * R) { const float d = sqrtf(tmax(d2, 1e-6f)); p.x = q.x + dx / d * R; p.z = q.z + dz / d * R; } }
@@ -127,7 +128,7 @@ struct Game {
     bool tooSteep(vec3 a, vec3 b, float h) const { if ((placeOf(b) > P_ISLE && placeOf(b) != P_CAVE) || h < 0.2f || h > P->ground(b.x, b.z) + 0.05f || slopeAt(b.x, b.z) < CLIFF) return false; return slopeAt(a.x, a.z) < CLIFF || h > a.y; }
     bool step(vec3& p, vec3 d, bool in) const {      // one careful step; slides along things and stays out of deep water
         const vec3 was = p; vec3 q = p + d; if (in) { p = pushIn(was, q, 0.28f); return true; }
-        for (int k = 0; k < 3; k++) { vec3 t = q; if (k == 1) t.z = was.z; if (k == 2) t.x = was.x; pushOut(t, 0.28f); if (dist2(was, t) > hypotf(d.x, d.z) + 0.3f) { vec3 w = was; pushOut(w, 0.28f); if (dist2(w, was) < 0.05f) continue; } /* no popping out at the far side of something */ bool dry; const float h = footing(t.x, t.z, was.y, &dry); if (dry && h < was.y + 0.55f && !tooSteep(was, t, h)) { t.y = h; p = t; return true; } } return false;
+        for (int k = 0; k < 3; k++) { vec3 t = q; if (k == 1) t.z = was.z; if (k == 2) t.x = was.x; pushOut(t, 0.28f); if (dist2(was, t) > hypotf(d.x, d.z) + 0.3f) { vec3 w = was; pushOut(w, 0.28f); if (dist2(w, was) < 0.05f) continue; } /* no popping out at the far side of something */ bool dry; const float h = footing(t.x, t.z, was.y, &dry); if (dry && h < was.y + climb(was.y, placeOf(t)) && !tooSteep(was, t, h)) { t.y = h; p = t; return true; } } return false;
     }
     float depth(float x, float z) const { return -0.35f - P->ground(x, z); }
     void survey() { for (int k = P_ISLE; k < PLACES; k++) surveyOf(k); }

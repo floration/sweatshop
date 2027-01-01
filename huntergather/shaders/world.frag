@@ -27,6 +27,7 @@ void main() {
     if (pc.size.w > 5.5 && vM.x == 6u && alb.b > alb.r * 15.0 && n.y > 0.8) { vec2 r = ripple(vP.xz * 2.6); alb *= 0.8 + 0.9 * caustic(vP.xz * 1.7 + r * 0.1); n = normalize(vec3(r.x * 0.22, 1.0, r.y * 0.22)); gloss = 0.8; }      // the water in the fountain
     float kind = floor(vK.w * 0.5 + 0.01); bool fades = vK.w - kind * 2.0 > 0.5;
     float turned = vM.y == 2u ? dot(normalize(vN), v) / max(away, 1e-4) : 1.0; if (fades) { a *= smoothstep(-0.50, -0.30, turned); if (a < 0.05) discard; }   // the leaves on the far side of a crown. The ones just behind its outline stay, they make it leafy
+    if (fades && vM.x >= 5u && vM.x <= 7u && isAt(SWAMP)) { a *= smoothstep(1.6, 2.8, away); if (a < 0.05) discard; }      // moss and willow strands right in front of the camera
     float rim = 0.0; if (fades && u.who.w > 0.0) {   // whatever stands between the camera and the player gets a hole cut into it
         vec3 dir = -v / away; vec2 e = peepEdge(dir); float px = 2.0 * u.camU.w * length(peepAt()) / u.dof.w; if (turned < 0.0 && e.x < e.y) discard;   // inside the hole no leaf is seen from behind
         if (away < dot(peepAt(), dir)) {
@@ -38,7 +39,9 @@ void main() {
             alb = mix(alb, fall * g * 1.25, u.seas.z * out_ * (0.75 + 0.25 * nz)); alb = mix(alb, alb * vec3(1.10, 1.10, 0.86), u.seas.x * out_ * 0.7);
             if (fruit) { float b = smoothstep(0.36, 0.60, vn(vL.xy * 5.0 + vL.z * 4.1) * 0.62 + vn(vL.zy * 9.0 + 3.0) * 0.38); vec3 bl = kind < 13.5 ? pal(0xffa7cfu) : pal(0xffe3e2u); alb = mix(alb, bl * (0.55 + g * 2.2), b * u.seas.x * out_ * 0.92); }
             alb = mix(alb, vec3(g) * vec3(1.05, 0.98, 0.78), u.seas.w * out_ * 0.45); }
-        if (leaves && isAt(SWAMP)) { float g = dot(alb, vec3(0.21, 0.72, 0.07)); alb = mix(alb, g * mix(hue(0x188163u), hue(0xffcf70u), 0.55), 0.55) * 0.80; }      // tired leaves
+        if (leaves && isAt(SWAMP)) { float g = dot(alb, vec3(0.21, 0.72, 0.07)); float green = vM.x == 6u ? smoothstep(0.02, 0.25, (alb.g - alb.r) / max(alb.g, 1e-3)) * step(alb.b, alb.g) : 1.0; alb = mix(alb, g * mix(hue(0x5ac949u), hue(0xffad5bu), 0.50), 0.84 * green) * mix(1.0, 0.80, green); }
+        if (isAt(SWAMP) && (vM.x == 8u || vM.x == 9u || vM.x == 18u)) { float g = dot(alb, vec3(0.21, 0.72, 0.07)); alb = mix(alb, (g + 0.05 * smoothstep(0.10, 0.0, g)) * mix(vec3(1.0), hue(0xffad5bu), 0.42), 0.66) * 1.04; }      // gray, wet wood and stone, tired leaves
+        if (kind < 2.5 && kind > 1.5 && vM.x != 8u && vM.x != 9u && vM.y != 2u) { float g = dot(alb, vec3(0.21, 0.72, 0.07)); alb = mix(alb, g * mix(vec3(1.0), hue(0xffad5bu), 0.80), 0.80 * smoothstep(1.3, 1.9, alb.r / max(alb.g, 1e-3))); }      // the heads of the cattails are brown, not red
         float up = smoothstep(0.35, 0.72, n.y + (nz - 0.5) * 0.45), sn = u.seas.w * out_ * up * smoothstep(0.25, 0.6, vAo + 0.15 * nz); if (vM.y == 2u) sn *= 0.85; alb = mix(alb, mix(vec3(1.0), pal(0xc5e8feu), 0.5) * 0.76, sn); gloss = mix(gloss, 0.12, sn);
         float wet = u.wx.z * (0.35 + 0.65 * vAo); alb *= 1.0 - 0.28 * wet * (1.0 - sn); gloss = max(gloss, wet * 0.42 * step(0.0, n.y + 0.4) * (leaves ? 0.4 : 1.0));
         if (vM.x == 24u) glow = 1.0; if (kind > 17.5 && kind < 18.5 && vL.y > 2.16 && vL.y < 2.49) glow = 1.6; if (kind > 18.5 && length(vL.xz - vec2(-0.713, 0.759)) < 0.118 && vL.y > 2.093 && vL.y < 2.352) glow = 1.6; }

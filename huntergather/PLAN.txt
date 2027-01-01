@@ -129,6 +129,11 @@ RULES THAT DO NOT CHANGE
     moss on rocks and trunks
 [x] Picked by Claude, goochie may change it: a fallen trunk to island 2, giant lily
     pads to island 3, what is in the two chests, where each glass piece is
+[x] Second round after goochie walked around (2027-01-01): olive greens, knee
+    deep marsh nearly everywhere, boardwalks instead of paths (pave() in
+    swampland.h), eleven more tree shapes (swamptrees.inc), no brown leaves, dry
+    cracked grave island, the shack a ruin, no hole in reeds and low plants,
+    smoother paths with soft edges on all islands
 [ ] The quest for the small boat
 [ ] Adjust it once goochie has walked around
 
