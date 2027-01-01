@@ -224,6 +224,19 @@ PROPOSED, no answer yet: Armies go after the leader harder; truces between the t
 - PROPOSED, no answer yet: protected means: every base has a spawn room enemies cannot enter or shoot into, with three exits on different
   sides. Nobody shoots out of it either. Leaving it gives 3 seconds without damage, ended by your first shot. The deploy screen shows how
   many enemies are near each exit. Parked troop carriers have no room, only the 3 seconds.
+- PLANNED (usbTypeF: "just plan it out you will have a good idea of how this works"): THE INSIDE OF A BASE. Every base has the same six parts,
+  so you always know what to look for, but each kind and each map places them differently:
+  1. Spawn room, at the back, three exits on different sides, 60 to 90 m from the command point.
+  2. Command point, in the middle, indoors, at least three ways in and one from above. Holding it takes the base.
+  3. Power room, in its own building or cellar, off to one side, two ways in. Cut it and defenders stop spawning.
+  4. Vehicle yard, beside the road: pads for ground vehicles and aircraft, a repair spot, the pickup for rides.
+  5. Supply store, next to the yard: tanks and crates that visibly fill and empty; where trucks unload.
+  6. The edge: a wall with two gates and some gaps, towers with heavy guns. Masons fill the gaps.
+  The order of an attack: break the edge, then choose: power first (slower, defenders dry up) or straight to the command point (quick, but they
+  keep coming). Tanks fight at the edge and in the yard, never inside. Walking from any part to the next takes under 15 seconds.
+  Sizes: small (relay, 150 m across, one floor), middle (refinery, depot, 250 m, two floors), large (Core, fortress, 400 m, several floors and
+  tunnels; three command points, two of them are needed). Doors and halls at least 3 m wide so bots do not get stuck.
+  Made from about 40 building pieces that fit together, with an outside look per army. First one middle base, tested with bots, then the rest.
 - PLANNED, comes with the big update, not before (usbTypeF: "plan it"). In this order:
   1. The 3 seconds: for player and bots alike, no damage from anything, a faint shimmer so enemies see it; over at the first shot, grenade or
      ability. Bots do not aim at somebody who has it. 2. The spot: of all free spots the one with the fewest enemies in sight and none
@@ -318,6 +331,20 @@ DECIDED: it is bonus credits, a "wars won" number on the record, and a log of ev
 - Medals, kept on the record.
 - War report after each war: WAR score, best gun, medals, the moment that turned it.
 - A short first mission that teaches bases, supply and orders.
+
+NOT PLANNED YET
+- The order of building: what is in the first update, the second and so on.
+- The unlock list: what opens at which level, 1 to 50.
+- Exact numbers of guns, vehicles and abilities (damage, range, health).
+- Aircraft: how flying and fights in the air should feel.
+- Menus and screens for all the new things: loadout, shop, prestige, map of the war, giving orders, votes.
+- The player's own soldier: looks, name, and what the trophy room is like.
+- Sound and music: 48 or more guns, vehicles, giants, weather.
+- The start: first mission, and what a new player sees first.
+- Story: who the three armies are, and why the tower fell.
+- Multiplayer: how friends find and join each other, and what happens when the host leaves.
+- Saves: what happens to today's save when the big update comes.
+- How big armies can be on the new map.
 
 SAVED FOR LATER
 - A region of several basins with a moving front (being talked about again, see THE WORLD).
