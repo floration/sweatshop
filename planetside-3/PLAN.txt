@@ -54,6 +54,10 @@ players of that army vote on them.
 PROPOSED, no answer yet: a vote takes 15 seconds, one key for yes and one for no, without stopping play. More yes than no passes, the sender counts as
 a yes, not voting counts as nothing. One vote at a time per army; after a lost one the same player waits 60 seconds. With no other player in the
 army the order goes through at once. The bot general leads on between orders and never votes. Giants and big supply spending are voted on too.
+DECIDED: an order that works out gives its sender bonus points.
+PROPOSED, no answer yet: also when playing alone, and for all levels of control: army 500, 100 bots 250, 25 bots 100, 5 bots 25 (an average war
+brings about 21,000). In a vote everyone who said yes gets 100. Worked out means: the base was taken within 5 minutes, or held for 3
+minutes while under attack. Nothing for bases nobody defends, and a failed order costs nothing. Good orders count in the war report.
 Orders to 100, 25 and 5 bots need no vote: every player has their own bots, nobody else can order those.
 PROPOSED, no answer yet: one effect per army: Halden glowing hot metal with sparks and heat haze, Verdant living camo that shifts with
 movement, Accord light running along the edges. Giants count as vehicles. Vehicles: the ones you drive or call in. Buildings: bases your
