@@ -239,9 +239,8 @@ struct App {
         } else {
             const Machine& m = g.m[pick - SITES];
             if (!m.alive || !m.parked || m.crew != q.crew) return;
-            float a = g.R() * 2 * PI;
-            p = m.p + V(sinf(a) * 5, 0, cosf(a) * 5), y = aimYaw(w->site[g.aim_[q.crew][0]].p - p);
-            p.y = w->floorAt(p + V(0, 1, 0), .4f);
+            if (!g.beside(m, p)) { g.announce(q.crew, "NO ROOM BESIDE THE APC"), g.tell(S_NO, .6f); return; }
+            y = aimYaw(w->site[g.aim_[q.crew][0]].p - p);
         }
         int o = -1;
         if (ride >= 0 && site >= 0) {
@@ -536,11 +535,13 @@ struct App {
         static const char* const L[5] = { "WASD  move     SHIFT  run     SPACE  jump     CTRL  crouch", "Follow the gold mark. Stand within 10 m of a control point to turn it", "Q  sends your fireteam where you look. Q again calls them back", "4  artillery     5  scan     6  supply pod.  They cost supply", "F  ability     G  grenade     V  rifle butt     E  vehicles     M  map" };
         static vec3 from;
         static int at = -1;
-        static float t = 0;
+        static float t = 0, last = 0;
+        const float dt = clampf(time - last, 0, .1f);
+        last = time;
         if (cfg.taught >= 5) return;
         const Fighter& q = g.f[g.me];
         if (at != cfg.taught) at = cfg.taught, t = 0, from = q.p;
-        t += 1 / 60.0f;
+        t += dt;
         const bool done = at == 0 ? flat(q.p - from) > 25 : at == 1 ? g.tally[3] > 0 || t > 240 : at == 2 ? g.order != 0 || t > 60 : at == 3 ? g.callWait > 0 || t > 60 : t > 14;
         if (done && t > 3) { cfg.taught++, save = true; return; }
         const float w_ = u.width(T_TEXT, L[at]) + 60;

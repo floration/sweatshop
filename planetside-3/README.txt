@@ -17,7 +17,7 @@ THE WAR
 - Stand within 10 m of a control point to turn it. More of you than of them turns it faster.
 - Hold more than half of a base's points until the bar fills, and it is yours.
 - You can only take a base that is linked to one of yours. The lines on the map show the links.
-- 7 bases win the campaign. After 30 minutes the army with the most wins it. Then a new campaign begins.
+- 7 bases win the campaign. After 30 minutes the army with the most wins it; at a tie the one with more control points, then more kills. Then a new campaign begins.
 - The gold ring on the map is where your army is pushing.
 - Whoever holds the Core pays x0.5 for vehicles.
 

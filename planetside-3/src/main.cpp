@@ -107,12 +107,13 @@ static void capture(bool hide) { // checked every frame: Windows drops the lock 
 static LRESULT CALLBACK wndProc(HWND w, UINT m, WPARAM wp, LPARAM lp) {
     auto btn = [&](int i, bool d) {
         if (d) K.mbHit[i] = true, SetCapture(w);
-        else ReleaseCapture();
         K.mb[i] = d;
+        if (!K.mb[0] && !K.mb[1]) ReleaseCapture();
         return (LRESULT)0;
     };
     switch (m) {
     case WM_CLOSE: g_quit = true; return 0;
+    case WM_GETMINMAXINFO: ((MINMAXINFO*)lp)->ptMinTrackSize = { 800, 500 }; return 0; // smaller and nothing can be read
     case WM_SIZE: g_resized = true; return 0;
     case WM_SETFOCUS: g_focus = true; return 0;
     case WM_KILLFOCUS: g_focus = false, clearInput(); return 0;
@@ -340,7 +341,7 @@ int WINAPI WinMain(HINSTANCE hi, HINSTANCE, LPSTR cmd, int) {
             if (fr == 260) P.cfg.vsync = 0, P.cfgDirty = true;
             if (fr == 340) P.paused = false, P.title();
             if (fr == 420) g_quit = true, LOG("window test: %d x %d, %d validation errors", R.W, R.H, g_validationErrors);
-        } else if (!g_focus && P.captured()) P.paused = true; // tabbed away: the war waits
+        } else if (!g_focus && P.page == PG_PLAY && P.alive()) P.paused = true; // tabbed away: the war waits, also while you look at the map
         if (g_resized) g_resized = false, R.dirty = true;
         QueryPerformanceCounter(&t1);
         const float el = (float)((double)(t1.QuadPart - t0.QuadPart) / fq.QuadPart);

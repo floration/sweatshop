@@ -460,10 +460,101 @@ static int testPerf(int W, int H) {
     }
     return 0;
 }
+static int testRules() { // things that once went wrong: nothing passes through a wall, bodies fall, a reload is never lost, a tie is fair
+    static World w;
+    w.make(8);
+    static Game g;
+    g.quiet = true;
+    g.start(w, 5, 100, 0);
+    const int me = g.me, foe = 100, pal = 40;
+    int bad = 0;
+    auto check = [&](bool ok, const char* what, float n) { LOG("%s  %s (%.2f)", ok ? "ok   " : "WRONG", what, n), bad += !ok; };
+    auto empty = [&] {
+        for (Fighter& q : g.f) q.alive = false, q.body = 0, q.wait = 1e9f, q.ride = -1;
+        for (Machine& o : g.m) o.alive = false;
+        for (Sentry& q : g.s) q.alive = false;
+        g.shot.clear(), g.sup.clear(), g.nade.clear();
+        for (float& t : g.shellT) t = 1e9f;
+    };
+    auto stand = [&](int i, vec3 p, float yaw, int job) {
+        g.rise(i, p, yaw, job);
+        for (int k = 1; k <= MATES; k++) g.f[me + k].wait = 1e9f;
+        g.f[i].shield = 0;
+    };
+    vec3 a[2], b[2]; // two places to stand: with a thin wall between them, and the same out in the open
+    bool found = false;
+    for (const Box& x : w.box) {
+        const float thin = tmin(x.h.x, x.h.z);
+        if (found || x.floor || thin > .35f || tmax(x.h.x, x.h.z) < 1.5f) continue;
+        const vec3 n = World::fromBox(x, x.h.x < x.h.z ? V(1, 0, 0) : V(0, 0, 1));
+        a[0] = x.c - n * (thin + .40f), b[0] = x.c + n * (thin + .50f);
+        a[0].y = w.heightAt(a[0].x, a[0].z), b[0].y = w.heightAt(b[0].x, b[0].z);
+        vec3 s = a[0], t = b[0];
+        if (x.c.y + x.h.y < a[0].y + 2.2f || x.c.y - x.h.y > a[0].y + .3f || fabsf(a[0].y - b[0].y) > .2f || w.shove(s, .36f, 1.8f) || w.shove(t, .36f, 1.8f)) continue;
+        found = true;
+    }
+    if (!found) { LOG("WRONG  no thin wall found"); return 7; }
+    for (int i = 0; i < 400; i++) { // a flat open spot for the other half
+        const vec3 p = w.site[0].p + V(g.R(-400, 400), 0, g.R(-400, 400)), q = p + (b[0] - a[0]);
+        a[1] = p, b[1] = q, a[1].y = w.heightAt(p.x, p.z), b[1].y = w.heightAt(q.x, q.z);
+        if (fabsf(a[1].y - b[1].y) < .05f && a[1].y > World::WATER + 1 && w.normalAt(p.x, p.z).y > .98f && !w.solidAt(p.x, p.z, 4)) break;
+    }
+    for (int k = 0; k < 2; k++) { // k = 1: in the open all of it has to work
+        const char* where = k ? "in the open" : "through a wall";
+        const float yaw = aimYaw(b[k] - a[k]);
+        char s[96];
+        auto judge = [&](float n, const char* what) { snprintf(s, sizeof s, "%s %s", what, where), check(k ? n > 0 : n == 0, s, n); };
+        empty(), stand(me, a[k], yaw, J_ENGI), stand(foe, b[k], yaw + PI, J_ENGI), g.rehash(), g.stab(me);
+        judge(100 - g.f[foe].hp, "rifle butt");
+        empty(), stand(me, a[k], yaw, J_ENGI), stand(foe, b[k], yaw + PI, J_ENGI), g.rehash();
+        const vec3 d = aimDir(yaw, -.15f);
+        g.fire(G_RIFLE0, g.ahead(g.f[me], d, .45f), d, me, 0, -1, 0);
+        for (int i = 0; i < 5; i++) g.moveShots();
+        judge(100 - g.f[foe].hp, "a shot from close up");
+        empty(), stand(me, a[k], yaw, J_ENGI);
+        g.s[0] = Sentry(), g.s[0].alive = true, g.s[0].crew = 1, g.s[0].owner = foe, g.s[0].p = b[k], g.s[0].hp = 260, g.rehash();
+        g.blast(a[k] + V(0, .7f, 0) - aimDir(yaw, 0) * .3f, 6, 100, me, 0, G_NADE);
+        judge(260 - g.s[0].hp, "a blast on a sentry");
+        empty(), stand(me, a[k], yaw, J_MEDIC), stand(pal, b[k], yaw, J_ENGI), g.f[pal].hp = 30, g.f[me].pitch = -.4f, g.rehash();
+        for (int i = 0; i < 30; i++) g.tool(me);
+        judge(g.f[pal].hp - 30, "healing");
+    }
+    empty(), stand(me, a[1], 0, J_ENGI), stand(foe, a[1] + V(0, 25, 6), 0, J_ENGI), g.f[foe].ground = false, g.die(foe, me, G_RIFLE0, false), g.f[foe].wait = 1e9f;
+    for (int i = 0; i < 200; i++) g.step(Ctl());
+    check(fabsf(g.f[foe].p.y - w.floorAt(g.f[foe].p, .36f)) < .05f, "somebody shot in the air falls down, meters left", g.f[foe].p.y - w.heightAt(g.f[foe].p.x, g.f[foe].p.z));
+    empty(), stand(me, a[1], 0, J_MEDIC); // a rifle that keeps firing
+    Ctl c;
+    c.fire = true;
+    for (int i = 0; i < 60; i++) g.step(c);
+    const Fighter& I = g.f[me];
+    LOG("before R: alive %d, slot %d, gun %d, %.0f of %.0f shots, cool %.3f, swap %.3f, reload %.3f", I.alive, I.slot, g.gunOf(I, I.slot), I.ammo[I.slot], g.magOf(I, I.slot), I.cool, I.swap, I.reload);
+    c.reload = true, g.step(c), c.reload = false; // R for a single tick, in the middle of a burst
+    int wait = 0;
+    while (wait < 60 && g.f[me].reload <= 0) g.step(c), wait++;
+    check(wait < 15, "reload in the middle of a burst starts, ticks later", (float)wait);
+    int spots = 0, lost = 0, walls = 0;
+    for (int i = 0; i < SITES; i++)
+        for (vec3 p : w.site[i].pad)
+            for (int k = 0; k < 20; k++) {
+                Machine o;
+                o.kind = C_APC, o.p = p;
+                vec3 q;
+                if (!g.beside(o, q)) { lost++; continue; }
+                vec3 t = q;
+                spots++, walls += w.shove(t, .3f, 1.8f);
+            }
+    LOG("beside an APC: %d spots, %d in a wall, %d times no room", spots, walls, lost), bad += walls > 0 || !spots;
+    empty(), stand(me, a[1], 0, J_ENGI), g.deal();
+    g.post[w.site[0].beacon0].owner = 2, g.post[w.site[0].beacon0].hold = 1, g.clock = TIDE + 1, g.step(Ctl());
+    check(g.winner == 2 && g.owned(0) == g.owned(2), "a tie goes to the army with more control points, winner", (float)g.winner);
+    LOG("rules: %d wrong", bad);
+    return bad ? 7 : 0;
+}
 static int runTests(const char* cmd) {
     const char* p = strstr(cmd, "--") + 2;
     int a = 0, b = 1, c = 3000;
     if (sscanf(p, "war %d %d %d", &a, &b, &c) >= 1) return testWar(a, (u32)b, c);
+    if (!strncmp(p, "rules", 5)) return testRules();
     if (!strncmp(p, "models", 6)) return testModels();
     if (!strncmp(p, "perf", 4)) return a = 1600, b = 900, sscanf(p, "perf %d %d", &a, &b), testPerf(a, b);
     if (sscanf(p, "shots %d", &a) == 1) return testShots(a);
