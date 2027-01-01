@@ -213,6 +213,8 @@ static void netPoll() {
         }
     }
     for (size_t i = 0; i < g_peers.size();) { Peer& q = g_peers[i]; if (netNow() - q.c.heard > 10 || q.c.out.size() > 1400) q.dead = true; if (!q.dead) { i++; continue; } if (g_net == NET_CLIENT) { leaveGame("The connection to the host is gone."); return; } if (q.slot >= 0) { if (g_pl[q.slot].in) { Ev e; e.k = EV_LEAVE; e.a = (u8)q.slot; g_evq.push_back(e); } g_evq.erase(std::remove_if(g_evq.begin(), g_evq.end(), [&](const Ev& e) { return e.k == EV_JOIN && e.a == q.slot; }), g_evq.end()); } g_peers.erase(g_peers.begin() + i); }
+    // while the map is still coming in no match runs here that would answer. Without this the host sends the first pieces over and over and never the rest
+    static double said = 0; if (g_net == NET_CLIENT && !g_joined && t - said > 1 / 30.) { said = t; for (auto& q : g_peers) q.c.send(q.a); }
     netFlush();
 }
 static void lookAround() {   // for games on this network, while the menu is open
