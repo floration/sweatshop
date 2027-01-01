@@ -12,12 +12,13 @@ float noise(vec3 p) { vec3 i = floor(p), f = p - i; f = f * f * (3. - 2. * f);
     return mix(mix(mix(hash(i), hash(i + vec3(1, 0, 0)), f.x), mix(hash(i + vec3(0, 1, 0)), hash(i + vec3(1, 1, 0)), f.x), f.y), mix(mix(hash(i + vec3(0, 0, 1)), hash(i + vec3(1, 0, 1)), f.x), mix(hash(i + vec3(0, 1, 1)), hash(i + vec3(1, 1, 1)), f.x), f.y), f.z); }
 float fbm(vec3 p) { return noise(p) * .5 + noise(p * 2.03 + 7.1) * .27 + noise(p * 4.1 + 3.7) * .15 + noise(p * 8.3) * .08; }
 vec3 lin(vec3 c) { return pow(c, vec3(2.2)); }
-float shadowAt(vec3 p, vec3 n) { vec4 q = views[view].svp * vec4(p + n * .02, 1); vec2 t2 = q.xy * .5 + .5; if (any(lessThan(t2, vec2(0))) || any(greaterThan(t2, vec2(1)))) return 1.; float s = 0., t = 1. / 4096.;
+float SPOT = 1.;   // how much of the lamp's light gets here; 1 under the sun
+float shadowAt(vec3 p, vec3 n) { vec4 q = views[view].svp * vec4(p + n * .02, 1); q.xyz /= q.w; vec2 t2 = q.xy * .5 + .5; if (any(lessThan(t2, vec2(0))) || any(greaterThan(t2, vec2(1)))) return 1.; float s = 0., t = 1. / 4096.;
     float a = hash(vec3(gl_FragCoord.xy, 7.7)) * 6.28; mat2 m = mat2(cos(a), sin(a), -sin(a), cos(a)); const vec2 k[8] = vec2[8](vec2(-.3, .2), vec2(.5, -.4), vec2(-.6, -.6), vec2(.8, .5), vec2(.1, .95), vec2(-.95, .3), vec2(.2, -.9), vec2(.95, -.1));
     for (int i = 0; i < 8; i++) s += texture(shadowTex, vec3(t2 + m * k[i] * t * 3.5, q.z - .0012)); return s / 8.; }
 vec3 airGlow(vec3 d, vec3 S, vec3 sc) { float rim = pow(1. - clamp(abs(d.y), 0., 1.), 3.), s = max(dot(d, S), 0.); return (AIR * (.16 + .55 * rim) + sc * (pow(s, 12.) * .30 + pow(s, 90.) * .5)) * AIRY; }
 vec3 lightAt(vec3 p, vec3 n, vec3 gn, vec3 S, vec3 sc, float occ, out float sk) {
-    sk = dot(gn, S) > 0. ? shadowAt(p, gn) : 0.; vec3 c = sc * (max(dot(n, S), 0.) * sk * 1.62); return c + mix(MID * .5 + .08, AIR * .34 + .17, .5 + .5 * n.y) * occ * views[view].amb.yzw;
+    sk = dot(gn, S) > 0. ? shadowAt(p, gn) * SPOT : 0.; vec3 c = sc * (max(dot(n, S), 0.) * sk * 1.62); return c + mix(MID * .5 + .08, AIR * .34 + .17, .5 + .5 * n.y) * occ * views[view].amb.yzw * mix(.15, 1., SPOT);
 }
 vec3 stars(vec3 d, float n, float keep, float r) {   // one star in some cells, small and still
     vec3 p = d * n, i = floor(p), c = vec3(0); float h = hash(i + 3.1); if (h < keep) return c; vec3 at = i + .3 + .4 * vec3(hash(i + 11.), hash(i + 23.), hash(i + 37.)); float l = length(p - normalize(at) * length(p)), k = (h - keep) / (1. - keep), w = max(r * (.4 + .8 * k * k), length(fwidth(p)) * .55);
@@ -30,6 +31,7 @@ vec3 space(vec3 d, float T) {
 }
 void main() {
     View v = views[view]; vec3 E = normalize(v.eye.xyz - wp), n = normalize(wn), S = v.sun.xyz, sc = v.sunC.rgb; if (dot(n, E) < 0.) n = -n; vec3 gn = n; float T = v.misc.x, sk; vec3 c = lin(col.rgb); uint k = mat.z;
+    if (v.sun.w > .5) { S = normalize(v.sun.xyz - wp); float off = length(max(abs(wp.xz - v.misc.yz) - vec2(v.eye.w, v.sunC.w), 0.)); SPOT = 1. - smoothstep(0., 2.7, off); SPOT *= SPOT * mix(1., mix(.34, 1., smoothstep(-1.15, .1, wp.y)), step(.001, off)); if (k == 75u) { o = vec4(.004, .0045, .006, 1); return; } }
     if (k == 75u) { o = vec4(space(-E, T), 1); return; }
     if (flag == 2u) { float s = fract((gl_FragCoord.x + gl_FragCoord.y) / 7.); o = vec4(mix(c, vec3(1), .12) * 1.5, s < .55 ? .80 : .30); return; }   // hidden behind something: it shines through, hatched
     if (k <= 54u && k != 41u) c *= 1.5;
@@ -92,7 +94,7 @@ void main() {
         else if (k == 93u) { gl = .16; hard = 45.; if (abs(wp.y) < .01) { vec2 g = abs(fract(xz) - .5), w = fwidth(xz) + 1e-5, l2 = 1. - smoothstep(w * .7, w * 1.8 + .008, g); c *= 1. - .24 * max(l2.x, l2.y); } }   // icing, glaze
         else if (k == 94u) { c *= .74 + .36 * fbm(P * 1.1) + .14 * (noise(P * 12.) - .5) * fine; if (top < .5) { float y = (wp.y + 9.) * 4., i = floor(y), x = (xz.x + xz.y) * 1.5 + .5 * mod(i, 2.) + hash(vec3(i, 2., 2.)) * .3; vec2 f = abs(fract(vec2(x, y)) - .5), w = fwidth(vec2(x, y)); c *= .86 + .24 * hash(vec3(i, floor(x), 1.)); c *= 1. - .35 * max(smoothstep(.48 - w.x, .48 + w.x, f.x), smoothstep(.46 - w.y, .46 + w.y, f.y)); } }   // cut stone
         else { vec2 q = top > 0. ? xz * vec2(4., 8.) : vec2((xz.x + xz.y) * 4., (wp.y + 9.) * 9.); float i = floor(q.y); q.x += .5 * mod(i, 2.); vec2 f = abs(fract(q) - .5), w = fwidth(q); c *= .74 + .50 * hash(vec3(i, floor(q.x), 6.)); c *= .88 + .24 * noise(P * 9.); c = mix(c, vec3(.42, .36, .28), .75 * max(smoothstep(.455 - w.x, .455 + w.x, f.x), smoothstep(.42 - w.y, .42 + w.y, f.y))); }   // bricks
-        float occ = .62 + .38 * smoothstep(-.8, .8, wp.y); vec3 l = lightAt(wp, n, gn, S, sc, occ, sk), R = reflect(-E, n); float fr = pow(1. - max(dot(n, E), 0.), 4.), sp = dot(gn, S) > 0. ? max(dot(n, normalize(S + E)), 0.) : 0.; vec3 env = airGlow(R, S, sc) + vec3(.35, .37, .40) * smoothstep(-.3, .6, R.y);
+        float occ = .62 + .38 * smoothstep(-.8, .8, wp.y); vec3 l = lightAt(wp, n, gn, S, sc, occ, sk), R = reflect(-E, n); float fr = pow(1. - max(dot(n, E), 0.), 4.), sp = dot(gn, S) > 0. ? max(dot(n, normalize(S + E)), 0.) : 0.; vec3 env = (airGlow(R, S, sc) + vec3(.35, .37, .40) * smoothstep(-.3, .6, R.y)) * mix(.12, 1., SPOT);
         o = vec4(c * l + env * gl * (.10 + .9 * fr) + sc * pow(sp, hard) * gl * 1.3 * sk, 1); return;
     }
     // everything that was built: 70 paint, 71 bare metal, 72 glass
@@ -101,7 +103,7 @@ void main() {
         if (n.y > .5) { if (abs(wp.y) < .01) c *= 1. - .55 * max(l.x, l.y); } else c *= 1. - .20 * (1. - smoothstep(yw * .5, yw * 1.5, min(y, 1. - y)));
     }
     float grain = noise(P * 3.1) * .6 + noise(P * 11.) * .4; if (k != 72u) c *= .88 + .22 * grain; float occ = .55 + .45 * smoothstep(-.4, 1.2, wp.y * SC); vec3 l = lightAt(wp, n, gn, S, sc, occ, sk), R = reflect(-E, n), r; float fr = pow(1. - max(dot(n, E), 0.), 4.), sp = max(dot(n, normalize(S + E)), 0.); if (dot(gn, S) <= 0.) sp = 0.;
-    vec3 env = airGlow(R, S, sc) + vec3(.35, .37, .40) * smoothstep(-.3, .6, R.y);
+    vec3 env = (airGlow(R, S, sc) + vec3(.35, .37, .40) * smoothstep(-.3, .6, R.y)) * mix(.12, 1., SPOT);
     if (k == 72u) r = c * l * .5 + env * (.35 + .9 * fr) + sc * pow(sp, 220.) * 5. * sk; else if (k == 71u) r = c * l * .62 + c * env * (.9 + fr) + sc * c * pow(sp, 48.) * 1.8 * sk; else r = c * l + env * fr * .10 + sc * pow(sp, 30.) * .10 * sk;
     o = vec4(max(r, vec3(0)), 1);
 }

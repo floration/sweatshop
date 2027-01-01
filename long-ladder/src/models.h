@@ -7,13 +7,13 @@
 #include "workers.h"
 
 enum {
-    M_LADDER, M_LADDER7 = M_LADDER + 6, M_GOAL, M_GOAL7 = M_GOAL + 6, M_BEAM2, M_BEAM3, M_PLATE, M_PAD, M_SLAB, M_FILL,   // ladders and goals of 1 to 7 tiles
+    M_LADDER, M_LADDER7 = M_LADDER + 6, M_GOAL, M_GOAL7 = M_GOAL + 6, M_EDGE, M_EDGE7 = M_EDGE + 6, M_BEAM2, M_BEAM3, M_PLATE, M_PAD, M_SLAB, M_FILL,   // ladders, goals, and the line round a ladder that can be picked up, of 1 to 7 tiles
     M_SAWBED, M_BLADE, M_WELDBED, M_CLAMP, M_LEVER, M_HANDLE,
     M_BODY, M_HEAD, M_ARMU, M_ARMF, M_HAND, M_THIGH, M_SHIN, M_FOOT, M_WORKER, M_WORKER2, M_WHEAD, M_WARMU, M_WARMF, M_WHAND, M_WTHIGH, M_WSHIN, M_WFOOT, M_WREST,   // the man of the jobs, and those of the warehouse (workers.h)
     M_TILE, M_WALL, M_ROOFBOX, M_HOUSE, M_HRIB, M_ROOF, M_WINDOW, M_GATE, M_PIPES, M_HULL, M_RIB, M_CORNER, M_FPOST, M_FARM, M_CRATES,
     M_LAMP, M_BULB, M_CAT, M_BANNER, M_AGAVE, M_ORE, M_ROCK, M_STACK, M_HAULER, M_RIM, M_RIMRIB,
     M_STEP, M_REBAR, M_LOW, M_LOW3 = M_LOW + 2, M_PILLAR, M_RAWWALL, M_CHIMNEY, M_SCAFFOLD, M_CONSOLE, M_STAGE, M_COLUMN, M_BARS,   // the test rooms are a building site
-    M_THEME, M_THEME9 = M_THEME + theme::COUNT * TH_N - 1, M_DISPLAY, M_LEVEL, M_LEVEL3 = M_LEVEL + 3, M_FILLS, M_FILLS9 = M_FILLS + theme::warehouse::NFILL * 3 - 1, M_HOLESIDE, M_HOLE, M_HOLESIGN, M_POST, M_STICK, // the other looks for them (themes.h); the display on a lever and what it shows; what nobody can stand on in the warehouse; a gap in its floor
+    M_THEME, M_THEME9 = M_THEME + theme::COUNT * TH_N - 1, M_DISPLAY, M_LEVEL, M_LEVEL3 = M_LEVEL + 3, M_FILLS, M_FILLS9 = M_FILLS + theme::warehouse::NFILL * 3 - 1, M_HOLESIDE, M_HOLE, M_POST, M_STICK, M_TERMINAL, M_CABINET, M_CONVEYOR, M_COMPRESSOR, // the other looks for them (themes.h); the display on a lever and what it shows; what nobody can stand on in the warehouse; a gap in its floor; the machines round about
     M_GRASS, M_WATER, M_SKY, M_MARK, M_N
 };
 enum { KMARK = 50, KDOT, KCROSS, KSQUARE, KPUFF, KTILE = 41, KICE = 62, KLAND = 60, KWATER, KSKY = 75 };
@@ -100,6 +100,7 @@ static void crates(Forge& f) {   // a bin of ore on a skid
 template <int L> static void goal(Forge& f) {   // the ladder's own outline, projected on the ground
     const float M = (L - 1) * .5f; f.own(127); f.both([&](float s) { f.box(V(M, .006f, s * .24f), V(L - .08f, .008f, .050f), 0); f.box(V(M, .006f, s * .43f), V(L - .06f, .008f, .026f), 0); f.box(V(M + s * (L * .5f - .03f), .006f, 0), V(.026f, .008f, .886f), 0); }); for (int k = 0; k < 2 * L; k++) f.box(V(k * .5f - .25f, .006f, 0), V(.036f, .008f, .44f), 0);
 }
+template <int L> static void edge(Forge& f) { const float M = (L - 1) * .5f, E = L * .5f + .012f; f.own(127); f.both([&](float s) { f.box(V(M, 0, s * .292f), V(2 * E, .010f, .020f), 0); f.box(V(M + s * E, 0, 0), V(.020f, .010f, .604f), 0); }); }   // one thin line round a ladder, nothing on it
 template <int L> static void beam(Forge& f) {   // a long container on the same yellow frame as the bins, along x, its first tile at the origin
     const float M = (L - 1) * .5f, W = L - .12f; f.paint(DARK); for (int i = 0; i < 2 * L; i++) f.box(V(i * .5f - .25f, .035f, 0), V(.16f, .07f, .84f), .012f); f.box(V(M, .10f, 0), V(W, .07f, .88f), .014f); f.paint(BONE); f.box(V(M, .47f, 0), V(W - .06f, .70f, .80f), .020f);
     f.both([&](float s) {
@@ -216,13 +217,13 @@ struct Models {
     void forge(int id, void (*fn)(Forge&)) { Forge f; fn(f); std::vector<u32> o(f.v.size()); for (u32 i = 0; i < o.size(); i++) o[i] = i; for (const MV& q : f.v) if (!(fabsf(q.p.x) < 50 && fabsf(q.p.y) < 50 && fabsf(q.p.z) < 50)) wrong = fmt("model %d has a point nowhere", id); put(id, f.v, o, std::vector<u32>()); }
     void build() {
         v.clear(); ix.clear(); wrong.clear(); static const struct { int id; void (*f)(Forge&); } L[] = {
-            { M_LADDER, make::ladder<1> }, { M_LADDER + 1, make::ladder<2> }, { M_LADDER + 2, make::ladder<3> }, { M_LADDER + 3, make::ladder<4> }, { M_LADDER + 4, make::ladder<5> }, { M_LADDER + 5, make::ladder<6> }, { M_LADDER7, make::ladder<7> }, { M_GOAL, make::goal<1> }, { M_GOAL + 1, make::goal<2> }, { M_GOAL + 2, make::goal<3> }, { M_GOAL + 3, make::goal<4> }, { M_GOAL + 4, make::goal<5> }, { M_GOAL + 5, make::goal<6> }, { M_GOAL7, make::goal<7> },
+            { M_LADDER, make::ladder<1> }, { M_LADDER + 1, make::ladder<2> }, { M_LADDER + 2, make::ladder<3> }, { M_LADDER + 3, make::ladder<4> }, { M_LADDER + 4, make::ladder<5> }, { M_LADDER + 5, make::ladder<6> }, { M_LADDER7, make::ladder<7> }, { M_GOAL, make::goal<1> }, { M_GOAL + 1, make::goal<2> }, { M_GOAL + 2, make::goal<3> }, { M_GOAL + 3, make::goal<4> }, { M_GOAL + 4, make::goal<5> }, { M_GOAL + 5, make::goal<6> }, { M_GOAL7, make::goal<7> }, { M_EDGE, make::edge<1> }, { M_EDGE + 1, make::edge<2> }, { M_EDGE + 2, make::edge<3> }, { M_EDGE + 3, make::edge<4> }, { M_EDGE + 4, make::edge<5> }, { M_EDGE + 5, make::edge<6> }, { M_EDGE7, make::edge<7> },
             { M_SAWBED, make::sawBed }, { M_BLADE, make::blade }, { M_WELDBED, make::weldBed }, { M_CLAMP, make::clamp }, { M_LEVER, make::lever }, { M_HANDLE, make::handle }, { M_BEAM2, make::beam<2> }, { M_BEAM3, make::beam<3> }, { M_PLATE, make::plate }, { M_PAD, make::pad }, { M_SLAB, make::slab }, { M_FILL, make::fill },{ M_BODY, make::body }, { M_HEAD, make::head }, { M_ARMU, make::armU }, { M_ARMF, make::armF }, { M_HAND, make::hand }, { M_THIGH, make::thigh }, { M_SHIN, make::shin }, { M_FOOT, make::foot }, { M_TILE, make::tile }, { M_WALL, make::wall }, { M_ROOFBOX, make::roofBox }, { M_HOUSE, make::house }, { M_HRIB, make::houseRib }, { M_ROOF, make::roof }, { M_WINDOW, make::window }, { M_GATE, make::gate }, { M_PIPES, make::pipes },
             { M_HULL, make::hull }, { M_RIB, make::rib }, { M_CORNER, make::corner }, { M_FPOST, make::fencePost }, { M_FARM, make::fenceArm }, { M_CRATES, make::crates },{ M_LAMP, make::lamp }, { M_BULB, make::bulb }, { M_CAT, make::cat }, { M_BANNER, make::banner }, { M_AGAVE, make::agave }, { M_ORE, make::ore }, { M_ROCK, make::rock }, { M_STACK, make::stack }, { M_HAULER, make::hauler }, { M_RIM, make::rim }, { M_RIMRIB, make::rimRib },
             { M_STEP, make::step }, { M_REBAR, make::rebar },{ M_LOW, make::low<1> }, { M_LOW + 1, make::low<2> }, { M_LOW3, make::low<3> }, { M_PILLAR, make::pillar }, { M_RAWWALL, make::rawWall }, { M_CHIMNEY, make::chimney }, { M_SCAFFOLD, make::scaffold }, { M_CONSOLE, make::console }, { M_STAGE, make::stage }, { M_COLUMN, make::column }, { M_BARS, make::bars } };
         for (auto& l : L) forge(l.id, l.f);
         for (int i = M_WORKER; i <= M_WREST; i++) forge(i, worker::PARTS[i - M_WORKER]);
-        for (int i = M_DISPLAY; i <= M_STICK; i++) forge(i, theme::warehouse::PROPS[i - M_DISPLAY]);
+        for (int i = M_DISPLAY; i <= M_COMPRESSOR; i++) forge(i, theme::warehouse::PROPS[i - M_DISPLAY]);
         for (int t = 0; t < theme::COUNT; t++) for (int k = 0; k < TH_N; k++) forge(M_THEME + t * TH_N + k, theme::MAKE[t][k] ? theme::MAKE[t][k] : theme::MAKE[t][THAT]);
         add(M_GRASS, [](MB& b) { b.mat(1, 0, KLAND); b.quad(V(-.5f, 0, .5f), V(.5f, 0, .5f), V(.5f, 0, -.5f), V(-.5f, 0, -.5f)); });
         add(M_WATER, [](MB& b) { b.mat(.06f, 0, KWATER); b.quad(V(-.5f, 0, .5f), V(.5f, 0, .5f), V(.5f, 0, -.5f), V(-.5f, 0, -.5f)); });

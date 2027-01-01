@@ -72,10 +72,13 @@ RULES AND KEYS OF BOTH
     W A S D          go where you press, up, left, down, right on the screen; hold to keep walking
                      with a ladder in hand: along it he walks, forward or back; across it he swings the end in front of him that way
                      The button in the list of rooms changes this to tank keys: W / S forward and back, A / D a quarter turn
-    Space            pick the ladder up from inside it / put it down. The one he would take has an outline that pulses orange and white
+    Space            pick the ladder up from inside it / put it down. The one he would take has a thin white outline
                      Up to six keys pressed ahead are remembered
+    Left / Right     turn on the spot, with or without a ladder
     Up / Down        the ladder in his hands: hip (0.5), shoulder (1.0), above the head (1.5)
                      with empty hands in front of a lever: move its lifts up or down by 0.5
+                     with empty hands anywhere else: pick up the ladder where he stands, at whatever height it is
+    Q / E            turn the camera a quarter round the room; W A S D then mean the new ways on the screen
     Tab              be the other man
     Z, R, Esc        undo, start again, the list of rooms
     H                watch the room being solved; any key stops it
@@ -84,10 +87,10 @@ RULES AND KEYS OF BOTH
   Pallets are for standing on. What nobody can stand on is black or gray and never has a flat top: truck tires, rubber mats, cable drums,
   plastic wrap or hollow concrete blocks. The ladder swings over them and can lie on them. A gap is a hole in the floor. Around the
   floor is a drop, and the ladder can hang out over it. High racks stop it at any height, and so do the
-  steel beams that stand in for them in the front row and right in front of a lever, where a rack would hide too much. While you hold a
+  steel beams that stand in for them in the row nearest to the camera and right in front of a lever, where a rack would hide too much. While you hold a
   ladder, everything too high for it has a red edge. Lifts are gray with black and red stripes and open one more X for each step. Their
   lever has a red ball on a gray console, and the display shows how high the lifts are, 0 to 3. Consoles are 1.0 high; one with a beam
-  right behind it stops the ladder at any height. Men, ladders and goals behind something shine through it.
+  right next to it stops the ladder at any height. One lamp lights the room, and what stands in the dark round it is only decoration. Men, ladders and goals behind something shine through it.
   The ladder passes over every block that isn't higher than itself. Put down, it comes to rest on the highest block under it.
   At 0.5 above his feet he is stuck inside it until somebody lifts it. At 1.0 he ducks and walks out, at 1.5 he just walks out.
   A step goes 0.5 up or down at most. A man can step onto any ladder within that, also one the other

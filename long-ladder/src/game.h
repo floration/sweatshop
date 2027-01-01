@@ -16,7 +16,7 @@ struct Game {
     Board b; St cur, prev, start; Goal goal; int lad = 0; float T1 = 1, n1 = 1; float gateH[MAXT] = {}, padH[MAXT] = {}; struct Later { float t; int id; float g, pan; }; std::vector<Later> later;   // lad: the ladder you have or had. T1: how long the step is, in tiles you could have walked; n1: how many you did
     const Level* L = 0; int lv = 0, steps = 0, par = 0, mv = 0; std::vector<St> hist; std::vector<int> hsteps; std::vector<int> queue; double time = 0; float animT = 1, dur = .16f; bool refused = false, moved = false; Info last; float badT = 9; int turned = 0; bool walkRep = false; float heldT = 0, undoT = 0;
     bool won = false; float wonT = 0; bool wonFx = false; float wob = 0, wobV = 0, fade = 0; int hints = 1; int bestOf[NLV] = {};   /* 0: not done yet */ int drag = 0; Info iCW, iCCW; bool okCW = false, okCCW = false; int prop = -1; vec3 propAt = { 0, 0, 0 }; bool propHouse = false;
-    struct Puff { vec3 p, v; float t, s; bool wet = false; u32 c = 0; }; std::vector<Puff> puff; Rng rn; float shot = 0; vec3 shotEye = { 0, 0, 0 }, shotAt = { 0, 0, 0 }; M44 vp; float camAsp = 0; int camLv = -1; vec3 camEye = { 0, 0, 0 }, camAt = { 0, 0, 0 }; float slideIn = 0;
+    struct Puff { vec3 p, v; float t, s; bool wet = false; u32 c = 0; }; std::vector<Puff> puff; Rng rn; float shot = 0; vec3 shotEye = { 0, 0, 0 }, shotAt = { 0, 0, 0 }; M44 vp; float camAsp = 0; int camLv = -1; vec3 camEye = { 0, 0, 0 }, camAt = { 0, 0, 0 }; float camD[4] = {}, camS[4] = {}, slideIn = 0;
 
     void play(int id, float g = .5f, float rate = 1, float pan = 0) { if (a) a->play(id, g, rate, pan); }
     void init(Renderer* R, Audio* A) { r = R; a = A; rn.s = 77; load(0); readSave(); if (a) a->vol = vol; }

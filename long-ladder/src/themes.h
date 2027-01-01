@@ -168,13 +168,10 @@ static void holeSide(Forge& f) {
     f.paint(V(.030f, .031f, .034f)); f.box(V(0, -.31f, .480f), V(1, .27f, .040f), 0); f.paint(V(.006f, .006f, .007f)); f.box(V(0, -.80f, .480f), V(1, .74f, .040f), 0);
 }
 static void holeFloor(Forge& f) { f.paint(V(.003f, .003f, .004f)); f.box(V(0, -1.16f, 0), V(1, .02f, 1), 0); }
-static void holeSign(Forge& f) {   // a tiny triangle on a foot, leaning back
-    f.paint(DK); f.box(V(0, .008f, 0), V(.13f, .016f, .09f), .004f); const M34 o = f.m; f.m = f.m * mT(0, .012f, .02f) * mRX(-.50f); f.box(V(0, .03f, -.004f), V(.022f, .08f, .012f), 0); f.at(V(0, .055f, 0), PI / 2, [&] { f.paint(V(.02f, .02f, .02f)); f.side({ { -.135f, 0 }, { .135f, 0 }, { 0, .235f } }, -.008f, .006f, .003f); f.paint(V(.92f, .60f, .03f)); f.side({ { -.102f, .019f }, { .102f, .019f }, { 0, .196f } }, -.014f, -.006f, .001f); }); f.m = o;
-    f.m = f.m * mT(0, .012f, .02f) * mRX(-.50f) * mT(0, .055f, .015f); f.paint(V(.02f, .02f, .02f)); f.box(V(0, .098f, 0), V(.026f, .072f, .006f), 0); f.box(V(0, .043f, 0), V(.026f, .024f, .006f), 0); f.m = o;
-}
 // what is left of a wall that goes all the way up: one steel post, so that it doesn't hide the room behind it
 static void post(Forge& f) { f.paint(DK); f.box(V(0, .025f, 0), V(.46f, .05f, .46f), .01f); f.paint(V(.50f, .51f, .52f)); four(f, [&] { f.cyl(V(.17f, .05f, .17f), V(.17f, .085f, .17f), .030f, .030f, 6, .004f); }); f.paint(SLATE * 1.5f); f.both([&](float s) { f.box(V(s * .105f, 1.47f, 0), V(.040f, 2.84f, .24f), .005f); }); f.box(V(0, 1.47f, 0), V(.18f, 2.84f, .034f), 0); f.paint(DK); f.box(V(0, 2.91f, 0), V(.32f, .05f, .32f), .01f); }
-static void (*const PROPS[5 + NFILL * 3 + 5])(Forge&) = { display, level<0>, level<1>, level<2>, level<3>, ALL_FILLS, holeSide, holeFloor, holeSign, post, stick };
+#include "machines.h"
+static void (*const PROPS[5 + NFILL * 3 + 8])(Forge&) = { display, level<0>, level<1>, level<2>, level<3>, ALL_FILLS, holeSide, holeFloor, post, stick, terminal, cabinet, conveyor, compressor };
 #undef ALL_FILLS
 #undef THREE
 static void skirt(Forge& f) { f.paint(V(.36f, .365f, .37f), STONE); f.box(V(0, -.82f, 0), V(1, 1.60f, 1), 0); f.paint(V(.50f, .51f, .51f)); f.box(V(0, -.07f, 0), V(1.05f, .12f, 1.05f), .01f); four(f, [&] { f.paint(DK); f.box(V(0, -.42f, .53f), V(.20f, .44f, .09f), .02f); }); }
