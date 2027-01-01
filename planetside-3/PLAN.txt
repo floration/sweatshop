@@ -132,7 +132,7 @@ base, where credits buy the stands, walls and lights.
 DECIDED: the player picks which stat gets the +1% at every prestige. The points can be moved around between wars, never during one.
 PROPOSED, no answer yet: the list to pick from: fire rate, reload, aiming speed, recoil, running speed, shield, ability wait, vehicle armor,
 vehicle guns, supply. The same one can be picked again and adds up, so 10 prestiges are +10% on one stat or +1% on ten.
-PROPOSED, no answer yet (usbTypeF asked for suggestions): one big reward per prestige, on top of the gold skin, the +1% and the smarter bots:
+DECIDED (usbTypeF: "those rewards seem good"): 10 prestiges, one big reward per prestige, on top of the gold skin, the +1% and the smarter bots:
   1 second gadget slot. 2 command vehicle of your own, your fireteam spawns at it. 3 choose class, guns and look of your fireteam.
   4 tower strike: once a battle a piece of the broken tower falls where you point, 10 s warning. 5 carry both class weapons at once.
   6 drop pod: come down from the sky anywhere within 500 m of an own base. 7 veteran company: 25 elite bots with your colors.
