@@ -196,7 +196,10 @@ PROPOSED, no answer yet: Armies go after the leader harder; truces between the t
 4. THE WORLD
 - Bigger, better terrain: about 6 km across instead of 3, with canyons, a dry harbor and a town.
 - DECIDED: nobody should ever have to walk across the map; that is what the troop vehicles are for.
-- PROPOSED, no answer yet: about 25 bases, roughly 1.2 km apart. A walk to the fight is never longer than about 1 minute (450 m sprinting).
+- TRYING (usbTypeF asked to see it): 19 bases. They make an even honeycomb: the Core, 6 around it at 1,250 m, 12 around those, forts at three of the
+  outer corners at 2,500 m. Every base is 1,250 m from its neighbors. The 13 of today plus 6 new ones, two beside every fort: proposed 2 in
+  the town, 2 in the dry harbor, 2 in the canyons. 10 bases win instead of 7. Real places are nudged to fit the land.
+- PROPOSED, no answer yet: a walk to the fight is never longer than about 1 minute (450 m sprinting).
   Trucks and dropships leave own bases for the front every minute, driven by bots, also with an empty store. Get in, or pick one on the
   deploy screen and start in its seat. One key calls the nearest bot with a free seat to pick you up. Parked troop carriers stay a place to deploy.
 - Time of day and weather: night, dust storms.
