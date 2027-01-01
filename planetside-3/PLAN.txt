@@ -36,6 +36,12 @@ prestige 7. Level 48 becomes 42, 36, 30, 24, 18, 12, 6; level 16 becomes 14, 12,
 there. The order of the unlocks never changes. The levels after the last unlock pay credits for upgrades.
 The giant is the one of the army you fight for.
 It costs the army's saved up supplies, comes at most once a war, and can be destroyed piece by piece.
+DECIDED: the levels after the last unlock pay credits. Credits also buy weapon skins and collectables.
+PROPOSED, no answer yet: bought things are only for looks and survive every prestige, so leftover credits are best spent before one.
+Skins for weapons and vehicles (camo, worn metal, painted stripes, each army's own set), armor and helmets, charms hanging from the gun, kill marks
+on the barrel and the hull, banners, horns. Every price is shown, never a random box. Gold stays for prestiges only. Collectables: dog tags
+of enemy commanders and generals you take out yourself, and wreck parts of giants; not for sale, shown in a trophy room in the
+base, where credits buy the stands, walls and lights.
 DECIDED: the player picks which stat gets the +1% at every prestige. The points can be moved around between wars, never during one.
 PROPOSED, no answer yet: the list to pick from: fire rate, reload, aiming speed, recoil, running speed, shield, ability wait, vehicle armor,
 vehicle guns, supply. The same one can be picked again and adds up, so 10 prestiges are +10% on one stat or +1% on ten.
