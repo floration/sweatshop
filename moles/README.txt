@@ -125,6 +125,7 @@ BUILDING
     isles    bot matches, the network           edit    the level editor          serve   the server and its memory
     sky      pictures of the sky                ice     the ice cavern
     pix      fingerprints of the maps' pictures, and how long every step of a frame takes
+    bars     six ideas for another health bar (src\barideas.h), not in the game yet
     gpu      pix, the crosshair and the mouse, and the real loop of the game for 3 seconds
   "join" and an address in it joins that server over the internet and plays there for 40 seconds.
 
