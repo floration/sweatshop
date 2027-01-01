@@ -9,6 +9,8 @@ if not exist shaders mkdir shaders
 rem Shared pieces of this repository's own engine; copied once, then they belong to this project.
 if not exist vkheaders\vulkan\vulkan_core.h if exist ..\murk\vkheaders xcopy /e /i /q /y ..\murk\vkheaders vkheaders >nul
 for %%f in (mold.h audio.h render.h) do if not exist src\%%f if exist ..\operand\src\%%f copy /y ..\operand\src\%%f src\ >nul
+if not exist microhrtf mkdir microhrtf
+for %%f in (README.md nanohrtf.h nanohrtf.cpp nanohrtf_core.inl nanohrtf_data_44100Hz.h) do if not exist microhrtf\%%f if exist ..\hearsay\microhrtf\%%f copy /y ..\hearsay\microhrtf\%%f microhrtf\ >nul
 if not exist src\base.h if exist ..\zonkers\src\base.h copy /y ..\zonkers\src\base.h src\ >nul
 for %%f in (full.vert fx.vert fx.frag ui.vert ui.frag post.frag smooth.frag) do if not exist shaders\%%f if exist ..\operand\shaders\%%f copy /y ..\operand\shaders\%%f shaders\ >nul
 if not exist assets\Hardpoint-Bold.ttf if exist ..\fonts\ttf\01-action (
@@ -73,14 +75,14 @@ if exist scapes.only (del /q scapes.only & echo ONLY THE SCAPES & exit /b 0)
 echo Building with Visual C++
 call :unlock lastascent.exe
 rc /nologo /fo obj\lastascent.res src\lastascent.rc >nul || goto fail
-cl %CLF% /bigobj /Foobj\ /Felastascent.exe src\main.cpp obj\lastascent.res /link /SUBSYSTEM:WINDOWS /STACK:8388608 user32.lib gdi32.lib winmm.lib advapi32.lib ole32.lib windowscodecs.lib cabinet.lib || goto fail
+cl %CLF% /bigobj /Foobj\ /Felastascent.exe src\main.cpp src\ears.cpp obj\lastascent.res /link /SUBSYSTEM:WINDOWS /STACK:8388608 user32.lib gdi32.lib winmm.lib advapi32.lib ole32.lib windowscodecs.lib cabinet.lib || goto fail
 goto done
 :gcc
 where g++ >nul 2>nul || goto none
 echo Building with g++
 call :unlock lastascent.exe
 windres -o obj\lastascent.res.o src\lastascent.rc || goto fail
-g++ -std=c++17 -O2 -static -mwindows -Wl,--stack,8388608 -DNOMINMAX -D_WIN32_WINNT=0x0A00 -Ivkheaders -Isrc -o lastascent.exe src/main.cpp obj/lastascent.res.o -lwinmm -lgdi32 -luser32 -ladvapi32 -lole32 -lwindowscodecs -luuid -lcabinet || goto fail
+g++ -std=c++17 -O2 -static -mwindows -Wl,--stack,8388608 -DNOMINMAX -D_WIN32_WINNT=0x0A00 -Ivkheaders -Isrc -o lastascent.exe src/main.cpp src/ears.cpp obj/lastascent.res.o -lwinmm -lgdi32 -luser32 -ladvapi32 -lole32 -lwindowscodecs -luuid -lcabinet || goto fail
 goto done
 :scape
 obj\scapes.exe %SCAPE%

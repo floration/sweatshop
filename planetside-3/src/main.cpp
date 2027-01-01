@@ -222,14 +222,14 @@ static void hear(float dt) {
     std::vector<Cue>& all = P.g.cue; // thousands are making noise: only the loudest few reach the ear
     auto loud = [](const Cue& c) { return c.here ? 1e9f : c.gain * 13 / (13 + len(c.p - P.g.ear)); };
     const size_t keep = 90;
-    if (all.size() > keep) {
-        std::partial_sort(all.begin(), all.begin() + keep, all.end(), [&](const Cue& a, const Cue& b) { return loud(a) > loud(b); });
-        all.resize(keep, Cue());
-    }
+    const size_t n = tmin(keep, all.size()); // always in order: the loud ones must not stand behind the others
+    std::partial_sort(all.begin(), all.begin() + n, all.end(), [&](const Cue& a, const Cue& b) { return loud(a) > loud(b); });
+    all.resize(n, Cue());
+    A.listen(P.g.ear, P.f.view.r, P.f.view.u, P.f.view.f, dt, W);
     for (const Cue& c : all) {
         if (c.here) A.ui(c.id, c.gain, c.rate, c.wait);
         else {
-            A.at(c.id, c.p - P.g.ear, P.f.view.r, c.gain * (far_ ? .25f : 1), c.rate);
+            A.at(c.id, c.p, c.gain * (far_ ? .25f : 1), c.rate, c.v, &W);
             if ((c.id <= S_BIGBOOM || c.id >= S_KIT0) &&len(c.p - P.g.ear) < 110) near_ += .05f;
         }
     }
@@ -244,11 +244,12 @@ static void hear(float dt) {
     A.band.muffle = P.paused ? .8f : 0;
 }
 
+#include "eartest.inl"
 static int testSound() { // nothing is played: every sound is worked out and measured, then the music at peace and at war
     InitializeCriticalSection(&A.cs);
     const double t0 = clockMs();
-    A.synth();
-    int bad = 0;
+    A.synth(), A.tune();
+    int bad = testEars();
     LOG("sounds made in %.0f ms", clockMs() - t0);
     for (int i = 0; i < S_COUNT; i++)
         for (int k = 0; k < tmax(1, A.takes[i]); k++) {
@@ -277,8 +278,8 @@ static int testSound() { // nothing is played: every sound is worked out and mea
         for (int k = 0; k < SECS * 100; k++) { // one and a half seconds of each gun, with the war around it for the second half
             const int g = k / 155, in = k % 155, every = g == 5 ? 90 : g == 7 ? 50 : g == 4 ? 24 : g == 8 ? 20 : 9;
             if (g < 9 && in < 100 && in % every == 0) A.ui(GUNS_[g], .95f), A.ui(S_TAIL, .4f);
-            if (k > 700 && k % 7 == 0) A.at(S_R0 + k % 3, V((float)(k * 37 % 200) - 100, 0, (float)(k * 53 % 200) - 100), V(1, 0, 0), .8f);
-            if (k % 400 == 250) A.at(S_BOOM, V(20, 0, 10), V(1, 0, 0), 1);
+            if (k > 700 && k % 7 == 0) A.at(S_R0 + k % 3, V((float)(k * 37 % 200) - 100, 0, (float)(k * 53 % 200) - 100), .8f, 1, V(0, 0, 0), 0);
+            if (k % 400 == 250) A.at(S_BOOM, V(20, 0, 10), 1, 1, V(0, 0, 0), 0);
             A.mixInto(b);
             for (short x : b) top = tmax(top, fabsf(x / 31500.0f)), flat_ += abs(x) >= 31500;
             if (w) fwrite(b, sizeof b, 1, w);

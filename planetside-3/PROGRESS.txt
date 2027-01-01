@@ -41,6 +41,15 @@ SMARTER COMMANDERS (usbTypeF: "having everybody in the same spot is dumb")
 - "shots 11" draws whole battles on THE ASCENT as a map with everybody on it, and prints who goes where. "shots 10" takes pictures of that map
 - measured with 1,000 a side: a ring battle 20 and 7 minutes, the center 8 and 18. usbTypeF has not said yet whether the core needs more than 5 minutes
 
+SOUND IN 3D (usbTypeF: "is it really 3d? use microhrtf")
+- it was only panned left and right, worked out once when a sound began. Now src/space.inl puts every sound of the world through microhrtf (copied from
+  ../hearsay, 44.1 kHz table, compiled in src/ears.cpp): height, front and back, and it keeps its place while you turn
+- walls and hills: Audio::behind, 0 open, .5 over the top, 1 shut off; quieter and duller. Six sounds are asked again for every picture
+- what moves passes its speed to Game::sound (engines, steps, bullets going by): the sound goes along and its pitch bends (Doppler)
+- a full mixer dropped new sounds, also loud ones close by. Now a louder one takes the place of the quietest
+- your own gun, hit sounds, menus and music have no place on purpose
+- the "sound" check measures all this and writes shots\sound_3d.wav. 72 moving sounds take 0.26 ms of every 10. Nobody has listened to it yet
+
 HOW IT IS BUILT
 - jobs: J_RIFLE J_RECON J_JUMP J_MEDIC J_ENGI J_HEAVY J_SABO J_SHIELD J_CREWMAN J_MASON, in the order of the first ten kinds of guns.h: class gun = job,
   second class gun = KD_TUBED + job. JOBLEVEL = KINDLEVEL[job].

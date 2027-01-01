@@ -103,7 +103,7 @@
         o.p = p, o.walk += DT * (.3f + 1.6f * o.power + was * .03f), o.parked = down && was < 1;
         o.tyaw = o.yaw, o.tpitch = o.pitch;
         if (has) {
-            if (tick % 20 == k % 20) sound(S_FLY, o.p, drop_ ? .75f : .55f, (drop_ ? .55f : wing ? 1.25f : .8f) * (.6f + .4f * o.power) + was * .006f);
+            if (tick % 20 == k % 20) sound(S_FLY, o.p, drop_ ? .75f : .55f, (drop_ ? .55f : wing ? 1.25f : .8f) * (.6f + .4f * o.power) + was * .006f, o.v);
             if (o.kind == C_SHIP && c.power && o.heat <= 0 && f[o.driver].job != J_CREWMAN) { // flares: whatever follows it follows them
                 o.heat = 18, sound(S_FIZZ, o.p, 1);
                 for (Shot& q : shot) if (q.lock == k) q.lock = -1;

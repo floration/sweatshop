@@ -150,10 +150,10 @@
         const float gone = flat(p - o.p);
         o.p = p, o.walk += gone, o.parked = flat(o.v) < .7f && o.age > 5 && o.lean < .1f;
         if (n == 4 ? fabsf(o.walk - o.trod) > 5 : fabsf(o.walk - o.trod) > 2.5f && !air) { // you hear and feel it long before you see it
-            o.trod = o.walk, sound(S_WALK, o.p, n == 4 ? 3.5f : 2.2f, n == 4 ? .42f : .55f);
+            o.trod = o.walk, sound(S_WALK, o.p, n == 4 ? 3.5f : 2.2f, n == 4 ? .42f : .55f, o.v);
             shake = tmax(shake, clampf(.35f - len(o.p - ear) * .003f, 0, .35f));
         }
-        if (tick % 40 == k % 40) sound(air ? S_FLY : S_HUM, o.p, 3, .3f + .04f * n);
+        if (tick % 40 == k % 40) sound(air ? S_FLY : S_HUM, o.p, 3, .3f + .04f * n, o.v);
         if (deep < .5f && !air) {
             int what;
             land()->crush(p, K.rad * 1.05f, &what), runOver(k, 0);

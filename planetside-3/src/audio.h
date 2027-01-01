@@ -6,6 +6,7 @@
 #include <functional>
 #include <initializer_list>
 #include "game.h"
+#include "../microhrtf/nanohrtf.h"
 
 struct Filter { // one filter with three outputs: below, around and above a frequency
     float a = 0, b = 0, lo = 0, ba = 0, hi = 0;
@@ -149,6 +150,12 @@ struct Audio {
         float vol;
         int id;
         bool own;
+        // the rest only for what has a place in the world
+        u32 no;
+        vec3 p, v;          // where it is and how it moves
+        float gain, age;    // age: seconds it has been heard
+        float wall, wallTo; // 0 open, 1 behind something
+        nhSource head;
     };
     std::vector<float> snd[S_COUNT][TAKES];
     int takes[S_COUNT] = {}, last[S_COUNT] = {};
@@ -161,7 +168,7 @@ struct Audio {
     volatile bool quit;
     bool ok = false;
     volatile float volume = 1, musicVol = .5f, wind = .3f, rain = 0;
-    float w1 = 0, w2 = 0, r1 = 0, r2 = 0, r3 = 0, drop = 0, pour = 0, gust = .4f, duck = 0, squeeze = 0;
+    float w1 = 0, w2 = 0, w3 = 0, w4 = 0, r1 = 0, r2 = 0, r3 = 0, drop = 0, pour = 0, gust = .4f, duck = 0, squeeze = 0;
     u32 r = 99991;
     Band band;
 
@@ -562,6 +569,7 @@ struct Audio {
             gust += (rnd01(r) - gust) * .00005f;
             const float f = .004f + .012f * gust;
             w1 += (x - w1) * f, w2 += (w1 - w2) * f * 1.6f;
+            w3 += (rnd01(r) * 2 - 1 - w3) * f, w4 += (w3 - w4) * f * 1.6f; // the two ears do not get the same wind
             band.render(ml, mr);
             pour += (rain - pour) * .00003f;
             float ra = 0, rb = 0;
@@ -572,15 +580,14 @@ struct Audio {
                 drop *= .975f;
                 ra = ((r1 - r2) * .075f + drop * x * .05f) * pour, rb = ((r3 - r2) * .075f + drop * y * .035f) * pour;
             }
-            war[i * 2] = w2 * .55f * wd + ml * mv + ra, war[i * 2 + 1] = w2 * .48f * wd + mr * mv + rb, own[i * 2] = own[i * 2 + 1] = 0;
+            war[i * 2] = (w2 * .9f + w4 * .4f) * .52f * wd + ml * mv + ra, war[i * 2 + 1] = (w2 * .4f + w4 * .9f) * .52f * wd + mr * mv + rb, own[i * 2] = own[i * 2 + 1] = 0;
         }
         EnterCriticalSection(&cs);
         for (size_t k = 0; k < voices.size();) {
             Voice& v = voices[k];
             const std::vector<float>& s = *v.s;
-            float* m = v.own ? own : war;
-            bool done = false;
-            for (int i = 0; i < N; i++, v.pos += v.rate) {
+            bool done = !v.own && !place(v, war);
+            for (int i = 0; v.own && i < N; i++, v.pos += v.rate) {
                 if (v.pos < 0) continue;
                 const size_t p = (size_t)v.pos;
                 if (p + 1 >= s.size() || v.vol <= .001f) {
@@ -590,7 +597,7 @@ struct Audio {
                 const float fr = (float)(v.pos - p), x = (s[p] + (s[p + 1] - s[p]) * fr) * v.vol;
                 v.vol -= v.vol * v.fade;
                 v.zl += (x - v.zl) * v.lp;
-                m[i * 2] += v.zl * v.l, m[i * 2 + 1] += v.zl * v.r;
+                own[i * 2] += v.zl * v.l, own[i * 2 + 1] += v.zl * v.r;
             }
             if (done) voices[k] = voices.back(), voices.pop_back();
             else k++;
@@ -613,7 +620,7 @@ struct Audio {
     void init() {
         quit = false;
         InitializeCriticalSection(&cs);
-        synth();
+        synth(), tune();
         WAVEFORMATEX f = {};
         f.wFormatTag = WAVE_FORMAT_PCM, f.nChannels = 2, f.nSamplesPerSec = RATE, f.wBitsPerSample = 16, f.nBlockAlign = 4, f.nAvgBytesPerSec = RATE * 4;
         ev = CreateEventA(0, FALSE, FALSE, 0);
@@ -644,34 +651,28 @@ struct Audio {
         waveOutClose(dev);
         ok = false;
     }
-    void add(int id, float l, float rr, float lp, float rate, float wait, bool own) {
-        const int k = takes[id] < 2 ? 0 : (last[id] + 1 + (int)(rnd32(g_rng) % (u32)(takes[id] - 1))) % takes[id]; // never the same take twice
-        last[id] = k;
+    int take(int id) { return last[id] = takes[id] < 2 ? 0 : (last[id] + 1 + (int)(rnd32(g_rng) % (u32)(takes[id] - 1))) % takes[id]; } // never the same take twice
+    void add(int id, float l, float rr, float rate, float wait) { // yours and the menu's: no place, straight into both ears
         EnterCriticalSection(&cs);
-        int same = 0, fresh = 0, count = 0;
+        int same = 0, count = 0;
         for (Voice& v : voices) {
-            if (v.own != own) continue;
+            if (!v.own) continue;
             count++;
             if (v.id != id) continue;
-            same++, fresh += v.pos < 700 && v.pos >= 0;
-            if (own && id == S_TAIL) v.fade = .0006f; // a new echo takes the old one's place
+            same++;
+            if (id == S_TAIL) v.fade = .0006f; // a new echo takes the old one's place
         }
-        if (own ? count < MINE_ROOM && same < 9 : count < ROOM && same < 8 && fresh < 3) voices.push_back({ &snd[id][k], -(double)wait * RATE, rate, l, rr, lp, 0, 0, 1, id, own });
+        if (count < MINE_ROOM && same < 9) {
+            Voice v = {};
+            v.s = &snd[id][take(id)], v.pos = -(double)wait * RATE * rate, v.rate = rate, v.l = l, v.r = rr, v.lp = 1, v.vol = 1, v.id = id, v.own = true;
+            voices.push_back(v);
+        }
         LeaveCriticalSection(&cs);
     }
     void ui(int id, float g, float rate = 1, float wait = 0) {
         if (!ok) return;
-        if (id == S_TAIL) add(id, g, g * .12f, 1, rate * .97f, wait, true), add(id, g * .12f, g, 1, rate * 1.03f, wait + .007f, true); // all around you
-        else add(id, g, g, 1, rate, wait, true);
+        if (id == S_TAIL) add(id, g, g * .12f, rate * .97f, wait), add(id, g * .12f, g, rate * 1.03f, wait + .007f); // all around you
+        else add(id, g, g, rate, wait);
     }
-    void at(int id, vec3 rel, vec3 right, float gain, float rate = 1) {
-        const float d = len(rel);
-        if (id >= S_KIT0 && GUN[G_KIT0 + id - S_KIT0].trait & (TR_AIR | TR_HUSH)) { if (d > 60) return; } // nobody hears those from far away
-        else if ((id < S_TUBE || id >= S_KIT0) && d > 95) gain *= id == S_CANNON ? 1.6f : 1.1f, id = S_FAR; // the crack is lost on the way, the thump arrives
-        if ((id == S_BOOM || id == S_BIGBOOM) && d > 170) id = S_FARBOOM;
-        const float g = gain * 13 / (13 + d); // a battle over the next ridge is a rumble
-        if (!ok || g < .008f || d > 420) return;
-        const float pan = d > .3f ? clampf(dot(rel, right) / d, -1, 1) * .8f : 0;
-        add(id, g * sqrtf(.5f * (1 - pan)) * 1.4f, g * sqrtf(.5f * (1 + pan)) * 1.4f, clampf(1.0f / (1 + d * .016f), .06f, 1), rate, d / 343, false);
-    }
+#include "space.inl"
 };

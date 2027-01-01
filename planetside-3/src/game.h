@@ -300,6 +300,7 @@ struct Cue {
     float gain, rate;
     bool here;
     float wait = 0; // seconds until it is heard
+    vec3 v = { 0, 0, 0 }; // whatever makes it is on the move
 };
 struct Feed {
     int a, b, gun; // fighters
@@ -457,12 +458,12 @@ struct Game {
     }
     float R(float a, float b) { return a + (b - a) * R(); }
     float Gs() { return (R() + R() + R() - 1.5f) * 1.15f; }
-    void sound(int id, vec3 p, float gain = 1, float rate = 1) {
+    void sound(int id, vec3 p, float gain = 1, float rate = 1, vec3 v = { 0, 0, 0 }) {
         if (quiet) return;
         float d = len(p - ear);
         if (d > 420 || gain * 13 / (13 + d) < .012f) return;
         std::lock_guard<std::mutex> l(pen);
-        if (cue.size() < 1500) cue.push_back({ id, p, gain, rate, false }); // the loudest are picked later
+        if (cue.size() < 1500) cue.push_back({ id, p, gain, rate, false, 0, v }); // the loudest are picked later
     }
     void tell(int id, float gain = 1, float rate = 1, float wait = 0) {
         if (!quiet) cue.push_back({ id, V(0, 0, 0), gain, rate, true, wait });
@@ -1568,7 +1569,7 @@ struct Game {
                 float dy = clampf(h.y, e.p.y + .15f, e.p.y + 1.72f - e.crouch * .5f) - h.y;
                 float dx = e.p.x - h.x, dz = e.p.z - h.z;
                 if (dx * dx + dz * dz + dy * dy < wide * wide && a < t) t = a, who = b.k;
-                if (b.k == me && !q.near_ && dx * dx + dz * dz < 9 && q.owner != me) q.near_ = true, sound(S_WHIZ, h, .5f, .8f + .5f * ((i * 37) % 64) / 64);
+                if (b.k == me && !q.near_ && dx * dx + dz * dz < 9 && q.owner != me) q.near_ = true, sound(S_WHIZ, h, .5f, .8f + .5f * ((i * 37) % 64) / 64, norm(d) * 60);
             });
         }
         for (size_t k = 0; k < m.size(); k++) {
@@ -1804,7 +1805,7 @@ struct Game {
             q.v.y += (16 + 9) * DT, q.fuel -= DT / (person && ups[U_FUEL] ? 2.4f : 1.8f);
             q.v.x += want.x * .8f * DT, q.v.z += want.z * .8f * DT;
             if (tick % 3 == 0) spark(q.p + V(0, 1.1f, 0) - fw * .25f, V(R(-.5f, .5f), -5, R(-.5f, .5f)), .28f, .13f, .05f, V(.5f, .85f, 1), 1, 0, 2);
-            if (tick % 9 == 0) sound(S_BURN, q.p, .45f, R(.9f, 1.1f));
+            if (tick % 9 == 0) sound(S_BURN, q.p, .45f, R(.9f, 1.1f), q.v);
         }
         if (q.ground) q.fuel = tmin(1.0f, q.fuel + DT * .55f);
         q.was = c.jump;
@@ -1876,7 +1877,7 @@ struct Game {
         q.pace = lerpf(q.pace, gone / DT, .2f);
         float was = q.stride;
         if (!slides) q.stride += gone * (sprint ? 1.75f : 2.1f);
-        if (q.ground && (int)(q.stride / PI) != (int)(was / PI) && q.pace > 1.5f && (i == me || len(q.p - ear) < 30)) sound(S_STEP, q.p, i == me ? .28f : .22f, R(.8f, 1.2f));
+        if (q.ground && (int)(q.stride / PI) != (int)(was / PI) && q.pace > 1.5f && (i == me || len(q.p - ear) < 30)) sound(S_STEP, q.p, i == me ? .28f : .22f, R(.8f, 1.2f), q.v);
     }
     void hands_(int i, bool sprint) {
         Fighter& q = f[i];
@@ -2474,8 +2475,8 @@ struct Game {
                 o.heat = 25, sound(S_FIZZ, o.p, 1.2f, .8f);
                 for (int j = 0; j < 4; j++) { const float a = o.yaw + PI / 4 + j * PI / 2; cloud.push_back({ o.p + V(sinf(a) * 5, .2f, cosf(a) * 5), 0 }); }
             }
-            if (o.kind == C_TANK && fabsf(o.walk - o.trod) > 1.1f) o.trod = o.walk, sound(S_WALK, o.p, .38f, R(1.3f, 1.6f));
-            if (tick % 20 == k % 20) sound(S_HUM, o.p, o.kind == C_TANK ? .7f : .55f, (o.kind == C_TANK ? .45f : o.kind == C_APC ? .6f : .8f) + len(o.v) * .012f);
+            if (o.kind == C_TANK && fabsf(o.walk - o.trod) > 1.1f) o.trod = o.walk, sound(S_WALK, o.p, .38f, R(1.3f, 1.6f), o.v);
+            if (tick % 20 == k % 20) sound(S_HUM, o.p, o.kind == C_TANK ? .7f : .55f, (o.kind == C_TANK ? .45f : o.kind == C_APC ? .6f : .8f) + len(o.v) * .012f, o.v);
             if (o.kind == C_ARTY) salvo(k, c);
             else if (c.fire && o.cool <= 0 && K.gun >= 0) {
                 const Gun& G = GUN[K.gun];

@@ -132,6 +132,8 @@ Success prints BUILD OK and copies the exe to lastascent_prebuilt.exe.
   src/scene.h       posing everything for the picture
   src/render.h      Vulkan, and the crowd on the graphics card
   src/ui.h, audio.h letters and panels; sounds and music, all made at startup
+  src/space.inl     where sounds are: direction, height, walls, movement. Best with headphones
+  microhrtf/        ears measured on a real head (github.com/floration/microhrtf; its README.md has the licensing notes), built by src/ears.cpp
   src/gang.h        spreads the bots over the processor's cores
   src/tests.h       checks without a window
 
