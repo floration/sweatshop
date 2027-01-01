@@ -4,17 +4,19 @@
 layout(location=0) in vec3 rel; layout(location=1) in vec3 n; layout(location=2) in vec3 lp; layout(location=3) in vec4 c; layout(location=4) flat in vec4 misc; layout(location=5) flat in vec2 fl;
 layout(location=0) out vec4 o;
 #include "rooms.glsl"
+#include "city.glsl"
 // Three steps: what it's made of, the light on it, and the two put together. Every big function (roomSet, steel, grimy, concrete, darkLights, skyCol) is called in exactly
 // ONE place, because the compiler pastes a function in wherever it's called: with them all over this file the driver needed 25 seconds for it, on a black window
 void main() {
     float d = length(rel); vec3 N = normalize(n), V_ = -rel/d, wp = v.cam.xyz + rel; const vec3 L = normalize(vec3(-0.52, 0.75, -0.42)), UP = normalize(vec3(-0.30, 0.90, -0.30));
     ivec3 t = ivec3(floor(lp*misc.z)) + 4096, t2 = ivec3(floor(lp*misc.z*0.31)) + 4096;
     float a = hash(t), b = hash(t2); bool glow = fl.x > 0.5, th = thermal(), dk = dark();
-    const int PLAIN = 0, ROOM = 1, CAVE = 2, WALL = 3, CLAY = 4, LENS = 5; int kind = PLAIN, set = -1; bool isSteel = false, isGrimy = false, isConcrete = false;
+    const int PLAIN = 0, ROOM = 1, CAVE = 2, WALL = 3, CLAY = 4, LENS = 5, TOWN = 6; int kind = PLAIN, set = -1; bool isSteel = false, isGrimy = false, isConcrete = false;
     vec3 q = c.rgb, base = c.rgb; float wet = 0.0, gl = 0.0, rust = 0.0, k = 1.0, fine = 1.0;   // fine: how much finer the dirt is than usual
 
     // ---- what it's made of
-    if (!th) {
+    if (misc.w < -29.5) { kind = TOWN; q = townMat(vec3(lp.x, wp.y, lp.z), N, c, fl.x, wet); }   // the buildings of a city (city.glsl). Through the thermal scope too: it has to see into the open windows
+    else if (!th) {
         if (misc.w < -5.5) {   // inside buildings and tunnels (rooms.glsl). -6 to -11 the texture sets, -20 painted steel, -21 a grating, -22 whatever stands around, and its lit parts as bright as misc.y
             int m = int(0.5 - misc.w); kind = ROOM;
             if (m > 21 && glow) { o = vec4(mix(c.rgb*misc.y, vec3(0.0), fogAmt(rel, 1.3)), 1); return; }
@@ -63,8 +65,12 @@ void main() {
     else if (kind == LENS) {
         if (dk) q = expose(q*(li*4.0 + dl*1.4) + sp*0.6);
         else q = q*(dl + li*4.0) + max(dl, 0.0)*(0.35*pow(max(dot(reflect(-V_, N), L), 0.0), 20.0) + 0.12*pow(1.0 - max(dot(N, V_), 0.0), 3.0)); }
-    else if (kind < 0) fogK = v.fog.y;   // glowing lenses
+    else if (kind == TOWN) { q = q*dl*1.15 + q*li*4.5 + vec3(0.05, 0.055, 0.055)*pow(max(dot(reflect(-V_, N), UP), 0.0), 10.0)*wet*max(dl, 0.0); }
+    else if (kind < 0) fogK = v.fog.y;  // glowing lenses
+    else if (misc.y > 6.5) {   // the steel hail: dark and polished, with the sky in it, and bright points
+        vec3 R = reflect(-V_, N); float tip = smoothstep(0.90, 1.35, length(lp)); q = c.rgb*dl*0.45 + c.rgb*li*3.0 + v.air.rgb*smoothstep(-0.25, 0.80, R.y)*(0.30 + 0.85*tip) + vec3(0.85, 0.90, 1.0)*max(dl, 0.0)*pow(max(dot(R, L), 0.0), 18.0)*0.9; }
     else { q = c.rgb*(0.70 + 0.34*a + 0.30*b)*dl + c.rgb*li*4.0; if (c.a > 0.99) q += vec3(0.8,0.16,0.03)*misc.x*misc.x*0.35; }
+    if (!dk && v.wet.z > 0.01 && N.y > 0.6 && (kind == WALL || kind == ROOM || kind == PLAIN)) { float w_ = wp.y < v.wet.w + 1.5 ? wetAt(wp.xz) : v.wet.z; q = q*(1.0 - 0.22*w_) + v.air.rgb*w_*0.22*pow(1.0 - max(dot(N, V_), 0.0), 3.0); }   // rain on top of it
     if (kind >= 0) q *= v.day.rgb;   // the color of the daylight
     o = vec4(mix(q, skyCol(rel/d), fogAmt(rel, fogK)), 1);
 }

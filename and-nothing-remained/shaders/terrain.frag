@@ -28,6 +28,13 @@ void main() {   // like mesh.frag: every big function is called in one place onl
     vec3 soil = vec3(0.105, 0.098, 0.088), turf = vec3(0.150, 0.158, 0.118);
     if (frost()) { float rock = smoothstep(0.80, 0.70, n.y) * 0.8 + smoothstep(0.62, 0.78, med*0.7 + big*0.3)*0.25; soil = vec3(0.17, 0.17, 0.18); turf = vec3(0.40, 0.42, 0.45); grass = 1.0 - rock; }   // snow, with dark rock showing where it's steep
     vec3 c = mix(soil, turf, grass) * (0.66 + 0.40*tex + 0.20*tex2 + 0.12*med);
+    if (city()) { float r = med*0.30 + vnoise(wxz*4.0, W*4, 331)*0.34 + vnoise(wxz*16.0, W*16, 332)*0.22*near_(wxz, 0.06) + 0.11*(1.0 - near_(wxz, 0.06)) + big*0.14;   // streets: trampled, dirty snow, or wet asphalt
+        c = frost() ? mix(vec3(0.400, 0.450, 0.478), vec3(0.185, 0.218, 0.237), 0.80*smoothstep(0.47, 0.62, r))*(0.80 + 0.20*tex + 0.12*tex2) : vec3(0.070, 0.073, 0.076)*(0.45 + 0.7*r + 0.35*tex + 0.2*tex2); }
+    float wt = frost() ? 0.0 : wetAt(wxz), pud = 0.0, ring = 0.0;
+    if (wt > 0.01) {   // rain: darker, and puddles in the flat places that drops keep falling into
+        pud = wt*smoothstep(0.60, 0.67, vnoise(wxz*0.5, W/2, 333)*0.55 + med*0.30 + tex2*0.15)*smoothstep(0.960, 0.990, n.y); c *= (1.0 - 0.26*wt)*(1.0 - 0.60*pud);
+        vec2 g = wxz*2.0; ivec2 ic = ivec2(floor(g)) & (W*2 - 1); float a = hash(ivec3(ic, 334)), t_ = fract(v.cam.w*1.7 + a*9.0); ring = (1.0 - smoothstep(0.03, 0.09, abs(length(fract(g) - 0.35 - 0.3*a) - t_*0.42)))*(1.0 - t_)*(1.0 - smoothstep(7.0, 14.0, d)); }
     c *= daylight(n)*v.day.rgb; c += c*li*5.0;
+    if (wt > 0.01) { float fr = pow(1.0 - max(dot(n, -rel/d), 0.0), 3.0); c += (v.air.rgb*v.day.rgb*0.9 + li*0.25)*(wt*0.13*fr*(0.5 + tex) + pud*(0.10 + 0.55*fr + 0.22*ring)); }   // the light of the sky in it
     o = vec4(mix(c, skyCol(rel/d), fogAmt(rel, 1.0)), 1);
 }

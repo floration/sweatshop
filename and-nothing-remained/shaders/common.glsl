@@ -14,10 +14,18 @@ layout(set=0,binding=0) uniform View {
     vec4 sun;           // xyz: where the light on the ground comes from, w: how many more copies of the zone are drawn on each side of you
     vec4 sk[50];        // everything about that sky, only for sky.frag (packSky in skyprops.h)
     vec4 torch;         // xyz: where the lamp on your shoulder points, w: how wide its beam is, 1 is usual
+    vec4 town;          // x: this high up the mist has swallowed the buildings of a city, 0: it isn't one. y: how much snow lies there, 0..1
+    vec4 wet;           // rain on the ground. xy: the corner of the squares in dry (50 cm each, 64 by 64), z: how wet it is, 0..1, w: how high you stand
+    uvec4 dry[32];      // a bit for every one of them that has a roof over it
 } v;
+float dryBit(ivec2 i) { return float(v.dry[i.y >> 1][(i.y & 1)*2 + (i.x >> 5)] >> (i.x & 31) & 1u); }
+bool city() { return v.town.x > 0.5; }
 bool open() { return v.day.w > 0.5; }
 #define WORLD (v.ex.y)
 #define CELL (v.ex.y / 256.0)
+float wetAt(vec2 w) {   // how wet the ground is there
+    vec2 q = w - v.wet.xy; q -= WORLD*floor(q/WORLD); q = q*2.0 - 0.5; if (v.wet.z < 0.01 || any(lessThan(q, vec2(0.0))) || any(greaterThanEqual(q, vec2(63.0)))) return v.wet.z;
+    ivec2 i = ivec2(q); vec2 f = smoothstep(0.0, 1.0, q - vec2(i)); return v.wet.z*(1.0 - mix(mix(dryBit(i), dryBit(i + ivec2(1,0)), f.x), mix(dryBit(i + ivec2(0,1)), dryBit(i + ivec2(1,1)), f.x), f.y)); }
 layout(std430,set=0,binding=1) readonly buffer Heights { float H[]; };
 bool thermal() { return v.fwd.w > 0.5; }
 // The maps this game doesn't have say false right here, so the compiler throws everything out that's only for them: it all has to be translated by the driver at startup
@@ -92,6 +100,7 @@ vec3 skyCol(vec3 d) {
         return mix(vec3(0.70, 0.71, 0.72), vec3(0.58, 0.60, 0.63), smoothstep(0.0, 0.7, h)) * (h < 0.0 ? 0.97 : 1.0);
     }
     if (heaven()) return v.air.rgb*(h > 0.0 ? mix(vec3(1.0), vec3(0.66, 0.70, 0.78), smoothstep(0.0, 0.8, h)) : mix(vec3(1.0), vec3(0.72, 0.75, 0.80), smoothstep(0.0, 0.7, -h))) + v.env.y*vec3(0.35, 0.38, 0.50);   // only the haze: sky.frag puts the clouds in it
+    if (city() && !open()) return v.air.rgb*(h > 0.0 ? mix(1.0, 1.30, smoothstep(0.0, 0.85, h)) : mix(1.0, 0.70, smoothstep(0.0, 0.6, -h))) + v.env.y*vec3(0.35, 0.38, 0.50);   // nothing but mist, lighter further up
     vec3 hor = v.air.rgb, zen =hor*vec3(0.4945, 0.5066, 0.5341), low = hor*vec3(0.6593, 0.6594, 0.6545);
     float st = v.lc[0].w;   // murk's sudden death: the storm, 0..1
     if (st > 0.0) { hor = mix(hor, vec3(0.200, 0.215, 0.225), st); zen = mix(zen, vec3(0.040, 0.045, 0.062), st); low = mix(low, vec3(0.120, 0.125, 0.130), st); }
@@ -122,7 +131,9 @@ float fogAmt(vec3 rel, float scale) {
     vec2 w = v.cam.xz + rel.xz*0.5; float k = 6.2831853 / WORLD, t = v.cam.w;
     float bank = sin(w.x*k*7.0 + t*0.11) * sin(w.y*k*6.0 - t*0.08) + 0.5*sin((w.x+w.y)*k*13.0 + t*0.17);
     float dens = cube() || space() ? 1.0 : mix(1.14, 0.88, smoothstep(-14.0, 14.0, v.cam.y + rel.y*0.5)) * (1.0 + 0.10*bank);
-    return 1.0 - exp(-pow(d * dens / (v.fog.x * scale), 1.7));
+    float f = exp(-pow(d * dens / (v.fog.x * scale), 1.7));
+    if (city() && !dark()) { float y = v.cam.y + rel.y + bank*2.5; f *= 1.0 - smoothstep(v.town.x*0.12, v.town.x, y)*clamp(rel.y/6.0, 0.0, 1.0); }   // the higher, the thicker it gets, until there's nothing left of the walls
+    return 1.0 - f;
 }
 vec3 voidCol(vec3 d) {   // canopy: the void looking along d, black with a slow swirl of mist lying on it. Under its surface there is nothing at all
     float up = v.cam.y - v.lc[0].w; if (up < 0.0) return vec3(0.0); float t = up/max(-d.y, 1e-3), k = 32.0/WORLD, w = v.cam.w; vec2 p = (v.cam.xz + d.xz*min(t, 300.0))*k;

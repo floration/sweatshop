@@ -6,13 +6,14 @@
 #include <mmsystem.h>
 
 enum Snd { S_RIFLE, S_GLOCK, S_GLOCKS, S_MOSSBERG, S_MP5, S_MP5S, S_M24, S_COLT, S_PUMP, S_CRACK,   /* the ones with an S at the end: with a suppressor */ S_WHIZ, S_THUD, S_STONE, S_FLESH, S_STEP0, S_STEP1, S_STEP2, S_BOLT, S_MAGOUT, S_MAGIN, S_DRY, S_KILL, S_DEATH, S_UI, S_SCOPE, S_SPAWN,
-    S_THUNDER, S_ZAP, S_CRACKLE, S_BUZZ, S_BOOM, S_HOOK, S_SIZZLE, S_WIRE, S_DASH, S_POP, S_THROW, S_CHING, S_PIP, S_TONE, S_SNOW, S_DOOR, S_SQUEAK, S_GROWL, S_BARK, S_YELP, S_ALARM, S_HATCH, S_GLITCH, S_ROAR, S_IMPACT, S_ITS, S_COUNT };
+    S_THUNDER, S_ZAP, S_CRACKLE, S_BUZZ, S_BOOM, S_HOOK, S_SIZZLE, S_WIRE, S_DASH, S_POP, S_THROW, S_CHING, S_PIP, S_TONE, S_SNOW, S_DOOR, S_SQUEAK, S_GROWL, S_BARK, S_YELP, S_ALARM, S_HATCH, S_GLITCH, S_ROAR, S_IMPACT, S_ITS, S_CLANG, S_COUNT };
 
 struct Audio {
     static const int RATE = 44100, N = 441, BUFS = 5;
     struct Voice { const std::vector<float>* s; double pos, rate; float l, r, lp, zl; int delay, chan; float cut; };   // chan: only one voice at a time on each, 0 as many as you like. cut: 1, or on its way to 0 because another one took its place
     std::vector<float> snd[S_COUNT], raw[S_COUNT];   /* raw: as synthesized. snd: as kept and played, see gunsound.h */ std::vector<Voice> voices; CRITICAL_SECTION cs; HWAVEOUT dev; WAVEHDR hdr[BUFS]; short buf[BUFS][N * 2]; HANDLE ev, th; volatile bool quit; bool ok; volatile float volume; float wind, w1, w2, w3, gust; u32 r; volatile float breath; float brPhase;
     volatile float fall = 0; float fl1 = 0, fl2 = 0, fl3 = 0;   // fall: the roar around the capsule on its way down
+    volatile float muffle = 0;   // 0..1: how much roof is between you and the rain
     volatile float rain, ski, statik, windK; float rn1, rn2, sk1, sk2, crk, skPh;   // beds that run under everything: rain, skis on snow, static before a strike
 
     float n() { return rnd01(r) * 2 - 1; }
@@ -44,6 +45,7 @@ struct Audio {
         a = b = 0; make(S_POP, 0.25f, [&](float t) { float x = n(); a += (x - a) * 0.75f; b += (x - b) * 0.12f; return (x - a * .3f) * expf(-t * 90) * 2.4f + b * expf(-t * 30) * 1.6f + sinf(2 * PI * (180 - 120 * t) * t) * expf(-t * 45) * .6f; });   // a balloon going: a sharp bang and a rubbery flap
         a = b = 0; make(S_THROW, 0.3f, [&](float t) { float x = n(), f = 0.05f + 0.5f * sinf(PI * tmin(1.0f, t / 0.18f)); a += (x - a) * f; b += (a - b) * 0.3f; return (a - b) * sinf(PI * tmin(1.0f, t / 0.3f)) * 1.3f; });   // a blade cutting the air
         make(S_CHING, 0.5f, [&](float t) { return (sinf(2 * PI * 2093 * t) * .5f + sinf(2 * PI * 2637 * t) * .35f + sinf(2 * PI * 3136 * t) * .3f * expf(-t * 4)) * expf(-t * 6) * tmin(1.0f, t * 300); });   // the gold one: a bright chime
+        make(S_CLANG, 0.6f, [&](float t) { static const float F[6] = { 523, 847, 1391, 1979, 2893, 4130 }; float s = 0; for (int i = 0; i < 6; i++) s += sinf(2 * PI * F[i] * t + i * 1.7f) * (.42f - i * .05f) * expf(-t * (5 + i * 4.5f)); return s * .8f + n() * expf(-t * 160) * .9f; });   // a ball of steel on something hard: partials that don't fit together
         // the TV station: 1 kHz line-up tone through a small speaker (three short pips, then the long one), and an empty channel's hiss
         auto line = [&](float t) { return (sinf(2 * PI * 1000 * t) + .10f * sinf(2 * PI * 3000 * t) + .03f * sinf(2 * PI * 60 * t)) * tmin(1.0f, t * 500) * (1 + .02f * sinf(2 * PI * 6 * t)) + n() * .012f; };
         make(S_PIP, 0.11f, line); make(S_TONE, 0.60f, line); a = b = 0; make(S_SNOW, 0.34f, [&](float t) { float x = n(); a += (x - a) * 0.55f; b += (a - b) * 0.04f; return (a - b) * tmin(1.0f, t * 300); });
@@ -72,7 +74,7 @@ struct Audio {
         for (int i = 0; i < N; i++) {   // the wind never stops
             float x = n(); gust += (n() * 0.5f + 0.5f - gust) * gstep * 3; float f = 0.006f + 0.02f * gust; w1 += (x - w1) * f; w2 += (w1 - w2) * f * 1.6f; w3 += (x - w3) * 0.05f; wind = w2 * 0.45f + (w3 - w1) * 0.003f;
             brPhase += breath > 0 ? 1.0f / RATE : 0; float br = breath > 0 ? x * 0.006f * breath * tmax(0.0f, sinf(brPhase * 4.5f)) : 0; float wk = windK; m[i * 2] = wind * 0.75f * wk + br; m[i * 2 + 1] = wind * 0.65f * wk + w1 * 0.03f + br;
-            if (rain > 0) { float y = n(); rn1 += (y - rn1) * 0.35f; rn2 += (rn1 - rn2) * 0.02f; float d = rnd01(r) < 0.0009f ? n() * 0.6f : 0; m[i * 2] += ((rn1 - rn2) * 0.10f + d * 0.15f) * rain; m[i * 2 + 1] += ((rn1 - rn2) * 0.09f + n() * 0.004f) * rain; }
+            if (rain > 0) { float y = n(); const float dull = muffle; rn1 += (y - rn1) * (0.35f - 0.29f * dull); rn2 += (rn1 - rn2) * 0.02f; float d = rnd01(r) < 0.0009f ? n() * 0.6f * (1 - dull) : 0; m[i * 2] += ((rn1 - rn2) * 0.10f + d * 0.15f) * rain; m[i * 2 + 1] += ((rn1 - rn2) * 0.09f + n() * 0.004f * (1 - dull)) * rain; }
             if (ski > 0) { float y = n(); skPh += 1.0f / RATE; sk1 += (y - sk1) * 0.22f; sk2 += (sk1 - sk2) * 0.05f; float s = (sk1 - sk2) * 0.22f * ski * (0.8f + 0.2f * sinf(skPh * 9)); m[i * 2] += s; m[i * 2 + 1] += s; }
             if (fall > 0) { float y = n(); fl1 += (y - fl1) * .012f; fl2 += (y - fl2) * .0025f; fl3 += 1.0f / RATE; if (fl3 > 60) fl3 -= 60; const float s = (fl1 * 1.1f + fl2 * 2.6f) * (.75f + .25f * sinf(fl3 * 2 * PI * 13)) * fall; m[i * 2] += s + (y - fl1) * .006f * fall; m[i * 2 + 1] += s * .96f + n() * .006f * fall; }
             if (statik > 0) { crk *= 0.996f; if (rnd01(r) < 0.0025f * statik) crk = 0.4f + rnd01(r); float s = x * crk * 0.35f * statik; m[i * 2] += s; m[i * 2 + 1] += s * 0.9f; }

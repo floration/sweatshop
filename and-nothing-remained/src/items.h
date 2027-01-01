@@ -7,7 +7,7 @@ enum Item_ { I_9MM = W_N, I_MAG, I_RIFLE, I_GREN, I_ROCKET, I_SLUG, I_MEDKIT, I_
     I_SCRAP, I_SHEET, I_BAR, I_PIPE, I_STRING, I_TAPE, I_RAG, I_NAILS, I_GEAR, I_SPRING, I_CAN, I_BOTTLE, I_LEATHER, I_POWDER, I_CIRCUIT, I_WIRE, I_BATTERY, I_MOTOR, I_LENS, I_RADIO, I_CAPACITOR,
     I_TSHIRT, I_SHIRT, I_JACKET, I_KEVLAR, I_PLATES, I_PANTS, I_SOCKS, I_BOOTS, I_SNEAKERS, I_GLOVES, I_BEANIE, I_GASMASK, I_HELMET, I_SKULL, I_SKULL2, I_DOGSKULL,
     I_GOLDRING, I_SILVERRING, I_SKULLRING, I_CHAIN, I_DOGTAGS, I_WATCH, I_TEETH, I_SKULLCHAIN, I_TOOTH, I_HAILSUIT, I_RAILSHIELD,
-    I_556, I_PSUPP, I_SSUPP, I_THERMO, I_ACIDSUIT, I_NVG, I_N, PIC_GLOCKS = I_N, PIC_MPS, PIC_THERMAL, PIC_N };   // the last three are only pictures: guns with something on them
+    I_556, I_PSUPP, I_SSUPP, I_THERMO, I_ACIDSUIT, I_NVG, I_IDRED, I_IDYELLOW, I_IDGREEN, I_IDBLUE, I_N, PIC_GLOCKS = I_N, PIC_MPS, PIC_THERMAL, PIC_N };   // the last three are only pictures: guns with something on them
 static_assert(sizeof ICONS / sizeof *ICONS == PIC_N, "tools/icons.py and items.h don't agree on what there is");
 enum { MOD_QUIET = 1, MOD_THERMO = 2 };                                  // what is on a gun: a suppressor, the thermo scope
 // where a thing is worn, and the places for it on you: a weapon place also takes the number of its key
@@ -25,7 +25,9 @@ static const ItemDef ITEM0[I_N] = {   // the normal ones. ITEM is what's being p
     { "t-shirt", 1, WT_SHIRT, 1, 0 }, { "shirt", 1, WT_SHIRT, 2, 0 }, { "leather jacket", 1, WT_BODY, 8, 0 }, { "kevlar vest", 1, WT_BODY, 22, 0 }, { "scrap armor", 1, WT_BODY, 16, 0 }, { "pants", 1, WT_LEGS, 4, 0 }, { "socks", 1, WT_SOCKS, 1, 0 }, { "boots", 1, WT_FEET, 4, 0 }, { "sneakers", 1, WT_FEET, 2, 0 }, { "gloves", 1, WT_HANDS, 2, 0 }, { "beanie", 1, WT_HEAD, 1, 0 }, { "gas mask", 1, WT_HEAD, 5, 0 }, { "helmet", 1, WT_HEAD, 12, 0 },
     { "skull", 1, 0, 0, 0 }, { "cracked skull", 1, 0, 0, 0 }, { "dog skull", 1, 0, 0, 0 },
     { "gold ring", 1, WT_RING, 0, 0 }, { "silver ring", 1, WT_RING, 0, 0 }, { "skull ring", 1, WT_RING, 0, 0 }, { "gold chain", 1, WT_NECK, 0, 0 }, { "dog tags", 1, WT_NECK, 0, 0 }, { "watch", 1, WT_WRIST, 0, 0 }, { "tooth necklace", 1, WT_NECK, 0, 0 }, { "skull necklace", 1, WT_NECK, 0, 0 }, { "gold tooth", 5, 0, 0, 0 }, { "hail suit", 1, WT_BODY, 10, 0 }, { "rail shield", 1, WT_BODY, 14, 0 },
-    { "5.56 rounds", 60, 0, 0, 0 }, { "pistol suppressor", 1, 0, 0, 0 }, { "mp5 suppressor", 1, 0, 0, 0 }, { "thermo scope", 1, 0, 0, 0 }, { "acid suit", 1, WT_BODY, 6, 0 }, { "night vision goggles", 1, WT_HEAD, 2, 0 } };
+    { "5.56 rounds", 60, 0, 0, 0 }, { "pistol suppressor", 1, 0, 0, 0 }, { "mp5 suppressor", 1, 0, 0, 0 }, { "thermo scope", 1, 0, 0, 0 }, { "acid suit", 1, WT_BODY, 6, 0 }, { "night vision goggles", 1, WT_HEAD, 2, 0 },
+    { "red id card", 1, 0, 0, 0 }, { "yellow id card", 1, 0, 0, 0 }, { "green id card", 1, 0, 0, 0 }, { "blue id card", 1, 0, 0, 0 } };   // in the order of the locks (LOCK_NAME in worldfile.h)
+static int cardOf(int lock) { return I_IDRED + lock - 1; }
 static ItemDef ITEM[I_N];
 static const int AMMO[W_N] = { -1, I_9MM, I_MAG, I_9MM, I_RIFLE, I_556, I_GREN, I_ROCKET, I_SLUG };   // what goes into which gun
 static int modOf(int att) { return att == I_PSUPP || att == I_SSUPP ? MOD_QUIET : att == I_THERMO ? MOD_THERMO : 0; }

@@ -19,7 +19,7 @@ has a red lamp and a better weapon in it.
 Every door you go through is a checkpoint. When you die you're back at that door with what you had there:
 everything you found since is gone, and everybody and everything in that zone is back. Zones you left alive
 stay the way you left them.
-In the third zone it hails rocks. They hurt, unless you wear a hail suit. One lies in the best room of the
+In the third zone it hails steel: spiked balls like the head of a morning star. They hurt you and your enemies, unless you wear a hail suit. One lies in the best room of the
 small building there, and of the ones in the two zones next to it.
 The second zone has deep puddles of acid. They kill you within seconds, unless you wear an acid suit: then you can
 dive in them, but the suit slowly falls apart while it's in there. One lies in the small building of each of the
@@ -37,6 +37,17 @@ one of the two lands a theme can have, so any zone can be like that; every seed 
 A zone has fog or it doesn't. Without it you see the land go on to the horizon (the zone repeats itself) under a moving
 sky with moons, planets, stars and lightning, on all sides, also below you. Zone 4 has one of those. Weather and
 hazards are the same in both. The lightning up in the clouds is only to look at.
+The sixth zone is a snowy city: alleys and crooked streets between buildings that never end, gone in the mist further up.
+Heavy snow, no wind. Laser snipers sit behind its windows (below). Only four doors lead anywhere: the tunnel from the first
+zone, an open building with the red id card in it, a building that needs the red card and has the blue one in it, and the
+tunnel to the third zone, which needs the blue card. A world.txt from before this gets the city as one more zone.
+Locked doors have a panel next to them, with a stripe in the color of the card. With that card on you, E at the panel opens
+the door for good. You keep the card. If you die, doors opened since the last checkpoint are locked again.
+Roofs, trees and walls keep rain, snow and hail off, along the way the wind blows them: with wind it gets in under the edge.
+Most of the steel balls dig into the ground. A few stay stuck: don't step on them, and get away when they start to crackle,
+then they go off. Before one of the big ones lands next to you it whistles and you see its shadow on the ground.
+In the rain the ground is wet, with puddles, and dry under a roof. Under a roof the rain sounds duller.
+Skulls and bones break when you shoot them, and fly when something blows up next to them.
 
 ENEMIES
 -------
@@ -97,6 +108,9 @@ Rabid dog      doberman (fastest, 70 health), rottweiler (slowest, 140 health, h
                to x0.5, the rottweiler's to x0.4. They are faster than you, so running away doesn't work.
 Giant rat     as big as a person, fast, and jumps at you. Killed, it rolls onto its back, its belly bursts, and 10 to
                20 small ones come charging out.
+Laser sniper   sits behind a window in the city and leads a red beam over the street. Touch it and he fires, and then again
+               every 1 to 2 seconds for as long as he sees you. A hit takes 45 health but never the last of it. He gives up
+               when he hasn't seen you for 60 seconds. He can be shot.
 Drones         roam around in a zone and mind their own business until they see you. You hear them buzz by. When one is
                shot down a new one turns up somewhere far away from you after a while.
 
@@ -246,9 +260,13 @@ building Click a building or a tunnel on the map or the graph to go into it. Unt
          Buildings and tunnels nobody has changed get a mix of the texture sets and props on their own. What they're
          made of, how much stands around in them, how bright their lamps are, how far they reach, how dark the
          corners are, and how many lamps are colored, flicker or are broken is on the game page.
+locks    Select a building, a tunnel's hut, or inside a door, elevator or way out, and pick what it "needs": nothing or one of
+         four id cards. The panel comes by itself. The cards are items, put them wherever you want.
 the zone's look: on the right of its map when nothing is selected. Every zone has its own, changing it changes no other zone.
          "copy a look" takes over another zone's, or one that "keep this look" put aside. The land (hills, or a concrete
          structure in the sky). Then fog or no fog, which decides what the rest is.
+         city      the third land: "different land" builds other streets. Sliders for how many snipers and how high up the
+                   mist starts. 1024 m at most. Buildings and huts placed in it become doors in the closest wall.
          no fog    weather   the same weather and hazards as with fog, and how far the land goes on
                     skies     24 ready-made ones: red whirl, violet storm, moonlit, cloud towers, red moon, pink
                               lightning, blue storm, crimson, black sky, golden hour, pale day, pastel dawn, ash,
@@ -261,7 +279,7 @@ the zone's look: on the right of its map when nothing is selected. Every zone ha
                     stars, storms   turning, twinkling, falling stars, milky way; a whirling storm, lightning
                     Colors have three short lines for red, green and blue; click the color itself to write the numbers.
          Weather (clear, rain or snow up to 2000%), wind and the direction it blows in, thunder, hazards
-         (barbed wire, how many props stand around outside, lightning strikes, rock hail, deep acid, rats outside and rats inside up to 500%, up to 12 drones, and after how many seconds
+         (barbed wire, how many props stand around outside, lightning strikes, steel hail, deep acid, rats outside and rats inside up to 500%, up to 12 drones, and after how many seconds
          at least and at most a new one comes when one was shot down), fog color, how far you see into it and where it starts.
 enemies  The kinds of enemies. Make as many as you like: the model (soldier, orange hazmat, white hazmat, masked
          man, iron warden, enforcer, flying torso, bone centipede, infant spider, burning man) is only one of their properties, and so is the way they fight (soldier or phasing).
@@ -293,7 +311,7 @@ scenes   Cutscenes. Left: which one, when it plays (a new game starts, you get i
          the rest        explosions, lightning, sounds, shaking, black, the hatch, and what the screens show
          "test it" plays it in the game at once, "test from the line" from the red line on. When it's over, or with
          Esc, you're back in the editor.
-game     You (health, speed, how heavy you are, how much your head wobbles, what you start with), sounds, drones, lightning, rock hail, acid, batteries, blood, how much lies around.
+game     You (health, speed, how heavy you are, how much your head wobbles, what you start with), sounds, drones, lightning, steel hail (size, how many, how many stay stuck, how long until they go off, the explosion), acid, batteries, blood, how much lies around.
 On these pages: drag a line or use the wheel (with Shift ten steps), click a number to write one, right click
 for the normal one. Yellow means it isn't the normal one.
 
@@ -339,10 +357,12 @@ build.bat finds the Visual Studio Build Tools, or g++. No libraries needed.
                     arms black acid deaths big sky beasts goggles burner rooms diver caves rats dogs pixels
                     prone (lying down, recoil and crosshair in all stances, the shoulder light, drones) bones (trenches, loose
                     bones, every piece, climbing out, an item down in an acid tunnel)
+                    hail (the steel hail and who it hurts, breaking bones, wet ground)
                     plans (600 made up buildings and tunnels: can everything in them be reached)
                     sets props (every texture set, every prop close up) lights (shoots out every light there is)
                     yard (every outdoor prop close up) solid (nothing may stop a shot, a look or a body where there is
                     nothing to see: goes through every prop and the whole world. Run it after adding or changing a prop)
+                    city (the streets, the snipers) locks (doors, panels, cards) shelter (do roofs keep the weather off)
                     feel (weight, jump, head and recoil in numbers) sounds (measures the shots and writes obj\guns.wav)
                     boot (the real start and the real game loop, hidden: may never leave Windows without an answer)
                     bootagain (the next start) bootcold (a driver that has never seen the shaders). Run boot and

@@ -3,6 +3,7 @@
 #pragma once
 #include "base.h"
 #include <unordered_set>
+#include <algorithm>
 
 static const int   HN = 256;          // height samples per side
 static float CELL = 2.0f;             // metres per sample
@@ -310,13 +311,14 @@ struct World {
             int n = tmax(1, (int)ceilf(L * lim2 / 0.35f)); float prev = 0; if (inIsland(s, a)) { best = 0; if (ground) *ground = true; break; }
             for (int i = 1; i <= n; i++) { float t = lim2 * i / n; if (inIsland(s, a + d * t)) { float lo = prev, hi = t; for (int j = 0; j < 8; j++) { float m = (lo + hi) * .5f; if (inIsland(s, a + d * m)) hi = m; else lo = m; } if (hi < best) { best = hi; if (ground) *ground = true; } break; } prev = t; }
         }
+        if (city()) { const float t = traceCity(a, d); if (t < best) { best = t; if (ground) *ground = false; } }
         return best;
     }
     bool sees(vec3 a, vec3 b) const { return trace(a, delta(b, a), TR_SIGHT, 0) > 1; }
 
     // Push an upright body out of props.
     void collide(vec3& p, float rad) const {
-        nearby(p, 4, [&](const Prop& q) { bump(q, p, rad); }); }
+        nearby(p, 4, [&](const Prop& q) { bump(q, p, rad); }); if (city()) pushOut(p, rad); }
     void bump(const Prop& q, vec3& p, float rad) const {   // out of one of them
             vec3 d = -delta(q.pos, p);
             if (q.shape == 1 || q.shape == 2) {
@@ -361,6 +363,7 @@ struct World {
     int poolAt(vec3 p) const { for (size_t i = 0; i < pools.size(); i++) { vec3 d = delta(p, pools[i].pos); if (d.x * d.x + d.z * d.z < pools[i].r * pools[i].r && d.y < 0 && d.y > -pools[i].deep - 1) return (int)i; } return -1; }   // whose acid p is in
 
 #include "caves.h"
+#include "city.h"
 
     float land(float x, float z, float near_) const { return map == MAP_SKY ? floorAt(V(x, near_ + .9f, z)) : height(x, z); }   // the ground there, or in the sky the floor closest under that height. Below -100: there is none
     // Standing height: ground, or the top of a box / rock we are above.

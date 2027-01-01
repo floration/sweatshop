@@ -1,5 +1,5 @@
 // made by tools/icons.py, do not edit. Palette 0xBBGGRR, then where each item is in assets/icons.bin: key, x, y, width, height in cells of 32
-enum { ICON_W = 512, ICON_H = 544 };
+enum { ICON_W = 512, ICON_H = 576 };
 static const unsigned ICON_PAL[80] = { 0x302a36, 0x23222b, 0x0c0b0b, 0x171616, 0x242322, 0x32312f, 0x41403d, 0x52514d, 0x65645f, 0x797974, 0x90908b, 0xa5a7a3, 0xbabfbc, 0xccd5d4, 0xdce8e9, 0x11151c, 0x18202c, 0x212e3e, 0x2b3d52, 0x384f68, 0x47637f, 0x5b7b97, 0x7296b0, 0x8cb1c7, 0xa9ccdd, 0x49666f, 0x63848f, 0x7fa6b3, 0x9cc4d0, 0xb9dce6, 0x0d152e, 0x14234a, 0x1c336a, 0x26468a, 0x345da8, 0x4c7ac2, 0x0b0b2c, 0x11124c, 0x171a70, 0x1f2694, 0x2e3cb3, 0x5064cc, 0x121d1a, 0x1c2e2a, 0x29423c, 0x385851, 0x4a7169, 0x618c84, 0x7fa8a3, 0x17240f, 0x253c18, 0x365623, 0x4a7433, 0x6a9657, 0x2a2114, 0x423420, 0x5c4b2f, 0x796744, 0x998a64, 0xb8b293, 0x0e2a3a, 0x16445c, 0x226282, 0x3484a8, 0x51a6c8, 0x84cbe2, 0x2c457d, 0x456ab2, 0x6a93d6, 0x146a8a, 0x2a93b8, 0x4cbcdc, 0x1a4ea0, 0x2674cf, 0x30242a, 0x4c3b44, 0x6c5b65, 0x505a8a, 0x7685b9, 0xa0b3da };
 static const struct { const char* key; short x, y, w, h; } ICONS[] = {
     { "knife", 384, 384, 2, 1 },
@@ -77,7 +77,11 @@ static const struct { const char* key; short x, y, w, h; } ICONS[] = {
     { "thermo_scope", 320, 512, 2, 1 },
     { "acidsuit", 0, 96, 2, 3 },
     { "nvg", 64, 384, 2, 2 },
-    { "pic_glock_s", 384, 512, 2, 1 },
+    { "id_red", 384, 512, 1, 1 },
+    { "id_yellow", 416, 512, 1, 1 },
+    { "id_green", 448, 512, 1, 1 },
+    { "id_blue", 480, 512, 1, 1 },
+    { "pic_glock_s", 0, 544, 2, 1 },
     { "pic_mp5_s", 128, 384, 3, 2 },
     { "pic_m24_t", 224, 384, 5, 2 },
 };

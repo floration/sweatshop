@@ -4,7 +4,7 @@ struct Bore { vec3 a, b; float r, top; };                  // a round tunnel fro
 struct Hall { vec3 c; float r, floor, level; bool open; }; // a hollow: a ball with a flat floor. level: how high the acid stands in it. open: it breaks through the ground, straight up
 struct Mouth { float x, z, r, y; };                        // where the ground has a hole in it: everything of it above y
 struct CaveV { float p[3]; int8_t n[4]; u8 c[4]; };        // the same as Vtx
-struct CaveBit { vec3 at; u32 first, count; };             // a piece of the walls, around a point
+struct CaveBit { vec3 at; u32 first, count; float r = 0; };   // a piece of the walls, around a point. r: how far that reaches (only in a city: 0 is always drawn)
 std::vector<Bore> bores; std::vector<Hall> halls; std::vector<Mouth> mouths; std::vector<CaveV> caveV; std::vector<CaveBit> caveBits;
 bool hasCaves() const { return !bores.empty() || !halls.empty(); }
 static float boreD(const Bore& q, vec3 p) { const vec3 ab = delta(q.b, q.a), ap = delta(p, q.a); const float dd = dot(ab, ab), t = dd > 1e-6f ? clampf(dot(ap, ab) / dd, 0, 1) : 0; const float d = len(ap - ab * t) - q.r; return q.top != 0 ? tmax(d, p.y - q.top) : d; }

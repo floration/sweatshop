@@ -179,6 +179,10 @@ def nvg():      # two fat tubes on a headband, the green glass in front
     for s in (-1, 1): disc(.43, 'rubber', .50, s * .43, -.14, .10); ring(s * .43, -.14, .36, .08, 'dirty steel', .62); disc(.33, 'black', .04, s * .43, -.14, .58); ball(s * .43, -.14, .28, 'beer glass', .56, (1, 1, .4)); ball(s * .43 - .10, -.03, .055, 'white', .70, (1.5, .8, .3)); box(s * .80, .16, .10, .26, 'soot', .16, .20, .03)
     disc(.09, 'cinnabar', .06, .16, .22, .40)
 item('nvg', 2, 2, nvg, soft=True)
+def idcard(m):      # a laminated card: a stripe in its color, a photo, a few lines, a magnetic edge and a worn corner
+    box(0, 0, 1.72, 1.20, 'dirty white', .07, 0, .03); box(0, .40, 1.72, .40, m, .03, .05, .01); box(-.50, -.16, .50, .62, 'chalk', .03, .05, .01); ball(-.50, -.06, .13, 'chip', .07, (1, 1.15, .3)); ball(-.50, -.36, .19, 'chip', .07, (1.1, .55, .3))
+    [box(.26 - .5 * (.72 - w), -.02 - i * .15, w, .06, 'chip', .03, .05, 0) for i, w in enumerate((.72, .56, .66))]; box(.52, .40, .34, .09, 'dirty white', .03, .075, 0); disc(.07, 'black', .03, 0, .50, .07); box(.60, -.48, .30, .12, m, .03, .05, 0); ball(.74, -.52, .10, 'grime', .03, (1.3, .8, .2))
+for k_, m_ in (('red', 'cinnabar'), ('yellow', 'yellow paint'), ('green', 'pcb'), ('blue', 'cap blue')): item('id_' + k_, 1, 1, lambda m_=m_: do(lambda: idcard(m_), 0, 0, 1, -14))
 # after the last item: how three of the guns look with something on them (PIC_ in src/items.h). As big as the gun without it
 item('pic_glock_s', 2, 1, lambda: held('glocks', 2, 1)); item('pic_mp5_s', 3, 2, lambda: held('mps', 3, 2)); item('pic_m24_t', 5, 2, lambda: held('thermal', 5, 2))
 
