@@ -221,14 +221,34 @@ static int testShots(int part) {
             k.next(), k.mbHit[0] = true, a.frame(DT, k, L.R.W, L.R.H), k.next(), k.cx = k.cy = 0;
             LOG("bought: damage level %d, %d credits spent, the war has %d", a.cfg.tune[0][T_DMG], had - a.cfg.credits, a.g.lvl[G_RIFLE0][T_DMG]);
         }
+        a.bench = 1, a.cfg.credits = 30; // too poor: it says so
+        k.cx = (a.u.W - 50 - 24 - 60) * a.u.s, k.cy = (116 + 232 + 40) * a.u.s, k.next(), k.mbHit[0] = true, a.frame(DT, k, L.R.W, L.R.H), k.next(), k.cx = k.cy = 0;
+        LOG("too poor: %d credits left, %d missing", a.cfg.credits, a.poor), run(.1f, nop), L.snap("armory_poor"), a.cfg.credits = 1200;
         a.page = PG_SETTINGS, run(.1f, nop), L.snap("settings");
+        a.keys_ = true, a.asking = KB_RELOAD, run(.1f, nop), L.snap("keys");
+        k.next(), k.hit['G'] = true, a.frame(DT, k, L.R.W, L.R.H);
+        LOG("keys: reload on %s, grenade on %s (G and R are right)", a.key(KB_RELOAD), a.key(KB_NADE));
+        for (int i = 0; i < KB_COUNT; i++) a.cfg.key[i] = BIND[i].key;
+        a.keys_ = false;
         a.cfg.xp = 5200, a.page = PG_RECORD, run(.1f, nop), L.snap("record");
         a.play(1), run(1.5f, nop), L.snap("deploy");
         a.deploy(), run(4, nop);
         a.g.winner = 1, a.g.over = 14, run(.1f, nop), L.snap("end"), a.g.winner = -1;
         a.paused = true, run(.1f, nop), L.snap("pause"), a.paused = false;
         a.mapOpen = true, run(.1f, nop), L.snap("map"), a.mapOpen = false;
-        k.down[VK_TAB] = true, run(.1f, nop), L.snap("scores");
+        k.down[VK_TAB] = true, run(.1f, nop), L.snap("scores"), k.down[VK_TAB] = false;
+        {
+            int by = a.g.me + 1;
+            while (a.g.f[by].crew == 1 || !a.g.f[by].alive) by = (by + 1) % (int)a.g.f.size();
+            a.cfg.fps = 1, run(.1f, nop), L.snap("hud");
+            a.g.f[by].p = a.g.f[by].old = a.g.f[a.g.me].p + V(14, 0, 9);
+            a.g.die(a.g.me, by, G_RIFLE0, true), a.g.f[a.g.me].body = 0; // no medic gets to you this time
+            run(.9f, nop), L.snap("death");
+            LOG("dead: mouse %s, map %s", a.captured() ? "held" : "FREE", a.dying() ? "not yet" : "ALREADY");
+            run(.8f, nop), k.next(), k.hit[VK_RETURN] = true, a.frame(DT, k, L.R.W, L.R.H), L.snap("ready");
+            LOG("map up: %s, waiting to go: %d", a.deploying() && !a.dying() ? "yes" : "NO", a.eager);
+            run(4, nop), LOG("asked for early: %s", a.alive() && !a.eager ? "went by itself" : "STILL WAITING");
+        }
     } else if (part == 1) { // on foot: each trade, standing where the fighting is
         a.play(1);
         run(25, nop);
@@ -574,6 +594,43 @@ static int testRules() { // things that once went wrong: nothing passes through 
     int wait = 0;
     while (wait < 60 && g.f[me].reload <= 0) g.step(c), wait++;
     check(wait < 15, "reload in the middle of a burst starts, ticks later", (float)wait);
+    { // how it feels, in ticks of 1/60 s
+        auto land = [&](int job) { empty(), stand(me, a[1], 0, job); for (int i = 0; i < 60; i++) g.step(Ctl()); };
+        Fighter& q = g.f[me];
+        Ctl z;
+        land(J_MEDIC), z.fwd = 1, z.sprint = true;
+        int n = 0;
+        while (n < 200 && flat(q.v) < 7.7f * .9f) g.step(z), n++;
+        LOG("      to nine tenths of running speed: %d ticks", n), z = Ctl(), n = 0;
+        while (n < 200 && flat(q.v) > .8f) g.step(z), n++;
+        LOG("      to a stop: %d ticks", n);
+        for (int early = 2; early <= 12; early += 5) { // the key goes down so many ticks before the feet do
+            int air = 0;
+            land(J_MEDIC), z = Ctl(), z.jump = true, g.step(z), z.jump = false;
+            while (!q.ground && air < 200) g.step(z), air++;
+            land(J_MEDIC), z.jump = true, g.step(z), z.jump = false;
+            for (int i = 0; i < air - early; i++) g.step(z);
+            z.jump = true, g.step(z), z.jump = false;
+            bool up = false;
+            for (int i = 0; i < early + 4; i++) g.step(z), up = up || q.v.y > 3;
+            check(up == (early < 8), "jump asked for before landing, ticks early", (float)early);
+        }
+        for (int late = 3; late <= 9; late += 6) { // the key goes down so many ticks after an edge
+            land(J_MEDIC), z = Ctl(), q.p.y += 3, q.old = q.p, q.ground = false, g.airT = 0, g.leapt = false;
+            for (int i = 0; i < late; i++) g.step(z);
+            z.jump = true, g.step(z);
+            check((q.v.y > 3) == (late < 6), "jump after walking off an edge, ticks late", (float)late);
+        }
+        land(J_MEDIC), z = Ctl(), z.slot = 1, g.step(z), z.slot = -1;
+        for (int i = 0; i < 2; i++) g.step(z);
+        const float had = q.ammo[1];
+        z.fire = true, g.step(z), z.fire = false;
+        for (int i = 0; i < 30; i++) g.step(z);
+        check(q.ammo[1] == had - 1, "a click while the pistol comes up fires once it is there, shots", had - q.ammo[1]);
+        land(J_RECON), z = Ctl(), z.aim = true, n = 0;
+        while (n < 100 && g.eyeT < 1) g.step(z), n++;
+        check(n > 3 && n < 15, "the long rifle is accurate once the sight is up, ticks", (float)n);
+    }
     int spots = 0, lost = 0, walls = 0;
     for (int i = 0; i < SITES; i++)
         for (vec3 p : w.site[i].pad)

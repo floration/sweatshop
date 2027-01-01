@@ -39,7 +39,9 @@ template <class F> static void fields(F f) {
     f("volume", c.volume, 0, 100), f("music", c.music, 0, 100), f("sens", c.sens, 10, 300), f("fov", c.fov, 65, 115), f("invert", c.invert, 0, 1), f("fullscreen", c.fullscreen, 0, 1), f("vsync", c.vsync, 0, 1);
     f("army", c.army, ARMY_LO, ARMY_HI), f("crew", c.crew, 0, CREWS - 1), f("marks", c.credits, 0, 9999999), f("upgrades", c.ups, 0, (1 << UPS) - 1); // "marks" is what credits were called at first
     f("xp", c.xp, 0, 99999999), f("parts", c.parts, 0, (1 << PARTS) - 1), f("sight", c.sight, 0, 1), f("barrel", c.barrel, 0, PARTS), f("streak", c.best, 0, 999999), f("minutes", c.minutes, 0, 99999999), f("lessons", c.taught, 0, 5);
+    f("aimsens", c.aimSens, 10, 300), f("holdaim", c.holdAim, 0, 1), f("holdrun", c.holdRun, 0, 1), f("holdcrouch", c.holdCrouch, 0, 1), f("fps", c.fps, 0, 1);
     char n[16];
+    for (int i = 0; i < KB_COUNT; i++) snprintf(n, sizeof n, "key%d", i), f(n, c.key[i], 4, 254);
     for (int i = 0; i < 8; i++) snprintf(n, sizeof n, "total%d", i), f(n, c.all[i], 0, 99999999);
     for (int i = 0; i < 3; i++) snprintf(n, sizeof n, "order%d", i), f(n, c.todo[i], 0, 999999);
     for (int i = 0; i < JOBS; i++) snprintf(n, sizeof n, "weapon%d", i), f(n, c.prim[i], 0, 2);
@@ -150,6 +152,15 @@ static LRESULT CALLBACK wndProc(HWND w, UINT m, WPARAM wp, LPARAM lp) {
     case WM_LBUTTONUP: return btn(0, false);
     case WM_RBUTTONDOWN: return btn(1, true);
     case WM_RBUTTONUP: return btn(1, false);
+    case WM_MBUTTONDOWN: K.hit[VK_MBUTTON] = K.down[VK_MBUTTON] = true; return 0; // the other mouse buttons are keys like any other
+    case WM_MBUTTONUP: K.down[VK_MBUTTON] = false; return 0;
+    case WM_XBUTTONDOWN:
+    case WM_XBUTTONUP: {
+        const int b = HIWORD(wp) == XBUTTON1 ? VK_XBUTTON1 : VK_XBUTTON2;
+        K.down[b] = m == WM_XBUTTONDOWN;
+        if (m == WM_XBUTTONDOWN) K.hit[b] = true;
+        return TRUE;
+    }
     case WM_MOUSEWHEEL: K.wheel += GET_WHEEL_DELTA_WPARAM(wp); return 0;
     case WM_MOUSEMOVE:
         if (!g_captured) K.cx = (float)(short)LOWORD(lp), K.cy = (float)(short)HIWORD(lp);
@@ -341,7 +352,7 @@ int WINAPI WinMain(HINSTANCE hi, HINSTANCE, LPSTR cmd, int) {
             if (fr == 260) P.cfg.vsync = 0, P.cfgDirty = true;
             if (fr == 340) P.paused = false, P.title();
             if (fr == 420) g_quit = true, LOG("window test: %d x %d, %d validation errors", R.W, R.H, g_validationErrors);
-        } else if (!g_focus && P.page == PG_PLAY && P.alive()) P.paused = true; // tabbed away: the war waits, also while you look at the map
+        } else if (!g_focus && P.page == PG_PLAY && (P.alive() || P.dying())) P.paused = true; // tabbed away: the war waits, also while you look at the map
         if (g_resized) g_resized = false, R.dirty = true;
         QueryPerformanceCounter(&t1);
         const float el = (float)((double)(t1.QuadPart - t0.QuadPart) / fq.QuadPart);

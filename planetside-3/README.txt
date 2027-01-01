@@ -6,7 +6,7 @@ world, armies, vehicles, map, look and music. It is not PlanetSide and uses noth
 The water is gone. Three armies want what was under it.
 
 9,000 fighters are in the basin at all times, 3,000 in every army. You are one of them and the rest are bots. There is no online
-play. ARMY SIZE on the first page and in the settings goes from 100 to 100,000 in every army. 10,000 runs on a fast PC; far beyond
+play. ARMY SIZE on the first page goes from 100 to 100,000 in every army. 10,000 runs on a fast PC; far beyond
 that the war gets slow, and sizes over 10,000 have not been tried.
 
 Play: run lowwater_prebuilt.exe (Windows, a graphics card with Vulkan 1.3). Nothing to install.
@@ -80,10 +80,16 @@ CONTROLS
   4 5 6          support
   M              map
   Tab            scores
-  Enter          go, on the deploy screen
+  Enter          go, on the deploy screen; pressed early, you go as soon as you can
   Esc            menu (the war waits)
   F11            fullscreen
   F12            screenshot, saved next to the exe
+
+Every key from W to Tab can be changed under SETTINGS, KEYS, also to the middle and side mouse buttons. Aiming, running and
+crouching can be held or pressed once, and the mouse has its own speed for aiming.
+
+A jump still counts up to 0.13 seconds before you land or 0.1 seconds after an edge, and a click while a weapon comes up fires once
+it is ready. Aimed shots are accurate once the sight is up.
 
 Settings, ranks, credits and upgrades are kept in lowwater.cfg next to the exe.
 
@@ -95,6 +101,7 @@ Success prints BUILD OK and copies the exe to lowwater_prebuilt.exe.
 
   src/main.cpp    window, input, settings file, loop
   src/app.h       player control, camera, deploy screen, HUD, menus
+  src/keys.h      which key does what
   src/game.h      the war: fighters, bots, vehicles, shots, control points, fireteam, orders, support
   src/gang.h      spreads the bots over the processor's cores
   src/world.h     the basin, collision, walking maps

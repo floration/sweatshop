@@ -243,6 +243,10 @@ struct Game {
     int winner = -1, wins[CREWS] = {};
     bool ups[UPS] = {}, quiet = false;
     u8 lvl[GUNS][TUNES] = {};              // how far your guns are upgraded
+    float leapT = 0, airT = 9, eyeT = 0;   // a jump asked for just before you land, or just after an edge, still counts. eyeT: how far the sight is up, 1 is ready
+    bool leapt = false, lostHead = false;
+    int lostGun = -1; // what got you the last time, and from how far
+    float lostFar = 0;
     float press = 0, sinceShot = 9;        // a pull of the trigger is remembered for a moment
     bool load = false;                     // you asked for a reload: it starts as soon as the gun lets it
     int burst = 0;                         // shots since you last let go: the recoil follows a path
@@ -463,7 +467,7 @@ struct Game {
         q.nades = q.person && ups[U_POCKETS] ? 4 : 2;
         for (int k = 0; k < 3; k++) q.ammo[k] = magOf(q, k);
         if (i == me) {
-            tell(S_SPAWN), hurt = 0, since = 0, load = false, streak = chain = 0, order = 0;
+            tell(S_SPAWN), hurt = 0, since = 0, load = false, leapT = eyeT = press = 0, airT = 9, leapt = false,streak = chain = 0, order = 0;
             for (int k = 1; k <= MATES; k++) // a fresh start together
                 if (f[me + k].alive && f[me + k].ride < 0 && flat(f[me + k].p - p) > 30) f[me + k].alive = false, f[me + k].body = 0, f[me + k].wait = 0;
                 else if (!f[me + k].alive) f[me + k].wait = 0;
@@ -712,7 +716,7 @@ struct Game {
         if (i == me) tally[1]++;
         if (feed.size() > 5) feed.erase(feed.begin());
         if (by == me || i == me || (by >= 0 && !quiet && flat(q.p - ear) < 140)) feed.push_back({ by, i, gun, 0, head_ });
-        if (i == me) respawn = 5, shake = .6f, tell(S_LOST, .5f);
+        if (i == me) respawn = 5, lostGun = gun, lostHead = head_, lostFar = by >= 0 ? len(f[by].p - q.p) : 0, shake = .6f, tell(S_LOST, .5f);
     }
     void landed(int kind, int id, vec3 p, float n, bool head_, bool dead) { // you hit something: the cross in the middle, the sound, the number
         hitMark = HITTIME;
@@ -1034,7 +1038,14 @@ struct Game {
         want = want * sp;
         float grip = q.ground ? 13.0f : 2.6f;
         q.v.x += (want.x - q.v.x) * tmin(1.0f, grip * DT), q.v.z += (want.z - q.v.z) * tmin(1.0f, grip * DT);
-        if (c.jump && q.ground && !q.was) q.v.y = 5.6f, q.ground = false, sound(S_JUMP, q.p, .35f);
+        bool leap = c.jump && q.ground && !q.was;
+        if (person) {
+            leapT = c.jump && !q.was ? .13f : leapT - DT, airT = q.ground ? 0 : airT + DT;
+            if (q.ground) leapt = false;
+            leap = leapT > 0 && (q.ground || (airT < .10f && !leapt && q.v.y < .5f));
+            if (leap) leapT = 0, leapt = true;
+        }
+        if (leap) q.v.y = 5.6f, q.ground = false, sound(S_JUMP, q.p, .35f);
         else if (q.job == J_JUMP && c.jump && !q.ground && q.fuel > 0 && q.v.y < 5.5f) {
             q.v.y += (16 + 9) * DT, q.fuel -= DT / (person && ups[U_FUEL] ? 2.4f : 1.8f);
             q.v.x += want.x * .8f * DT, q.v.z += want.z * .8f * DT;
@@ -1083,7 +1094,8 @@ struct Game {
         if (p.y <= fl || (q.ground && vy <= 0 && p.y < fl + .45f)) {
             if (!q.ground && vy < -14) q.fall = (-vy - 14) * 11, sound(S_LAND, p, .8f, .8f);
             else if (!q.ground && vy < -4) sound(S_LAND, p, .4f);
-            p.y = q.ground && fl > p.y && fl - q.p.y > .15f ? tmin(fl, q.p.y + 5 * DT) : fl;
+            const float down = flat(p - q.p) * (fl > land + .02f ? .8f : 1.5f) + .035f; // your eyes glide down steps as they glide up them
+            p.y = q.ground && fl > p.y && fl - q.p.y > .15f ? tmin(fl, q.p.y + 5 * DT) : person && q.ground && q.p.y - fl > down ? q.p.y - down : fl;
             q.v.y = 0, q.ground = true;
         } else q.ground = false;
         const float gone = flat(p - q.p);
@@ -1121,7 +1133,8 @@ struct Game {
         }
         if (i == me) {
             press -= DT, sinceShot += DT;
-            if (c.fire && !q.fired) press = .16f;
+            if (c.fire && !q.fired) press = .16f + clampf(tmax(q.cool, q.swap), 0, .30f); // longer while the gun is on its way up or between two shots
+            eyeT = c.aim && q.reload <= 0 && q.swap <= 0 ? tmin(1.0f, eyeT + DT / (.10f * weight(gun) * tune(q, gun, T_HANDLE))) : 0;
             if (sinceShot > .30f) burst = 0;
         }
         if (gun == G_TOOL) {
@@ -1136,7 +1149,7 @@ struct Game {
                 q.cool += 1 / (g.rate * tune(q, gun, T_RATE)), q.ammo[q.slot] -= 1;
                 vec3 d = aimDir(q.yaw, q.pitch), from = ahead(q, d, .45f);
                 const int part = barrelOf(q);
-                fire(gun, from, d, i, q.crew, -1, spreadOf(q, gun, c.aim), (part == 1 + A_SUPP ? .9f : 1) * tune(q, gun, T_DMG), part == 1 + A_LONG ? 1.3f : 1);
+                fire(gun, from, d, i, q.crew, -1, spreadOf(q, gun, i == me ? eyeT >= 1 : c.aim), (part == 1 + A_SUPP ? .9f : 1) * tune(q, gun, T_DMG), part == 1 + A_LONG ? 1.3f : 1);
                 q.bloom = tmin(q.bloom + .28f, 2.0f);
                 if (q.job == J_RECON && q.active > 0) q.active = tmin(q.active, .2f);
                 if (!quiet && gun != G_TUBE && len(q.p - ear) < 25) { // the empty case, out to the right
