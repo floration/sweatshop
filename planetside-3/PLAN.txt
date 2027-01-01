@@ -122,7 +122,13 @@ shaped per army too. Made one kind at a time, all three armies together, startin
 PROPOSED, no answer yet: the army's stats, the same rule for all 15, measured against the plain gun of the kind. Halden: damage +10%, fire rate -10%.
 Verdant: magazine +25%, spread +10%. Accord: spread -20%, magazine -15%. The skin is more than a color: Halden dark red paint worn to
 bare steel, Verdant green with cloth wraps and tape, Accord clean blue and white with a small lit sight.
-PROPOSED, no answer yet: enemy guns can be picked up until you die. Armies go after the leader harder; truces between the two that are losing.
+DECIDED: guns of dead enemies can be picked up; they vanish after some time.
+PROPOSED, no answer yet: they lie for 30 seconds, the nearest 40 or so are shown. Picking one up swaps it for your class or generic weapon until you
+die, with the upgrades its owner had, also if you have not unlocked it. Points for kills with it as always; no credits saved, nothing unlocked.
+PROPOSED, no answer yet (usbTypeF finds ammo in such games a pain): no ammo boxes and no running dry with guns. Magazines and reloading stay, spare
+magazines never end. Only strong things are limited: rockets, grenades and gadgets come back with time, faster at a base. A
+picked up gun has only what its owner had left, 3 magazines at most, then it is thrown away.
+PROPOSED, no answer yet: Armies go after the leader harder; truces between the two that are losing.
 
 1. GUNS
 - A full set of guns for each army, pistol and launcher included. Halden slow and heavy, Verdant fast with big magazines, Accord precise.
