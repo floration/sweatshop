@@ -19,6 +19,7 @@
 #endif
 #include "logos.h"
 #include "pieces.h"
+#include "doodles.h"
 #include "homepage.h"
 #include "skins.h"
 #include "boxes.h"

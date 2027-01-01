@@ -9,12 +9,14 @@ set "FONTS=Hardpoint Runecarver Elderglyph Grimoire ArcaneSigil Cryptwick Dragon
 set "FONTS=%FONTS% IvoryTower FastSignature HyperionDeck Phosphor FlightDeck JewelBox WeddingCake Farmstead LeafLeap WarmMilk Junglevine VenetianBlind RingBinder Blockwise Dancefloor IronFist ShoryuInk DojoSign Ruinstone GardenGate ChampagneToast SilkThread Elvensong Northbound OpenWindow SlowSunday BubbleWrap GlassElevator Trailmark Flagpole Toolbox Warroom LaceTrim RecipeBox LoveLetter OldOrchard SchoolDesk Cityplanner Clueless Mindmaze Lightbulb CarbonCopy MorgueTag LoadingDock IndexCard TheaterRow SkyWriter Beanpole Cabinet Manaflow MarqueeBulb GoldRush NeonVein GrooveMachine Dwarfhold BrandingIron SynthPop Tidepool Noodle RubberDuck"
 set "FONTS=%FONTS% Bookshelf Gunmetal HollowAsylum StaticGhost Slipstream Holotag Dyson SoapBubble Equalizer Blastwave Netrunner Datastream Rampage PipeDream Tycoon Spreadsheet Starbit LastBreath MiddleName HollowBit LeaningBit BlobGrid Cloudhop RedlineRush TurboGrid Podium Skyship Citadel OceanLiner Versus Uppercut Scoreboard Grandstand JerseyNumber VinylSpin AttractMode BonusStage Joystick VectorRider BloodsportArena ComboBreaker Bassline StationClock Kickflare Ansible Strikeforce"
 for %%f in (%FONTS%) do if not exist "assets\fonts\%%f.ttf" for /d %%d in (..\fonts\ttf\*) do if exist "%%d\%%f-Bold.ttf" copy /y "%%d\%%f-Bold.ttf" "assets\fonts\%%f.ttf" >nul
+rem Handwriting from the open collection of github.com/google/fonts, unchanged; the licenses are in assets\fonts\licenses
+set "HANDS=ReenieBeanie NothingYouCouldDo GiveYouGlory OverTheRainbow AnnieTelescope GirlNextDoor ShadowsIntoLight SwankyMooMoo WaitingSunrise LaBelleAurore GloriaHallelujah SueEllen Zeyada NewDay Cedarville JustMeAgain IndieFlower CoveredGrace PermanentMarker RockSalt GochiHand ArchitectsDaughter DeliciousHand SchoolBell ComingSoon CraftyGirls HomemadeApple SedgwickAve SedgwickDisplay FingerPaint Kristi CabinSketch WalterTurncoat"
 if not exist assets\fonts\Determination.ttf copy /y ..\ggtexture\assets\determination.ttf assets\fonts\Determination.ttf >nul
 rem Newsprint alone weighed 640 KB, so it was dropped
 if exist assets\fonts\Newsprint.ttf del /q assets\fonts\Newsprint.ttf
 break > obj\fonts.rc
-for %%f in (%FONTS% Determination) do echo %%f RCDATA "obj/fonts/%%f.z">> obj\fonts.rc
-for %%f in (%FONTS% Determination) do if not exist "assets\fonts\%%f.ttf" echo MISSING FONT %%f
+for %%f in (%FONTS% %HANDS% Determination) do echo %%f RCDATA "obj/fonts/%%f.z">> obj\fonts.rc
+for %%f in (%FONTS% %HANDS% Determination) do if not exist "assets\fonts\%%f.ttf" echo MISSING FONT %%f
 rem The ASCII tab has the FIGlet fonts of github.com/patorjk/figlet.js, credits and all. Five of them say they may not be passed on, so those stay out.
 if not exist assets\figlet if exist ascii_src\figletjs\fonts (mkdir assets\figlet & copy /y ascii_src\figletjs\fonts\*.flf assets\figlet\ >nul & copy /y ascii_src\figletjs\LICENSE.txt assets\figlet\LICENSE.txt >nul)
 for %%f in (Nipples Tombstone "Santa Clara" 3x5 Letters) do if exist "assets\figlet\%%~f.flf" del /q "assets\figlet\%%~f.flf"
@@ -86,7 +88,7 @@ if not exist ggeocities.exe (echo BUILD FAILED: no ggeocities.exe & exit /b 1)
 rem Developer self test: only when obj\autotest exists (obj\ is never committed). No window; pictures and a log go to test_results\.
 if not exist obj\autotest goto ship
 start "" /wait /low ggeocities.exe --test
-if errorlevel 1 echo THE SELF TEST REPORTED A FAILURE
+if not "%errorlevel%"=="0" echo THE SELF TEST REPORTED A FAILURE OR STOPPED HALFWAY
 type test_results\test.log
 :ship
 call :unlock ggeocities_prebuilt.exe

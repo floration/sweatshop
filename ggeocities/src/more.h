@@ -34,6 +34,7 @@ struct Mo : PcBase {
         case MW_SUN: for (int y = 0; y < H; y++) for (int x = 0; x < W; x++) mix(x, y, 0xF8E8C8, .28f + .3f * x / W); break;
         case MW_COPY: for (int y = 0; y < H; y++) for (int x = 0; x < W; x++) if (p.at(x, y)) { const float v = pxLum(p.at(x, y)) / 255.f * 1.15f - .06f + (pfbm(x / 24.f, y / 60.f, 32, 32, r[R_SEED], 3) - .5f) * .3f; p.set(x, y, bayer(x, y, v) && hash2(x, y, 3) % 300 ? 0xF2F2EC : 0x1C1C20); } break; }
     }
+    void deco(Px& p, const DecoBox& a, const std::vector<DecoBox>& keep_ = {}, u32 pen = 0x1828A0, float sc = 1) const { decorate(p, a, r[R_X6], r[R_SEED] + 77, pen, keep_, sc); }   // what somebody drew on it and stuck to it
     // the movements all of them know. face draws one side
     Px moved(int mv, const std::function<Px()>& front, const std::function<Px()>& behind) {
         Px p = once(9001, [&](Px& q) { q = front(); }); const int W = p.w, H = p.h; if (mv == MO_GLINT) { const int a = (int)(t * (W + H / 2 + 90)) - 30; for (int y = 0; y < H; y++) for (int x = 0; x < W; x++) { const int d = abs(x + y / 2 - a); if (d < 18 && p.at(x, y)) p.set(x, y, pxMix(p.at(x, y), 0xFFFFFF, d < 5 ? .6f : .32f * (18 - d) / 18)); } }

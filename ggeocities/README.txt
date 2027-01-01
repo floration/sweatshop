@@ -126,8 +126,12 @@ WHAT IS IN IT
   a print (stipple, engraving, flat shadow, chrome, halftone and more). When the
   dice want a person or an animal they take one of these. The cartoon ones are
   rare in the roll, but still in the picker, and the cartoon styles keep them.
-  194 fills, 344 backgrounds, solids in many materials, 1058 palettes, 202 fonts,
+  194 fills, 344 backgrounds, solids in many materials, 1058 palettes, 253 fonts,
   plus borders, extras, motions and letter shapes.
+  51 of the fonts are handwriting: ballpoint, marker, school cursive, crayon, brush,
+  scratched desks and graffiti tags. Whatever is written by hand in these pictures is
+  written with one of them, a little different every time. Pick one under fonts and
+  everything by hand uses it.
   The dice have a memory: what came up a moment ago on the wall is less likely to
   come up again. Now and then a gif borrows something from another style that is
   ticked, or gets a title the program made up itself.
@@ -429,6 +433,9 @@ ALBUMS
   12 kinds      covers, back covers, jewel cases, burned discs, mixtapes, sleeves,
                 record labels, bootlegs, gold records, minidiscs, in 42 kinds of music.
                 No band here exists. New, used, folded, stained or photocopied
+  drawn and stuck on   doodles, stickers, both, all over it, or signed by everybody.
+                Happens often on tapes and burned discs, now and then on covers.
+                Flyers, labels and receipts have the same knob
 
 GAMES
   17 kinds      title screens, jump and run, dungeons, racing, falling blocks, role
@@ -590,6 +597,10 @@ BUILD
                  tidy)
   src\draw.h     fills, backgrounds, flames, lettering (more in fills2.h, bgs2.h,
                  winbgs.h)
+  src\hand.h     handwriting: 18 pens of our own and the list of handwritten fonts;
+                 handtext.h writes with them in small sizes
+  src\doodles.h  69 pen drawings, 18 kinds of stickers, and what puts them on things;
+                 also the hand-painted flyers (test part: hands)
   src\solid.h    3D (more in solids2.h)
   src\gen.h      recipes, dice, layouts (more in kinds2.h and kinds3.h); fresh.h is the
                  memory of the dice, words.h makes up titles
@@ -640,7 +651,7 @@ BUILD
   src\app.h      the program; app_x.h is the part for the newer modes
   If obj\autotest exists the build also runs a self test (all, or any of: motifs
   arr layouts borders extras motions letters ptypes newkinds zoomfx fills bgs
-  poster1 poster2 poster3 poster4 poster5 (styles6.h to styles10.h and
+  hands poster1 poster2 poster3 poster4 poster5 (styles6.h to styles10.h and
   their parts) fresh (how often things repeat on a wall)
   winbgs solids kinds styles strip files ui sigs sigfiles savers folk camland
   camsub0 to camsub5 cambig camwall camopts camfiles smileopts smileplay
@@ -655,6 +666,9 @@ BUILD
   and puts pictures and a log in test_results\. Run ui by itself.
 
 CREDITS
+  33 handwritten fonts come from Google Fonts (github.com/google/fonts), unchanged,
+  under the SIL Open Font License or the Apache License 2.0. The names of their
+  makers and the license texts are in assets\fonts\licenses.
   The FIGlet fonts in assets\figlet are the collection of figlet.js by patorjk
   (github.com/patorjk/figlet.js, MIT, see LICENSE.txt there). FIGlet is by Glenn
   Chappell, Ian Chai, John Cowan, Christiaan Keet and Claudio Matsuoka. Every font

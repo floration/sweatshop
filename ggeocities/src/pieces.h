@@ -64,6 +64,7 @@ struct PcBase {
     std::string from(const char* l, int n) const { auto v = split(l, '|'); return v[h(n) % v.size()]; }
     std::string fill(std::string s, int n = 0) const { std::string o; for (char c : s) { if (c == '#') o += PC_NICK[h(900 + n) % cnt(PC_NICK)]; else if (c == '%') o += PC_LAST[h(910 + n) % cnt(PC_LAST)]; else if (c == '@') o += PC_TOWN[h(920 + n) % cnt(PC_TOWN)]; else o += c; } return o; }   // # a name, % a last name, @ a town
     Px once(int id, const std::function<void(Px&)>& f) { auto it = keep.find(id); if (it == keep.end()) { Px q; f(q); it = keep.emplace(id, q).first; } return it->second; }
+    int hand(int n, int who, int px = 14) const { return HF + (isHand(r[R_FONT]) && handClear(r[R_FONT], px) ? r[R_FONT] : writer(who, h(n), px)); }   // the face number of whoever wrote this; a handwritten font on the knob decides it
     int motOf(const char* list, int n) const { auto l = split(list, ','); for (size_t q = 0; q < l.size(); q++) { const int m = motifNear(l[(h(10 + n) + q) % l.size()]); if (m >= 0) return tidyMotif(m, h(30 + n)); } return r[R_MOTIF]; }
     int bgOf(const char* list, int n) const { auto l = split(list, ','); const int b = bgNamed(l[(h(20) + n) % l.size()]); return b < 0 ? (int)B_GRAD : b; }
     static void cast(Px& p, const Px& q, int cx, int cy, int o = 3) { for (int j = 0; j < q.h; j++) for (int e = 0; e < q.w; e++) if (q.at(e, j)) { const int X = cx - q.w / 2 + e + o, Y = cy - q.h / 2 + j + o; if (p.in(X, Y) && p.at(X, Y)) p.set(X, Y, pxMix(p.at(X, Y), 0, .55f)); } p.put(q, cx - q.w / 2, cy - q.h / 2); }

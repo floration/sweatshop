@@ -183,8 +183,10 @@ static void drawBg(Cv& cv, int S, int k, float x0, float y0, float w, float h, f
 }
 
 // ------------------------------------------------------------------ fonts
-struct FontDef { std::string name; std::wstring face; int weight; bool italic; };
+#include "hand.h"
+struct FontDef { std::string name; std::wstring face; int weight; bool italic; int pen = -1, who = 0; float shake = 0; };   // pen: one of our own in hand.h; who: written by hand, and how
 static std::vector<FontDef> g_fonts;
+static const HandFont* handFont(const std::string& n) { for (auto& f : HAND_FONTS) if (n == f.name) return &f; return nullptr; }
 static int fontId(const std::string& n) { for (size_t i = 0; i < g_fonts.size(); i++) if (g_fonts[i].name == n) return (int)i; return -1; }
 static std::string ttfFace(const u8* d, size_t N) {   // family name out of a font file
     auto b16 = [&](size_t o) { return o + 2 <= N ? (u32)(d[o] << 8 | d[o + 1]) : 0u; }; auto b32 = [&](size_t o) { return b16(o) << 16 | b16(o + 2); }; if (N < 12) return ""; std::wstring face; int best = 0; u32 nt = b16(4);
@@ -203,7 +205,7 @@ static std::wstring g_userFonts;   // the fonts folder next to the program; .flf
 static BOOL CALLBACK resFont(HMODULE m, LPCWSTR type, LPWSTR name, LONG_PTR) {
     if (!IS_INTRESOURCE(name) && !_wcsicmp(name, L"FIGLET")) return TRUE;
     HRSRC r = FindResourceW(m, name, type); if (!r) return TRUE; HGLOBAL h = LoadResource(m, r); std::vector<u8> d; if (!unpackFont((const u8*)LockResource(h), SizeofResource(m, r), d)) return TRUE; const u8* p = d.data(); DWORD n = (DWORD)d.size(), cnt = 0; std::string f = ttfFace(p, n); if (f.empty() || !AddFontMemResourceEx((void*)p, n, 0, &cnt)) return TRUE;
-    std::string key; for (const wchar_t* c = name; *c; c++) key += (char)tolower(*c); g_fonts.push_back({ key, widen(f), key == "determination" ? FW_NORMAL : FW_BOLD, false }); return TRUE;
+    std::string key; for (const wchar_t* c = name; *c; c++) key += (char)tolower(*c); const HandFont* hw = handFont(key); FontDef d2{ key, widen(f), key == "determination" || hw ? FW_NORMAL : FW_BOLD, false }; if (hw) { d2.who = hw->who; d2.shake = hw->shake; } g_fonts.push_back(d2); return TRUE;
 }
 static int CALLBACK faceSeen(const LOGFONTW*, const TEXTMETRICW*, DWORD, LPARAM l) { *(bool*)l = true; return 0; }
 static void userFonts(const std::wstring& userDir) {   // .ttf and .otf files somebody put in the fonts folder
@@ -212,15 +214,17 @@ static void userFonts(const std::wstring& userDir) {   // .ttf and .otf files so
 }
 static void loadFonts(const std::wstring& userDir) {
     g_userFonts = userDir; EnumResourceNamesW(0, (LPCWSTR)RT_RCDATA, resFont, 0); std::sort(g_fonts.begin(), g_fonts.end(), [](const FontDef& a, const FontDef& b) { return a.name < b.name; });
+    std::vector<FontDef> hands; for (size_t i = 0; i < g_fonts.size();) if (g_fonts[i].who) { hands.push_back(g_fonts[i]); g_fonts.erase(g_fonts.begin() + i); } else i++;   // the handwriting stays together at the end of the list
+    for (int i = 0; i < NHANDPEN; i++) { FontDef d{ HAND_PENS[i].name, L"", 400, false }; d.pen = i; if (const HandFont* hw = handFont(d.name)) d.who = hw->who; hands.push_back(d); }
     static const struct { const char* n; const wchar_t* f; int w; bool i; } SYS[] = { { "arial", L"Arial", 700, false }, { "arialblack", L"Arial Black", 400, false }, { "arialitalic", L"Arial", 700, true }, { "times", L"Times New Roman", 400, false }, { "timesbold", L"Times New Roman", 700, false }, { "timesitalic", L"Times New Roman", 700, true }, { "courier", L"Courier New", 700, false }, { "comicsans", L"Comic Sans MS", 700, false }, { "impact", L"Impact", 400, false }, { "verdana", L"Verdana", 700, false }, { "georgia", L"Georgia", 700, true }, { "tahoma", L"Tahoma", 700, false },
         { "trebuchet", L"Trebuchet MS", 700, false }, { "palatino", L"Palatino Linotype", 700, true }, { "garamond", L"Garamond", 700, false }, { "centurygothic", L"Century Gothic", 700, false }, { "franklin", L"Franklin Gothic Medium", 400, false }, { "lucidaconsole", L"Lucida Console", 400, false }, { "consolas", L"Consolas", 700, false }, { "segoescript", L"Segoe Script", 700, false }, { "segoeprint", L"Segoe Print", 700, false }, { "gabriola", L"Gabriola", 400, false }, { "inkfree", L"Ink Free", 400, false }, { "bahnschrift", L"Bahnschrift", 700, false }, { "sylfaen", L"Sylfaen", 400, false }, { "cambria", L"Cambria", 700, false }, { "georgiaroman", L"Georgia", 700, false }, { "yugothic", L"Yu Gothic", 700, false }, { "msgothic", L"MS Gothic", 400, false }, { "meiryo", L"Meiryo", 700, false } };
-    HDC dc = GetDC(0); for (auto& s : SYS) { LOGFONTW lf = {}; lf.lfCharSet = DEFAULT_CHARSET; wcsncpy(lf.lfFaceName, s.f, 31); bool ok = false; EnumFontFamiliesExW(dc, &lf, faceSeen, (LPARAM)&ok, 0); if (ok) g_fonts.push_back({ s.n, s.f, s.w, s.i }); } ReleaseDC(0, dc); userFonts(userDir);
+    HDC dc = GetDC(0); for (auto& s : SYS) { LOGFONTW lf = {}; lf.lfCharSet = DEFAULT_CHARSET; wcsncpy(lf.lfFaceName, s.f, 31); bool ok = false; EnumFontFamiliesExW(dc, &lf, faceSeen, (LPARAM)&ok, 0); if (ok) g_fonts.push_back({ s.n, s.f, s.w, s.i }); } ReleaseDC(0, dc); g_fonts.insert(g_fonts.end(), hands.begin(), hands.end()); userFonts(userDir);
 }
 struct Glyph { Path p; float adv = 0; };
 static std::mutex g_gm; static std::map<u32, Glyph> g_gc;
 static float fx(FIXED f) { return f.value + f.fract / 65536.f; }
-static Glyph glyph(int font, wchar_t ch) {
-    std::lock_guard<std::mutex> lk(g_gm); u32 key = (u32)font << 16 | ch; auto it = g_gc.find(key); if (it != g_gc.end()) return it->second; Glyph g; const FontDef& fd = g_fonts[font];
+static Glyph glyph(int font, wchar_t ch, int k = 0) {   // k: which version of the letter, for the pens that have several
+    std::lock_guard<std::mutex> lk(g_gm); u32 key = (u32)(k & 7) << 28 | (u32)font << 16 | ch; auto it = g_gc.find(key); if (it != g_gc.end()) return it->second; Glyph g; const FontDef& fd = g_fonts[font]; if (fd.pen >= 0) { g.p = handGlyph(fd.pen, ch, k & 7, g.adv); g_gc[key] = g; return g; }
     HDC dc = CreateCompatibleDC(0); HFONT f = CreateFontW(-1000, 0, 0, 0, fd.weight, fd.italic, 0, 0, DEFAULT_CHARSET, OUT_TT_PRECIS, 0, ANTIALIASED_QUALITY, 0, fd.face.c_str()); HGDIOBJ of = SelectObject(dc, f); GLYPHMETRICS gm = {}; MAT2 id = { { 0, 1 }, { 0, 0 }, { 0, 0 }, { 0, 1 } }; DWORD n = GetGlyphOutlineW(dc, ch, GGO_NATIVE, &gm, 0, 0, &id);
     if (n != GDI_ERROR) {
         g.adv = gm.gmCellIncX / 1000.f; std::vector<u8> b(n + 4); if (n && GetGlyphOutlineW(dc, ch, GGO_NATIVE, &gm, n, b.data(), &id) != GDI_ERROR) for (DWORD o = 0; o + sizeof(TTPOLYGONHEADER) <= n;) {
@@ -233,9 +237,12 @@ static Glyph glyph(int font, wchar_t ch) {
 }
 struct Run { struct It { Path p; float x, adv; }; std::vector<It> g; float w = 0, y0 = 0, y1 = 0; };
 static Run shapeText(const std::string& s, int font) {
-    Run r; std::wstring w = widen(s); float x = 0, lo = 1e9f, hi = -1e9f, xl = 1e9f, xh = -1e9f; for (wchar_t c : w) { Glyph g = glyph(font, c); V2 a, b; if (g.p.bounds(a, b)) { lo = std::min(lo, a.y); hi = std::max(hi, b.y); xl = std::min(xl, a.x + x); xh = std::max(xh, b.x + x); } r.g.push_back({ g.p, x, g.adv }); x += g.adv; }
+    Run r; std::wstring w = widen(s); float x = 0, lo = 1e9f, hi = -1e9f, xl = 1e9f, xh = -1e9f; const FontDef& fd = g_fonts[clampv(font, 0, (int)g_fonts.size() - 1)]; int at_ = 0; for (wchar_t c : w) { const int n_ = at_++; Glyph g = glyph(font, c, fd.pen >= 0 ? (n_ * 5 + c * 3 + (int)w.size()) & 7 : 0); V2 a, b;
+        if (fd.shake > 0 && g.p.bounds(a, b)) { const int q = n_ * 31 + c; const float an = (hashf(q, 1, 77) - .5f) * .1f * fd.shake, k = 1 + (hashf(q, 2, 77) - .5f) * .12f * fd.shake, cs = cosf(an) * k, sn = sinf(an) * k, cx = (a.x + b.x) / 2; g.p.xf({ cs, sn, -sn, cs, cx - cs * cx, -sn * cx + (hashf(q, 3, 77) - .5f) * .05f * fd.shake }); }   // nobody writes the same letter twice
+ if (g.p.bounds(a, b)) { lo = std::min(lo, a.y); hi = std::max(hi, b.y); xl = std::min(xl, a.x + x); xh = std::max(xh, b.x + x); } r.g.push_back({ g.p, x, g.adv }); x += g.adv; }
     if (hi < lo) { lo = -1; hi = 0; xl = 0; xh = 1; } for (auto& g : r.g) g.x -= xl; r.w = std::max(.01f, xh - xl); r.y0 = lo; r.y1 = hi; return r;
 }
+#include "handtext.h"
 
 enum { LM_NONE, LM_WAVE, LM_BOUNCE, LM_SPIN, LM_TYPE, LM_JITTER, LM_POP, LM_DROP, LM_ROLL, LM_SWING, LM_SIZE, LM_SCATTER, LM_CHASE, LM_SPREAD, LM_COUNT };
 enum { WP_NONE, WP_ARCH, WP_BULGE, WP_PINCH, WP_RISE, WP_PERSP, WP_WAVE, WP_SLANT, WP_SMILE, WP_FALL, WP_BACK, WP_SHRINK, WP_CRAWL, WP_FLAG, WP_STAIRS, WP_DOME, WP_BOWL, WP_ZIGZAG, WP_BOWTIE, WP_FISHEYE, WP_COUNT };
