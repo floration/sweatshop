@@ -3,7 +3,7 @@
 # the poses of the first, then the same ones of the second and the third. y up, the ground at 0 (the torso: the end of its hoses), facing -z.
 _t = open(os.path.join(ROOT, 'tools', 'masked.py'), encoding='utf-8').read(); exec(_t[_t.index('v3_ = lambda'):_t.index('CLOAK, MANTLE')])      # the shapes the masked man is made of
 _w = open(os.path.join(ROOT, 'tools', 'warden.py'), encoding='utf-8').read(); exec(_w[_w.index('def rotx'):_w.index('# ---- the trunk, upright')])      # and what the iron warden is
-WHO = next(w for w in ('torso', 'centipede', 'spider', 'rat', 'bigrat') if w in ARGS)      # the last two are in tools/rats.py
+WHO = next(w for w in ('torso', 'centipede', 'spider', 'rat', 'bigrat', 'dog') if w in ARGS)      # the last three are in tools/rats.py and tools/dogs.py
 IRON, STEEL, RIVET, BLACK, RUST, BRASS, RUBBER = v3_(.225, .222, .218), v3_(.430, .430, .420), v3_(.520, .505, .470), v3_(.018, .016, .017), v3_(.330, .190, .115), v3_(.420, .300, .150), v3_(.085, .082, .080)
 G1 = lambda x, s: np.exp(-(x / s) ** 2)
 def ramp(a, b, x): t = np.clip((x - a) / (b - a), 0, 1); return t * t * (3 - 2 * t)
@@ -275,10 +275,10 @@ def creature_tests():                                            # every pose of
     for P in POSE[:per]: dress(P, mats); rows.append([shot(P, e, z) for e, z in VS])
     print('SECONDS EACH', (time.time() - t0) / per / 7, flush=True); save(f'test_{WHO}0', grid(rows[:(per + 1) // 2])); save(f'test_{WHO}1', grid(rows[(per + 1) // 2:])); rows = []
     for v in range(3):
-        a, b = POSE[v * per], POSE[v * per + {'torso': 4, 'centipede': 5, 'spider': 6, 'rat': 5, 'bigrat': 6}[WHO]]; big = {'torso': 1.7, 'centipede': 2.0, 'spider': 1.5, 'rat': .46, 'bigrat': 2.5}[WHO] * (1.1 if v == 1 else 1); m = {'torso': (0, .85, 0), 'centipede': (0, 1.05, .1), 'spider': (0, .55, 0), 'rat': (0, .09, -.02), 'bigrat': (0, .9, -.1)}[WHO]; dress(a, mats); rows.append([shot(a, e, z, 2, big, m) for e, z in ((0, 0), (5, 40), (5, 90), (10, 180))]); dress(b, mats); rows[-1] += [shot(b, e, z, 2, big, m) for e, z in ((0, 0), (5, 300))]
+        a, b = POSE[v * per], POSE[v * per + {'torso': 4, 'centipede': 5, 'spider': 6, 'rat': 5, 'bigrat': 6, 'dog': 6}[WHO]]; big = {'torso': 1.7, 'centipede': 2.0, 'spider': 1.5, 'rat': .46, 'bigrat': 2.5, 'dog': 1.65}[WHO] * (1.1 if v == 1 and WHO != 'dog' else 1); m = {'dog': (0, .52, -.12),'torso': (0, .85, 0), 'centipede': (0, 1.05, .1), 'spider': (0, .55, 0), 'rat': (0, .09, -.02), 'bigrat': (0, .9, -.1)}[WHO]; dress(a, mats); rows.append([shot(a, e, z, 2, big, m) for e, z in ((0, 0), (5, 40), (5, 90), (10, 180))]); dress(b, mats); rows[-1] += [shot(b, e, z, 2, big, m) for e, z in ((0, 0), (5, 300))]
     save(f'test_{WHO}_three', grid(rows)); rows = []
     for v in range(3):
-        a, b = POSE[v * per], POSE[v * per + {'torso': 4, 'centipede': 5, 'spider': 6, 'rat': 5, 'bigrat': 6}[WHO]]; big = {'torso': .62, 'centipede': .95, 'spider': .72, 'rat': .20, 'bigrat': 1.0}[WHO]; r = []
+        a, b = POSE[v * per], POSE[v * per + {'torso': 4, 'centipede': 5, 'spider': 6, 'rat': 5, 'bigrat': 6, 'dog': 6}[WHO]]; big = {'torso': .62, 'centipede': .95, 'spider': .72, 'rat': .20, 'bigrat': 1.0, 'dog': .58}[WHO]; r = []
         for P in (a, b): dress(P, mats); m = np.array(P['eye']) + ((0, 0, .02) if WHO == 'rat' else (0, -.12 if WHO == 'centipede' else -.04, .10)); r += [shot(P, e, z, 2, big, m) for e, z in ((0, 0), (5, 45), (5, 90))]
         rows.append(r)
     save(f'test_{WHO}_close', grid(rows)); rows = []

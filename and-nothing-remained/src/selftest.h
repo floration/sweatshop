@@ -355,6 +355,7 @@ static int testBurner() {
 
 #include "roomtest.h"
 #include "rattest.h"
+#include "dogtest.h"
 #include "plantest.h"
 #include "solidtest.h"
 #include "feeltest.h"
@@ -380,7 +381,7 @@ static int selftest(const char* w) {
     else if (!strcmp(w, "diver")) bad += testDiver();
     else if (!strcmp(w, "caves")) bad += testCaves();
     else if (!strcmp(w, "sky")) bad += testSky(); else if (!strcmp(w, "skies")) bad += testSkies();
-    else if (!strcmp(w, "beasts")) bad += testBeasts(); else if (!strcmp(w, "rats")) bad += testRats(); else if (!strcmp(w, "plans")) bad += testPlans();
+    else if (!strcmp(w, "beasts")) bad += testBeasts(); else if (!strcmp(w, "rats")) bad += testRats(); else if (!strcmp(w, "dogs")) bad += testDogs(); else if (!strcmp(w, "plans")) bad += testPlans();
     else if (!strcmp(w, "goggles")) bad += testGoggles();
     else if (!strcmp(w, "burner")) bad += testBurner();
     else if (!strcmp(w, "kinds")) bad += testKinds();

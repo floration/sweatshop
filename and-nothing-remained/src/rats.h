@@ -6,12 +6,22 @@
     void squeak(const Foe& f, float g) { snd(S_SQUEAK, f.pos, g, 7, f.model == MD_BIGRAT ? rnd(.38f, .5f) : rnd(.85f, 1.3f)); }
     void ratJump(Foe& f, vec3 v, bool bites) { f.mode = MM_LEAP; f.mt = 0; f.hop = 0; f.thrown = bites; f.vel = v; f.moving = false; }
 
+    // ---- nobody in step with anybody else. The dogs, the giant rats and the creatures run like this too
+    void ownPace(Foe& f) { f.swP = (hash2(f.r, 11, 5) % 6283) * .001f; f.swK = (hash2(f.r, 12, 5) % 2001) * .001f - 1; f.dartN = (hash2(f.r, 13, 5) % 1000) * .001f * E(f).dartHi; }
+    float snake(const Foe& f) const {   // how far off the straight way one goes right now: two waves of its own that never line up
+        const EnemyP& en = E(f); if (en.weave <= 0) return 0; const float w = 2 * PI / tmax(.1f, en.weaveT) * tmax(.1f, 1 + en.weaveOwn * f.swK); return (sinf(time * w + f.swP) + .55f * sinf(time * w * (1.6f + .35f * f.swK) + f.swP * 2.3f)) * .74f * en.weave / DEG; }
+    bool dart(Foe& f, vec3& go, float& sp, float flat, float dt) {   // now and then off to the side or diagonally, faster, for a moment. true: it hops that way instead
+        const EnemyP& en = E(f); if (!en.darts || me.dead) return false; if (f.dartT > 0) { f.dartT -= dt; go = turn(go, f.dartA); sp *= en.dartV; return false; } if ((f.dartN -= dt) > 0 || flat < en.dartNear) return false;
+        f.dartN = en.dartLo + rnd01(f.r) * tmax(0.0f, en.dartHi - en.dartLo); const float a = (.35f + .65f * rnd01(f.r)) * en.dartTurn / DEG * (rnd01(f.r) < .5f ? -1.0f : 1.0f); if (rnd01(f.r) < en.dartHop) { go = turn(go, a * rnd01(f.r)); return true; } f.dartT = en.dartT * (.6f + .8f * rnd01(f.r)); f.dartA = a; return false; }
+    void slowed(const EnemyP& en) { if (me.dead || en.slow <= 0 || en.slowT <= 0) return; me.slowK = tmax(me.slowT > 0 ? me.slowK : 0.0f, en.slow); me.slowT = tmax(me.slowT, en.slowT); me.vel.x *= 1 - en.slow; me.vel.z *= 1 - en.slow; }   // something got you by the leg
+    void bark(const Foe& f, int what, float g) { snd(what, f.pos, g, what == S_GROWL ? 9.0f : 16.0f, (f.variant == 0 ? 1.08f : f.variant == 1 ? .80f : .95f) * rnd(.93f, 1.08f)); }
+
     // ---- one of them, for one step
     void updateRat(Foe& f, size_t fi, vec3 to, float L, float dt) {
         Area& a = A(); const World& w = a.w; const EnemyP& en = E(f); const bool in = a.dark(); const float run = in ? en.runIn : en.run; f.stance = 0; f.want = 0; f.moving = false; f.mad = tmax(0.0f, f.mad - dt); f.t -= dt; f.leapT -= dt; if (f.fade > 0) f.fade = tmax(0.0f, f.fade - dt * 2);
         if (f.mode == MM_LEAP) {   // in the air: jumping at you, falling off something, or thrown out of a belly
             f.mt += dt; f.vel.y -= 12 * dt; const float y0 = f.pos.y; vec3 p = f.pos + f.vel * dt; const vec3 free_ = p; w.collide(p, .13f); if (len(V(p.x - free_.x, 0, p.z - free_.z)) > .02f) { f.vel.x *= .3f; f.vel.z *= .3f; } if (in) p.y = tmin(p.y, tmax(y0, a.roof(f.pos) - .3f)); f.pos = canon(p); f.yaw = f.thrown && len(V(f.vel.x, 0, f.vel.z)) > .5f ? yawOf(f.vel) : f.yaw;
-            if (f.thrown && !f.hop && !me.dead) { const vec3 q = delta(me.pos, f.pos); if (q.x * q.x + q.z * q.z < .60f * .60f && q.y > -1.8f && q.y < .5f) { f.hop = 1; hitsOn++; f.kick = 1; hurtMe(en.claws); squeak(f, .5f); f.vel = V(f.vel.x * -.35f, tmax(f.vel.y, 1.2f), f.vel.z * -.35f); } }
+            if (f.thrown && !f.hop && !me.dead) { const vec3 q = delta(me.pos, f.pos); if (q.x * q.x + q.z * q.z < .60f * .60f && q.y > -1.8f && q.y < .5f) { f.hop = 1; hitsOn++; f.kick = 1; hurtMe(en.claws); slowed(en); squeak(f, .5f); f.vel = V(f.vel.x * -.35f, tmax(f.vel.y, 1.2f), f.vel.z * -.35f); } }
             const float g = w.floorAt(V(f.pos.x, tmax(y0, f.pos.y) + .1f, f.pos.z)); if (f.pos.y <= g && f.vel.y <= 0) { f.pos.y = g; f.mode = MM_STAND; f.vel = V(0, 0, 0); f.thrown = 0; f.t = 0; if (f.bold && f.mt > .5f) f.leapT = tmax(f.leapT, .3f); } else if (f.pos.y < -100) { f.dead = f.blown = true; f.dieT = 100; } return; }
         f.look -= dt; if (f.look <= 0) {   // what's around, a few times a second
             f.look = .18f + rnd01(f.r) * .14f; const vec3 e = f.pos + V(0, .22f, 0); f.sees = !me.dead && L < seeFar(en.see) && w.sees(e, eye() - V(0, .3f, 0)); if (f.sees || (f.bold && !me.dead)) { f.alert = true; f.last = me.pos; f.lost = 0; } else if (f.alert) { f.lost += .25f; if (f.lost > (in ? en.lostIn : en.lost) || me.dead) f.alert = false; }
@@ -22,7 +32,7 @@
         if (attack) {
             const vec3 goal = f.sees || f.bold ? me.pos : f.last; vec3 nx; if (f.sees && flat < en.packJump && fabsf(to.y) < 1.7f && f.leapT <= 0) { f.leapT = en.packGapLo + rnd01(f.r) * tmax(0.0f, en.packGapHi - en.packGapLo); const vec3 d = to * (1 / tmax(.1f, flat)); const float air = .42f; ratJump(f, V(d.x, 0, d.z) * tmax(2.5f, flat / air) + V(0, 12 * air * .5f + clampf(to.y + .55f, 0, 1.6f) / air, 0), true); if (rnd() < .5f) squeak(f, .7f); return; }
             if (flat < 1.1f && f.sees && fabsf(to.y) < 1.2f) { const float s = f.r & 1 ? 1.0f : -1.0f; const vec3 n = to * (1 / tmax(.1f, flat)); head(f.pos + V(-n.z, 0, n.x) * (2 * s) - n * .4f, run * .55f); }   // round your feet until it can jump again
-            else if (in && (!f.sees || fabsf(to.y) > 1.0f)) { if (step(a, f.pos, nx)) head(nx, run); else head(goal, run); } else if (a.sky() && fabsf(to.y) > 1.0f && skyStep(a.nav, f.pos, nx)) head(nx, run); else { head(goal, run); go = turn(go, sinf(time * 5.5f + f.post.x * 9 + f.post.z * 5) * .35f * clampf(flat / 4, 0, 1)); }
+            else if (in && (!f.sees || fabsf(to.y) > 1.0f)) { if (step(a, f.pos, nx)) head(nx, run); else head(goal, run); } else if (a.sky() && fabsf(to.y) > 1.0f && skyStep(a.nav, f.pos, nx)) head(nx, run); else if (head(goal, run)) { go = turn(go, snake(f) * clampf(flat / 4, 0, 1)); if (dart(f, go, sp, flat, dt)) { ratJump(f, go * (sp * 1.1f) + V(0, sqrtf(24 * tmax(.02f, en.dartUp)), 0), false); if (rnd() < .3f) squeak(f, .4f); return; } }
             if (rnd() < dt * .35f) squeak(f, .45f); }
         else if (flee) {
             if (f.t <= 0) {   // which way is away from you, open, and maybe toward the others

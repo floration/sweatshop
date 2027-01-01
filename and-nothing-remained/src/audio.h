@@ -6,7 +6,7 @@
 #include <mmsystem.h>
 
 enum Snd { S_RIFLE, S_GLOCK, S_GLOCKS, S_MOSSBERG, S_MP5, S_MP5S, S_M24, S_COLT, S_PUMP, S_CRACK,   /* the ones with an S at the end: with a suppressor */ S_WHIZ, S_THUD, S_STONE, S_FLESH, S_STEP0, S_STEP1, S_STEP2, S_BOLT, S_MAGOUT, S_MAGIN, S_DRY, S_KILL, S_DEATH, S_UI, S_SCOPE, S_SPAWN,
-    S_THUNDER, S_ZAP, S_CRACKLE, S_BUZZ, S_BOOM, S_HOOK, S_SIZZLE, S_WIRE, S_DASH, S_POP, S_THROW, S_CHING, S_PIP, S_TONE, S_SNOW, S_DOOR, S_SQUEAK, S_COUNT };
+    S_THUNDER, S_ZAP, S_CRACKLE, S_BUZZ, S_BOOM, S_HOOK, S_SIZZLE, S_WIRE, S_DASH, S_POP, S_THROW, S_CHING, S_PIP, S_TONE, S_SNOW, S_DOOR, S_SQUEAK, S_GROWL, S_BARK, S_YELP, S_COUNT };
 
 struct Audio {
     static const int RATE = 44100, N = 441, BUFS = 5;
@@ -49,6 +49,11 @@ struct Audio {
         a = b = c = 0; make(S_DOOR, 1.6f, [&](float t) { float creak = 0; if (t > .12f && t < 1.0f) { float f = 300 + 180 * sinf(t * 9); c += f / RATE; creak = ((c - floorf(c)) < .12f ? 1.0f : -.1f) * .35f * sinf(PI * (t - .12f) / .88f); } return click(t, 0, 1400, 60) + creak + click(t, 1.15f, 160, 10) * 1.6f; });   // ../mindfuck-sp's door
         a = b = c = 0; make(S_SQUEAK, 0.26f, [&](float t) {   // a rat: two short chirps, the second one higher, with a rasp in them
             const float q = t < .11f ? t / .11f : (t - .14f) / .12f; if (q < 0 || q > 1) return 0.0f; const float f = (t < .11f ? 2100 : 2500) + 1500 * sinf(PI * q) + 260 * sinf(t * 2 * PI * 95); c += f / RATE; float x = n(); a += (x - a) * .5f; const float s = sinf(2 * PI * c); return (s / (.35f + fabsf(s)) + .35f * sinf(4 * PI * c) + (x - a) * .5f) * powf(sinf(PI * q), .7f); });
+        // the dogs: a rough buzz out of the throat, through two resonances of a mouth
+        { float ph = 0, u1 = 0, u2 = 0, v1 = 0, v2 = 0, jit = 0; auto mouth = [&](float x, float f1, float f2) { const float r1 = .982f, r2 = .972f, y = x + 2 * r1 * cosf(2 * PI * f1 / RATE) * u1 - r1 * r1 * u2, z = x + 2 * r2 * cosf(2 * PI * f2 / RATE) * v1 - r2 * r2 * v2; u2 = u1; u1 = y; v2 = v1; v1 = z; return y * .05f + z * .06f; }; auto throat = [&](float f, float rough) { ph += f * (1 + jit) / RATE; if (ph >= 1) { ph -= 1; jit = n() * rough; } return (ph < .35f ? 1 - ph / .35f * 2.0f : -1.0f) + .5f; }; auto fresh = [&]() { ph = u1 = u2 = v1 = v2 = jit = 0; };
+            make(S_GROWL, 1.0f, [&](float t) { const float e = sinf(PI * powf(t, .7f)), x = throat(66 + 20 * sinf(PI * t), .28f) * (.55f + .45f * sinf(t * 2 * PI * 27)) + n() * .35f * e; const float y = mouth(x, 430 + 160 * e, 1250) * e; return y / (.5f + fabsf(y)); }); fresh();
+            make(S_BARK, 0.30f, [&](float t) { const float q = t / .30f, e = tmin(1.0f, t * 130) * expf(-tmax(0.0f, t - .09f) * 20), x = throat(190 + 210 * sinf(PI * tmin(1.0f, q * 1.7f)), .16f) * 1.2f + n() * (.45f + .8f * expf(-t * 60)); const float y = mouth(x, 640 + 260 * sinf(PI * tmin(1.0f, q * 1.6f)), 1650) * e; return y / (.35f + fabsf(y)) * tmin(1.0f, e * 3); }); fresh();
+            make(S_YELP, 0.45f, [&](float t) { const float q = t / .45f, f = 620 + 900 * sinf(PI * powf(q, .6f)) * (1 - .35f * q); ph += f / RATE; const float s = sinf(2 * PI * ph) + .45f * sinf(4 * PI * ph + 1) + .25f * sinf(6 * PI * ph) + n() * .12f; return s / (.6f + fabsf(s)) * tmin(1.0f, t * 90) * powf(1 - q, .8f) * (.8f + .2f * sinf(t * 2 * PI * 43)); }); }
         a = b = 0; make(S_WIRE, 0.32f, [&](float t) { float x = n(); a += (x - a) * 0.5f; float f = 2900 + 600 * sinf(t * 40); return (x - a) * 0.6f * sinf(PI * t / 0.32f) + sinf(2 * PI * f * t) * 0.25f * expf(-t * 9) + click(t, 0, 3400, 90) * 0.5f; });
     }
     void quietBeds() { rain = ski = statik = 0; windK = 1; rn1 = rn2 = sk1 = sk2 = crk = skPh = 0; }

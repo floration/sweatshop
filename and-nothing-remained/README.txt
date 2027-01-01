@@ -88,8 +88,13 @@ Mine diver     a diver with a naval mine on a pole, buried in the ground until y
                the ground. Shoot the mine and it goes off right away, but he swings it left and right.
 Rat            small ones, outside and inside. Alone they run away from you, but they look for each other, and once
                there are enough of them together they attack. So does a single one when it's cornered or when you run
-               into it. Walking over them does nothing to them.
-Giant rat      as big as a person, fast, and jumps at you. Killed, it rolls onto its back, its belly bursts, and 10 to
+               into it. Walking over them does nothing to them. Each one snakes toward you at its own pace, and now
+               and then darts aside or does a little hop.
+Rabid dog      doberman (fastest, 70 health), rottweiler (slowest, 140 health, hits hardest) and german shepherd
+               (in between), outside in the first four zones. They run at you in an unpredictable line with sudden
+               darts and hops, circle you up close and jump at you. Every bite slows you down for about a second:
+               to x0.5, the rottweiler's to x0.4. They are faster than you, so running away doesn't work.
+Giant rat     as big as a person, fast, and jumps at you. Killed, it rolls onto its back, its belly bursts, and 10 to
                20 small ones come charging out.
 Drones         come out of the sky.
 
@@ -246,7 +251,8 @@ enemies  The kinds of enemies. Make as many as you like: the model (soldier, ora
          special         only the head can be hurt, kneeling before they die, charging, electricity, phasing
          heavy           jetpack, stomp, drones, the rail gun's two shots, exploding when they die
          death           jumping at you and what the landing does, shaking and zapping before the end, vanishing, blood
-         beast           which of its three looks, floating, spitting plasma or acid, the puddles, hopping, pouncing
+         beast           which of its three looks, floating, spitting plasma or acid, the puddles, hopping, pouncing,
+                         snaking, darting aside, circling, how much a bite slows you down and for how long
          fire            flaming rocks, the salvo, diving into the ground, walls and rings of fire
          rage            enraged with little health left, lightning behind a charge, spiked balls, illusions
          They wear what they wear for armor and loot, it doesn't change how they look. In their hands you
@@ -276,6 +282,7 @@ pictures. The iron warden by tools\warden.py: 18 poses, 864 pictures.
 The enforcer by tools\enforcer.py: 12 poses, 576 pictures.
 The flying torso, the centipede and the spider by tools\creatures.py, each in three variants.
 The two rats by tools\rats.py, each with three coats.
+The three dogs by tools\dogs.py: 11 poses each, 1,584 pictures ("dog render pack" in obj\sprites.req).
 The burning man by tools\burner.py: 9 poses, 432 pictures. His flames are drawn by the game.
 The structure in the sky is made by src\skyzone.h out of the zone's seed.
 The weapons in your hands are 2D sprites. The arms are modeled by tools\arms.py, the guns by tools\weapons.py with
@@ -295,7 +302,7 @@ build.bat finds the Visual Studio Build Tools, or g++. No libraries needed.
   obj\icons.req     render the inventory's pictures again (needs Blender and ..\chest-nut)
   obj\autotest      one word a line, hidden and muted self-tests: check play zones inside guns men screens
                     editor worlds bag hazards thermo masked checkpoint effects kinds suits warden enforcer
-                    arms black acid deaths big sky beasts goggles burner rooms diver caves rats
+                    arms black acid deaths big sky beasts goggles burner rooms diver caves rats dogs
                     plans (600 made up buildings and tunnels: can everything in them be reached)
                     sets props (every texture set, every prop close up) lights (shoots out every light there is)
                     yard (every outdoor prop close up) solid (nothing may stop a shot, a look or a body where there is
