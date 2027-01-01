@@ -39,22 +39,25 @@ static bool updateDirectory() {
 }
 
 struct NoteFile { Str name, data; };
-struct Note { WStr dir; Str folder, title, when, text; bool sent = false; };
-static std::mutex g_sendLock;
+// folder is the project a note is about, to the one whose channel gets it: the project itself, or memo for ideas
+struct Note { WStr dir; Str folder, to, title, when, text; bool sent = false; };
+static std::mutex g_sendLock; static std::atomic<int> g_notesRev{1};      // goes up whenever a saved note changes
+static const char* MEMO = "memo";
+static Str aboutNote(const Str& folder, const Str& to, const Str& title, const Str& when, bool sent) { return "folder=" + folder + "\nto=" + to + "\ntitle=" + title + "\nwhen=" + when + "\nsent=" + (sent ? "1" : "0") + "\n"; }
 
 static Str stamp() { SYSTEMTIME t; GetLocalTime(&t); char b[64]; snprintf(b, 64, "%04d-%02d-%02d %02d.%02d.%02d", t.wYear, t.wMonth, t.wDay, t.wHour, t.wMinute, t.wSecond); return b; }
-static WStr saveNote(const Str& folder, const Str& title, const Str& text, const std::vector<NoteFile>& files) {
+static WStr saveNote(const Str& folder, const Str& to, const Str& title, const Str& text, const std::vector<NoteFile>& files) {
   Str when = stamp(); WStr d = homePath("notes/" + when + " " + folder); for (int i = 2; exists(d); i++) d = homePath("notes/" + when + " " + folder + " " + std::to_string(i));
   bool ok = true; for (auto& f : files) ok &= writeFile(d + L"\\" + wide(f.name), f.data);
   ok &= writeFile(d + L"\\note.txt", text);
-  return ok && writeFile(d + L"\\about.txt", "folder=" + folder + "\ntitle=" + title + "\nwhen=" + when + "\nsent=0\n") ? d : L"";
+  ok = ok && writeFile(d + L"\\about.txt", aboutNote(folder, to, title, when, false)); g_notesRev++; return ok ? d : L"";
 }
 static std::vector<Note> listNotes() {
   std::vector<Note> o; WIN32_FIND_DATAW f; WStr root = homePath("notes"); HANDLE h = FindFirstFileW((root + L"\\*").c_str(), &f);
   if (h == INVALID_HANDLE_VALUE) return o;
   do {
     Note n; n.dir = root + L"\\" + f.cFileName; Str a; if (f.cFileName[0] == '.' || !readFile(n.dir + L"\\about.txt", a)) continue;
-    std::map<Str, Str> v; Settings::parse(a, v); n.folder = v["folder"]; n.title = v["title"]; n.when = v["when"]; n.sent = v["sent"] == "1";
+    std::map<Str, Str> v; Settings::parse(a, v); n.folder = v["folder"]; n.to = v["to"].empty() ? n.folder : v["to"]; n.title = v["title"]; n.when = v["when"]; n.sent = v["sent"] == "1";
     readFile(n.dir + L"\\note.txt", n.text); o.push_back(n);
   } while (FindNextFileW(h, &f));
   FindClose(h);
@@ -65,7 +68,7 @@ static std::vector<Note> listNotes() {
 static size_t utf8Len(const Str& s) { size_t n = 0; for (unsigned char c : s) n += c >= 0xF0 ? 2 : (c & 0xC0) != 0x80; return n; }
 // Returns "" when it went through.
 static Str postNote(const Note& n) {
-  Str url = hookFor(n.folder); if (url.empty() && updateDirectory()) url = hookFor(n.folder); if (url.empty()) return "No Discord link set up for #" + n.folder;
+  Str url = hookFor(n.to); if (url.empty() && updateDirectory()) url = hookFor(n.to); if (url.empty()) return "No Discord link set up for #" + n.to;
   std::vector<NoteFile> files; size_t total = 0;
   for (const char* f : {"screen.jpg", "1.png", "2.png", "3.png", "4.png", "5.png", "6.png", "7.png", "8.png", "context.txt"}) {
     NoteFile x; x.name = f; if (readFile(n.dir + L"\\" + wide(f), x.data) && !x.data.empty() && total + x.data.size() < 7500000) { total += x.data.size(); files.push_back(x); }
@@ -81,7 +84,7 @@ static Str postNote(const Note& n) {
     Reply r = http("POST", url + (url.find('?') == Str::npos ? "?wait=true" : "&wait=true"), "Content-Type: multipart/form-data; boundary=" + bound + "\r\n", b);
     if (r.ok()) return "";
     if (r.status == 429 && tries < 3) { double s = atof(r.retryAfter.c_str()); Sleep((DWORD)(min(20.0, max(1.0, s)) * 1000)); continue; }
-    if ((r.status == 404 || r.status == 401) && !tries && updateDirectory() && hookFor(n.folder) != url) { url = hookFor(n.folder); continue; }
+    if ((r.status == 404 || r.status == 401) && !tries && updateDirectory() && hookFor(n.to) != url) { url = hookFor(n.to); continue; }
     if (r.status == 404 || r.status == 401) return "That Discord link was deleted. Put a new one in Settings";
     if (r.status == 413) return "The pictures are too big for Discord";
     return r.error.empty() ? "Discord answered " + std::to_string(r.status) : r.error;
@@ -92,9 +95,9 @@ static void sendWaiting(bool quiet) {
   push([quiet] {
     Lock l(g_sendLock); updateDirectory(); auto notes = listNotes(); int ok = 0; Str err, last;
     for (size_t i = notes.size(); i-- > 0;) {
-      Note& n = notes[i]; if (n.sent || hookFor(n.folder).empty()) continue;
+      Note& n = notes[i]; if (n.sent || hookFor(n.to).empty()) continue;
       Str e = postNote(n); if (!e.empty()) { err = e; continue; }
-      writeFile(n.dir + L"\\about.txt", "folder=" + n.folder + "\ntitle=" + n.title + "\nwhen=" + n.when + "\nsent=1\n"); ok++; last = whereTo(n.folder);
+      writeFile(n.dir + L"\\about.txt", aboutNote(n.folder, n.to, n.title, n.when, true)); g_notesRev++; ok++; last = whereTo(n.to);
     }
     if (!err.empty() && !quiet) toast("Not sent, but the note is saved. " + err);
     else if (ok) toast(ok == 1 ? "Sent to " + last : "Sent " + std::to_string(ok) + " notes");

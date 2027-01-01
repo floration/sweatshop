@@ -27,6 +27,7 @@ static void place(HWND e, RECT r, HFONT f, bool show = true) {
 struct Item { int id = 0; bool busy = false; std::vector<std::shared_ptr<Shape>> shapes; int shape = -1, choice = 0; std::vector<Option> found; Str drawn, drawnMore; bool file = false; RECT r = {}; int sx = 0, sy = 0, level = -1; Str path, label; RepoFile src; std::shared_ptr<Gdiplus::Bitmap> mask, thumb; };
 struct NoteWin {
   HWND wnd = 0; Ui u; HWND eNote = 0, eName = 0, eFind = 0; HBRUSH paper = 0, dark = 0;
+  Str dest;      // whose channel gets it
   Str id, folder, title, sha; Image frame; std::shared_ptr<Gdiplus::Bitmap> frameBm, shown; int shownW = 0; Picker pick;
   std::vector<Item> items; int sel = -1, tab = 0, scroll = 0, listScroll = 0; bool dragging = false, moved = false; POINT from = {}, to = {}; RECT view = {}, imgRect = {};
   std::vector<RepoFile> files, shownFiles; Str find; int preview = -1; bool setting = false; int rowsTall = 0;
@@ -34,8 +35,8 @@ struct NoteWin {
   enum { H_TAB = 1, H_ITEM, H_DROP, H_SEND, H_LATER, H_BACK, H_FILE, H_ADDFILE, H_PLAY, H_FOLDER, H_NEXT };
 
   bool open() const { return wnd != 0; }
-  void show(const Str& gid, const Str& gfolder, const Str& gtitle, const Image& f, HMONITOR mon, std::shared_ptr<Look> lk = nullptr) {
-    if (wnd) close(); look = lk; busy = sendAfter = 0;
+  void show(const Str& gid, const Str& gfolder, const Str& gtitle, const Image& f, HMONITOR mon, std::shared_ptr<Look> lk = nullptr, const Str& to = "") {
+    if (wnd) close(); dest = to.empty() ? gfolder : to; look = lk; busy = sendAfter = 0;
     id = gid; folder = gfolder; title = gtitle; frame = f; items.clear(); sel = -1; scroll = listScroll = 0; find.clear(); preview = -1; shown.reset(); dragging = false;
     frameBm.reset(); if (!frame.empty()) { frameBm = asBitmap(frame); pick.load(frame); }
     tab = frame.empty() ? 1 : 0; sha.clear(); files.clear();
@@ -47,7 +48,7 @@ struct NoteWin {
     static ATOM cls = 0;
     if (!cls) { WNDCLASSW c = {}; c.lpfnWndProc = proc; c.hInstance = GetModuleHandleW(0); c.hCursor = LoadCursorW(0, (LPCWSTR)IDC_ARROW); c.lpszClassName = L"SweatshopNote"; c.hIcon = LoadIconW(c.hInstance, (LPCWSTR)1); cls = RegisterClassW(&c); }
     if (!paper) { paper = CreateSolidBrush(cref(0xFBF5E6)); dark = CreateSolidBrush(cref(col::card)); }
-    WStr t = wide("Note for " + title);
+    WStr t = wide((dest == MEMO ? "Idea for " : "Note for ") + title);
     if (frame.empty()) {
       RECT m; GetWindowRect(g_main, &m); wnd = CreateWindowExW(0, L"SweatshopNote", t.c_str(), WS_OVERLAPPEDWINDOW | WS_CLIPCHILDREN, m.left + 40, m.top + 40, max<int>(900, m.right - m.left - 80), max<int>(600, m.bottom - m.top - 80), 0, 0, GetModuleHandleW(0), this);
     } else {
@@ -116,7 +117,7 @@ struct NoteWin {
   void drop(int i) { items.erase(items.begin() + i); select(items.empty() ? -1 : min(i, (int)items.size() - 1)); }
 
   Str message() {
-    Str o = "**" + title + "** (`" + folder + "`" + (sha.empty() ? "" : ", build " + sha.substr(0, 7)) + ")\n", t = trim(editText(eNote)); if (!t.empty()) o += t + "\n";
+    Str o = Str(dest == MEMO ? "Idea for " : "") + "**" + title + "** (`" + folder + "`" + (sha.empty() || dest == MEMO ? "" : ", build " + sha.substr(0, 7)) + ")\n", t = trim(editText(eNote)); if (!t.empty()) o += t + "\n";
     for (size_t k = 0; k < items.size(); k++) {
       Item& i = items[k]; Str n = trim(i.label); o += "\n" + std::to_string(k + 1) + ". " + (n.empty() ? "" : n + ": ");
       if (i.file) o += "`" + i.path + "`"; else o += "on screen at " + std::to_string(i.r.left) + "," + std::to_string(i.r.top) + ", " + std::to_string(i.r.right - i.r.left) + "x" + std::to_string(i.r.bottom - i.r.top) + " (" + std::to_string(k + 1) + ".png)";
@@ -141,9 +142,9 @@ struct NoteWin {
       }
     }
     if (look) out.push_back({"context.txt", contextText()});
-    if (saveNote(folder, title, message(), out).empty()) { say("Couldn't save the note in " + utf8(homePath("notes"))); return; }
+    if (saveNote(folder, dest, title, message(), out).empty()) { say("Couldn't save the note in " + utf8(homePath("notes"))); return; }
     items.clear(); select(-1); SetWindowTextW(eNote, L""); SetFocus(eNote);
-    if (send && !hookFor(folder).empty()) { say("Sending"); sendWaiting(false); } else say("Saved. It's in your notes");
+    refresh(); if (send && !hookFor(dest).empty()) { say("Sending"); sendWaiting(false); } else say("Saved. It's in your notes");
   }
   void say(const Str& s) { g_toast = s; g_toastAt = GetTickCount64(); InvalidateRect(wnd, 0, FALSE); }
 
@@ -205,8 +206,8 @@ struct NoteWin {
   void paintPaper(RECT r) {
     u.rect(r, col::paper); int pad = u.px(18), x = r.left + pad, w = r.right - r.left - pad * 2, y = u.px(14);
     u.text(R(x, y, w, u.px(28)), title, F_HEAD, col::paperInk); y += u.px(28);
-    Str to = whereTo(folder);
-    u.text(R(x, y, w, u.px(20)), to.empty() ? "No Discord link yet, so notes stay on this PC" : "Goes to " + to, F_SMALL, col::paperDim); y += u.px(30);
+    Str to = whereTo(dest); bool idea = dest == MEMO;
+    u.text(R(x, y, w, u.px(20)), to.empty() ? idea ? "No link to " + channelName(MEMO) + " yet, so ideas stay on this PC" : Str("No Discord link yet, so notes stay on this PC") : "Goes to " + to + (idea ? " as an idea" : ""), F_SMALL, col::paperDim); y += u.px(30);
     int foot = r.bottom - u.px(18) - u.px(40) * 2 - u.px(8), rh = u.px(48), show = (int)items.size(), room = max(1, (int)((foot - y - u.px(190)) / rh));
     listScroll = max(0, min(listScroll, show - room)); int seen = min(show, room);
     for (int k = 0; k < seen; k++) {

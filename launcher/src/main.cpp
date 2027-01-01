@@ -5,7 +5,8 @@
 #include "install.h"
 
 enum { V_GAMES, V_NOTES, V_SETTINGS };
-enum { H_TAB = 100, H_ROW, H_PLAY, H_NOTE, H_FREEZE, H_FOLDER, H_REMOVE, H_HIDE, H_VIEW, H_ALL, H_CHECK, H_HOTKEY, H_AUTO, H_ADDHOOK, H_CLEARHOOKS, H_SENDALL, H_NOTEDIR, H_NOTEDEL, H_ONLINE, H_LOOK };
+enum { H_TAB = 100, H_ROW, H_PLAY, H_NOTE, H_FREEZE, H_FOLDER, H_REMOVE, H_HIDE, H_VIEW, H_ALL, H_CHECK, H_HOTKEY, H_AUTO, H_ADDHOOK, H_CLEARHOOKS, H_SENDALL, H_NOTEDIR, H_NOTEDEL, H_ONLINE, H_LOOK, H_FAV, H_IDEA };
+enum { T_ALL, T_PC, T_UPDATES, T_HIDDEN, T_FAV };
 enum { HK_PAUSE = 1 };
 static const char* PIC_DIR = "launcher/pics/";
 
@@ -13,6 +14,10 @@ struct App {
   HWND wnd = 0; Ui u; HWND eFind = 0, eName = 0, eHook = 0; HBRUSH dark = 0;
   int view = V_GAMES, tab = 0, scroll = 0, detail = 0, detailMax = 0, notesScroll = 0; Str sel, find; bool anyHidden = false, filling = false, hkOk = false;
   RECT list = {}; std::vector<Game> rows; std::vector<Note> notes; std::map<Str, RepoFile> pics; Str picsFor;
+  std::set<int> openIdeas; std::vector<Note> mine; int mineRev = 0;      // mine: your own ideas, kept in step with g_notesRev
+
+  static bool fav(const Str& id) { return !g_set.get("fav." + id).empty(); }
+  void star(const Str& id) { bool on = !fav(id); g_set.set("fav." + id, on ? "1" : ""); InvalidateRect(wnd, 0, FALSE); }
 
   static bool hidden(const Str& id) { return !g_set.get("hide." + id).empty(); }
   void hide(Str id) {      // or show again; the selection moves to the next one, so several can go in a row
@@ -27,8 +32,8 @@ struct App {
     if (!any && tab == 3) tab = 0;
     for (auto& g : g_cat.games) {
       bool off = any && hidden(g->id); if (stale && off) *have += g->installed(); else if (stale) { *stale += g->stale(); *have += g->installed(); if (!g->installed() || g->stale()) *missing += g->size; }
-      if (off != (tab == 3)) continue;
-      if (tab == 1 && !g->installed()) continue;
+      if (tab == T_FAV ? !fav(g->id) : off != (tab == T_HIDDEN)) continue;      // a favorite shows there even when it's hidden from the rest
+      if (tab == 1 &&!g->installed()) continue;
       if (tab == 2 && !g->stale() && !g->job) continue;
       if (!q.empty() && lower(g->title + " " + g->folder).find(q) == Str::npos) continue;
       o.push_back(*g);
@@ -49,12 +54,14 @@ struct App {
 
   void paint(HDC dc) {
     RECT c; GetClientRect(wnd, &c); int W = c.right, H = c.bottom; u.begin(dc, W, H); u.rect(c, col::bg);
-    int stale, have; size_t missing; rows = snapshot(&stale, &have, &missing); int side = u.px(330), pad = u.px(16);
+    int stale, have; size_t missing; rows = snapshot(&stale, &have, &missing); int side = u.px(370), pad = u.px(16);
     u.rect(R(0, 0, side, H), col::side);
     u.text(R(pad, u.px(14), side - pad * 2, u.px(40)), "SWEATSHOP", F_BIG, col::text);
     RECT f = R(pad, u.px(64), side - pad * 2, u.px(36)); u.box(f, col::card); place(eFind, inset(f, u.px(9)), u.font[F_BODY]);
-    Str tabs[4] = {"All", "On this PC", stale ? "Updates (" + std::to_string(stale) + ")" : "Updates", "Hidden"}; int x = pad - u.px(8);
-    for (int i = 0; i < 3 + anyHidden; i++) { int w = u.width(tabs[i], F_BOLD) + u.px(20); RECT r = R(x, u.px(108), w, u.px(30)); u.text(r, tabs[i], F_BOLD, tab == i ? col::text : u.over(r) ? col::text : col::dim, DT_SINGLELINE | DT_CENTER | DT_VCENTER); if (tab == i) u.rect(R(x + u.px(10), r.bottom, w - u.px(20), u.px(2)), col::hot); u.hit(r, H_TAB, i); x += w; }
+    Str tabs[5] = {"All", "On this PC", stale ? "Updates (" + std::to_string(stale) + ")" : "Updates", "Hidden", "Favorites"}; const int order[5] = {T_ALL, T_FAV, T_PC, T_UPDATES, T_HIDDEN}; int x = pad - u.px(8), nt = 4 + anyHidden, sum = 0;
+    for (int k = 0; k < nt; k++) sum += u.width(tabs[order[k]], F_BOLD);
+    int gap = max(u.px(6), min(u.px(20), (side - x * 2 - sum) / nt));      // the tabs move closer together when there are many
+    x = pad - gap / 2; for (int k = 0; k < nt; k++) { int i = order[k], w = u.width(tabs[i], F_BOLD) + gap; RECT r = R(x, u.px(108), w, u.px(30)); u.text(r, tabs[i], F_BOLD, tab == i ? col::text : u.over(r) ? col::text : col::dim, DT_SINGLELINE | DT_CENTER | DT_VCENTER); if (tab == i) u.rect(R(x + gap / 2, r.bottom, w - gap, u.px(2)), col::hot); u.hit(r, H_TAB, i); x += w; }
     int foot = u.px(140); list = {0, u.px(148), side, H - foot}; paintList();
     u.rect(R(0, H - foot, side, 1), col::line);
     Str st; bool busy = false; int jobs = 0; { Lock l(g_cat.m); st = g_cat.status; busy = g_cat.checking; for (auto& g : g_cat.games) jobs += g->job != 0; }
@@ -69,22 +76,59 @@ struct App {
     if (!s) { place(eName, R(0, 0, 10, 10), u.font[F_BODY], false); place(eHook, R(0, 0, 10, 10), u.font[F_BODY], false); }
     drawToast(u, W, H); u.end(dc);
   }
+  void drawStar(RECT r, bool on, uint32_t c) {
+    Gdiplus::PointF p[10]; float cx = (r.left + r.right) / 2.f, cy = (r.top + r.bottom) / 2.f + u.s * 0.5f, big = u.s * 8;
+    for (int i = 0; i < 10; i++) { float a = -1.5708f + i * 0.62832f, q = i % 2 ? big * 0.45f : big; p[i] = Gdiplus::PointF(cx + cosf(a) * q, cy + sinf(a) * q); }
+    if (on) { Gdiplus::SolidBrush b(gcol(c)); u.g->FillPolygon(&b, p, 10); } else { Gdiplus::Pen b(gcol(c), 1.3f * u.s); u.g->DrawPolygon(&b, p, 10); }
+  }
   void paintList() {
     int rh = u.px(54), n = (int)rows.size(), tall = list.bottom - list.top; scroll = max(0, min(scroll, n * rh - tall));
     HRGN clip = CreateRectRgnIndirect(&list); SelectClipRgn(u.dc, clip); auto st = u.g->Save(); u.g->SetClip(Gdiplus::Rect(list.left, list.top, list.right - list.left, tall));
-    if (!n) u.text(R(u.px(16), list.top + u.px(8), list.right - u.px(32), u.px(40)), tab == 2 && find.empty() ? "Everything is up to date" : tab == 1 && find.empty() ? "Nothing here yet. Press Get on a game" : find.empty() ? "Waiting for the list" : "No games match", F_BODY, col::dim, DT_WORDBREAK);
+    if (!n) u.text(R(u.px(16), list.top + u.px(8), list.right - u.px(32), u.px(60)), tab == T_FAV && find.empty() ? "No favorites yet. Click the star on a game to put it here" : tab == 2 && find.empty() ? "Everything is up to date" : tab == 1 && find.empty() ? "Nothing here yet. Press Get on a game" : find.empty() ? "Waiting for the list" : "No games match", F_BODY, col::dim, DT_WORDBREAK);
     for (int i = scroll / rh; i < n && i * rh - scroll < tall; i++) {
       Game& g = rows[i]; RECT r = R(u.px(8), list.top + i * rh - scroll, list.right - u.px(16), rh - u.px(2)); bool on = g.id == sel && view == V_GAMES;
       if (on || u.over(r)) u.box(r, on ? col::cardHi : col::card);
       RECT t = R(r.left + u.px(8), r.top + u.px(6), u.px(72), u.px(40)); tile(g, t, true);
       Str tag; uint32_t c = col::faint; if (auto* p = running(g.id)) { tag = p->paused ? "Paused" : "Running"; c = col::good; } else if (g.job == 2) { tag = std::to_string((int)(g.progress * 100)) + "%"; c = col::hot; } else if (g.job == 1) { tag = "Waiting"; c = col::hot; } else if (!g.error.empty()) { tag = "Failed"; c = col::bad; } else if (g.stale()) { tag = "Update"; c = col::hot; }
       int tw = tag.empty() ? 0 : u.width(tag, F_SMALL) + u.px(8), tx = t.right + u.px(12), w = r.right - tx - u.px(10);
-      u.text(R(tx, r.top + u.px(6), w, u.px(22)), g.title, F_BOLD, g.installed() ? col::text : col::dim); u.text(R(tx, r.top + u.px(26), w - tw, u.px(18)), channelName(g.folder), F_SMALL, col::faint);
+      u.text(R(tx, r.top + u.px(6), w - u.px(24), u.px(22)), g.title, F_BOLD, g.installed() ? col::text : col::dim); u.text(R(tx, r.top + u.px(26), w - tw, u.px(18)), channelName(g.folder), F_SMALL, col::faint);
       if (tw) u.text(R(r.right - tw - u.px(10), r.top + u.px(26), tw, u.px(18)), tag, F_SMALL, c, DT_SINGLELINE | DT_VCENTER | DT_RIGHT);
       RECT h = {r.left, max(r.top, list.top), r.right, min(r.bottom, list.bottom)}; u.hit(h, H_ROW, i);
+      RECT s = R(r.right - u.px(34), r.top + u.px(2), u.px(32), u.px(26)), sh; bool like = fav(g.id), at = u.over(s); drawStar(s, like, like ? at ? col::hotHi : col::hot : at ? col::text : 0x5A5146);
+      if (IntersectRect(&sh, &s, &list)) u.hit(sh, H_FAV, i);
     }
     if (n * rh > tall) { int h = max(u.px(30), tall * tall / (n * rh)), y = list.top + (tall - h) * scroll / max(1, n * rh - tall); u.box(R(list.right - u.px(6), y, u.px(4), h), col::line, 2); }
     u.g->Restore(st); u.g->Flush(Gdiplus::FlushIntentionSync); SelectClipRgn(u.dc, 0); DeleteObject(clip);
+  }
+  // What the memo channel has on this project, each idea folded to its first lines until it's clicked. Your own notes that
+  // aren't on that list yet come first.
+  void paintIdeas(const Game& g, int x, int& y, int w) {
+    std::vector<Idea> l; Str all; { Lock k(g_cat.m); auto i = g_cat.ideas.find(g.folder); if (i != g_cat.ideas.end()) l = i->second; all = g_cat.ideasFlat; }
+    if (mineRev != g_notesRev) { mineRev = g_notesRev; mine = listNotes(); mine.erase(std::remove_if(mine.begin(), mine.end(), [](const Note& n) { return n.to != MEMO; }), mine.end()); }
+    w = min(w, u.px(720)); int pad = u.px(14), in = w - pad * 2, line = u.height("X", F_BODY, in);
+    u.text(R(x, y, w, u.px(26)), "Ideas", F_HEAD, col::text); y += u.px(34); bool none = l.empty();
+    for (auto& n : mine) {
+      size_t nl = n.text.find('\n'); Str t = nl == Str::npos ? "" : trim(n.text.substr(nl + 1)); if (n.folder != g.folder || t.empty() || ideaListed(t, all)) continue;
+      none = false; int h = min(line * 3, u.height(t, F_BODY, in)), tall = u.px(38) + h + u.px(6); u.box(R(x, y, w, tall), col::side);
+      u.text(R(x + pad, y + u.px(8), in, u.px(20)), Str("Your note, ") + (n.sent ? "sent, not on the list yet" : hookFor(MEMO).empty() ? "waiting for a link to " + channelName(MEMO) : "not sent yet"), F_SMALL, n.sent ? col::faint : col::hot);
+      u.text(R(x + pad, y + u.px(30), in, h), t, F_BODY, col::dim, DT_WORDBREAK | DT_EDITCONTROL | DT_END_ELLIPSIS); y += tall + u.px(8);
+    }
+    for (auto& d : l) {
+      bool open = openIdeas.count(d.n) != 0; Str intro; size_t k = 0; while (k < d.lines.size() && (!k || !d.lines[k].dot)) { if (k) intro += "\n"; intro += d.lines[k].text; k++; }
+      int full = intro.empty() ? 0 : u.height(intro, F_BODY, in), shut = min(full, line * 3), rest = (int)(d.lines.size() - k); bool more = full > shut || rest;
+      auto body = [&](int top, bool draw) {      // returns where it ends
+        for (auto& q : d.lines) { int ix = u.px(16) * q.depth + (q.dot ? u.px(14) : 0), h = u.height(q.text, F_BODY, in - ix); if (draw) { if (q.dot) u.text(R(x + pad + ix - u.px(14), top, u.px(14), line), "\xE2\x80\xA2", F_BODY, col::faint); u.text(R(x + pad + ix, top, in - ix, h), q.text, F_BODY, col::dim, DT_WORDBREAK); } top += h + u.px(4); }
+        return top; };
+      int top = u.px(54), tall = (open ? body(top, false) : top + shut) + (more ? u.px(30) : u.px(10)); RECT r = R(x, y, w, tall); bool at = more && u.over(r);
+      u.box(r, at ? col::card : col::side); int sw = d.state.empty() ? 0 : u.width(d.state, F_SMALL) + u.px(4);
+      u.text(R(x + pad, y + u.px(8), in - sw - u.px(10), u.px(22)), d.name, F_BOLD, col::text); if (sw) u.text(R(x + w - pad - sw, y + u.px(8), sw, u.px(22)), d.state, F_SMALL, d.state == "liked" ? col::good : d.state == "open" ? col::hot : col::faint, DT_SINGLELINE | DT_VCENTER | DT_RIGHT);
+      u.text(R(x + pad, y + u.px(29), in, u.px(18)), "#" + std::to_string(d.n) + (d.who.empty() ? "" : ", " + d.who), F_SMALL, col::faint);
+      if (open) body(y + top, true); else if (shut) u.text(R(x + pad, y + top, in, shut), intro, F_BODY, col::dim, DT_WORDBREAK | DT_EDITCONTROL | DT_END_ELLIPSIS);
+      if (more) { u.text(R(x + pad, r.bottom - u.px(26), in, u.px(20)), open ? "Show less" : rest ? "Show " + std::to_string(rest) + (rest == 1 ? " more line" : " more lines") : "Show all of it", F_SMALL, at ? col::text : col::faint); u.hit(r, H_IDEA, d.n); }
+      y += tall + u.px(8);
+    }
+    if (none) { u.text(R(x, y, w, u.px(24)), "None yet. Write a note to add one", F_BODY, col::dim); y += u.px(28); }
+    y += u.px(18);
   }
   void paintDetail(RECT m, size_t missing, int stale) {
     auto gp = find_(sel); if (!gp) { u.text(m, "Pick a game", F_HEAD, col::faint, DT_SINGLELINE | DT_CENTER | DT_VCENTER); return; }
@@ -105,6 +149,7 @@ struct App {
     if (run && !run->paused) { u.text(R(x, y, w, u.px(24)), hkOk ? "Press " + hotkeyName() + " in the game to freeze it and write a note" : hotkeyName() + " is taken by another program. Pick another key in Settings", F_BODY, hkOk ? col::good : col::bad); y += u.px(30); }
     if (!g.error.empty()) { u.text(R(x, y, w, u.px(24)), g.error, F_BODY, col::bad); y += u.px(30); }
     y += u.px(8); if (!g.about.empty()) { int h = u.height(g.about, F_BODY, min(w, u.px(720))); u.text(R(x, y, min(w, u.px(720)), h), g.about, F_BODY, col::dim, DT_WORDBREAK); y += h + u.px(26); }
+    paintIdeas(g, x, y, w);
     std::vector<Change> ch; { Lock l(g_cat.m); auto i = g_cat.changes.find(g.folder); if (i != g_cat.changes.end()) ch = i->second; }
     if (!ch.empty()) { u.text(R(x, y, w, u.px(26)), "What changed", F_HEAD, col::text); y += u.px(34); for (auto& c : ch) { u.text(R(x, y, u.px(92), u.px(24)), c.when, F_SMALL, col::faint); u.text(R(x + u.px(96), y, w - u.px(96), u.px(24)), c.text, F_BODY, col::dim); y += u.px(26); } }
     if (missing && g_cat.online) { y += u.px(18); Str t = stale ? "Get and update everything (" + mb(missing) + ")" : "Get every game (" + mb(missing) + ")"; u.button(R(x, y, u.buttonW(t), u.px(36)), t, H_ALL); y += u.px(36); }
@@ -120,7 +165,7 @@ struct App {
     for (int k = 0; k < n && k + notesScroll < (int)notes.size(); k++) {
       Note& o = notes[k + notesScroll]; RECT r = R(x, y + k * rh, w, rh - u.px(8)); u.box(r, col::side); size_t nl = o.text.find('\n'); Str body = nl == Str::npos ? "" : replaceAll(o.text.substr(nl + 1), "\n", "  ");
       int bw = u.px(76), rx = r.right - bw * 2 - u.px(16); u.text(R(r.left + u.px(14), r.top + u.px(10), rx - r.left - u.px(20), u.px(22)), o.title, F_BOLD, col::text);
-      u.text(R(r.left + u.px(14), r.top + u.px(32), rx - r.left - u.px(20), u.px(20)), trim(body), F_BODY, col::dim); u.text(R(r.left + u.px(14), r.top + u.px(53), rx - r.left, u.px(18)), replaceAll(o.when, ".", ":") + (o.sent ? ", sent" : hookFor(o.folder).empty() ? ", no Discord link for it" : ", not sent"), F_SMALL, o.sent ? col::faint : col::hot);
+      u.text(R(r.left + u.px(14), r.top + u.px(32), rx - r.left - u.px(20), u.px(20)), trim(body), F_BODY, col::dim); u.text(R(r.left + u.px(14), r.top + u.px(53), rx - r.left, u.px(18)), (o.to == MEMO ? "Idea, " : "") + replaceAll(o.when, ".", ":") + (o.sent ? ", sent" : hookFor(o.to).empty() ? ", no Discord link for it" : ", not sent"), F_SMALL, o.sent ? col::faint : col::hot);
       u.button(R(rx, r.top + (rh - u.px(8) - u.px(32)) / 2, bw, u.px(32)), "Open", H_NOTEDIR, k + notesScroll); u.button(R(rx + bw + u.px(6), r.top + (rh - u.px(8) - u.px(32)) / 2, bw, u.px(32)), "Delete", H_NOTEDEL, k + notesScroll);
     }
   }
@@ -183,7 +228,9 @@ struct App {
     case H_ROW: if (h.arg < (int)rows.size()) { sel = rows[h.arg].id; view = V_GAMES; detail = 0; g_set.set("last", sel); } break;
     case H_PLAY: play(sel); break;
     case H_FREEZE: toggle(sel); break;
-    case H_NOTE: if (g) { if (running(sel)) toggle(sel); else { g_note.onClose = nullptr; g_note.show(g->id, g->folder, g->title, Image(), 0); } } break;
+    case H_NOTE: if (g) { g_note.close(); g_note.onClose = nullptr; g_note.show(g->id, g->folder, g->title, Image(), 0, nullptr, MEMO); } break;      // an idea; what's wrong in a running game goes through Pause and pick
+    case H_FAV: if (h.arg < (int)rows.size()) star(rows[h.arg].id); break;
+    case H_IDEA: if (!openIdeas.erase(h.arg)) openIdeas.insert(h.arg); break;
     case H_FOLDER: ShellExecuteW(0, L"open", dirOf(gameFile(sel)).c_str(), 0, 0, SW_SHOWNORMAL); break;
     case H_REMOVE: if (g) { DeleteFileW(gameFile(sel).c_str()); DeleteFileW((dirOf(gameFile(sel)) + L"\\vulkan-1.dll").c_str()); Str s = localSha(sel); { Lock l(g_cat.m); g->have = s; g->error.clear(); } say(s.empty() ? "Removed. Its saves are still in the folder" : "It's still in use, so it wasn't removed"); } break;
     case H_HIDE: if (g) hide(sel); break;
@@ -198,7 +245,7 @@ struct App {
     case H_SENDALL: say("Sending"); sendWaiting(false); break;
     case H_NOTEDIR: ShellExecuteW(0, L"open", notes[h.arg].dir.c_str(), 0, 0, SW_SHOWNORMAL); break;
     case H_NOTEDEL: {      // to the recycle bin, so a slip can be undone
-      WStr p = notes[h.arg].dir + WStr(2, L'\0'); SHFILEOPSTRUCTW o = {}; o.hwnd = wnd; o.wFunc = FO_DELETE; o.pFrom = p.c_str(); o.fFlags = FOF_ALLOWUNDO | FOF_NOCONFIRMATION | FOF_SILENT; SHFileOperationW(&o); notes = listNotes(); break; }
+      WStr p = notes[h.arg].dir + WStr(2, L'\0'); SHFILEOPSTRUCTW o = {}; o.hwnd = wnd; o.wFunc = FO_DELETE; o.pFrom = p.c_str(); o.fFlags = FOF_ALLOWUNDO | FOF_NOCONFIRMATION | FOF_SILENT; SHFileOperationW(&o); g_notesRev++; notes = listNotes(); break; }
     }
     InvalidateRect(wnd, 0, FALSE);
   }
@@ -214,7 +261,7 @@ struct App {
     case WM_ERASEBKGND: return 1;
     case WM_PAINT: { PAINTSTRUCT ps; HDC dc = BeginPaint(h, &ps); paint(dc); EndPaint(h, &ps); return 0; }
     case WM_SIZE: InvalidateRect(h, 0, FALSE); return 0;
-    case WM_GETMINMAXINFO: ((MINMAXINFO*)l)->ptMinTrackSize = {u.px(860), u.px(560)}; return 0;
+    case WM_GETMINMAXINFO: ((MINMAXINFO*)l)->ptMinTrackSize = {u.px(960), u.px(560)}; return 0;
     case WM_DPICHANGED: { u.setDpi(HIWORD(w)); RECT* r = (RECT*)l; SetWindowPos(h, 0, r->left, r->top, r->right - r->left, r->bottom - r->top, SWP_NOZORDER); return 0; }
     case WM_CTLCOLOREDIT: SetTextColor((HDC)w, cref(col::text)); SetBkColor((HDC)w, cref(col::card)); return (LRESULT)dark;
     case WM_COMMAND: if (HIWORD(w) == EN_CHANGE && !filling) { if (LOWORD(w) == 1) { find = trim(editText(eFind)); scroll = 0; InvalidateRect(h, 0, FALSE); } if (LOWORD(w) == 2) g_set.set("name", trim(editText(eName))); } return 0;
@@ -224,8 +271,8 @@ struct App {
     case WM_LBUTTONUP: { Hit x = u.at(p); if (x.id && x.id == u.down.id && x.arg == u.down.arg) click(x); u.down.id = 0; return 0; }
     case WM_LBUTTONDBLCLK: { Hit x = u.at(p); if (x.id == H_ROW) { click(x); if (!running(sel)) play(sel); } else u.down = x; return 0; }
     case WM_RBUTTONUP: { Hit x = u.at(p); if (x.id != H_ROW || x.arg >= (int)rows.size()) return 0;
-      Str id = rows[x.arg].id; HMENU menu = CreatePopupMenu(); AppendMenuW(menu, MF_STRING, 1, hidden(id) ? L"Show in list" : L"Hide"); ClientToScreen(h, &p);
-      if (TrackPopupMenu(menu, TPM_RETURNCMD | TPM_RIGHTBUTTON, p.x, p.y, 0, h, 0) == 1) hide(id); DestroyMenu(menu); return 0; }
+      Str id = rows[x.arg].id; HMENU menu = CreatePopupMenu(); AppendMenuW(menu, MF_STRING, 2, fav(id) ? L"Remove from favorites" : L"Add to favorites"); AppendMenuW(menu, MF_STRING, 1, hidden(id) ? L"Show in list" : L"Hide"); ClientToScreen(h, &p);
+      int did = TrackPopupMenu(menu, TPM_RETURNCMD | TPM_RIGHTBUTTON, p.x, p.y, 0, h, 0); if (did == 1) hide(id); if (did == 2) star(id); DestroyMenu(menu); return 0; }
     case WM_MOUSEWHEEL: { int d = GET_WHEEL_DELTA_WPARAM(w); ScreenToClient(h, &p); if (p.x < list.right) scroll -= d * u.px(54) * 2 / 120; else if (view == V_GAMES) detail = max(0, min(detailMax, detail - d * u.px(80) / 120)); else if (view == V_NOTES) notesScroll -= d > 0 ? 1 : -1; u.mouse = p; InvalidateRect(h, 0, FALSE); return 0; }
     case WM_HOTKEY: toggle(""); return 0;
     case WM_TIMER: if (w == 1) tick(); else if (w == 2) { KillTimer(h, 2); InvalidateRect(h, 0, FALSE); if (g_note.open()) InvalidateRect(g_note.wnd, 0, FALSE); } else if (w == 3) { bool due; { Lock l2(g_cat.m); due = GetTickCount64() - g_cat.lastCheck > 600000; } if (due) { check(); sendWaiting(true); } } return 0;
@@ -259,8 +306,14 @@ int WINAPI wWinMain(HINSTANCE inst, HINSTANCE, LPWSTR, int) {
   Gdiplus::GdiplusStartupInput gi; ULONG_PTR tok; Gdiplus::GdiplusStartup(&tok, &gi, 0);
   if (!arg.empty() && arg[0] == "--selftest") {
     int bad = selfTest(); WNDCLASSW t = {}; t.lpfnWndProc = App::proc; t.hInstance = inst; t.lpszClassName = L"SweatshopTest"; RegisterClassW(&t);
-    CreateWindowExW(0, t.lpszClassName, L"", WS_OVERLAPPEDWINDOW, 0, 0, 860, 560, 0, 0, inst, 0); g_app.sel = g_cat.games[0]->id; g_cat.status = "";
-    g_app.say(checkAnswer(true, "", 0, 0, false)); g_app.snap("idle.png"); g_cat.checking = true; g_cat.status = "Checking for updates"; g_app.view = V_SETTINGS; g_app.snap("checking.png"); return bad;
+    CreateWindowExW(0, t.lpszClassName, L"", WS_OVERLAPPEDWINDOW, 0, 0, 960, 560, 0, 0, inst, 0); g_app.sel = g_cat.games[0]->id; g_cat.status = "";
+    g_app.say(checkAnswer(true, "", 0, 0, false)); g_app.snap("idle.png"); g_toast.clear();
+    // the real list from the memo channel when it's there, with one idea open and a note of your own
+    Str ideas; if (readFile(L"..\\memo\\IDEAS.md", ideas)) {
+      setIdeas(ideas); g_cat.games[0]->folder = "netscape-navigation"; g_cat.games[1]->folder = "huntergather"; g_cat.games[1]->have = "old"; for (int i : {1, 2}) g_set.set("fav." + g_cat.games[i]->id, "1"); g_set.set("hide." + g_cat.games[3]->id, "1");
+      Note own; own.folder = "netscape-navigation"; own.to = MEMO; own.text = "Idea for **x**\nA made-up idea from the self-test"; g_app.mine = {own}; g_app.mineRev = g_notesRev; g_app.openIdeas = {3};
+      SetWindowPos(g_app.wnd, 0, 0, 0, 1240, 800, SWP_NOMOVE | SWP_NOZORDER | SWP_NOACTIVATE); g_app.detail = 330; g_app.snap("ideas.png"); g_app.tab = T_FAV; g_app.sel = g_cat.games[1]->id; g_app.detail = 0; g_app.snap("favorites.png"); g_app.tab = T_ALL;
+      for (int i : {1, 2}) g_set.set("fav." + g_cat.games[i]->id, ""); g_set.set("hide." + g_cat.games[3]->id, ""); } g_cat.checking = true; g_cat.status = "Checking for updates"; g_app.view = V_SETTINGS; g_app.snap("checking.png"); return bad;
   }
   bool updated = !arg.empty() && arg[0] == "--updated"; g_noSelfUpdate = !arg.empty() && arg[0] == "--no-update";
   HANDLE one = CreateMutexW(0, TRUE, L"sweatshop_launcher"); 

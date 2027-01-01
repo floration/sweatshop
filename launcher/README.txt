@@ -19,8 +19,20 @@ GAMES
 - Each game has its own folder in Sweatshop\games, and that's where its saves go. Remove only deletes the exe.
 - Hide (or right-click a game in the list) takes a project out of the list. Hidden ones are under the Hidden tab, where
   Show in list brings them back. A hidden game you have still gets its updates.
+- The star on a game in the list (or a right-click) puts it in the Favorites tab, and takes it out again.
 - Every download is checked against the hash GitHub gives for the file before it replaces the old one.
 - fonts and q are left out: their exes are build tools that need the rest of the repo.
+
+
+IDEAS
+
+- A project's page lists its ideas from memo/IDEAS.md, the list the memo channel keeps. Click one to unfold it. The list
+  comes along with every update check. The heading in that file has to start with the project's folder name.
+- Write a note on the page is for a new idea: it goes to the memo channel, not to the project's own. Notes from a frozen
+  game still go to the project's channel.
+- Until the memo channel has written your idea down, the page shows it as your note, on your PC only.
+- It needs a link to the memo channel: a memo=<webhook link> line in links.txt, or the same pasted in Settings. Without
+  one (and without a link for everything) ideas wait on your PC and go out once there is one.
 
 
 FREEZING A GAME
@@ -68,6 +80,7 @@ Where notes go is set by Discord webhook links, in Settings:
 
   https://discord.com/api/webhooks/...          every note goes to that channel
   shiny=https://discord.com/api/webhooks/...    notes about shiny go to that one
+  memo=https://discord.com/api/webhooks/...     ideas, for whatever project, go to that one
 
 Anyone who has a webhook link can post in that channel, and this repo is public, so never commit one. To hand
 somebody a launcher that already has the links, put them in hooks.txt (one folder=link per line, * for the rest) and run

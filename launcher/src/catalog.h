@@ -24,6 +24,10 @@ struct Game {
   bool stale() const { return installed() && !sha.empty() && have != sha; }
 };
 struct Change { Str text, when; };
+struct IdeaLine { int depth = 0; bool dot = false; Str text; };
+struct Idea { int n = 0; Str name, who, state; std::vector<IdeaLine> lines; };
+typedef std::map<Str, std::vector<Idea>> Ideas;      // by folder
+static const char* IDEAS_PATH = "memo/IDEAS.md";     // the list the memo channel keeps
 
 struct Catalog {
   std::mutex m;
@@ -33,6 +37,7 @@ struct Catalog {
   std::deque<std::function<void()>> work; std::condition_variable_any cv;
   bool checking = false, byHand = false; Str status = "Looking for games"; ULONGLONG lastCheck = 0; bool online = false;
   std::set<Str> asked;
+  Ideas ideas; Str ideasSha, ideasFlat;
 } g_cat;
 typedef std::lock_guard<std::mutex> Lock;
 
@@ -72,6 +77,40 @@ static Str stripMd(const Str& s) {        // [text](link) -> text, and no ** or 
     o += s[i];
   }
   return o;
+}
+// memo/IDEAS.md: "## folder", under it "- **#3 Name** (who, date) [state]", under that indented lines, some of them "- " points.
+static Ideas parseIdeas(const Str& t) {
+  Ideas o; Str folder; bool in = false;
+  for (size_t i = 0; i < t.size();) {
+    size_t e = t.find('\n', i); if (e == Str::npos) e = t.size();
+    Str l = t.substr(i, e - i); i = e + 1; while (!l.empty() && (l.back() == '\r' || l.back() == ' ')) l.pop_back();
+    if (l.empty()) continue;
+    if (startsWith(l, "## ")) { folder = l.substr(3); folder = folder.substr(0, folder.find(' ')); in = false; continue; }
+    if (startsWith(l, "- **#") && !folder.empty()) {
+      Idea d; d.n = atoi(l.c_str() + 5); size_t a = l.find(' ', 5), b = l.find("**", 5); in = b != Str::npos && a < b; if (!in) continue;
+      d.name = stripMd(l.substr(a + 1, b - a - 1)); Str rest = trim(l.substr(b + 2)); size_t s = rest.rfind('[');
+      if (s != Str::npos && rest.back() == ']') { d.state = rest.substr(s + 1, rest.size() - s - 2); rest = trim(rest.substr(0, s)); }
+      if (rest.size() > 1 && rest[0] == '(' && rest.back() == ')') rest = rest.substr(1, rest.size() - 2);
+      d.who = stripMd(rest); o[folder].push_back(d); continue;
+    }
+    if (l[0] != ' ') { in = false; continue; }
+    if (!in) continue;
+    size_t k = l.find_first_not_of(' '); IdeaLine x; x.depth = max(0, min(4, (int)k / 2 - 1)); x.text = l.substr(k);
+    if (startsWith(x.text, "- ")) { x.dot = true; x.text = x.text.substr(2); }
+    x.text = stripMd(x.text); o[folder].back().lines.push_back(x);
+  }
+  return o;
+}
+static Str flat(const Str& s) { Str o; for (unsigned char c : s) if (isalnum(c) || c >= 0x80) o += (char)tolower(c); return o; }      // for finding somebody's words again whatever happened to spaces and quotes
+static bool ideaListed(const Str& text, const Str& flatList) { Str f = flat(text); return !f.empty() && flatList.find(f.substr(0, 60)) != Str::npos; }
+static void setIdeas(const Str& text) {
+  Ideas n = parseIdeas(text); Str f = flat(text), sha = gitSha(text.data(), text.size());
+  Lock l(g_cat.m); g_cat.ideas.swap(n); g_cat.ideasFlat = f; g_cat.ideasSha = sha;
+}
+static void freshIdeas() {
+  Str sha, commit; { Lock l(g_cat.m); commit = g_cat.commit; for (auto& f : g_cat.files) if (f.path == IDEAS_PATH) sha = f.sha; if (sha.empty() || sha == g_cat.ideasSha) return; }
+  Reply r = http("GET", rawUrl(commit, IDEAS_PATH)); if (!r.ok() || gitSha(r.body.data(), r.body.size()) != sha) return;
+  writeFile(homePath("cache/ideas.md"), r.body); setIdeas(r.body);
 }
 static Str stem(const Str& exe) { Str b = baseName(exe); return b.substr(0, b.size() - strlen("_prebuilt.exe")); }
 
@@ -149,6 +188,7 @@ static bool loadCache() {
     i = e + 1;
   }
   if (files.empty()) return false;
+  Str ideas; if (readFile(homePath("cache/ideas.md"), ideas)) setIdeas(ideas);
   buildGames(files, readme, commit); return true;
 }
 
@@ -214,6 +254,7 @@ static void check(bool byHand = false) {
         } else { good = false; say = t.ok() ? d.error : t.error; c = t.ok() ? d : t; }
       }
     } else say = c.error;
+    if (good) freshIdeas();
     if (!good && say.empty()) say = c.status == 403 || c.status == 429 ? "GitHub is limiting checks, trying again later" : "GitHub answered " + std::to_string(c.status);
     std::vector<std::shared_ptr<Game>> stale; std::vector<RepoFile> files; Str commit; int waiting = 0;
     {
