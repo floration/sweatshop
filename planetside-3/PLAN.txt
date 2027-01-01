@@ -2,6 +2,10 @@ LOW WATER: THE PLAN
 ===================
 Everything agreed on with usbTypeF so far. Nothing in here is built yet.
 
+DECIDED: three armies.
+PROPOSED, no answer yet: 7 classes (Commander is a role any class earns by rank), 8 kinds of gun, one of each kind per army = 24 guns,
+14 of them new; enemy guns can be picked up until you die. Armies go after the leader harder; truces between the two that are losing.
+
 1. GUNS
 - A full set of guns for each army, pistol and launcher included. Halden slow and heavy, Verdant fast with big magazines, Accord precise.
 - Upgrades are real parts: barrel, bolt, magazine, stock, ammo. Always better, never a downside.
