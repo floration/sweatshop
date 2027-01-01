@@ -15,7 +15,7 @@ static const char* const TINT_NAME[TINTS] = { "Blood", "Poison", "Glacier", "Bru
 static int g_isleTint = 0;
 static const int OWNMAP = 200;   // the number of a painted level where the built-in maps have 0, 1, ...
 
-struct Level { char name[16] = ""; int w = 0, h = 0, soil = 0, sky = 0, tint = 0, graves = 1; u32 seed = 1; Bytes ground; };
+struct Level { char name[16] = ""; int w = 0, h = 0, soil = 0, sky = 0, tint = 0, graves = 1, deco = 0; u32 seed = 1; Bytes ground; };
 static Level g_level;   // the one that is being played
 
 static void putVar(Bytes& b, u32 v) { while (v > 127) { b.push_back((u8)(v | 128)); v >>= 7; } b.push_back((u8)v); }
@@ -53,12 +53,13 @@ static bool fromRows(Level& l) {   // l.ground as version 1 had it
 
 static Bytes packLevel(const Level& l) {
     Bytes b = { 'M', 'O', 'L', 'V', 2 }; auto u16_ = [&](int v) { b.push_back((u8)v); b.push_back((u8)(v >> 8)); }; u16_(l.w); u16_(l.h); for (int v : { l.soil, l.sky, l.tint, l.graves }) b.push_back((u8)v); u16_(l.seed & 0xFFFF); u16_(l.seed >> 16);
-    for (int i = 0; i < 16; i++) b.push_back((u8)l.name[i]); b.insert(b.end(), l.ground.begin(), l.ground.end()); return b;
+    for (int i = 0; i < 15; i++) b.push_back((u8)l.name[i]); b.push_back((u8)l.deco); b.insert(   // the 16th byte of the name was always 0, so files from before there was a choice have bones in them
+b.end(), l.ground.begin(), l.ground.end()); return b;
 }
 static bool levelSize(int w, int h) { return w >= LV_MINW && w <= LV_MAXW && h >= LV_MINH && h <= LV_MAXH && w % LV_STEP == 0 && h % LV_STEP == 0; }
 static bool parseLevel(const Bytes& b, Level& l) {
     if (b.size() < 33 || memcmp(&b[0], "MOLV", 4) || b[4] < 1 || b[4] > 2) return false; l.w = b[5] | b[6] << 8; l.h = b[7] | b[8] << 8; l.soil = b[9]; l.sky = b[10]; l.tint = b[11]; l.graves = b[12] != 0; l.seed = b[13] | b[14] << 8 | b[15] << 16 | (u32)b[16] << 24;
-    for (int i = 0; i < 16; i++) { char c = (char)b[17 + i]; l.name[i] = c && (c < 32 || c > 126) ? '?' : c; } l.name[15] = 0; if (!levelSize(l.w, l.h) || l.soil >= ZONES || l.sky >= SKIES || l.tint >= TINTS) return false;
+    for (int i = 0; i < 16; i++) { char c = (char)b[17 + i]; l.name[i] = c && (c < 32 || c > 126) ? '?' : c; } l.name[15] = 0; l.deco = b[32]; if (l.deco > 1 || !levelSize(l.w, l.h) || l.soil >= ZONES || l.sky >= SKIES || l.tint >= TINTS) return false;
     l.ground.assign(b.begin() + 33, b.end()); return b[4] == 1 ? fromRows(l) : readLines(l.ground, l.w, l.h, [](int, int, int) {});
 }
 static u32 levelHash(const Level& l) { u32 h = 2166136261u; for (u8 v : packLevel(l)) h = (h ^ v) * 16777619u; return h; }

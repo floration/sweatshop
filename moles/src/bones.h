@@ -40,5 +40,6 @@ static void fossil(int kind, int x, int y, uint32_t& s) {
     else for (int i = -4; i <= 4; i++) { float t = i * 5.6f * z, b = an + sinf(i * 0.5f) * 0.25f, px = C + cosf(b) * t, py = C + sinf(b) * t; for (float q = -6; q <= 6; q += 0.6f) ball(a, px - sa * q + ca * q * q * 0.05f, py + ca * q + sa * q * q * 0.05f, 1.2f, BONE_RAMP, 6, -0.1f); ball(a, px, py, 2.8f * z, BONE_RAMP, 6); }
     // long in the ground: stained, and a shade or two darker than what lies on the surface
     static const u8 OLD[8] = { 0, 1, 1, 2, 3, 4, 5, 6 }; for (int j = 0; j < a.h; j++) for (int i = 0; i < a.w; i++) if (u32& q = a.c[j * a.w + i]) { u32 h = hash2(i + x, j + y); q = TK(tmax(0, OLD[q & 7] - ((h & 7) == 0) - (vnoise((i + x) / 5.f, (j + y) / 4.f, 5) > .6f))); }
-    a.outline(TK(0)); a.stamp(x - C, y - C, false);
+    a.outline(TK(0)); if (g_isleDeco && !g_headless && (hash2(x, y) & 7)) { bool out = false; for (int j = 0; j < a.h && !out; j++) for (int i = 0; i < a.w; i++) if (a.c[j * a.w + i] && !g_solid.get(x - C + i, y - C + j)) out = true; if (!out) return; }   // few of them among the flesh. Those that stick out of the ground belong to its shape
+    a.stamp(x - C, y - C, false);
 }

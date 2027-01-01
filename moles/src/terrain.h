@@ -87,7 +87,7 @@ static int carveDisc(float x, float y, float r) { int n = 0; discRows(x, y, r, [
 static int carveCapsule(float ax, float ay, float bx, float by, float r) { int n = 0; capsuleRows(ax, ay, bx, by, r, [&](int j, int a, int b) { n += carveSpan(j, a, b); }); return n; }
 static void burnDisc(float x, float y, float r) { if (g_headless) return; discRows(x, y, r, [&](int j, int a, int b) { u64* p = g_burn.r[j]; spanWords(a, b, [&](int w, u64 m) { p[w] |= m; }); }); }
 
-static int g_isleSoil = 0, g_isleSky = 0;   // the whole map is made of one soil, and has one of the skies
+static int g_isleSoil = 0, g_isleSky = 0, g_isleDeco = 0;   // the whole map is made of one soil, and has one of the skies. Deco: what is buried in it, 0 bones (dirt.h), 1 flesh (flesh.h). Set it with useDeco
 // Turns the shades in the picture into colors. First the finished world, with the palette of the soil
 static void paintShades(int zone) { par(H / 30, [&](int part) { for (u32 *c = FB + part * 30 * W, *end = c + 30 * W; c < end; c++) *c = toPal(*c, zone); }); }
 static void paintWorld() { paintShades(g_isleSoil); }
@@ -128,5 +128,6 @@ static int g_surf[WWMAX];
 #include "relics.h"
 #include "bones.h"
 #include "dirt.h"
+#include "flesh.h"
 #include "level.h"
 #include "isles.h"

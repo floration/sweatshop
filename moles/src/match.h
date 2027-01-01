@@ -75,7 +75,7 @@ static const char* mapName(int m) { return m != OWNMAP ? ISLEMAP[m].name : g_lev
 static uint32_t mapSeed(int m) { return m == OWNMAP ? g_level.seed : ISLEMAP[m].seed; }
 static void clearMatch();
 static void loadIsles(int map, uint32_t seed) {
-    const bool own = map == OWNMAP; u32 lv = own ? levelHash(g_level) : 0; g_isleMap = map; if (g_madeMap == map && g_madeSeed == seed && g_madeLevel == lv) { g_solid = g_orig; if (!g_headless) g_burn.clear(); } else { g_isleSoil = own ? g_level.soil : ISLEMAP[map].soil; g_isleSky = own ? g_level.sky : ISLEMAP[map].sky; g_isleTint = own ? g_level.tint : g_isleSky; genIsles(seed); g_madeMap = map; g_madeSeed = seed; g_madeLevel = lv; g_mapHash = mapHash(); }
+    const bool own = map == OWNMAP; u32 lv = own ? levelHash(g_level) : 0; g_isleMap = map; if (g_madeMap == map && g_madeSeed == seed && g_madeLevel == lv) { g_solid = g_orig; if (!g_headless) g_burn.clear(); } else { g_isleSoil = own ? g_level.soil : ISLEMAP[map].soil; g_isleSky = own ? g_level.sky : ISLEMAP[map].sky; g_isleTint = own ? g_level.tint : g_isleSky; useDeco(own ? g_level.deco : ISLEMAP[map].deco); genIsles(seed); g_madeMap = map; g_madeSeed = seed; g_madeLevel = lv; g_mapHash = mapHash(); }
     clearMatch();
 }
 static void clearMatch() {

@@ -52,7 +52,9 @@ static inline float dirtTone(const Soil& s, int x, int y) {
     int r = hash2(x + 40, y + 9) & 255; return s.base + tclamp(lit * .55f, -.30f, .30f) + (h - .55f) * .26f + patch * s.stain + (r < s.grit ? -.20f : r > 255 - s.grit / 4 ? .24f : 0);
 }
 static inline float rough(int x, int y) { return .1f + .8f * (bayer8(x, y) * .4f / 64 + (hash2(x, y + 5000) & 255) * .6f / 256); }   // the dither: more noise than grid
+static int fleshAt(int x, int y, bool wall);   // flesh.h
 static int dirtShade(int z, int x, int y, bool wall = false) {   // wall: the back of a cave, two shades only
+    if (g_isleDeco) { int k = fleshAt(x, y, wall); if (k >= 0) return k; }
     const Soil& s = SOIL[z]; float v = dirtTone(s, x, y); if (wall) return v * 2.1f - .28f > rough(x, y);
     int k = tclamp((int)floorf(v * 5 + rough(x, y)) , 0, 4); if (!s.crack) return k;
     // cracks open where the stains are; some of them carry something

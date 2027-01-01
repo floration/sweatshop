@@ -124,7 +124,7 @@ static void drawPause() {   // the match goes on behind it
         if (button(next(), "New match")) { queueMatch(g_isleMap, g_limit); g_mode = M_PLAY; }
     }
     if (button(next(), fmt("Soil: %s", ZONE_NAME[g_isleSoil] + 4).c_str())) setSoil((g_isleSoil + 1) % ZONES);   // without "The ". What you see only, nobody else
-    if (button(next(), fmt("Sky: %s", SKY_NAME[g_isleSky]).c_str())) g_isleTint = g_isleSky = (g_isleSky + 1) % SKIES;
+    { int at = next(); if (buttonAt(W / 2 - 145, at, 143, fmt("Buried: %s", DECO_NAME[g_isleDeco]).c_str())) setDeco(!g_isleDeco); if (buttonAt(W / 2 + 2, at, 143, fmt("Sky: %s", SKY_NAME[g_isleSky]).c_str())) g_isleTint = g_isleSky = (g_isleSky + 1) % SKIES; }
     if (g_net == NET_HOST) { int r = g_router; if (button(next(), r == 0 ? "Open the port in the router" : r == 1 ? "Asking the router" : r == 2 ? "Router port is open" : "Router said no")) openRouter(); }
     { int at = next(); if (buttonAt(W / 2 - 145, at, 94, "Hotkeys")) openMenu(M_KEYS); if (buttonAt(W / 2 - 47, at, 94, "How to play")) openMenu(M_HELP); if (buttonAt(W / 2 + 51, at, 94, "Settings")) openMenu(M_SETTINGS); }
     if (button(next(), g_net == NET_HOST ? "End the game" : host ? "Main menu" : "Leave the game")) { toTitle(); return; }

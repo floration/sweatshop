@@ -75,7 +75,12 @@ MAPS
                     crosses on the monoliths in the background only show from certain spots
   And every level you paint yourself: the Map button goes on to those.
   Three skies: Blood moon, Green vortex, and Ice cavern, where insects and skulls are frozen into the ice (src\icecave.h).
-  Soil and Sky in the pause menu change what you see, for you alone; everything that is dug stays.
+  What is buried in the soil is a choice of its own, and goes with every soil color and every sky:
+    Bones           roots, skulls, mouths, eyes and screaming faces in the dirt (src\dirt.h)
+    Flesh           the dirt is torn open over muscle, membrane, brain and packed gut, with coils, umbilical cords, cut arteries,
+                    nerves, blisters, maggots, roots and opened bodies in it (src\flesh.h)
+  Soil, Buried and Sky in the pause menu change what you see, for you alone; everything that is dug stays. In a painted level
+  they are part of the level, for everybody. Both built-in maps start with Bones.
 
 PLAYING TOGETHER
   "Host a game" opens UDP port 47620, and Windows asks once whether that is allowed. PCs on the same network find the game by
@@ -105,7 +110,8 @@ LEVEL EDITOR
     Size, edges     how big the brush is, and whether its edge is ragged or smooth
     Width, height   in steps of 128: 1024 to 4096 wide, 640 to 3840 high. The lowest 130 pixels are the lake. Going smaller cuts
                     off the right side and the bottom; going back, or Undo, brings it back
-    Soil            one of the ten
+    Soil            one of the ten colors
+    Buried          Bones or Flesh. The editor shows the torn patches, what lies in them comes when you play
     Sky, color      one of the three skies, in one of six colors: Blood, Poison, Glacier, Bruise, Sulfur, Ash
     Graves          whether gravestones, trees and bones grow on the islands. They and the fossils show up when you play
   Wheel zooms, Shift + wheel changes the size, middle mouse or W A S D moves the view, 1 to 4 pick a tool, Ctrl+Z and Ctrl+Y undo
@@ -131,6 +137,8 @@ THE LOOK
   The music (src\music.h) is made by the exe too: 64 seconds that repeat.
   The soil (src\dirt.h) is clods, cracks, stains and grit made from bent noise and lit from the upper left, with roots, bones,
   nerves, mouths, eyes and faces buried in it. Below and to the left of every edge it has a side 7 pixels thick.
+  Flesh is a height map: tubes and lumps are pressed into it, and one light from the upper left goes over all of it. Neither
+  of the two changes the shape of the ground, so people with different ones can play together.
   What stands on the islands is lit by the sky, frame by frame (src\moonlight.h): a pale rim on the side of the moon, red light
   on whatever is in front of a burning cloud.
   The font is Double Homicide, 16px without smoothing, baked in from assets\ by build.bat; delete src\font_*.inc to bake it again.
@@ -149,7 +157,7 @@ BUILDING
   log.txt to test_results\. All of it takes minutes; one of these words in the file runs only a part:
     look     the HUD, weapons and the heart     fight   damage, throws, times     menu    every menu
     isles    bot matches, the network           edit    the level editor          serve   the server and its memory
-    sky      pictures of the sky                ice     the ice cavern
+    sky      pictures of the sky                ice     the ice cavern              flesh   soil full of flesh, in every color
     pix      fingerprints of the maps' pictures, and how long every step of a frame takes
     hud      the six health bars, slots, pointers, pickups, dropping in, hotkeys, settings       music   the music
     styles   the styles of the centipedes       ideas    four more ideas for them (src\styleideas.h), only a picture
@@ -166,6 +174,7 @@ FILES
   src\terrain.h  masks and carving                  src\columns.h   ranges per column
   src\canvas.h   drawing into the ground            src\theme.h     all colors, work on several threads
   src\dirt.h     the soil and the horrors in it     src\relics.h    skulls, headstones, crosses, hands
+  src\flesh.h    the soil that was alive
   src\bones.h    graves, trees, fossils             src\moonlight.h the light of the sky on them
   src\sky.h, clouds.h, vortex.h, icecave.h          the skies
   src\draw.h     font, sprites, ground              src\audio.h     synthesized sounds

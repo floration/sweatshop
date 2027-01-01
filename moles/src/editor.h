@@ -14,9 +14,9 @@ static void recolor(int x0, int y0, int x1, int y1) {   // and y0 - 1 is known t
     y0 = tmax(0, y0); y1 = tmin(WH - 1, y1); if (x1 - x0 >= WW) { x0 = 0; x1 = WW - 1; } for (int y = y0; y <= y1; y++) memcpy(g_back.r[y], g_solid.r[y], RW * 8);
     makeSoil(x0, x1, y0, y1);
 }
-static Level edLevel() { Level l = g_ed; l.w = WW; l.h = WH; l.soil = g_isleSoil; l.sky = g_isleSky; l.tint = g_isleTint; l.ground = packGround(g_solid); return l; }
+static Level edLevel() { Level l = g_ed; l.w = WW; l.h = WH; l.soil = g_isleSoil; l.sky = g_isleSky; l.tint = g_isleTint; l.deco = g_isleDeco; l.ground = packGround(g_solid); return l; }
 static void edPut(const Level& l) {   // the level on the table
-    bool same = WW == l.w && WH == l.h; static Mask was; if (same) was = g_solid; else { setIsleSize(l.w, l.h); clearIsles(); } bool soil = !same || g_isleSoil != l.soil; g_isleSoil = l.soil; g_isleSky = l.sky; g_isleTint = l.tint; unpackGround(l, g_solid); g_ed.w = l.w; g_ed.h = l.h; g_ed.graves = l.graves; g_ed.seed = l.seed;
+    bool same = WW == l.w && WH == l.h; static Mask was; if (same) was = g_solid; else { setIsleSize(l.w, l.h); clearIsles(); } bool soil = !same || g_isleSoil != l.soil || g_isleDeco != l.deco; useDeco(l.deco); g_isleSoil = l.soil; g_isleSky = l.sky; g_isleTint = l.tint; unpackGround(l, g_solid); g_ed.w = l.w; g_ed.h = l.h; g_ed.graves = l.graves; g_ed.seed = l.seed;
     int x0 = 0, x1 = WW - 1, y0 = 0, y1 = WH - 1; if (!soil) { x0 = WW; x1 = -1; y0 = WH; y1 = -1; for (int y = 0; y < WH; y++) for (int w = 1; w <= WW / 64; w++) if (was.r[y][w] != g_solid.r[y][w]) { x0 = tmin(x0, w * 64 - 64); x1 = tmax(x1, w * 64 - 1); y0 = tmin(y0, y); y1 = tmax(y1, y); } if (y1 < 0) return; } recolor(x0, y0, x1, y1 + 8);
 }
 static void begin() { g_undo.push_back(edLevel()); if (g_undo.size() > 80) g_undo.erase(g_undo.begin()); g_redo.clear(); g_edSized = false; }
@@ -54,7 +54,7 @@ static void edNew() {
     Level l; l.w = 2048; l.h = 1536; l.soil = 1; l.sky = 2; l.tint = 2; l.seed = GetTickCount() | 1; edOpen(l, true); float cx = WW / 2.f, cy = LAKE / 2.f; edShape(cx - 250, cy - 70, cx + 250, cy + 70, 15, true, [&](float x, float y) { return capDist(x, y, cx - 170, cy, cx + 170, cy + 8, 52); }); g_edFile.clear(); g_edSaved = levelHash(edLevel());
 }
 static Level copyOf(int m) {   // a built-in map, without its graves: those come back by themselves
-    Level l; snprintf(l.name, sizeof l.name, "%s 2", ISLEMAP[m].name); l.seed = ISLEMAP[m].seed; g_rawGround = &l.ground; g_madeMap = -1; loadIsles(m, l.seed); g_rawGround = 0; g_madeMap = -1; l.w = WW; l.h = WH; l.soil = g_isleSoil; l.sky = g_isleSky; l.tint = g_isleTint; return l;
+    Level l; snprintf(l.name, sizeof l.name, "%s 2", ISLEMAP[m].name); l.seed = ISLEMAP[m].seed; g_rawGround = &l.ground; g_madeMap = -1; loadIsles(m, l.seed); g_rawGround = 0; g_madeMap = -1; l.w = WW; l.h = WH; l.soil = g_isleSoil; l.sky = g_isleSky; l.tint = g_isleTint; l.deco = g_isleDeco; return l;
 }
 static void edLoad(int i) { if (i < 0 || i >= mapCount()) return; if (i < ISLEMAPS) { edOpen(copyOf(i), true); g_edFile.clear(); } else { Level l = g_levels[i - ISLEMAPS]; edOpen(l, true); g_edFile = l.name; } }
 static bool edDirty() { return levelHash(edLevel()) != g_edSaved; }
@@ -91,6 +91,7 @@ static void edPanel(float time) {
     if (edButton(x, y, w, g_edRough ? "Ragged edges" : "Smooth edges")) g_edRough = !g_edRough; y += P + 4;
     if (int d = edArrows(y, fmt("Width %d", WW).c_str())) edResize(WW + d * LV_STEP, WH); y += P; if (int d = edArrows(y, fmt("Height %d", WH).c_str())) edResize(WW, WH + d * LV_STEP); y += P;
     if (int d = edArrows(y, edNamed("Soil", ZONE_NAME[g_isleSoil] + 4).c_str())) { begin(); setSoil((g_isleSoil + d + ZONES) % ZONES); } y += P;
+    if (edArrows(y, fmt("Buried: %s", DECO_NAME[g_isleDeco]).c_str())) { begin(); useDeco(!g_isleDeco); recolor(0, 0, WW - 1, WH - 1); } y += P;   // patches only: what lies in it comes when the level is played, like the graves
     if (int d = edArrows(y, edNamed("Sky", SKY_NAME[g_isleSky]).c_str())) { begin(); g_isleSky = (g_isleSky + d + SKIES) % SKIES; g_isleTint = g_isleSky; } y += P;
     if (int d = edArrows(y, fmt("Color: %s", TINT_NAME[g_isleTint]).c_str())) { begin(); g_isleTint = (g_isleTint + d + TINTS) % TINTS; } y += P;
     if (edButton(x, y, w, g_ed.graves ? "Graves and trees: on" : "Graves and trees: off")) { begin(); g_ed.graves ^= 1; } y += P + 4;

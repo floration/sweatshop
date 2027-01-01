@@ -44,8 +44,8 @@ static Isle makeIsle(uint32_t& s, int form, float x, float y, float z) {   // z:
     return e;
 }
 // The maps. Each has its own way of laying out the islands, always from the same seed, so everybody who plays it gets the same one.
-struct IsleMap { const char* name; uint32_t seed; int soil, sky; };
-static const int ISLEMAPS = 2; static const IsleMap ISLEMAP[ISLEMAPS] = { { "Drowned Vault", 4, 4, 0 }, { "The Furnace", 3, 9, 1 } };
+struct IsleMap { const char* name; uint32_t seed; int soil, sky, deco; };
+static const int ISLEMAPS = 2; static const IsleMap ISLEMAP[ISLEMAPS] = { { "Drowned Vault", 4, 4, 0, 0 }, { "The Furnace", 3, 9, 1, 0 } };
 static int g_isleMap = 0; static const float BIG_GAP = 175, BIG_LEAP = 300;   // the second map: the least air between two islands, and how far apart two may be to still count as neighbors
 // The second map: nine huge islands with a lot of sky in between, and small ones in that. From each of the big ones others can be reached
 static void placeBig(uint32_t seed) {
@@ -161,10 +161,24 @@ static void placeItems() {
     g_items.clear(); if (g_spots.empty()) return; std::vector<int> far_(g_spots.size(), 1 << 30); int hx = (int)g_heart.x, hy = (int)g_heart.y;
     for (int n = 0; n < ITEMS; n++) { size_t best = 0; for (size_t i = 0; i < g_spots.size(); i++) { int dx = gapX((int)g_spots[i].x, hx), dy = (int)g_spots[i].y - hy; far_[i] = tmin(far_[i], dx * dx + dy * dy); if (far_[i] > far_[best]) best = i; } if (far_[best] < ITEM_GAP * ITEM_GAP) break; hx = (int)g_spots[best].x; hy = (int)g_spots[best].y; g_items.push_back({ (float)hx, hy - 8.f, n & 1 ? IT_SPEED : IT_HEAL, 0, true }); }
 }
+// Everything that is only there to look at, and the graves. g_back has to be the bare ground. The bones throw their dice even where there is
+// flesh instead of them, and the fossils stay: a few stick out of the ground, so the shape of a map depends on them
+static uint32_t g_dressDice;
+static void dressIsles() {
+    const bool own = g_isleMap == OWNMAP; const int zone = g_isleSoil; uint32_t s = g_dressDice; for (auto& v : g_inside) v.clear(); for (int y = 0; y < LAKE; y += INSTEP) for (int x = 0; x < WW; x += INSTEP) if (g_back.get(x, y)) g_inside[zone].push_back({ (float)x, (float)y, 0 });
+    uint32_t tops = xrand(s) | 1;   // the graves roll their own dice, so that the soil has no say in where they are
+    const bool blind = g_headless; if (g_isleDeco) g_headless = true; buryHorrors(s); g_headless = blind; if (g_isleDeco) buryFlesh(g_dressDice * 40503u | 1, g_inside[zone]);
+    for (int i = 0, n = own ? tmin(420, (int)g_inside[zone].size() / 130) : 420; i < n; i++) { auto& in = g_inside[zone]; if (in.empty()) break; const Pt& p = in[xrand(s) % in.size()]; if (roomy((int)p.x, (int)p.y, 27)) fossil(i % 3 == 0 ? 1 : i % 3 == 1 ? 3 : 0, (int)p.x, (int)p.y, s); }
+    if (!own || g_level.graves) decorate(tops); else g_stand.clear();
+}
+// The other decoration for the map that is there. What has been dug out stays
+static void setDeco(int d) {
+    useDeco(d); Mask* keep = new Mask(g_solid); g_solid = g_back; g_soil.reset(WW); g_things.reset(WW); makeSoil(0, WW - 1, 0, WH - 1); dressIsles(); g_solid = *keep; delete keep;
+}
 static Bytes* g_rawGround = 0; // the editor wants the bare ground of a map, without what stands on it
 static void genIsles(uint32_t seed) {
     const bool own = g_isleMap == OWNMAP; setIsleSize(own ? g_level.w : ISLE_W, own ? g_level.h : ISLE_H); makeDirt(); makeRelics(); uint32_t s = seed * 2654435761u | 1; for (int i = 0; i < 8; i++) xrand(s);
-    clearIsles(); const int zone = g_isleSoil;
+    clearIsles();
     if (own) { unpackGround(g_level, g_solid); g_back = g_solid; findSpots(60, LAKE - 60); if (g_spots.empty()) capsuleRows(WW / 2 - 70.f, LAKE / 2.f, WW / 2 + 70.f, LAKE / 2.f, 34, [](int y, int a, int b) { spanWords(a, b, [&](int w, u64 m) { g_solid.r[y][w] |= m; }); }); findIsles(); }   // with nowhere to stand there is one small island
     else placeIsles(seed);
     // the outlines. Every thread gets columns 64 pixels wide, so no two of them write to the same word of a mask
@@ -182,12 +196,7 @@ static void genIsles(uint32_t seed) {
     g_back = g_solid; if (g_rawGround) *g_rawGround = packGround(g_solid);
     // no rock anywhere: it would only stop you
     if (!g_headless) makeSoil(0, WW - 1, 0, WH - 1);
-    for (auto& v : g_inside) v.clear(); for (int y = 0; y < LAKE; y += INSTEP) for (int x = 0; x < WW; x += INSTEP) if (g_solid.get(x, y)) g_inside[zone].push_back({ (float)x, (float)y, 0 });
-    uint32_t tops = xrand(s) | 1;   // the graves roll their own dice, so that the soil has no say in where they are
-    buryHorrors(s);
-    for (int i = 0, n = own ? tmin(420, (int)g_inside[zone].size() / 130) : 420; i < n; i++) { auto& in = g_inside[zone]; if (in.empty()) break; const Pt& p = in[xrand(s) % in.size()]; if (roomy((int)p.x, (int)p.y, 27)) fossil(i % 3 == 0 ? 1 : i % 3 == 1 ? 3 : 0, (int)p.x, (int)p.y, s); }
-    if (!own || g_level.graves) decorate(tops); else g_stand.clear();
-    placeHeart();
+    g_dressDice = s; dressIsles(); placeHeart();
     // what grows back: the map as it is now, with everything that stands on it. And where somebody can come in: on top of something, with air above
     g_orig = g_solid; if (own) findSpots(60, LAKE - 60); else findSpots(150, LAKE - 260);
     // nobody starts in the little cave of the heart
