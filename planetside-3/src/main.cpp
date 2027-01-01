@@ -50,7 +50,7 @@ template <class F> static void fields(F f) {
     };
     row("with", &c.with[0][0], JOBS * 3, 0, KINDS - 1);
     for (int i = 0; i < KITS; i++) snprintf(n, sizeof n, "arms%d", i), f(n, c.arms[i], 0, 7775), snprintf(n, sizeof n, "looks%d", i), f(n, c.looks[i], 0, SKIN);
-    f("gadget0", c.gad0, 0, GADGETS - 1), f("gadget1", c.gad1, 0, GADGETS - 1), f("secondjob", c.second, 0, JOBS - 1), f("prestige", c.prestige, 0, 10), f("goldleft", c.goldLeft, 0, 99), f("gore", c.gore, 0, 1), f("work", c.work, 0, WORKS - 1), f("started", c.started, 0, 1);
+    f("gadget0", c.gad0, 0, GADGETS - 1), f("gadget1", c.gad1, 0, GADGETS - 1), f("support0", c.call0, 0, CALLS - 1), f("support1", c.call1, 0, CALLS - 1),f("secondjob", c.second, 0, JOBS - 1), f("prestige", c.prestige, 0, 10), f("goldleft", c.goldLeft, 0, 99), f("gore", c.gore, 0, 1), f("work", c.work, 0, WORKS - 1), f("started", c.started, 0, 1);
     row("jobarmy", c.jobArmy, JOBS, 0, 7), row("craftarmy", c.craftArmy, MACHINES, 0, 7), row("joblook", c.jobLook, JOBS, 0, SKIN), row("craftlook", c.craftLook, CREWS * MACHINES, 0, SKIN);
     row("vparts", c.vparts, MACHINES, 0, MANY), row("perk", c.perk, PICKS, 0, 10), row("count", c.counts, COUNTS, 0, MANY), row("mate", c.mates, MATES, 0, JOBS - 1);
     f("finals", c.finals, 0, MANY), f("finalon", c.finalOn, 0, MANY), row("wreck", c.wrecks, 9, 0, MANY), f("tagcount", c.tagCount, 0, MANY), row("tagn", c.tagN, 24, 0, MANY), row("tagt", c.tagT, 24, 0, MANY);

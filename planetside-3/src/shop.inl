@@ -36,6 +36,24 @@
         if (cfg.prestige >= 1) cfg.gad1 = gadOf(0);
         cfg.gad0 = k, save = true;
     }
+    // ---- support: one kind, two from the first prestige on, all three from the fifth
+    bool callRank(int k) const { return opensAt(CALL[k].rank, cfg.prestige) <= rankOf(cfg.xp); }
+    int callOf(int i) const { // the first and the second you picked; what is not open yet is replaced by what is
+        const int want = i ? cfg.call1 : cfg.call0, not_ = i ? callOf(0) : -1;
+        if (want != not_ && callRank(want)) return want;
+        for (int k : { B_SCAN, B_POD, B_SHELLS }) if (k != not_ && callRank(k)) return k;
+        return -1;
+    }
+    int callBits() const {
+        const int n = callsAt(cfg.prestige);
+        int bits = 0;
+        for (int k = 0; k < CALLS; k++) if (callRank(k) && (n >= CALLS || k == callOf(0) || (n > 1 && k == callOf(1)))) bits |= 1 << k;
+        return bits;
+    }
+    void pickCall(int k) { // the one you picked longest ago makes room
+        if (!callRank(k) || callBits() >> k & 1) return;
+        cfg.call1 = callOf(0), cfg.call0 = k, save = true, g.calls = callBits();
+    }
     int vpartOf(int kind, int part) const {
         int v = cfg.vparts[kind];
         while (part--) v /= 6;
@@ -51,7 +69,7 @@
         for (int i = 0; i < FINALS; i++) g.final_[i] = finalWorn(cfg.crew, i);
         for (int i = 0; i < MATES; i++) g.mateJob[i] = cfg.mates[i];
         g.prestige = cfg.prestige, g.command_ = cfg.prestige ? (int)GROUPS : g.levelled(), g.gad[0] = gadOf(0), g.gad[1] = gadOf(1), g.second = cfg.prestige >= 9 && jobOwned(cfg.second, cfg.crew) ? cfg.second : -1;
-        g.gore = cfg.gore != 0, g.work = cfg.work % WORKS;
+        g.calls = callBits(), g.gore = cfg.gore != 0, g.work = cfg.work % WORKS;
         memcpy(g.count, cfg.counts, sizeof g.count);
     }
     // ---- skins. One number each: bits 0 to 19 which are yours, from 20 the one that is worn, 25 the gun itself, 26 the gold one

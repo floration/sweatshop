@@ -393,6 +393,18 @@ static int testShots(int part) {
         a.page = PG_BARRACKS, run(.1f, nop), L.snap("barracks"), a.bunk = J_HEAVY, run(.1f, nop), L.snap("barracks_locked");
         a.page = PG_GARAGE, run(.1f, nop), L.snap("garage"), a.hangar = C_TANK, run(.1f, nop), L.snap("garage_tank"), a.hangar = giantOf(1, 0), run(.1f, nop), L.snap("garage_giant");
         a.play(1), run(1.5f, nop), L.snap("deploy");
+        { // support: bit 0 artillery, 1 scan, 2 supply pod
+            const Cfg keep = a.cfg;
+            const int xp = a.g.xp;
+            auto at = [&](int prestige, int rank) { a.cfg.prestige = prestige, a.cfg.xp = a.g.xp = xpFor(rank), a.cfg.call0 = B_SCAN, a.cfg.call1 = B_POD, a.arm(); return a.g.calls; };
+            LOG("support at ranks 3 4 10 20: %d %d %d %d (0 2 2 2 is right)", at(0, 3), at(0, 4), at(0, 10), at(0, 20));
+            at(0, 20), a.pickCall(B_SHELLS), LOG("artillery picked: %d (1)", a.g.calls), run(.1f, nop), L.snap("deploy_support0");
+            at(0, 4), a.pickCall(B_SHELLS), LOG("artillery picked at rank 4: %d (2)", a.g.calls);
+            LOG("prestige 1, ranks 3 4 9 18: %d %d %d %d (0 2 6 6)", at(1, 3), at(1, 4), at(1, 9), at(1, 18));
+            at(1, 18), a.pickCall(B_SHELLS), LOG("artillery picked: %d (3)", a.g.calls), a.pick = a.w->bases + 1, run(.1f, nop), L.snap("deploy_support1"), a.pick = -1;
+            LOG("prestige 4 and 5 at rank 20: %d %d (6 7)", at(4, 20), at(5, 20));
+            a.cfg = keep, a.g.xp = xp, a.arm(), run(.1f, nop);
+        }
         a.deploy(), run(4, nop);
         LOG("in the war you hold %s and %s, skin %d", GUN[a.g.gunOf(a.g.f[a.g.me], 0)].name, GUN[a.g.gunOf(a.g.f[a.g.me], 1)].name, a.g.skinOf[a.g.gunOf(a.g.f[a.g.me], 0)]), L.snap("war_skin");
         { // two ranks at once, one of them opens a gun
@@ -468,7 +480,7 @@ static int testShots(int part) {
         int with = 0;
         for (int i = 1; i <= MATES; i++) with += a.g.f[a.g.me + i].alive && flat(a.g.f[a.g.me + i].p - q.p) < 40;
         LOG("fireteam: %d of %d still with you after 9 s and %.0f m", with, MATES, flat(q.p - from));
-        a.pitch = -.12f, a.g.call(B_POD), a.g.callWait = 0, run(3, [&](int) { q.hp = 100; }), L.snap("pod");
+        a.pitch = -.12f, a.g.calls = 7, a.g.call(B_POD), a.g.callWait = 0, run(3, [&](int) { q.hp = 100; }), L.snap("pod");
         a.g.scan = 20, a.pitch = 0, a.g.order_(0), run(3, [&](int) { q.hp = 100; }), L.snap("order");
         for (int j = 0; j < 4; j++) {
             a.g.sight = j == 1, a.g.barrel = j ? j + 1 : 0, k.mb[1] = j == 1, run(.6f, [&](int) { q.hp = 100; });

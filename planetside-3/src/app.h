@@ -21,7 +21,7 @@ struct Cfg {
     int xp = 0, parts = 0, sight = 0, barrel = 0, best = 0, minutes = 0, taught = 0; // parts: which are bought. taught: how far the first lessons got
     int all[8] = {}, todo[3] = {};                                                   // all: as Game::tally, but for ever. todo: kind, need and have in one number
     // ---- the classes, the vehicles, and what comes after level 50
-    int gad0 = GD_FRAG, gad1 = GD_SMOKE, second = J_MEDIC, prestige = 0, goldLeft = 0, gore = 1, work = W_LOW, started = 0; // started: the war has begun
+    int call0 = B_SCAN, call1 = B_POD, gad0 = GD_FRAG, gad1 = GD_SMOKE,second = J_MEDIC, prestige = 0, goldLeft = 0, gore = 1, work = W_LOW, started = 0; // started: the war has begun
     int jobArmy[JOBS] = {}, craftArmy[MACHINES] = {};        // bits: the other armies' versions you have bought
     int jobLook[JOBS] = {}, craftLook[CREWS * MACHINES] = {}; // as `looks`: which are yours, from bit 24 on the one that is worn
     int vparts[MACHINES] = {}, perk[PICKS] = {}, counts[COUNTS] = {}, mates[MATES] = { J_MEDIC, J_HEAVY, J_ENGI, J_JUMP, J_RIFLE };
@@ -299,10 +299,11 @@ struct App {
     }
     void begin(int per, int crew) {
         g.start(*w, (u32)(time * 1000) * 2654435761u + 17, per, crew);
-        g.credits = 0, benchArmy = -1, warT = 0;
+        g.credits = 0, benchArmy = -1, warT = 0, g.calls = callBits();
         for (int i = 0; i < 3; i++) {
             const int t = cfg.todo[i];
             g.todo[i] = { t / 10000 % O_KINDS, t / 100 % 100, t % 100 };
+            if (g.todo[i].kind == O_SUPPORT && !g.calls) g.todo[i].need = 0; // it cannot be done yet: another one
             if (!g.todo[i].need) g.newOrder(i);
         }
         for (int& s : seen) s = 0;
@@ -319,7 +320,7 @@ struct App {
         if (g.range) return;
         int n = (int)g.credits;
         if (n > 0) cfg.credits += n, g.credits -= n;
-        if (rankOf(g.xp) > rankOf(cfg.xp)) cfg.xp = g.xp, grant(cfg.crew), save = true;
+        if (rankOf(g.xp) > rankOf(cfg.xp)) cfg.xp = g.xp, grant(cfg.crew), g.calls = callBits(), save = true;
         cfg.xp = g.xp, cfg.best = tmax(cfg.best, g.bestStreak), cfg.warClock = (int)fmod(g.dayClock, 1440.0 * 64);
         if (g.tutor >= 0) return;
         memcpy(cfg.counts, g.count, sizeof cfg.counts);
@@ -782,6 +783,25 @@ struct App {
             u.fit(T_SMALL, bx + bw / 2, yy + 7, b, one || two ? dark : can ? INK : DIM * .55f, .5f, bw - 14, !(one || two));
         }
         yy += 42, u.fit(T_SMALL, rx, yy, GADGET[belt].text, DIM, 0, rw), yy += 32;
+        {
+            const int n = callsAt(cfg.prestige), bits = callBits();
+            const float cw = (rw - 16) / 3, hy = yy;
+            snprintf(b, sizeof b, n == 1 ? "Pick 1. Prestige 1 gives you 2, prestige 5 all 3" : n == 2 ? "Pick 2. Prestige 5 gives you all 3" : "You have all 3");
+            head("SUPPORT", 0, 0);
+            for (int i = 0; i < CALLS; i++) {
+                const int k = i == 0 ? B_SCAN : i == 1 ? B_POD : B_SHELLS; // as they open
+                const float bx = rx + i * (cw + 8);
+                const bool can = callRank(k), on = bits >> k & 1;
+                if (cell(bx, yy, cw, 36, on, can)) pickCall(k);
+                if (u.in(bx, yy, cw, 36)) snprintf(b, sizeof b, "%s. %d supply", CALL[k].text, CALL[k].cost);
+                char s[24];
+                if (can) snprintf(s, sizeof s, "%d", CALL[k].cost);
+                else snprintf(s, sizeof s, "RANK %d", opensAt(CALL[k].rank, cfg.prestige));
+                const Rgba ink = on ? dark : can ? INK : DIM * .55f;
+                u.fit(T_SMALL, bx + 12, yy + 7, CALL[k].name, ink, 0, cw - 110, !on), u.text(T_SMALL, bx + cw - 12, yy + 7, s, on ? dark : can ? GOLD : ink, 1, !on);
+            }
+            u.fit(T_SMALL, rx + rw, hy + 4, b, DIM, 1, rw - 150), yy += 46;
+        }
         const int store = pick >= 0 && pick < w->sites ? (int)g.hold[pick].store : 0;
         snprintf(b, sizeof b, "%s supply here", num(store));
         u.text(T_SMALL, rx + rw - 166, yy + 4, b, INK, 1);
@@ -866,18 +886,21 @@ struct App {
         snprintf(L[0], 160, "%s %s %s %s  move     %s  run     %s  jump", key(KB_FWD), key(KB_LEFT), key(KB_BACK), key(KB_RIGHT), key(KB_RUN), key(KB_JUMP));
         snprintf(L[1], 160, "Follow the gold mark. Stand within 10 m of a control point to turn it");
         snprintf(L[2], 160, "From rank 5 on %s sends your fireteam where you look. Hold it for more orders", key(KB_TEAM));
-        snprintf(L[3], 160, "%s  artillery     %s  scan     %s  supply pod.  They cost supply", key(KB_CALL1), key(KB_CALL2), key(KB_CALL3));
-        snprintf(L[4], 160, "%s  ability     %s  gadget     %s  mark an enemy     %s  vehicles     %s  map", key(KB_POWER), key(KB_NADE), key(KB_SPOT), key(KB_USE), key(KB_MAP));
+        size_t n = 0;
+        L[4][0] = 0;
+        for (int i = 0; i < CALLS; i++) if (g.calls >> i & 1) n += snprintf(L[4] + n, 160 - n, "%s  %s     ", key(KB_CALL1 + i), i == B_SHELLS ? "artillery" : i == B_SCAN ? "scan" : "supply pod");
+        snprintf(L[4] + n, 160 - n, "Paid with the supply of your base");
+        snprintf(L[3], 160, "%s  ability     %s  gadget     %s  mark an enemy     %s  vehicles     %s  map", key(KB_POWER), key(KB_NADE), key(KB_SPOT), key(KB_USE), key(KB_MAP));
         static vec3 from;
         static int at = -1;
         static float t = 0, last = 0;
         const float dt = clampf(time - last, 0, .1f);
         last = time;
-        if (cfg.taught >= 5 || g.tutor >= 0) return;
+        if (cfg.taught >= 5 || g.tutor >= 0 || (cfg.taught == 4 && !g.calls)) return; // the last one waits until there is something to call
         const Fighter& q = g.f[g.me];
         if (at != cfg.taught) at = cfg.taught, t = 0, from = q.p;
         t += dt;
-        const bool done = at == 0 ? flat(q.p - from) > 25 : at == 1 ? g.tally[3] > 0 || t > 240 : at == 2 ? g.order != 0 || t > 60 : at == 3 ? g.callWait > 0 || t > 60 : t > 14;
+        const bool done = at == 0 ? flat(q.p - from) > 25 : at == 1 ? g.tally[3] > 0 || t > 240 : at == 2 ? g.order != 0 || t > 60 : at == 4 ? g.callWait > 0 || t > 60 : t > 14;
         if (done && t > 3) { cfg.taught++, save = true; return; }
         const float w_ = u.width(T_TEXT, L[at]) + 60;
         u.panel(mid - w_ / 2, y, w_, 48, SEA), u.text(T_TEXT, mid, y + 10, L[at], INK, .5f);
@@ -999,16 +1022,18 @@ struct App {
             }
         }
         if (!g.range) {
-            const float yy = H - 128 - 84;
+            int n = 0, at = 0; // only what you picked
+            for (int k = 0; k < CALLS; k++) n += g.calls >> k & 1;
+            const float yy = H - 128 - (n ? 84 : 14);
             snprintf(b, sizeof b, "SUPPLY %d", (int)g.supply);
             u.text(T_SMALL, W - 40, yy - 28, b, INK, 1);
             for (int k = 0; k < CALLS; k++) {
-                const float bx = W - 440 + k * 136;
-                const bool rank = rankOf(g.xp) >= CALL[k].rank, can = g.called(k);
+                if (!(g.calls >> k & 1)) continue;
+                const float bx = W - 440 + (CALLS - n + at++) * 136;
+                const bool can = g.called(k);
                 u.panel(bx, yy, 128, 70, SEA);
                 u.fit(T_TEXT, bx + 14, yy + 4, key(KB_CALL1 + k), can ? GOLD : DIM, 0, 44);
-                if (rank) snprintf(b, sizeof b, "%d", CALL[k].cost);
-                else snprintf(b, sizeof b, "RANK %d", CALL[k].rank);
+                snprintf(b, sizeof b, "%d", CALL[k].cost);
                 u.text(T_SMALL, bx + 114, yy + 8, b, can ? INK : DIM, 1);
                 u.fit(T_SMALL, bx + 14, yy + 38, CALL[k].name, can ? INK : DIM * .7f, 0, 100);
             }

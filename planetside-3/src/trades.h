@@ -158,8 +158,8 @@ static int opensAt(int level, int prestige) { // every prestige up to the sevent
     return tmax(1, (level * (8 - k) + 7) / 8);
 }
 static const struct { const char *name, *text; } REWARD[PRESTIGES] = {
-    { "SECOND BELT", "Carry two gadgets" }, { "COMMAND VEHICLE", "Your fireteam deploys at any vehicle you drive" }, { "HAND PICKED", "Choose the class of your fireteam" },
-    { "TOWER STRIKE", "Once a battle a piece of the tower falls where you point" }, { "BOTH GUNS", "Carry both guns of your class" }, { "DROP POD", "Deploy anywhere within 500 m of a base of yours" },
+    { "SECOND BELT", "Carry two gadgets, and pick two kinds of support" }, { "COMMAND VEHICLE", "Your fireteam deploys at any vehicle you drive" }, { "HAND PICKED", "Choose the class of your fireteam" },
+    { "TOWER STRIKE", "Once a battle a piece of the tower falls where you point" }, { "BOTH GUNS", "Carry both guns of your class, and have all three kinds of support" }, { "DROP POD", "Deploy anywhere within 500 m of a base of yours" },
     { "VETERAN COMPANY", "Your 25 shoot like veterans and wear your skin" }, { "TWO GIANTS", "Your army gets two giants a battle" }, { "SECOND ABILITY", "Borrow one from any class you own" }, { "GENERAL", "Gold armor, and giants cost x0.5" },
 };
 enum { PK_RATE, PK_RELOAD, PK_AIM, PK_RECOIL, PK_RUN, PK_SHIELD, PK_WAIT, PK_ARMOR, PK_VGUN, PK_SUPPLY, PICKS };

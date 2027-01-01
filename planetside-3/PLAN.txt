@@ -432,7 +432,8 @@ WORKED OUT (usbTypeF: "you work out those things you can work out"). So everythi
   20 Airborne       21 machine pistol   22 Mason's 2nd    23 dropship        24 Saboteur         25 rocket launcher 26 Engineer's 2nd
   27 troop carrier  28 Shield Bearer    29 Heavy's 2nd    30 command of 100  31 gunship          32 grappling hook  33 Recon's 2nd
   34 Crewman        35 rocket artillery 36 Airborne's 2nd 37 interceptor     38 Saboteur's 2nd   39 Shield Bearer's 2nd
-  40 first giant    42 Crewman's 2nd    45 second giant   50 third giant, command of the army.  41, 43, 44, 46 to 49 pay 1,000 credits each.
+  Support as well: 4 scan, 10 supply pod, 20 artillery. DECIDED: only 1 of the 3 at a time, 2 from prestige 1 on, all 3 from prestige 5 on. BUILT.
+  40 first giant    42 Crewman's 2nd   45 second giant   50 third giant, command of the army.  41, 43, 44, 46 to 49 pay 1,000 credits each.
 - NUMBERS: soldier 100 health and 60 shield as today. Time to kill and recoil come out of the testing range. Kinds of guns: carbine 0.6 s
   to kill, submachine gun 0.5 up close and 1.2 at 50 m, marksman rifle 3 hits, shotgun 1 or 2 up close, sniper rifle 1 to the head or 2. A tank
   takes 4 rockets, a dropship 2, a gunship 2, an interceptor 1, a giant about 60 and only piece by piece. Army differences on top.

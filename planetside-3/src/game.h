@@ -142,7 +142,8 @@ struct Order {
 static const struct { const char* text; int lo, hi, step, xp; } ORDER[O_KINDS] = { { "Take out %d enemies", 10, 25, 5, 40 }, { "Make %d head shots", 3, 8, 1, 110 }, { "Turn %d control points", 2, 5, 1, 180 }, { "Help take %d bases", 1, 2, 1, 600 }, { "Revive %d of your own", 3, 6, 1, 130 }, { "Destroy %d vehicles", 1, 3, 1, 400 }, { "Take out %d with grenades", 2, 5, 1, 160 }, { "Make %d assists", 4, 10, 2, 70 }, { "Call support %d times", 2, 4, 1, 150 }, { "Take out %d from a vehicle", 5, 12, 1, 70 } };
 // support, called from the sky and paid with supply
 enum { B_SHELLS, B_SCAN, B_POD, CALLS, B_TOWER = CALLS };
-static const struct { const char* name; const char* text; int cost, rank; } CALL[CALLS] = { { "ARTILLERY", "12 shells where you look", 220, 3 }, { "SCAN", "Shows enemies within 130 m for 20 s", 80, 1 }, { "SUPPLY POD", "Heals, and gives grenades back, for 40 s", 120, 1 } };
+static const struct { const char* name; const char* text; int cost, rank; } CALL[CALLS] = { { "ARTILLERY", "12 shells where you look", 220, 20 }, { "SCAN", "Shows enemies within 130 m for 20 s", 80, 4 }, { "SUPPLY POD", "Heals, and gives grenades back, for 40 s", 120, 10 } };
+static int callsAt(int prestige) { return prestige >= 5 ? 3 : prestige >= 1 ? 2 : 1; } // how many of them you may have at once
 static const int MATES = 5; // in your fireteam
 
 struct Ctl { // what somebody wants to do this moment, person or not
@@ -371,6 +372,7 @@ struct Game {
     u8 vlvl[MACHINES][VPARTS] = {}, vskin[3][MACHINES] = {}, jobSkin[JOBS] = {}; // your vehicles' parts and skins, your armor's skin
     bool final_[FINALS] = {};              // what of your army's final skin you wear
     int prestige = 0, perk[PICKS] = {}, command_ = 0; // command_: how many groups listen to you, see GROUPS
+    int calls = 0;                         // bits: the support you picked, see CALL
     int second = -1;                       // the ability you borrowed (ninth prestige)
     float power2 = 0, active2 = 0;
     bool gore = true;
@@ -485,7 +487,7 @@ struct Game {
             o.kind = (int)(R() * O_KINDS) % O_KINDS;
             bool twice = false;
             for (int j = 0; j < 3; j++) twice = twice || (j != k && todo[j].need > 0 && todo[j].kind == o.kind);
-            if (twice || (o.kind == todo[k].kind && todo[k].need > 0)) continue;
+            if (twice || (o.kind == O_SUPPORT && !calls) || (o.kind == todo[k].kind && todo[k].need > 0)) continue;
             const auto& d = ORDER[o.kind];
             o.need = d.lo + (int)(R() * ((d.hi - d.lo) / d.step + 1)) * d.step;
             o.need = tmin(d.hi, o.need);
@@ -503,14 +505,25 @@ struct Game {
             earn(me, x, "ORDER DONE"), credits += 25, tell(S_BUY, .7f);
         }
     }
-    const char* opened(int k) const { // what this level brings, with your prestiges
+    const char* opened(int k) const { // all that this level brings, with your prestiges
+        static char s[96];
+        const char* a = opened1(k);
+        for (int i = 0; i < CALLS; i++)
+            if (opensAt(CALL[i].rank, prestige) == k) {
+                if (!a) return CALL[i].name;
+                snprintf(s, sizeof s, "%s AND %s", a, CALL[i].name);
+                return s;
+            }
+        return a;
+    }
+    const char* opened1(int k) const {
         static char s[64];
         for (int i = 0; i < JOBS; i++) if (opensAt(jobLevel(i), prestige) == k) return TRADE[i].name;
         for (int i = 0; i < KINDS; i++) if (opensAt(KINDLEVEL[i], prestige) == k && k > 1) return KIND[i].name;
         for (int i = 0; i < MACHINES; i++) if (opensAt(CRAFT[i].level, prestige) == k && (i < CRAFTS || me < 0 || giantArmy(i) == f[me].crew)) return craftName(i, me >= 0 ? f[me].crew : 0);
         for (int i = 0; i < GADGETS; i++) if (opensAt(GADGET[i].level, prestige) == k && k > 1) return GADGET[i].name;
         for (int i = 0; i < GROUPS; i++) if (GROUPLEVEL[i] == k && command_ <= i) { snprintf(s, sizeof s, "COMMAND OF YOUR %s", GROUPNAME[i]); return s; }
-        return k == CALL[B_SHELLS].rank ? "ARTILLERY" : 0;
+        return 0;
     }
     void tally_(int n, int by = 1) { // one more of something: it may be enough for a medal
         if (range || tutor >= 0) return;
@@ -540,7 +553,7 @@ struct Game {
             const char* open = opened(k);
             for (int g = 0; g < GROUPS; g++)
                 if (k >= GROUPLEVEL[g]) command_ = tmax(command_, g + 1);
-            announce(f[me].crew, open ? "RANK %d: %s OPENS  +%d CREDITS" : "RANK %d: %s  +%d CREDITS", k, open ? open : rankName(k), pay);
+            announce(f[me].crew, open && strstr(open, " AND ") ? "RANK %d: %s OPEN  +%d CREDITS" : open ? "RANK %d: %s OPENS  +%d CREDITS" : "RANK %d: %s  +%d CREDITS", k, open ? open : rankName(k), pay);
             credits += pay, tell(S_TAKEN, .6f, 1.25f);
         }
         credits += n / 7;
@@ -2183,7 +2196,7 @@ struct Game {
         for (int i = 0; i < w->bases; i++) if (hold[i].owner == crew && flat(w->site[i].p - p) < flat(w->site[b].p - p)) b = i;
         return b;
     }
-    bool called(int k) const { return hold[storeNear(f[me].p, f[me].crew)].store >= CALL[k].cost && callWait <= 0 && rankOf(xp) >= CALL[k].rank; }
+    bool called(int k) const { return hold[storeNear(f[me].p, f[me].crew)].store >= CALL[k].cost && callWait <= 0 && (calls >> k & 1); }
     void call(int k) {
         if (!called(k)) { tell(S_NO, .5f); return; }
         const int crew = f[me].crew;

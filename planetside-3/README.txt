@@ -54,7 +54,8 @@ GIANTS, three for each army, one a battle. They come apart piece by piece, and t
 COMMAND. Hold Q for the wheel: follow me, go there, take the base, hold the base, get in, guard the trucks
   from rank 5 a fireteam of 5, from 15 a platoon of 25, from 30 a company of 100, from 50 the whole army
 
-CALLS (out of the store of your base): 6 artillery, 7 scan, 8 supply pod
+SUPPORT (paid out of the store of your base): 6 artillery from rank 20, 7 scan from rank 4, 8 supply pod from rank 10
+You pick one of them on the deploy screen, two from prestige 1 on, and have all three from prestige 5 on.
 
 
 RANKS, CREDITS, PRESTIGE

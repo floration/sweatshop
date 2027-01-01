@@ -132,7 +132,7 @@
             for (int k = 0; k < CRAFTS + 3; k++) { const int c = k < CRAFTS ? k : giantOf(cfg.crew, k - CRAFTS); if (at(CRAFT[c].level)) line(craftName(c, cfg.crew), want); }
             for (int k = 0; k < GADGETS; k++) if (at(GADGET[k].level)) line(GADGET[k].name, want);
             for (int k = 0; k < GROUPS; k++) if (GROUPLEVEL[k] == want && !cfg.prestige) { snprintf(b, sizeof b, "COMMAND OF YOUR %s", GROUPNAME[k]); line(b, want); }
-            for (int k = 0; k < CALLS; k++) if (CALL[k].rank == want) line(CALL[k].name, want);
+            for (int k = 0; k < CALLS; k++) if (at(CALL[k].rank)) line(CALL[k].name, want);
             if (paysLevel(want)) line("1,000 credits", want);
         }
         if (y < 363) u.text(T_TEXT, x + 648, y, "Everything is open.", INK);
