@@ -37,6 +37,12 @@ there. The order of the unlocks never changes. The levels after the last unlock 
 The giant is the one of the army you fight for.
 It costs the army's saved up supplies, comes at most once a war, and can be destroyed piece by piece.
 DECIDED: the levels after the last unlock pay credits. Credits also buy weapon skins and collectables.
+DECIDED: about 70,000 credits come in on the way to level 50 (63,700 from points, 4,900 from levels, the rest from orders), about 2,300 a
+war for an average player. Simple camo or charm 500, good skin 2,000, fancy skin 10,000. The final skins cost 100,000, more than a whole
+prestige brings in.
+NOTE: credits go back to 0 at a prestige, so a final skin means staying at level 50 and saving: about 43 average wars without buying
+anything, 13 of them after level 50. Credits must keep coming in at level 50.
+PROPOSED, no answer yet: only a few final skins, one per army and one for the giants, animated, and seen by everyone on the field.
 PROPOSED, no answer yet: bought things are only for looks and survive every prestige, so leftover credits are best spent before one.
 Skins for weapons and vehicles (camo, worn metal, painted stripes, each army's own set), armor and helmets, charms hanging from the gun, kill marks
 on the barrel and the hull, banners, horns. Every price is shown, never a random box. Gold stays for prestiges only. Collectables: dog tags
