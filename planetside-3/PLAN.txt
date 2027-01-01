@@ -17,6 +17,14 @@ DECIDED: the armies share the kinds of vehicles and how they work, but each army
 VEHICLES, proposed: quad bike; one truck with three backs (troops, supply, anti-air); dropship; rocket artillery; interceptor; one giant
 per army. With the four there are now that makes 13 for the game, 10 of them shared. Per army: the same hull, with its own turret, armor plates,
 wheels or tracks, lights and add-ons. Halden thick square plates, Verdant open frames and cages, Accord smooth sloped covers.
+DECIDED: bases have to be supplied. Vehicles are paid from what the base has in store; when it runs dry, none can be spawned there until
+more is shipped in.
+PROPOSED, no answer yet: one currency only, supply, as now, but lying in the bases and not in one pot. Refineries make it, every home base makes a
+little, so nobody is ever stuck. A base holds up to 2,000; a truck carries 500, a dropship 250 but over the front. Prices as now: tank 350,
+gunship 300, troop carrier 250, buggy 100. Deploying on foot is always free. Bots drive the routes by themselves, the general picks
+which base comes first, a player can drive, guard or raid a truck (points for each). A shot truck leaves crates anyone can take, a
+captured base keeps half its store. You see it: tanks and crates in the yard fill and empty, the map shows the store and the routes. A giant
+has to be paid at the home base, so a big convoy gives away that one is coming.
 DECIDED (usbTypeF: "probably"): about 3 kinds of giant per army, 9 in all, so 9 + 9 = 18 vehicles.
 PROPOSED, no answer yet: giants are not shared, every one is its own machine. Each army has one that breaks bases, one that carries troops
 and one that rules an area.
