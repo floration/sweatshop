@@ -1,5 +1,5 @@
 #pragma once
-// The archipelago: the map of the movement test. Ragged islands of soil hang in the open sky above a lake, all made of the same
+// The archipelago: the maps of the multiplayer mode. Ragged islands of soil hang in the open sky above a lake, all made of the same
 // one of the ten soils (g_isleSoil). An island is a few thick lines (ribs) whose outline is bent and torn by noise. The first
 // ones placed are the long stripes, level, upright and slanted, for picking up speed.
 // The map has no sides: it starts over after ISLE_W pixels. Islands may lie across that line, all noise repeats there, and
@@ -8,7 +8,7 @@ static const int ISLE_W = 4096, ISLE_H = 2560, LAKE = ISLE_H - 130;   // LAKE: w
 struct Rib { float ax, ay, bx, by, ra, rb; };   // a line that is ra thick at one end and rb at the other
 enum { I_ISLE, I_STRIPE, I_ISLET, I_NECK };
 struct Isle { int kind = I_ISLE; std::vector<Rib> p; float x0 = 1e9f, y0 = 1e9f, x1 = -1e9f, y1 = -1e9f; float rough() const { return kind == I_STRIPE ? .30f : kind == I_NECK ? .8f : 1; } };
-static std::vector<Isle> g_isle;
+static std::vector<Isle> g_isle; static Mask g_orig; static std::vector<Pt> g_spots;   // the ground before anybody dug in it; places to start from
 
 static void addRib(Isle& e, float ax, float ay, float bx, float by, float ra, float rb) {
     e.p.push_back({ ax, ay, bx, by, ra, rb }); float r = tmax(ra, rb); e.x0 = tmin(e.x0, tmin(ax, bx) - r); e.x1 = tmax(e.x1, tmax(ax, bx) + r); e.y0 = tmin(e.y0, tmin(ay, by) - r); e.y1 = tmax(e.y1, tmax(ay, by) + r);
@@ -44,7 +44,23 @@ static Isle makeIsle(uint32_t& s, int form, float x, float y, float z) {   // z:
     }
     return e;
 }
+// The maps. Each has its own way of laying out the islands, always from the same seed, so everybody who plays it gets the same one.
+struct IsleMap { const char* name; uint32_t seed; int soil, sky; };
+static const int ISLEMAPS = 2; static const IsleMap ISLEMAP[ISLEMAPS] = { { "Drowned Vault", 4, 4, 0 }, { "The Furnace", 3, 9, 1 } };
+static int g_isleMap = 0; static const float BIG_GAP = 175, BIG_LEAP = 300;   // the second map: the least air between two islands, and how far apart two may be to still count as neighbors
+// The second map: few islands, all of them huge, with a lot of sky in between. From each of them others can be reached
+static void placeBig(uint32_t seed) {
+    uint32_t s = seed * 2246822519u | 1; for (int i = 0; i < 8; i++) xrand(s);
+    for (int go = 0; go < 200; go++) {
+        g_isle.clear(); int form = xrand(s) % 6; static const float SIZE[9] = { 2.3f, 2.1f, 2.0f, 1.9f, 1.8f, 1.7f, 1.6f, 1.5f, 1.4f };
+        for (float z : SIZE) for (int t = 0; t < 500; t++) { Isle e = makeIsle(s, form, frange(s, 0, (float)ISLE_W), frange(s, 300, LAKE - 200.f), z); if (!isleFits(e, BIG_GAP)) continue; g_isle.push_back(e); form = (form + 1 + xrand(s) % 2) % 6; break; }
+        if (g_isle.size() < 8) continue;
+        std::vector<int> q{ 0 }; std::vector<u8> seen(g_isle.size(), 0); seen[0] = 1; for (size_t i = 0; i < q.size(); i++) for (size_t j = 0; j < g_isle.size(); j++) if (!seen[j] && isleGap(g_isle[q[i]], g_isle[j], BIG_LEAP) < BIG_LEAP) { seen[j] = 1; q.push_back((int)j); }
+        if (q.size() == g_isle.size()) return;
+    }
+}
 static void placeIsles(uint32_t seed) {
+    if (g_isleMap == 1) { placeBig(seed); return; }
     g_isle.clear(); uint32_t s = seed * 2246822519u | 1; for (int i = 0; i < 8; i++) xrand(s);
     { Isle h; addRib(h, ISLE_W / 2 - 110, 420, ISLE_W / 2 + 110, 415, 78, 84); addRib(h, ISLE_W / 2 + 20, 430, ISLE_W / 2 - 40, 510, 80, 40); g_isle.push_back(h); }   // where you start
     // the stripes: two level ones, two upright ones, three slanted ones
@@ -81,7 +97,7 @@ static bool airAbove(int x, int y, int r, int h) { for (int i = x - r; i < x + r
 static void decorate(uint32_t& s) {
     g_stand.clear(); std::vector<Pt> spots; for (int x = 0; x < WW; x += 7) for (int y = 60; y < LAKE; y++) if (g_back.get(x, y) && !g_back.get(x, y - 1) && !g_solid.countBox(x - 3, y - 45, 7, 38)) spots.push_back({ (float)x, (float)y, 0 });
     for (size_t i = spots.size(); i > 1; i--) std::swap(spots[i - 1], spots[xrand(s) % i]);
-    g_stand.push_back({ ISLE_W / 2, 46, ST_ALONE, 340 }); int made = 0;
+    int made = 0;
     for (auto& p : spots) {
         int x = (int)p.x, y = (int)p.y, q = xrand(s) % 100; bool crowded = false; for (auto& o : g_stand) if (abs(o.y - y) < 130 && gapX(o.x, x) < o.r + 34) crowded = true; if (crowded) continue; traceTop(x, y);
         static const int STONE[5] = { T_ROUND, T_GOTHIC, T_CELTIC, T_LATIN, T_REAPER };
@@ -126,4 +142,6 @@ static void genIsles(uint32_t seed) {
     buryHorrors(s);
     for (int i = 0; i < 420; i++) { auto& in = g_inside[zone]; if (in.empty()) break; const Pt& p = in[xrand(s) % in.size()]; if (roomy((int)p.x, (int)p.y, 27) && !g_hard.countBox((int)p.x - 24, (int)p.y - 24, 49, 49)) fossil(i % 3 == 0 ? 1 : i % 3 == 1 ? 3 : 0, (int)p.x, (int)p.y, s); }
     decorate(tops);
+    // what grows back: the map as it is now, with everything that stands on it. And where somebody can come in: on top of something, with air above
+    g_orig = g_solid; g_spots.clear(); for (int x = 0; x < WW; x += 6) for (int y = 150; y < LAKE - 260; y++) if (g_back.get(x, y + 7) && !g_back.get(x, y + 6) && !bodyHit(x, y) && bodyHit(x, y + 1) && !g_solid.countBox(x - 14, y - 50, 29, 42)) g_spots.push_back({ (float)x, (float)y, 0 });
 }

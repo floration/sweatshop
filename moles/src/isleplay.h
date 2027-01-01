@@ -1,38 +1,105 @@
 #pragma once
-// The archipelago mode: a movement test for the centipede. There is nobody else, nothing costs anything and only the lake kills.
+// The archipelago mode: up to eight centipedes against each other. This file has what one of them can do; match.h has the match,
+// the bots' brains are in bots.h, the drawing is in isledraw.h.
 //   Eating     as long as Space is held and there is soil in reach. The more soil goes through its mouth, the faster it gets,
 //              and the faster it is, the wider it turns.
 //   In the air it keeps all of its speed. Whoever holds Space on the way into soil goes on eating at the speed they arrive with.
+//   Weapons    a drill rocket and a grenade that bounces. A direct hit kills, a blast takes up to SPLASH. Your own only push you.
 // Left and right the map goes on forever: it repeats every WW pixels, see wrapX() in terrain.h.
 static const float EAT0 = 1.1f, EATMAX = 6.6f;   // pixels a tick: the speed of digging in the other modes, and six times that
 static const float GAIN = (EATMAX - EAT0) / 10400;   // speed for every pixel of soil eaten: full after about 600 pixels of fresh tunnel
-static const float G_ISLE = .14f, ROCKET_AIR = 14, ROCKET_SOIL = 10; static const int RELOAD = 18;
-static int g_idle, g_eaten; static float g_top;   // ticks without a bite; soil eaten; fastest so far
+static const float G_ISLE = .14f, ROCKET_AIR = 14, ROCKET_SOIL = 10, LOB = 8.5f, EAT_R = 8.7f, BORE_R = 5.5f;
+static const int RELOAD = 18, LOB_RELOAD = 45, FUSE = 120, SAFE = 75, RESPAWN = 100;   // ticks: between rockets, between grenades, until a grenade goes off, nobody can hurt you after a start, dead
+static const int HEALTH = 100, SPLASH = 75; static const float BOOM_R[2] = { 28, 32 };   // the radius of the hole a rocket and a grenade make
+
+// What somebody did to the world. Numbers as they go over the wire (1/16 pixel), so that the ground comes out the same on every PC
+enum { OP_EAT, OP_BORE, OP_ROCKET, OP_GRENADE, OP_SHOOT, OP_LOB, OP_DROWN, OPS };
+struct Op { u8 k = 0; u16 ax = 0, ay = 0, bx = 0, by = 0; u8 n = 0, who[PLAYERS] = {}, dmg[PLAYERS] = {}; };   // who was hit by the blast, and how hard
+struct ShotW { u8 id, kind; u16 x; short y; u8 ang, fuse; };   // a shot in the air
+struct Part { u8 life = 0, flags = 0, dig = 0; u16 seq = 0, x = 0, aim = 0; short y = 0, vx = 0, vy = 0, cx = 0, cy = 0; std::vector<ShotW> shots; std::vector<Op> ops; };   // what one player says 30 times a second. cx, cy: the corner of their picture
+enum { PF_EAT = 1, PF_DEAD = 2, PF_RIGHT = 4 };
+struct Brain { float gx, gy, a, sa, sd, lx, ly; int since, seen, fireT, still, foe, steer; bool lob, sink; };
+struct Flying { ShotW w; float x, y, tx, ty; };
+struct Pl {
+    bool in = false, mine = false, bot = false, gone = true; char name[16] = ""; Mole m = {}; Crawler body = {}; float aim = 0, mx = 0, my = 0, kick = 0, camX = 0, camY = 0, top = 0;   // mine: worked out on this PC. gone: waiting for a new start
+    int rocketT = 0, lobT = 0, idle = 99, deadT = 0, safe = 0, how = 0, frags = 0, deaths = 0, hpHost = 100; u8 life = 0, nextId = 0; std::vector<Op> ops;
+    Part last; float fx = 0, fy = 0, tx = 0, ty = 0; int bt = 0; std::vector<Flying> shots;   // somebody else's: on the way from f to t
+    Brain b = {};
+};
+static Pl g_pl[PLAYERS]; static int g_self = 0; static bool g_regen = true;   // g_regen: the self-test can keep the ground from growing back
 static double g_lap;   // what has been taken off every position so far, so that the numbers stay small: always whole maps. The background counts it in
+enum { BY_ROCKET, BY_GRENADE, BY_LAKE, BY_NOTHING };
+
 static float speedOf(const Mole& m) { return sqrtf(m.vx * m.vx + m.vy * m.vy); }
+static float nearX(float x, float to) { return x + WW * floorf((to - x) / WW + .5f); }   // the copy of x that is closest
+static float apart(float ax, float ay, float bx, float by) { return dist(nearX(ax, bx), ay, bx, by); }
+static u16 w16(float x) { return (u16)(int)floorf(wrapX(fl(x)) * 16 + (x - floorf(x)) * 16); }
+static u16 h16(float y) { return (u16)tclamp((int)floorf(y * 16), 0, 65535); }
+static void sfxAt(int id, float vol, float pitch, float x, float y) { float v = vol * tclamp(1.15f - apart(x, y, g_camX + W / 2, g_camY + H / 2) / 650, 0.f, 1.f); if (v > .03f) sfx(id, v, pitch); }
+static bool inSight(float x, float y, float m = 60) { x = nearX(x, g_camX + W / 2); return x > g_camX - m && x < g_camX + W + m && y > g_camY - m && y < g_camY + H + m; }
+static const u32* lakePal() { return g_isleSky ? VORTEX_PAL : SKY_PAL; }
 
 static void splash(float x, float power) {
-    sfx(S_SPLASH, tclamp(power / 6, .4f, 1.f), tclamp(1.5f - power * .06f, .7f, 1.5f)); int n = (int)(14 + power * 9);
-    for (int i = 0; i < n; i++) g_bits.push_back({ x + rnd(-7, 7), LAKE - 2.f, rnd(-1.f, 1.f) * (.5f + power * .16f), -rnd(.6f, 1.6f + power * .5f), 40 + (int)rnd(0, 50), (g_isleSky ? VORTEX_PAL : SKY_PAL)[i % 7 == 0 ? 9 : 5 + i % 4], i % 4 ? 1 : 2 });
+    sfxAt(S_SPLASH, tclamp(power / 6, .4f, 1.f), tclamp(1.5f - power * .06f, .7f, 1.5f), x, LAKE); if (!inSight(x, LAKE)) return; int n = (int)(14 + power * 9); x = nearX(x, g_camX);
+    for (int i = 0; i < n; i++) g_bits.push_back({ x + rnd(-7, 7), LAKE - 2.f, rnd(-1.f, 1.f) * (.5f + power * .16f), -rnd(.6f, 1.6f + power * .5f), 40 + (int)rnd(0, 50), lakePal()[i % 7 == 0 ? 9 : 5 + i % 4], i % 4 ? 1 : 2 });
 }
-static bool gripping(const Mole& m, float s) { return g_solid.countBox(fl(m.x) - 10, fl(m.y) - 10, 21, s < -.3f ? 14 : 21) > 0; }
-static void eatTick(Mole& m) {
-    float sp = speedOf(m), a = sp > .3f ? atan2f(m.vy, m.vx) : g_aim; if (dist(g_mx, g_my, m.x, m.y) > 8) { float turn = sp < 1.6f ? PI : tmin(PI, .62f / sp); a += tclamp(wrapAngle(g_aim - a), -turn, turn); }
-    if (sp < EAT0) sp = EAT0; float c = cosf(a), s = sinf(a), ox = m.x, oy = m.y; if ((g_tick & 1) == 0) debris(m.x + c * (sp + 5), m.y + s * (sp + 5), 9, 2 + (int)sp, 1.2f + sp * .3f);
-    int n = carveCapsule(m.x + c * 2, m.y + s * 2, m.x + c * (sp + 5), m.y + s * (sp + 5), 8.7f); g_eaten += n;
-    if (n) { g_idle = 0; sp = sp < EATMAX ? tmin(EATMAX, sp + n * GAIN) : lerpf(sp, EATMAX, .03f); if (g_tick % tmax(3, 8 - (int)sp) == 0) sfx(S_DIG, .7f + sp * .04f, .85f + sp * .1f); }
-    else if (++g_idle > 10 && sp > 1.45f) sp = tmax(1.45f, sp * .985f);   // nothing left to eat here: it slowly loses its momentum
-    moveMole(m, c * sp, s * sp); float got = dist(ox, oy, m.x, m.y);
-    if (got < sp * .4f) {   // rock
-        if (sp > 3) { sparks(m.x + c * 9, m.y + s * 9, 10, YELLOW); sfx(S_BOUNCE, .7f, 1.3f); g_shake = tmax(g_shake, 3.f); } sp = tmax(EAT0, sp * .55f);
-        for (int k = 1; k <= 16; k++) { int side = 0; for (int q = -1; q <= 1; q += 2) if (!side && !bodyHit(fl(m.x - s * k * q + c * 2), fl(m.y + c * k * q + s * 2), g_hard)) side = q; if (!side) continue; carveCapsule(m.x, m.y, m.x - s * side * 3, m.y + c * side * 3, 8.7f); moveMole(m, -s * side * 2, c * side * 2); break; }
+// ---- what is left of somebody ----
+enum { GIB_SKULL, GIB_BONE, GIB_RIB, GIB_MEAT }; struct Gib { float x, y, vx, vy, rot, vr, r; int kind, slot, life; }; static std::vector<Gib> g_gibs;
+static void gib(Pl& p, float fromX, float fromY) {   // flies apart, away from the blast
+    if (!inSight(p.m.x, p.m.y, 200)) return; sfxAt(S_DIE, 1, .7f, p.m.x, p.m.y); int slot = (int)(&p - g_pl); fromX = nearX(fromX, p.m.x); const u32* S = HUE_PAL[slot];
+    for (int i = 0; i < SEGS; i++) {
+        const Seg& q = p.body.s[i]; float dx = q.x - fromX, dy = q.y - fromY, d = tmax(6.f, sqrtf(dx * dx + dy * dy)), k = 5.5f * (1 - tmin(d, 90.f) / 130);
+        auto fly = [&](int kind, float r, float sp) { Gib g = { q.x, q.y, p.m.vx * .45f + dx / d * k * sp + rnd(-1.5f, 1.5f), p.m.vy * .45f + dy / d * k * sp - rnd(.4f, 2.8f), rnd(0, TAU), rnd(-.35f, .35f), r, kind, slot, 260 + (int)rnd(0, 160) }; g_gibs.push_back(g); };
+        if (!i) fly(GIB_SKULL, 7, .8f); else { fly(GIB_BONE, 4.2f - 1.9f * i * i * i / 4913.f, 1); if (i % 2) fly(GIB_RIB, rnd(3, 5), 1.3f); if (i % 3 == 0) fly(GIB_MEAT, rnd(1.6f, 3), 1.2f); }
+        for (int n = 0; n < 7; n++) g_bits.push_back({ q.x + rnd(-3, 3), q.y + rnd(-3, 3), p.m.vx * .3f + dx / d * k * .7f + rnd(-1.8f, 1.8f), p.m.vy * .3f + dy / d * k * .7f - rnd(0, 2.6f), 50 + (int)rnd(0, 70), S[7 + n % 4], n % 3 ? 1 : 2 });
     }
-    m.vx = c * sp; m.vy = s * sp; m.dig = tmax(m.dig, 0.f) + .07f + sp * .02f; m.face = c >= 0 ? 1 : -1; m.ground = false; m.ang = 0; g_top = tmax(g_top, sp);
 }
-static void flyTick(Mole& m, const Input& in) {   // in the air, or on foot
-    m.ground = bodyHit(fl(m.x), fl(m.y) + 1); m.ang = 0;
+static void gibTick() {
+    size_t n = 0; for (size_t i = 0; i < g_gibs.size(); i++) {
+        Gib g = g_gibs[i]; g.vy = tmin(g.vy + .16f, 9.f); float ox = g.x, oy = g.y; g.x += g.vx; g.y += g.vy; g.rot += g.vr; if (g.kind == GIB_MEAT && g.life % 5 == 0 && fabsf(g.vx) + fabsf(g.vy) > 1) g_bits.push_back({ g.x, g.y, 0, 0, 30, HUE_PAL[g.slot][8], 1 });
+        if (g_solid.get(fl(g.x), fl(g.y + 1))) {
+            float nx, ny; groundNormal(fl(g.x), fl(g.y), nx, ny); g.x = ox; g.y = oy; float vn = g.vx * nx + g.vy * ny;
+            if (vn < 0) { float tx = g.vx - vn * nx, ty = g.vy - vn * ny, b = vn < -.7f ? .42f : 0; g.vx = tx * .78f - vn * nx * b; g.vy = ty * .78f - vn * ny * b; g.vr = g.vx * .12f; } else { g.vx *= .8f; g.vy *= .5f; g.vr *= .7f; }
+        }
+        if (g.y > LAKE) { if (g.kind < GIB_RIB) splash(g.x, .6f); continue; } if (--g.life > 0) g_gibs[n++] = g;
+    } g_gibs.resize(n);
+}
+// ---- what somebody did, done to the ground of this PC; fx: with everything one can see and hear. Returns the soil that came out ----
+static void shove(Pl& p, float x, float y, int kind) {   // a blast pushes whoever is worked out here
+    Mole& m = p.m; if (!p.in || !p.mine || m.dead) return; float r = BOOM_R[kind], R = r * 1.6f + 8, bx = nearX(x, m.x), d = dist(m.x, m.y, bx, y); if (d >= R) return;
+    float dx = d > .5f ? (m.x - bx) / d : 0, dy = d > .5f ? (m.y - y) / d : -1, k = tmin(1.f, (1 - d / R) * 1.35f), push = 5; m.vx += dx * push * k; m.vy += dy * push * k - push * .2f * k;
+}
+static int doOp(Pl& p, const Op& o, bool fx) {
+    float x = o.ax / 16.f, y = o.ay / 16.f, dx = (short)(u16)(o.bx - o.ax) / 16.f, by = o.by / 16.f, X = nearX(x, g_camX + W / 2); bool seen = fx && inSight(x, y); int n = 0;
+    switch (o.k) {
+    case OP_EAT: if (seen && (g_tick & 1) == 0) debris(X + dx, by, 9, 4 + (int)(fabsf(dx) * .3f), 2); n = carveCapsule(x, y, x + dx, by, EAT_R); if (n && seen && g_tick % 5 == 0) sfxAt(S_DIG, .9f, 1.2f, x, y); break;
+    case OP_BORE: if (seen) debris(X + dx, by, 6, 5, 1.6f); n = carveCapsule(x, y, x + dx, by, BORE_R); if (n && fx && g_tick % 4 < 2) sfxAt(S_DRILL, .8f, 1, x, y); break;
+    case OP_ROCKET: case OP_GRENADE: {
+        float r = BOOM_R[o.k - OP_ROCKET]; if (seen) { debris(X, y, r, (int)(r * r * .12f), 1.5f + r * .05f); g_booms.push_back({ X, y, r, 0 }); g_shake = tmin(14.f, g_shake + r * .2f * sat(1.3f - apart(x, y, g_camX + W / 2, g_camY + H / 2) / 330)); }
+        n = carveDisc(x, y, r); burnDisc(x, y, r + 4); if (fx) { sfxAt(S_BOOM, 1, 1, x, y); for (auto& q : g_pl) shove(q, x, y, o.k - OP_ROCKET); } break; }
+    case OP_SHOOT: case OP_LOB: if (fx) { p.kick = 1; sfxAt(S_SHOOT, 1, o.k == OP_LOB ? .55f : .8f, x, y); } break;
+    }
+    return n;
+}
+static int act(Pl& p, const Op& o) { int n = doOp(p, o, true); if (p.ops.size() < 60) p.ops.push_back(o); return n; }   // done here now, and told to everybody else
+static Op lineOp(int k, float ax, float ay, float bx, float by) { Op o; o.k = (u8)k; o.ax = w16(ax); o.ay = h16(ay); o.bx = w16(bx); o.by = h16(by); return o; }
+
+// ---- getting around ----
+static bool gripping(const Mole& m, float s) { return g_solid.countBox(fl(m.x) - 10, fl(m.y) - 10, 21, s < -.3f ? 14 : 21) > 0; }
+static void eatTick(Pl& p) {
+    Mole& m = p.m; float sp = speedOf(m), a = sp > .3f ? atan2f(m.vy, m.vx) : p.aim; if (dist(p.mx, p.my, m.x, m.y) > 8) { float turn = sp < 1.6f ? PI : tmin(PI, .62f / sp); a += tclamp(wrapAngle(p.aim - a), -turn, turn); }
+    if (sp < EAT0) sp = EAT0; float c = cosf(a), s = sinf(a), ox = m.x, oy = m.y;
+    int n = act(p, lineOp(OP_EAT, m.x + c * 2, m.y + s * 2, m.x + c * (sp + 5), m.y + s * (sp + 5)));
+    if (n) { p.idle = 0; sp = sp < EATMAX ? tmin(EATMAX, sp + n * GAIN) : lerpf(sp, EATMAX, .03f); }
+    else if (++p.idle > 10 && sp > 1.45f) sp = tmax(1.45f, sp * .985f);   // nothing left to eat here: it slowly loses its momentum
+    moveMole(m, c * sp, s * sp); float got = dist(ox, oy, m.x, m.y);
+    if (got < sp * .4f) { sp = tmax(EAT0, sp * .55f); if (bodyHit(fl(m.x), fl(m.y))) act(p, lineOp(OP_EAT, m.x, m.y, m.x, m.y)); }   // the ground grew over it
+    m.vx = c * sp; m.vy = s * sp; m.dig = tmax(m.dig, 0.f) + .07f + sp * .02f; m.face = c >= 0 ? 1 : -1; m.ground = false; m.ang = 0; p.top = tmax(p.top, sp);
+}
+static void flyTick(Pl& p, const Input& in) {   // in the air, or on foot
+    Mole& m = p.m; m.ground = bodyHit(fl(m.x), fl(m.y) + 1); m.ang = 0;
     if (m.ground && m.vy >= 0) {
-        m.vy = 0; if (in.up) { m.vy = -3.4f; if (in.mx && fabsf(m.vx) < 1.7f) m.vx = in.mx * 1.7f; m.ground = false; sfx(S_JUMP); }
+        m.vy = 0; if (in.up) { m.vy = -3.4f; if (in.mx && fabsf(m.vx) < 1.7f) m.vx = in.mx * 1.7f; m.ground = false; sfxAt(S_JUMP, 1, 1, m.x, m.y); }
         else {
             float v = m.vx * .94f; if (fabsf(v) < 1.3f) { m.vx = 0; if (in.mx) walkMole(m, in.mx); return; }   // it slides until it is slow enough to walk
             float x = m.x; m.walk += fabsf(v) - 1.25f; walkMole(m, v > 0 ? 1 : -1); m.vx = fabsf(m.x - x) < .5f && fabsf(v) >= 2 ? 0 : v; return;
@@ -41,80 +108,100 @@ static void flyTick(Mole& m, const Input& in) {   // in the air, or on foot
     m.vy = tmin(m.vy + G_ISLE, 11.f); if (in.mx && m.vx * in.mx < 2.6f) { m.vx += in.mx * .09f; }
     if (fabsf(m.vx) > .4f) m.face = m.vx > 0 ? 1 : -1;
     float sx = m.vx, sy = m.vy; int hit = moveMole(m, m.vx, m.vy); if (hit & 1) m.vx = -sx * .4f;
-    if (hit & 2) { if (fabsf(sy) > 1.5f) sfx(S_LAND, tmin(1.f, fabsf(sy) / 6)); m.vy = 0; }
+    if (hit & 2) { if (fabsf(sy) > 1.5f) sfxAt(S_LAND, tmin(1.f, fabsf(sy) / 6), 1, m.x, m.y); m.vy = 0; }
 }
-static void drown(Mole& m) { splash(m.x, speedOf(m)); m.dead = true; g_deadT = 0; m.vx *= .25f; m.vy = tmin(m.vy * .25f, 1.6f); m.dig = -1; say("Drowned"); }
-static void isleHome() { float from = g_me.x; respawn(); g_me.x += WW * floorf((from - g_homeX) / WW + .5f); g_idle = 99; layBody(g_body, g_me.x, g_me.y, 1); }
+static void drown(Pl& p) {
+    Mole& m = p.m; splash(m.x, speedOf(m)); m.dead = true; p.how = BY_LAKE; p.deadT = 0; m.vx *= .25f; m.vy = tmin(m.vy * .25f, 1.6f); m.dig = -1; Op o; o.k = OP_DROWN; act(p, o);
+}
+
+// ---- weapons ----
+// where a shot leaves, and its direction. With the mouth in the earth it is the last free spot on the way there
+static float mouth(Pl& p, float a, float& x, float& y) {
+    Mole& m = p.m; float ex, ey; mouthAt(m.x, m.y, a, ex, ey); float d = p.bot ? 200.f : tmax(dist(m.x, m.y, p.mx, p.my), 60.f); x = m.x; y = m.y;
+    for (int k = 1; k <= 20; k++) { float u = lerpf(m.x, ex, k / 20.f), v = lerpf(m.y, ey, k / 20.f); if (g_solid.get(fl(u), fl(v))) break; x = u; y = v; }
+    return atan2f(m.y + sinf(a) * d - y, m.x + cosf(a) * d - x);
+}
+static void shoot(Pl& p, int kind, float a) {
+    Mole& m = p.m; float x, y; a = mouth(p, a, x, y); Proj q = {}; q.kind = kind; q.x = x; q.y = y; q.owner = (int)(&p - g_pl); q.id = ++p.nextId; float v = kind == W_DRILL ? ROCKET_AIR : LOB; q.vx = cosf(a) * v; q.vy = sinf(a) * v;
+    if (kind == W_ACORN) { q.vx += m.vx * .5f; q.vy += m.vy * .5f; q.fuse = FUSE; p.lobT = LOB_RELOAD; } else { q.fuse = 100; p.rocketT = RELOAD; }
+    g_proj.push_back(q); act(p, lineOp(kind == W_ACORN ? OP_LOB : OP_SHOOT, x, y, x, y));
+}
+static float bodyDist(const Pl& p, float x, float y) { x = nearX(x, p.m.x); float d = dist(x, y, p.m.x, p.m.y) - 3; for (int i = 1; i < SEGS; i++) d = tmin(d, dist(x, y, p.body.s[i].x, p.body.s[i].y)); return d; }
+static int hitWho(float x, float y, float r, int owner) { for (int i = 0; i < PLAYERS; i++) { Pl& p = g_pl[i]; if (i == owner || !p.in || p.m.dead) continue; if (apart(x, y, p.m.x, p.m.y) < 140 && bodyDist(p, x, y) < r) return i; } return -1; }
+static void goOff(const Proj& q, int direct) {
+    Pl& p = g_pl[q.owner]; int kind = q.kind == W_ACORN; Op o = lineOp(OP_ROCKET + kind, q.x, q.y, q.x, q.y); float R = BOOM_R[kind] * 1.6f + 8;
+    for (int i = 0; i < PLAYERS; i++) { Pl& v = g_pl[i]; if (i == q.owner || !v.in || v.m.dead) continue; float d = i == direct ? 0 : bodyDist(v, q.x, q.y); int dmg = i == direct ? HEALTH : d < R ? (int)(tmin(1.f, (1 - d / R) * 1.35f) * SPLASH) : 0; if (dmg > 0) { o.who[o.n] = (u8)i; o.dmg[o.n++] = (u8)dmg; } }
+    act(p, o);
+}
+static bool flyRocket(Proj& p) {   // straight through soil, in a faint arc through the air; true when it is gone
+    p.age++; if ((p.fuse -= p.drilling ? 3 : 1) <= 0) { goOff(p, -1); return true; }
+    float l = tmax(.01f, dist(0, 0, p.vx, p.vy)), c = p.vx / l, s = p.vy / l, x0 = p.x, y0 = p.y; bool in = g_solid.get(fl(p.x + c * 9), fl(p.y + s * 9)); if (p.drilling && !in) in = g_solid.countBox(fl(p.x + c * 8) - 10, fl(p.y + s * 8) - 10, 21, 21) > 90;   // its own hole reaches a little ahead of it
+    p.drilling = in; float sp = in ? ROCKET_SOIL : ROCKET_AIR;
+    for (int i = 0; i < (int)sp; i++) { p.x += c; p.y += s; int who = hitWho(p.x, p.y, 8, p.owner); if (who >= 0) { goOff(p, who); return true; } if (p.y >= LAKE) { splash(p.x, 8); p.y = LAKE; goOff(p, -1); return true; } }
+    if (g_solid.countBox(fl(tmin(x0, p.x)) - 6, fl(tmin(y0, p.y)) - 6, 27, 27)) act(g_pl[p.owner], lineOp(OP_BORE, x0, y0, p.x + c * 2, p.y + s * 2));
+    p.vx = c * sp; p.vy = s * sp + (in ? 0 : G_SHOT * .5f); return false;
+}
+static bool flyGrenade(Proj& p) {   // bounces until its time is up; a centipede in the way sets it off at once
+    p.age++; if (--p.fuse <= 0) { goOff(p, -1); return true; } p.vy += G_ISLE; p.rot += p.vx * .09f; int n = tmax(1, (int)ceilf(tmax(fabsf(p.vx), fabsf(p.vy))));
+    for (int i = 0; i < n; i++) {
+        float ox = p.x, oy = p.y; p.x += p.vx / n; p.y += p.vy / n; int who = hitWho(p.x, p.y, 8, p.owner); if (who >= 0) { goOff(p, who); return true; } if (p.y >= LAKE) { splash(p.x, 2); return true; }
+        if (!g_solid.get(fl(p.x), fl(p.y))) continue;
+        float nx, ny; groundNormal(fl(p.x), fl(p.y), nx, ny); p.x = ox; p.y = oy; float vn = p.vx * nx + p.vy * ny; if (vn > 0) vn = -vn * .2f; float tx = p.vx - vn * nx, ty = p.vy - vn * ny;
+        if (fabsf(vn) > .8f) sfxAt(S_BOUNCE, tmin(1.f, fabsf(vn) * .3f), 1, p.x, p.y); p.vx = tx * .86f - vn * nx * .58f; p.vy = ty * .86f - vn * ny * .58f; break;
+    }
+    return false;
+}
+static void trail(int kind, int slot, float x, float y, float vx, float vy, int age) {   // smoke behind a shot, in the color of its owner
+    if (!inSight(x, y)) return; x = nearX(x, g_camX + W / 2); const u32* S = HUE_PAL[slot];
+    if (kind == W_DRILL) for (int i = 0; i < 3; i++) g_bits.push_back({ x - vx * i / 3, y - vy * i / 3, rnd(-.3f, .3f), rnd(-.4f, .1f), 8 + (int)rnd(0, 12), S[8 + xrand(g_rng) % 4], 1 + (i == 0) }); else if (age % 3 == 0) g_bits.push_back({ x, y, 0, -.1f, 14, S[8], 1 });
+}
+static void tickArms() {
+    std::vector<Proj> now; now.swap(g_proj);
+    for (auto& q : now) { bool gone = q.kind == W_ACORN ? flyGrenade(q) : flyRocket(q); if (gone) continue; trail(q.kind, q.owner, q.x, q.y, q.vx, q.vy, q.age); if (q.kind == W_ACORN && q.fuse % 30 == 0) sfxAt(S_TICK, 1, 1, q.x, q.y); g_proj.push_back(q); }
+}
 static void fxTick() {
     size_t n = 0; for (auto& b : g_bits) { b.x += b.vx; b.y += b.vy; if (b.vx || b.vy) b.vy += 0.09f; if (--b.life > 0 && !(b.vy > 0 && b.life < 60 && g_solid.get(fl(b.x), fl(b.y))) && !(g_isles && b.vy > 0 && b.y > LAKE)) g_bits[n++] = b; } g_bits.resize(n);
     n = 0; for (auto& b : g_booms) if (++b.t < 26) g_booms[n++] = b; g_booms.resize(n);
     n = 0; for (auto& p : g_pops) if (++p.t < 70) { p.y -= p.t < 40 ? 0.4f : 0.1f; g_pops[n++] = p; } g_pops.resize(n);
 }
-static bool flyRocket(Proj& p) {   // straight through soil, in a faint arc through the air; true when it goes off
-    p.age++; if ((p.fuse -= p.drilling ? 3 : 1) <= 0) return true; float l = tmax(.01f, dist(0, 0, p.vx, p.vy)), c = p.vx / l, s = p.vy / l; bool in = g_solid.get(fl(p.x + c * 9), fl(p.y + s * 9)); if (p.drilling && !in) in = g_solid.countBox(fl(p.x + c * 8) - 10, fl(p.y + s * 8) - 10, 21, 21) > 90;   // its own hole reaches a little ahead of it
-    p.drilling = in; float sp = in ? ROCKET_SOIL : ROCKET_AIR; for (int i = 0; i < (int)sp; i++) { p.x += c; p.y += s; if (g_hard.get(fl(p.x + c * 5), fl(p.y + s * 5))) return true; if (p.y >= LAKE) { splash(p.x, 8); p.y = LAKE; return true; } }
-    if (carveCapsule(p.x - c * sp, p.y - s * sp, p.x + c * 2, p.y + s * 2, 5.5f)) { debris(p.x + c * 4, p.y + s * 4, 6, 5, 1.6f); if (g_tick % 4 == 0) sfx(S_DRILL, .8f); }
-    p.vx = c * sp; p.vy = s * sp + (in ? 0 : G_SHOT * .5f); for (int i = 0; i < 3; i++) g_bits.push_back({ p.x - c * sp * i / 3, p.y - s * sp * i / 3, rnd(-.3f, .3f), rnd(-.4f, .1f), 8 + (int)rnd(0, 12), SKY_PAL[6 + xrand(g_rng) % 3], 1 + (i == 0) });
-    return false;
-}
-static void shiftIsles(int maps) {   // moves everything by whole maps, which nobody can see
-    float d = (float)maps * WW; g_lap -= d; g_me.x += d; g_camX += d; g_mx += d; for (auto& q : g_body.s) q.x += d; for (auto& q : g_proj) q.x += d; for (auto& q : g_bits) q.x += d; for (auto& q : g_booms) q.x += d; for (auto& q : g_pops) q.x += d;
-}
-static void tickIsles(Input in) {
-    g_tick++; Mole& m = g_me; for (float& k : g_kick) k = k < .05f ? 0 : k * .82f; if (g_msgT) g_msgT--; if (g_cool[W_DRILL]) g_cool[W_DRILL]--;
-    g_mx = in.tx; g_my = in.ty; g_aim = atan2f(in.ty - m.y, in.tx - m.x);
-    if (m.dead) { m.vx *= .97f; m.vy += (.42f - m.vy) * .05f; m.x += m.vx; m.y += m.vy; if (g_tick % 9 == 0) g_bits.push_back({ m.x + rnd(-5, 5), LAKE - 1.f, 0, -.25f, 9, (g_isleSky ? VORTEX_PAL : SKY_PAL)[7], 1 }); if (++g_deadT > 100) isleHome(); }
-    else {
-        if (in.dig &&(gripping(m, speedOf(m) > 2 ? m.vy / speedOf(m) : sinf(g_aim)) || bodyHit(fl(m.x + m.vx), fl(m.y + m.vy)))) eatTick(m);
-        else { m.dig = -1; g_idle = 99; flyTick(m, in); }
-        if (in.fire && !g_cool[W_DRILL]) { float x = m.x, y = m.y, a = fireEye(x, y); Proj q = {}; q.kind = W_DRILL; q.x = x; q.y = y; q.vx = cosf(a) * ROCKET_AIR; q.vy = sinf(a) * ROCKET_AIR; q.fuse = 100; g_proj.push_back(q); g_cool[W_DRILL] = RELOAD; sfx(S_SHOOT, 1, .8f); }
-        if (m.y > LAKE + 3) drown(m);
+
+// One tick of somebody who is worked out on this PC. arms: may they shoot
+static void tickPl(Pl& p, const Input& in, bool arms) {
+    Mole& m = p.m; p.kick = p.kick < .05f ? 0 : p.kick * .82f; if (p.rocketT) p.rocketT--; if (p.lobT) p.lobT--; if (p.safe) p.safe--; if (m.flash) m.flash--; p.mx = in.tx; p.my = in.ty; p.aim = atan2f(in.ty - m.y, in.tx - m.x);
+    if (m.dead) {   // sinking, or in pieces
+        if (p.how != BY_LAKE) return; m.vx *= .97f; m.vy += (.42f - m.vy) * .05f; m.x += m.vx; m.y = tmin(m.y + m.vy, (float)WH); if (g_tick % 9 == 0 && inSight(m.x, LAKE)) g_bits.push_back({ m.x + rnd(-5, 5), LAKE - 1.f, 0, -.25f, 9, lakePal()[7], 1 }); crawl(p.body, m.x, m.y, m.face); return;
     }
-    crawl(g_body, m.x, m.y, m.face); tickProjs(); fxTick(); g_shake *= .88f;
-    // the camera looks ahead, but never above the top of the map or below its bottom
-    float tx = m.x + (in.tx - g_camX - W / 2) * .35f + m.vx * 14, ty = m.y - 6 + (in.ty - g_camY - H / 2) * .35f + m.vy * 11;
-    g_camX += (tx - W / 2 - g_camX) * .1f; g_camY = tclamp(g_camY + (ty - H / 2 - g_camY) * .1f, 0.f, (float)WH - H);
-    if (fabsf(m.x) > WW * 4) shiftIsles(-(int)floorf(m.x / WW));
+    float sp = speedOf(m); if (in.dig && (gripping(m, sp > 2 ? m.vy / sp : sinf(p.aim)) || bodyHit(fl(m.x + m.vx), fl(m.y + m.vy)))) eatTick(p); else { m.dig = -1; p.idle = 99; flyTick(p, in); }
+    float a = p.bot ? p.b.sa : p.aim; if (arms && in.fire && !p.rocketT) shoot(p, W_DRILL, a); if (arms && in.alt && !p.lobT) shoot(p, W_ACORN, a);
+    if (m.y > LAKE + 3) drown(p); crawl(p.body, m.x, m.y, m.face);
 }
-static uint32_t g_isleSeed;
-static void newIsles(uint32_t seed) {
-    if (seed != g_isleSeed) { g_isleSeed = seed; u32 h = hash2((int)(seed & 0xFFFFF), (int)(seed >> 20) + 77); g_isleSoil = (h >> 4) % ZONES; g_isleSky = h >> 16 & 1; }   // a new map rolls its soil and its sky. The pause menu can change both
-    genMap(seed); g_rng = seed * 48271u | 1; G_MOLE = G_ISLE; g_lap = 0; g_me.x = WW / 2; g_en.clear(); g_proj.clear(); g_acid.clear(); g_bits.clear(); g_booms.clear(); g_pops.clear(); g_grubs.clear(); g_crates.clear(); g_spits.clear(); g_shots.clear(); g_camps.clear(); g_huts.clear(); memset(g_live, 0, sizeof g_live);
-    int x = WW / 2, y = 100; while (y < LAKE && !bodyHit(x, y + 1)) y++; g_homeX = (float)x; g_homeY = (float)y; memset(g_cool, 0, sizeof g_cool); g_dirt = 0; g_wep = W_DRILL; g_msgT = g_eaten = 0; g_top = 0; g_shake = 0; g_aim = 0; g_spent = g_charging = false; isleHome();
-    g_camX = g_me.x - W / 2; g_camY = tclamp(g_me.y - H / 2, 0.f, (float)WH - H); say("Hold Space to eat");
+// Somebody else: between the last two things that were heard of them
+static void glidePl(Pl& p) {
+    Mole& m = p.m; p.kick = p.kick < .05f ? 0 : p.kick * .82f; if (p.safe) p.safe--; if (m.flash) m.flash--; p.bt++; float u = tmin(1.f, p.bt * .5f); m.x = lerpf(p.fx, p.tx, u); m.y = lerpf(p.fy, p.ty, u); if (!m.dead || p.how == BY_LAKE) crawl(p.body, m.x, m.y, m.face);
+    for (auto& f : p.shots) { float ox = f.x, oy = f.y; if (p.bt < 3) { float k = p.bt == 1 ? .5f : 1; f.x += (f.tx - f.x) * k; f.y += (f.ty - f.y) * k; } trail(f.w.kind, (int)(&p - g_pl), f.x, f.y, f.x - ox, f.y - oy, g_tick); }
 }
 
-// ---- drawing ----
-static u32 g_skyKeep[H * W];   // the sky alone, for the water to look at
-static void isleSky(int sx, int sy, float time) {   // the same sky, moved more slowly, so that it fills the picture from the top of the map to the lake
-    drawSkyC((sx + g_lap) * .62, (int)lerpf(-200, 56, tclamp(sy / (float)(WH - H), 0.f, 1.f)), time, g_isleSky, true); memcpy(g_skyKeep, FB, sizeof FB);
+// ---- the ground grows back ----
+// Wherever nobody is looking, it is at once as it was in the beginning. What somebody sees reaches VM pixels past the edges of their
+// screen and has round corners. In the last BAND pixels before its end the soil grows into everything a disc of CUT pixels
+// doesn't fit into: that rounds the corners of every tunnel that is cut off there, so that nobody finds a straight cut when they come back.
+static const int VM = 46, VROUND = 120, BAND = 17, CUT = 7; struct View { int x, y; };   // the upper left corner of the screen
+static int viewEdge(int y) { static signed char wob[1024]; static bool made = false; if (!made) { made = true; for (int i = 0; i < 1024; i++) wob[i] = (signed char)((vnoise(i / 7.f, 3.3f, 501) - .5f) * 14); } return wob[y & 1023]; }
+static void viewRow(const View& v, int y, int in, u64* mask) {   // in: this much smaller
+    int hh = H / 2 + VM - in, hw = W / 2 + VM - in, r = VROUND - in, dy = abs(y - v.y - H / 2); if (dy > hh) return; int cut = 0; if (dy > hh - r) { float e = (float)(dy - (hh - r)); cut = r - (int)sqrtf(r * (float)r - e * e); }
+    int c = v.x + W / 2, w = viewEdge(y); spanWords(c - hw + cut + w, c + hw - cut + w, [&](int i, u64 m) { mask[i] |= m; });
 }
-// The lake is a dark mirror: every pixel looks up what is above the shore, the further down the higher, pushed around by
-// slow swell and by streaks of noise that drift. Bright sky throws glints, the moon breaks into pieces, islands are black.
-static void drawLake(int sx, int sy, float time) {
-    int s0 = LAKE - sy; if (s0 >= H || s0 <= 0) return; static u8 level[256 * 3], pic[H][W]; static int made = -1; auto sum = [](u32 c) { return (c & 255) + (c >> 8 & 255) + (c >> 16 & 255); };
-    if (made != g_skyKind) { made = g_skyKind; memset(level, 0, sizeof level); for (int i = 0; i < 10; i++) level[sum(g_sky[i])] = (u8)i; }
-    for (int i = 0; i < s0 * W; i++) pic[0][i] = FB[i] == g_skyKeep[i] ? level[sum(FB[i])] : 20;
-    int t1 = (int)(time * 9), t2 = (int)(time * 15), t3 = (int)(time * 5);
-    for (int d = 0; d + s0 < H; d++) {
-        u32* out = &FB[(d + s0) * W]; const u32* keep = &g_skyKeep[(d + s0) * W]; float swell = sinf(d * .50f - time * 2.1f) * (.7f + d * .035f) + sinf(d * .17f + time * 1.2f) * (1 + d * .03f), up = s0 - 1 - d * 1.65f, dim = 1.5f + d * .011f; int show = 34 - d;
-        const u8 *a = g_cloud[(d * 6 - t1) & DM], *b = g_cloud[(d * 10 + t2) & DM], *e = g_cloud[(d * 3 + t3 + 400) & DM];
-        for (int x = 0; x < W; x++) {
-            int wx = x + sx, n = a[(wx + t3) >> 1 & DM] - 128, g = b[(wx - t2 + 4096) & DM]; if (out[x] != keep[x] && bayer8(x, d) < show * 2) continue;   // whoever is sinking
-            int px = tclamp((int)(x + swell * 2 + n * (.02f + d * .0009f)), 0, W - 1), py = tclamp((int)(up + n * (.02f + d * .0012f)), 0, s0 - 1), v = pic[py][px]; float k;
-            if (v == 20) k = g > 196 ? 1.6f : .3f; else if (v == 9) k = g > 104 ? 9 : 5; else { k = v - dim; if (g > 214 - v * 9) k += 1.8f; if (e[wx >> 1 & DM] < 92) k -= 1.1f; }
-            if (d == 0) k = tmax(k, g > 120 ? 6.f : 4.f); else if (d == 1) k -= 1;
-            out[x] = g_sky[k >= 9 ? 9 : tclamp((int)floorf(k + (bayer8(wx, d) / 64.f) * .9f), 0, 8)];
-        }
+static void growBack(const View* v, int n) {
+    if (!g_regen) return; static Mask thin; static u32 done[ISLE_H][WWMAX / 64 + 2], pass = 0; pass++; struct Hit { int y, w; u64 d, fill; }; static std::vector<Hit> hits; hits.clear(); const int words = WW / 64;
+    for (int y = 0; y < LAKE; y++) {
+        u64 see[WWMAX / 64 + 2] = {}, in[WWMAX / 64 + 2] = {}; bool any = false; for (int i = 0; i < n; i++) if (abs(y - v[i].y - H / 2) <= H / 2 + VM) { any = true; viewRow(v[i], y, 0, see); viewRow(v[i], y, BAND, in); }
+        u64 *s = g_solid.r[y], *b = g_burn.r[y]; const u64* o = g_orig.r[y];
+        for (int w = 1; w <= words; w++) { s[w] |= o[w] & ~see[w]; b[w] &= see[w]; if (any) if (u64 d = o[w] & ~s[w] & ~in[w]) hits.push_back({ y, w, d, 0 }); }
     }
-}
-static void isleHud() {
-    Mole& m = g_me; float x = speedOf(m) / EAT0; const int BW = 152; barBox(8, 8, BW, 13); int w = tclamp((int)(x / 6 * (BW - 2)), 0, BW - 2); static const u32 HOT[4] = { SKY_PAL[6], SKY_PAL[7], SKY_PAL[8], PURE }; rectFill(9, 9, w, 11, HOT[tclamp((int)(x / 6 * 3.99f), 0, 3)]);
-    for (int i = 1; i < 6; i++) rectFill(8 + i * (BW - 1) / 6, 9, 1, 11, TK(0)); text(BW + 15, 10, fmt("x%.1f", x).c_str(), TK(7));
-    if (g_msgT) textC(W / 2, 46, g_msg, g_msgT > 140 && (g_msgT & 2) ? TK(7) : TK(6));
-    const int S = 32, mw = WW / S, mh = WH / S, mx0 = W - mw - 8, my0 = H - mh - 8; barBox(mx0 - 2, my0 - 2, mw + 4, mh + 4);
-    for (int j = 0; j < mh; j++) for (int i = 0; i < mw; i++) { int n = 0; for (int q = 4; q < S; q += 8) n += popc(g_solid.get64(i * S, j * S + q) & 0xFFFFFFFFu); FB[(my0 + j) * W + mx0 + i] = j * S + 16 > LAKE ? g_sky[5] : n > 80 ? TK(5) : n > 30 ? TK(4) : TK(1); }
-    { int u = mx0 + tclamp(wrapX(fl(m.x)) / S, 1, mw - 2), v = my0 + tclamp(fl(m.y) / S, 1, mh - 2); rectFill(u - 1, v - 1, 3, 3, TK(0)); pset(u, v, g_tick / 10 & 1 ? PURE : SKY_PAL[8]); }
-    if (m.dead) return; int up = g_scrY - fl(m.y);
-    if (up > 14) { int u = tclamp(fl(m.x) - g_scrX, 14, W - 15), v = u < 205 ? 25 : 4; for (int j = 0; j < 6; j++) rectFill(u - j, v + j, 2 * j + 1, 1, j == 5 ? TK(0) : PURE); textC(u, v + 9, fmt("%d", up).c_str(), TK(7)); }   // above the picture
+    static const int HALF[CUT + 1] = { 7, 7, 7, 6, 6, 5, 4, 2 };
+    auto fits = [&](int y, int w) {   // the middles of the discs that fit
+        if (y < 0 || y >= ISLE_H) return; w = w < 1 ? words : w > words ? 1 : w; if (done[y][w] == pass) return; done[y][w] = pass; u64 a = ~0ull; int x = (w - 1) * 64;
+        for (int j = -CUT; j <= CUT && a; j++) { int h = HALF[abs(j)]; for (int k = -h; k <= h && a; k++) a &= ~g_solid.get64(x + k, y + j); } thin.r[y][w] = a; };
+    for (auto& h : hits) { for (int j = -CUT; j <= CUT; j++) for (int q = -1; q <= 1; q++) fits(h.y + j, h.w + q); u64 a = 0; int x = (h.w - 1) * 64; for (int j = -CUT; j <= CUT; j++) { int q = HALF[abs(j)]; for (int k = -q; k <= q; k++) a |= thin.get64(x + k, h.y + j); } h.fill = h.d & ~a; }
+    for (auto& h : hits) g_solid.r[h.y][h.w] |= h.fill;
 }

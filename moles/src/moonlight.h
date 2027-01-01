@@ -27,7 +27,8 @@ static void moonlight(int sx, int sy) {
         if (g_isles) { if (!(x & 63)) { int at = (x & ~63) + sx; skin = g_solid.get64(at, wy) & ~(g_back.get64(at - 3, wy) & g_back.get64(at + 3, wy) & g_back.get64(at, wy - 3) & g_back.get64(at, wy + 3)); } if (!(skin >> (x & 63) & 1)) continue; d = g_back.get(wx, wy) ? 0 : -1; }
         else { d = wy - g_surf[wx]; if (d > 2 || !g_solid.get(wx, wy)) continue; }
         u32& out = FB[y * W + x]; if (!(out >> 24)) continue;
-        bool thing = d < 0 && g_lay[wy][wx] == L_PLANT; int k = shadeOf(out); u32 h = hash2(wx, wy + 31); float t = .62f * (bayer8(wx, wy) / 64.f) + .38f * ((h & 255) / 255.f) - .5f;
+        bool thing = d < 0 && g_lay[wy][wx] == L_PLANT; if (g_isles && !thing && (!g_solid.get(wx, wy + 1) || !g_solid.get(wx - 1, wy) || !g_solid.get(wx - 1, wy + 1))) continue;   // its dark side starts here
+        int k = shadeOf(out); u32 h = hash2(wx, wy + 31); float t = .62f * (bayer8(wx, wy) / 64.f) + .38f * ((h & 255) / 255.f) - .5f;
         float dx = g_moonX - (x + .5f), dy = g_moonY - (y + .5f), dist = sqrtf(dx * dx + dy * dy) + .01f, ux = dx / dist, uy = dy / dist, moon = g_moonVis * tclamp(1.25f - dist / 560, .3f, 1.f);
         // its outline: which way the open sky lies
         int ex = 0, ey = 0; for (int j = -1; j <= 1; j++) for (int i = -1; i <= 1; i++) if ((i | j) && open(wx + i, wy + j)) { ex += i; ey += j; }

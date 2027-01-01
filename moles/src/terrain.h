@@ -2,7 +2,7 @@
 // The ground. Every property of it is a 1-bit-per-pixel mask, 64 pixels to a machine word, and everything that touches
 // it (digging, explosions, collision, drawing) works on whole words: a crater is a handful of AND-NOTs per row and
 // popcount says how much earth came out.
-typedef uint8_t u8; typedef uint32_t u32; typedef uint64_t u64;
+typedef uint8_t u8; typedef uint16_t u16; typedef uint32_t u32; typedef uint64_t u64;
 #ifdef _MSC_VER
 #include <intrin.h>
 static inline int popc(u64 v) { return (int)__popcnt64(v); }

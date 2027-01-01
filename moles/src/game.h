@@ -5,7 +5,7 @@ static const float ROPE_MAX = 280, G_SHOT = 0.12f, REACH = 110;
 static const int DIRT_MAX = 6000;
 
 struct Mole { float x, y, vx, vy; int hp, face; bool ground, knock, dead; float step, dig, ang, walk; int flash, inv; };
-struct Proj { int kind; float x, y, vx, vy, rot; int age, fuse; bool drilling; };   // kind: a weapon, or 100 for a bomblet
+struct Proj { int kind; float x, y, vx, vy, rot; int age, fuse; bool drilling; int owner, id; };   // kind: a weapon, or 100 for a bomblet; owner, id: only in the archipelago
 struct Bit { float x, y, vx, vy; int life; u32 c; int size; };
 struct Boom { float x, y, r; int t; };
 struct Pop { float x, y; int t; u32 c; char s[24]; };
@@ -18,9 +18,11 @@ struct Camp { float x, y; }; struct Hut { float x, y; int hp, look, shake; };   
 struct Shot { static const int TRAIL = 14; int kind; float x, y, vx, vy, ang, ph; int age, life, jink; float tx[TRAIL], ty[TRAIL]; };   // what humans shoot
 struct Kind { const char* name; int hp, hw, hh, dmg; float speed; };
 static const Kind EK[KINDS] = { { "Beetle", 30, 6, 4, 9, 0.95f }, { "Bat", 18, 4, 4, 7, 1.8f }, { "Bone Spider", 38, 6, 5, 8, 0.8f }, { "Weasel", 110, 6, 5, 18, 1.3f }, { "Rocketeer", 5, 1, 2, 3, 0.3f }, { "Grenadier", 5, 1, 2, 7, 0.34f }, { "Gunner", 5, 1, 2, 1, 0.32f } };
-struct Input { int mx = 0; bool up = false, down = false, jump = false, fire = false, press = false, release = false, dig = false; float tx = 0, ty = 0; int sel = -1; };
+struct Input { int mx = 0; bool up = false, down = false, jump = false, fire = false, press = false, release = false, dig = false, alt = false; float tx = 0, ty = 0; int sel = -1; };
 
-static Mole g_me; static float g_homeX, g_homeY;
+static Mole g_me0, *g_meP = &g_me0;
+#define g_me (*g_meP)   // in the archipelago: one of the players in match.h
+static float g_homeX, g_homeY;
 static std::vector<Enemy> g_en; static std::vector<Proj> g_proj; static std::vector<Bit> g_bits; static std::vector<Boom> g_booms; static std::vector<Pop> g_pops;
 static std::vector<Grub> g_grubs; static std::vector<Crate> g_crates; static std::vector<Spit> g_spits; static std::vector<Shot> g_shots; static std::vector<Camp> g_camps; static std::vector<Hut> g_huts;
 static int swatShots(float x, float y, float r); static bool hitHut(float x, float y, int dmg); static void breakHut(int i);
@@ -74,7 +76,6 @@ static void blast(float x, float y, float r, float dmg, float push) {
     g_booms.push_back({ x, y, r, 0 }); g_shake = tmin(14.f, g_shake + r * 0.2f); sfx(r > 40 ? S_BIGBOOM : S_BOOM, tclamp(r / 32, .35f, 1.f), tclamp(30 / r, .7f, 1.8f));
     float R = r * 1.6f + 8; auto hit = [&](float px, float py, float& dx, float& dy) { float d = dist(px, py, x, y); if (d >= R) return 0.f; dx = d > 0.5f ? (px - x) / d : 0; dy = d > 0.5f ? (py - y) / d : -1; return tmin(1.f, (1 - d / R) * 1.35f); };
     float dx, dy, k; Mole& m = g_me; swatShots(x, y, R); for (size_t i = 0; i < g_huts.size(); i++) if (dist(g_huts[i].x, g_huts[i].y, x, y) < R + 5) breakHut((int)i);
-    if (g_isles) { if (!m.dead && (k = hit(m.x, m.y, dx, dy)) > 0) { m.vx += dx * push * k; m.vy += dy * push * k - push * .2f * k; } return; }   // a shove, nothing more
     if (!m.dead && (k = hit(m.x, m.y, dx, dy)) > 0) { m.vx += dx * push * k; m.vy += dy * push * k - push * 0.35f * k; m.knock = true; m.ground = false; g_rope.on = false; hurtMe((int)(dmg * 0.45f * k + 0.5f)); }
     for (size_t i = 0; i < g_en.size(); i++) if (g_en[i].hp > 0 && (k = hit(g_en[i].x, g_en[i].y, dx, dy)) > 0) hurtEnemy(g_en[i], (int)(dmg * k + 1), dx * push * k * .7f, (dy - 0.35f) * push * k * .7f);
 }
@@ -261,9 +262,8 @@ static void explode(const Proj& p) {
     default: blast(p.x, p.y, 19, 32, 3.2f); break;
     }
 }
-static bool flyRocket(Proj& p); static void tickIsles(Input in); static void fxTick(); static void newIsles(uint32_t seed);   // isleplay.h
+static void tickIsles(Input in); static void fxTick(); static void newIsles(uint32_t seed);   // isleplay.h, match.h
 static bool flyProj(Proj& p) {   // true when the shot is finished
-    if (g_isles) return flyRocket(p);
     p.age++; if (--p.fuse <= 0) return true;
     bool contact = p.kind == W_TURNIP || p.kind == W_DRILL || p.kind == 100;
     if (p.drilling) {
@@ -296,11 +296,12 @@ static void tickProjs() {
         if (p.kind == W_TURNIP && p.age % 3 == 0) g_bits.push_back({ p.x, p.y, rnd(-.2f, .2f), rnd(-.4f, 0), 16, WHITE, 2 });
         if ((p.kind == W_ACORN || p.kind == W_SEED || p.kind == W_TNT) && p.fuse % 30 == 0 && p.fuse) sfx(S_TICK);
         if (p.kind == W_TNT && p.age % 4 == 0) g_bits.push_back({ p.x + 7, p.y - 4, rnd(-.6f, .6f), rnd(-1.2f, -.2f), 12, p.age & 4 ? YELLOW : PINK, 1 });
-        if (!done) g_proj.push_back(p); else if (g_isles || (p.x > -200 && p.x < WW + 200)) explode(p);
+        if (!done) g_proj.push_back(p); else if (p.x > -200 && p.x < WW + 200) explode(p);
     }
 }
 
 // ---- finding the mole: distances spread out from it over 8x8 cells of open, seen ground ----
+#define CY FLOWH   // Windows has a type called CY
 static const int CX = WW0 / 8, CY = WHMAX / 8, FAR_ = 9999;
 static short g_flow[CY][CX];
 static void buildFlow() {
@@ -483,6 +484,9 @@ static void tickGame(Input in) {
 static int g_scrX, g_scrY;
 static void barBox(int x, int y, int w, int h) { rectFill(x, y, w, h, INK); rectLine(x, y, w, h, GRAPE); }
 #include "isleplay.h"
+#include "bots.h"
+#include "match.h"
+#include "isledraw.h"
 static void drawWorld(float time) {
     SprayAim sweep;
     int sx = fl(g_camX + sinf(time * 71) * g_shake), sy = fl(g_camY + cosf(time * 83) * g_shake); if (!g_isles) sx = tclamp(sx, 0, WW - W); sy = tmin(sy, WH - H); g_scrX = sx; g_scrY = sy; Mole& m = g_me;
@@ -509,7 +513,8 @@ static void drawWorld(float time) {
     }
     for (auto& c : g_caves) if (c.lift && c.lift <= LIFT_TICKS) drawFog(sx, sy, time, &c);
     for (auto& s : g_spits) { circleFill(s.x - sx, s.y - sy, 3.2f, INK); circleFill(s.x - sx, s.y - sy, 2.3f, CYAN); }
-    if ((!m.dead || g_isles) && !(m.inv && (m.inv / 4 & 1))) {
+    if (g_isles) drawPlayers(sx, sy);
+    else if (!m.dead && !(m.inv && (m.inv / 4 & 1))) {
         float x = floorf(m.x) - sx, y = floorf(m.y) - sy;
         if (g_theme && g_hero) drawCentipede(g_body, (float)sx, (float)sy, true, g_aim, tmax(tmax(g_kick[0], g_kick[1]), g_charging ? .25f + g_power * .75f : m.dig >= 0 ? .5f + .5f * sinf(m.dig * TAU) : 0.f), tmax(g_kick[0], g_kick[1]), g_tick % 190 < 6, m.flash > 4, g_tick / 60.f);
         else if (g_theme) { float f[16]; for (int i = 0; i < 8; i++) { f[i * 2] = g_foot[i].x - m.x; f[i * 2 + 1] = g_foot[i].y - m.y; } float ex, ey, gun[2] = { eyeAim(0, ex, ey), eyeAim(1, ex, ey) }; drawSpider(x, y - (m.step != 0) * fabsf(sinf(m.step * 1.5f)), m.face, m.ang, f, m.dig, g_aim, g_tick % 190 < 6, m.flash > 4, gun);
@@ -518,7 +523,7 @@ static void drawWorld(float time) {
         if (!g_theme && m.dig < 0 && !(g_wep == W_ROPE && g_rope.on)) drawItem(g_wep, x + cosf(g_aim) * 10, y + 1 + sinf(g_aim) * 10, g_aim, (float)g_tick);
     }
     if (g_auger.on) drawItem(W_AUGER, g_auger.x - sx, g_auger.y - sy, atan2f(g_auger.dy, g_auger.dx), (float)g_tick);
-    for (auto& p : g_proj) {
+    if (!g_isles) for (auto& p : g_proj) {
         if (g_theme && p.kind != 100 && p.age < 3) continue;   // still in the muzzle flash
         float x = p.x - sx, y = p.y - sy; bool fuse = p.kind == W_ACORN || p.kind == W_SEED || p.kind == W_TNT;
         if (p.kind == 100) { circleFill(x, y, 3.2f, INK); circleFill(x, y, 2.2f, YELLOW); }

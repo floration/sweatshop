@@ -5,7 +5,8 @@
 static const int SEGS = 18; static const float SEG = 4.6f;
 struct Seg { float x, y, vx, vy, nx, ny; int side; };   // n: away from the ground; side: which side of the chain its back is on
 struct Crawler { Seg s[SEGS]; float walk, gait; };      // s[0] is the neck; gait: 0 standing, 1 on the move
-static Crawler g_body;
+static Crawler g_body0, *g_bodyP = &g_body0;
+#define g_body (*g_bodyP)   // in the archipelago: the body of whoever plays at this PC
 
 static bool segHit(float x, float y) { return boxHit((int)floorf(x), (int)floorf(y), 4, 4); }
 static void slideSeg(Seg& q, float dx, float dy) {   // pixel by pixel; around small steps, in whichever direction it is stopped
@@ -62,7 +63,7 @@ struct HeadPose { float x, y, c, s; int up; void at(float u, float v, float& ox,
 static HeadPose headPose(float x, float y, float aim) { HeadPose h; h.c = cosf(aim); h.s = sinf(aim); h.up = h.c >= 0 ? 1 : -1; h.x = x + h.c * 2; h.y = y - 3.5f + h.s * 2; return h; }
 static void mouthAt(float x, float y, float aim, float& ox, float& oy) { headPose(x, y, aim).at(10, 6, ox, oy); }   // everything it shoots leaves from between the fangs
 static void drawHead(float x, float y, float aim, float open, float kick, bool blink, bool flash, float time) {
-    const u32* S = SPIDER_PAL; HeadPose h = headPose(x, y, aim); const u32 K0 = S[3];
+    const u32* S = g_hue; HeadPose h = headPose(x, y, aim); const u32 K0 = S[3];
     auto L = [&](float a0, float b0, float a1, float b1, float th, u32 c) { float px, py, qx, qy; h.at(a0, b0, px, py); h.at(a1, b1, qx, qy); lineThick(px, py, qx, qy, th, c); };
     auto feeler = [&](float u, float v, float a, float ph, u32 c) { float bend = sinf(time * 2.3f + ph) * .035f; for (int i = 0; i < 9; i++) { float nu = u + cosf(a) * 2, nv = v + sinf(a) * 2; L(u, v, nu, nv, i < 3 ? 1.6f : 1.f, i & 1 ? S[8] : c); u = nu; v = nv; a += .10f + bend + i * .008f; } };
     auto fang = [&](float u, float v, u32 a, u32 b, u32 tip) { float o = open * 3.2f; for (int p = 0; p < 2; p++) { L(u, v, u + 5, v + 3.2f + o, p ? 2.4f : 4.4f, p ? a : K0); L(u + 5, v + 3.2f + o, u + 10, v + 2.6f + o * 1.3f, p ? 1.8f : 3.6f, p ? b : K0); L(u + 10, v + 2.6f + o * 1.3f, u + 13, v - .4f + o * 1.2f, p ? 1.f : 2.6f, p ? tip : K0); } };
@@ -81,7 +82,7 @@ static void drawHead(float x, float y, float aim, float open, float kick, bool b
 
 // ---- all of it. sx, sy: the corner of the picture in the world; ground: its feet look for the ground there ----
 static void drawCentipede(const Crawler& b, float sx, float sy, bool ground, float aim, float open, float kick, bool blink, bool flash, float time) {
-    const u32* S = SPIDER_PAL; const u32 K0 = S[3]; struct Leg { float hx, hy, kx, ky, fx, fy; } leg[2][SEGS]; struct Fr { float x, y, tx, ty, nx, ny, r; } fr[SEGS];
+    const u32* S = g_hue; const u32 K0 = S[3]; struct Leg { float hx, hy, kx, ky, fx, fy; } leg[2][SEGS]; struct Fr { float x, y, tx, ty, nx, ny, r; } fr[SEGS];
     for (int i = 0; i < SEGS; i++) {
         const Seg &q = b.s[i], &p = b.s[tmax(i - 1, 0)], &n = b.s[tmin(i + 1, SEGS - 1)]; float tx = p.x - n.x, ty = p.y - n.y, l = sqrtf(tx * tx + ty * ty); Fr& f = fr[i]; if (l < .5f) { tx = (float)q.side; ty = 0; l = 1; }
         f.tx = tx / l; f.ty = ty / l; f.nx = f.ty * q.side; f.ny = -f.tx * q.side; float u = i / (SEGS - 1.f), bob = sinf(time * 2.6f - i * .75f) * .5f; f.x = q.x - sx + f.nx * bob; f.y = q.y - sy + f.ny * bob; f.r = i < 2 ? 3.2f : 4.2f - 1.9f * u * u * u;

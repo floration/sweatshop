@@ -3,7 +3,7 @@ MOLES
 You are a mole on top of a deep hill. Dig wherever you like, for as long as you like. Sealed caves are hidden in the
 soil: get close and the whole cave shows up as a black patch, but fog hides what is inside until you break in, and then
 whatever lives there wakes up and comes for you.
-Single player, real time. Windows, raw C++17 and Vulkan, no libraries. Run moles_prebuilt.exe.
+Single player in real time, and a multiplayer mode called Archipelago. Windows, raw C++17 and Vulkan, no libraries. Run moles_prebuilt.exe.
 
 THEMES
   The Theme button in the main menu switches between the two (and starts a new map). Same controls, weapons and digging in
@@ -55,27 +55,44 @@ THEMES
   src\draw.h). They are baked in from assets\ by build.bat; delete src\font_*.inc to bake them again.
 
 ARCHIPELAGO
-  A movement test, to find out whether this would work as a multiplayer game. Start it from the main menu. You are the centipede,
-  there are no enemies, nothing costs health and nothing is locked. 4096x2560 pixels of open sky with about 90 ragged islands
-  with horrors inside and graves on top, above a dark lake that mirrors the sky.
-  Seven of the islands are long stripes, two level, two upright and three slanted, for picking up speed.
-  Every map has one of the ten soils and one of two skies, Blood moon or Green vortex (src\vortex.h). A new map rolls both; the
-  Soil and Sky buttons in the pause menu change them on the spot, and everything you dug stays.
+  The multiplayer mode: up to eight centipedes, each in a color of its own, shoot each other out of the sky. First to 20 kills
+  wins (5 to 50 in the menu), 8 seconds later the next match starts. Play against 7 bots, host a game, or join one.
+  Two maps, 4096x2560 pixels of open sky above a dark lake, always the same islands:
+    Drowned Vault   about 90 ragged islands under a blood moon. Seven are long stripes for picking up speed
+    The Furnace     nine huge islands with at least 175 pixels of air between them, under a green vortex. The crosses on the
+                    monoliths in the background only show from certain spots
+  Soil and Sky in the pause menu change what you see, for you alone; everything that is dug stays.
   Left and right the map goes around in a circle. Nothing is ever moved back to the other side: positions just go on, and only
   looking up the ground wraps (wrapX in src\terrain.h), so the camera and the background never jump. Moon, vortex and stars
   stand still; the other layers of the background repeat on their own.
   Below and to the left of every edge the soil has a side 7 pixels thick in its own darker shades (drawSide in src\draw.h).
     Space           hold it to eat toward the mouse
-    Left mouse      drill rocket, no limit, hold to keep firing
+    Left mouse      drill rocket, hold to keep firing (one every 0.3 s)
+    Right mouse     grenade (one every 0.75 s). It bounces, blinks and goes off after 2 seconds, or at once when it touches
+                    somebody
     A D             walk, steer in the air                 W       jump
+    Tab             score                                  Esc     menu; the match goes on behind it
+  Everybody has 100 health and nothing gives it back. A direct hit kills. A blast takes up to 75, less the further away it is,
+  and your own only throws you. Whoever is killed by a shot flies apart. Falling into the lake drowns you and takes one kill
+  off your score. 1.7 seconds later you start again, far from everybody else, and can't be hurt for the first 1.25 seconds.
+  Soil that is on nobody's screen grows back at once. Tunnels that are cut off by that get round ends (growBack in
+  src\isleplay.h).
+  Hosting: "Host a game" opens UDP port 47620, and Windows asks once whether that is allowed. PCs on the same network find the
+  game by themselves. For the internet the port has to be open in the router: the button in the host's pause menu asks the
+  router for that (UPnP) and then shows the address to pass on; if the router says no, forward UDP 47620 by hand. People can
+  come and go at any time, and bots make room for them. The host's pause menu also has the map, kills to win and the number of
+  bots. Everybody needs the same exe. Your name and the last address are kept in moles_net.txt next to the exe.
+  How it works (src\match.h): every PC works out its own centipede, so moving, digging and shooting never wait for the network.
+  30 times a second the host sends everybody what everybody did. The ground is never sent, only the digging, and comes out the
+  same everywhere. Whoever shoots decides whether it hit, the host counts health and kills. About 20 to 30 KB a second for each guest.
   Speed: eating starts at 1.1 pixels a tick, as in the other modes, and every pixel of fresh soil adds to it, up to 6.6 (x6.0)
   after about 600 pixels of tunnel, 3 seconds. The faster you are, the wider you turn. In a tunnel that is already eaten
   you slowly lose speed again. Out of the soil you keep all of it; falls can take you past x6.0.
   Holding Space while you fly into soil goes on eating at the speed you arrive with.
   The drill rocket flies at 14 pixels a tick (1.6 to 11 in the other modes) and bores at 10 (2.6). Its blast pushes you.
-  The camera stops at the top of the map, an arrow shows how far above it you are. Falling into the lake drowns you, and
-  you start again on the island in the middle.
-  All of these numbers are at the top of src\isleplay.h. The map is made in src\isles.h.
+  The camera stops at the top of the map, an arrow shows how far above it you are.
+  All of these numbers are at the top of src\isleplay.h. The maps are made in src\isles.h (ISLEMAP, one line for each), the
+  colors of the players in src\theme.h (initHues).
 
 CONTROLS
   A D               walk
@@ -163,6 +180,8 @@ FILES
                  the skulls up close where they lie: 90_skulls0-3.png
   src\humans.h   spider theme: humans, their rockets, grenades and camps
   src\acid.h     the acid spray                     src\acidtest.h its self-test
-  src\isles.h    archipelago: its map               src\isleplay.h  its movement, rocket, lake, HUD
-  src\isletest.h archipelago: its self-test
+  src\isles.h    archipelago: its maps              src\isleplay.h  its movement, weapons, soil that grows back
+  src\match.h    archipelago: matches, host, guests src\net.h       UDP messages and the router
+  src\bots.h     archipelago: the bots              src\isledraw.h  players, lake, HUD, score
+  src\isletest.h archipelago: its self-test. It also starts a second moles.exe that joins over a bad connection
   src\audio.h    synthesized sounds                src\vk.h     Vulkan presenter

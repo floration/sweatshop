@@ -2,7 +2,7 @@
 // The sky of theme 1: a blood red night. It has a palette of its own, SKY_PAL (goochie's nine reds and the white of the moon),
 // and like the spider it is written as finished pixels. Everything big is drawn once into strips that repeat every SKP pixels;
 // a frame only slides them past each other, back to front:
-//   glow and rays, stars, high streaks, moon, far bank, mountains, near bank, cliffs with two ruined churches, dark shelf, rocks with trees
+//   glow and rays, stars, moon, high streaks, far bank, mountains, near bank, cliffs with two ruined churches, dark shelf, rocks with trees
 static const uint32_t SKY_PAL[10] = { RAW(0x130310), RAW(0x1d0518), RAW(0x270721), RAW(0x3c0921), RAW(0x520b20), RAW(0x7d0f1f), RAW(0xa8141d), RAW(0xd3181c), RAW(0xff252b), PURE };
 static const int SKP = 1280, SBW = W + 64, SBH = H + 112, MOONX = 452, MOONY = 102, MOONR = 92, LIT = 200;
 struct Strip { int h; std::vector<u8> p; void init(int hh) { h = hh; p.assign(SKP * hh, 255); } void set(int x, int y, int v) { if (y >= 0 && y < h) p[y * SKP + ((x % SKP) + SKP) % SKP] = (u8)tclamp(v, 0, 9); } int get(int x, int y) const { return y < 0 || y >= h ? 255 : p[y * SKP + ((x % SKP) + SKP) % SKP]; } };
@@ -14,13 +14,14 @@ static inline int skyDither(float v, int x, int y, float soft) { return (int)flo
 // noise that repeats every SKP pixels
 static float skyNoise(float x, float y, float sx, float sy, uint32_t seed) { float t = smooth01(SKP - 260.f, (float)SKP, x); float a = fbm(x / sx, y / sy, seed); return t > 0 ? a * (1 - t) + fbm((x - SKP) / sx, y / sy, seed) * t : a; }
 
-// One puff: dark inside, lit along the rim that faces the light. Many of them, back to front, make a towering cloud.
-static void puff(Strip& s, float cx, float cy, float r, float lx, float ly, float base, float rim, float ph) {
-    int R = (int)(r * 1.25f) + 1;
+// One puff: a round ball with a clean edge, lit from where the light is, in flat steps, and darkest along the edge turned away
+// from it, which is what sets it off from the puffs around it. Many of them, back to front, make a towering cloud.
+static void puff(Strip& s, float cx, float cy, float r, float lx, float ly, float base, float rim) {
+    int R = (int)r + 1;
     for (int j = -R; j <= R; j++) for (int i = -R; i <= R; i++) {
-        float d = sqrtf((float)(i * i + j * j)), a = atan2f((float)j, (float)i), e = r * (1 + 0.07f * sinf(a * 3 + ph) + 0.06f * sinf(a * 8 - ph * 2) + 0.03f * sinf(a * 13 + ph * 3)); if (d > e) continue;
-        float t = d / e, lit = d > 0 ? tmax(0.f, (i * lx + j * ly) / d) : 0, v = base + (rim - base) * smooth01(0.50f, 0.97f, t) * smooth01(0.15f, 0.95f, lit) + 0.7f * (i * lx + j * ly) / e;
-        int x = (int)floorf(cx) + i, y = (int)floorf(cy) + j; s.set(x, y, tmin(8, skyDither(v, x, y, 0.55f)));
+        float d2 = (float)(i * i + j * j) / (r * r); if (d2 > 1) continue; float lit = (i * lx + j * ly) / r, nz = sqrtf(1 - d2), l = lit * .85f + nz * .30f;
+        float v = base - .5f + (rim - base + .5f) * smooth01(.20f, 1.0f, l) - 1.3f * smooth01(.72f, 1.f, d2) * smooth01(.15f, -.55f, lit);
+        int x = (int)floorf(cx) + i, y = (int)floorf(cy) + j; s.set(x, y, tmin(8, skyDither(v, x, y, 0.22f)));
     }
 }
 struct Puffy { float x, y, r, u; };
@@ -35,7 +36,7 @@ static void makeBank(Strip& s, int h, int n, float r0, float r1, float base, flo
         int hold = 0; for (size_t j = i + 1; j < p.size() && hold < 2; j++) { float dx = fabsf(p[i].x - p[j].x), sum = p[i].r + p[j].r; dx = tmin(dx, SKP - dx); if (dx < sum * 0.5f && p[j].y - p[i].y < sum * 0.62f) hold++; }
         if (hold < 2 && p[i].y < h * 0.7f) p.erase(p.begin() + i);
     }
-    for (auto& c : p) puff(s, c.x, c.y, c.r, 0.30f, -0.95f, base + haze * c.u * c.u, rim - 2.6f * c.u, c.x);
+    for (auto& c : p) puff(s, c.x, c.y, c.r, 0.30f, -0.95f, base + haze * c.u * c.u, rim - 2.6f * c.u);
 }
 
 static void skyBranch(Strip& s, float x, float y, float an, float len, float r, int depth, int col, uint32_t& q) {
@@ -146,7 +147,7 @@ static void makeSky() {
     makeBank(g_bankA, 175, 520, 7, 24, 3.4f, 7.4f, 1.6f, 101); makeBank(g_bankB, 190, 520, 10, 38, 1.7f, 8.6f, 0.9f, 233);
     // the shelf hangs into the picture from above, black, with the fire of the horizon on its belly
     { Strip& s = g_shelf; s.init(120); uint32_t q = 77; for (int i = 0; i < 6; i++) xrand(q); std::vector<Puffy> p; for (int i = 0; i < 330; i++) { float x = frand(q) * SKP, k = x * TAU / SKP, len = 26 + 34 * sinf(k * 2 + 0.6f) + 20 * sinf(k * 5 + 2); if (len < 4) continue; float u = frand(q); p.push_back({ x, u * len - 6, (22 - 13 * u) * frange(q, 0.7f, 1.3f), u }); }
-      std::sort(p.begin(), p.end(), [](const Puffy& c, const Puffy& d) { return c.y + c.r > d.y + d.r; }); for (auto& c : p) puff(s, c.x, c.y, c.r, 0.25f, 0.97f, 0.7f, 2.6f + 4.2f * c.u, c.x); }
+      std::sort(p.begin(), p.end(), [](const Puffy& c, const Puffy& d) { return c.y + c.r > d.y + d.r; }); for (auto& c : p) puff(s, c.x, c.y, c.r, 0.25f, 0.97f, 0.7f, 2.6f + 4.2f * c.u); }
     makeRidges();
 }
 #include "vortex.h"
@@ -171,9 +172,9 @@ static void drawSkyC(double camx, int camy, float time, int kind, bool loop) {
             for (int x = 0; x < W; x++, at++) { if (at >= SKP) at -= SKP; int v = p[at]; if (v == 255) continue; if (ml) { int dx = abs(x - mx); if (dx < LIT && v < 8 && ml[dx]) v = tmin(8, v + ((ml[dx] * v / 4 + bayer8(at, y - oy)) >> 6)); } o[x] = SKY_PAL[v]; }
         }
     };
-    lay(g_streaks, 2 - camy * 0.13f, 0.045f, 1.6f, true);
     if (vortex) g_skyFull = tmax(1, drawVortex(mx, my, time));
     else { static int full = 0; if (!full) for (auto& r : g_moonPx) for (u8 v : r) full += v == 9; g_skyFull = full; for (int j = 0; j < 2 * MOONR; j++) for (int i = 0; i < 2 * MOONR; i++) if (g_moonPx[j][i] != 255) pset(mx + i - MOONR, my + j - MOONR, SKY_PAL[g_moonPx[j][i]]); }
+    lay(g_streaks, 2 - camy * 0.13f, 0.045f, 1.6f, true);   // every cloud is in front of the moon
     if (vortex) drawFloes(true, camx, camy, time, mx, my);
     lay(g_bankA, 106 - camy * 0.17f, 0.08f, 3.0f, true);
     if (!vortex) lay(g_ridge[0], 78 - camy * 0.22f, 0.12f, 0, false);

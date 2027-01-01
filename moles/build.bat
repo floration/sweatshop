@@ -47,7 +47,7 @@ goto done
 where g++ >nul 2>nul || goto none
 echo Building with g++
 call :unlock moles.exe
-g++ -std=c++17 -O2 -mpopcnt -static -mwindows -Ivkheaders -o moles.exe src/main.cpp -lwinmm -lgdi32 -luser32
+g++ -std=c++17 -O2 -mpopcnt -static -mwindows -Ivkheaders -o moles.exe src/main.cpp -lwinmm -lgdi32 -luser32 -lws2_32
 goto done
 :unlock
 rem A running game keeps its exe locked, but Windows still lets it be renamed: move it into obj\ so the build can write a new one.

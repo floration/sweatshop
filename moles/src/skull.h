@@ -31,9 +31,9 @@ static const char* const SKULL_ART[SKH] = {
 };
 static u32 skullColor(char ch) {
     switch (ch) {
-    case 'W': return PURE; case 'B': return SPIDER_PAL[1]; case 'D': return SPIDER_PAL[2]; case 'd': return SPIDER_PAL[7];
+    case 'W': return g_hue[0]; case 'B': return g_hue[1]; case 'D': return g_hue[2]; case 'd': return g_hue[7];
     }
-    return SPIDER_PAL[3];
+    return g_hue[3];
 }
 static const float LEG_X[4] = { 5, 10, 14, 18 };
 // Everything it shoots comes out of its eye sockets (muzzle() in game.h).

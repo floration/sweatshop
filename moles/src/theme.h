@@ -49,7 +49,18 @@ static const uint32_t SPIDER_PAL[12] = { PURE, RAW(0xd6c6ae), RAW(0x8c7266),
     RAW(0x130310), RAW(0x1d0518), RAW(0x270721), RAW(0x3c0921), RAW(0x520b20), RAW(0x7d0f1f), RAW(0xa8141d), RAW(0xd3181c), RAW(0xff252b) };
 static const uint32_t ACID_PAL[4] = { RAW(0xd4ff7a), RAW(0x74f02a), RAW(0x37b51c), RAW(0x1a6614) };   // the acid spray, the same in every layer too
 static uint8_t g_shade[64]; static uint32_t g_magic;
+// The centipedes of the archipelago, one palette like SPIDER_PAL for each player, made from
+// one bright color: nine steps of it from nearly black, and bones with a tint of it. The 13th color is for their names.
+static const int PLAYERS = 8;
+static const char* const HUE_NAME[PLAYERS] = { "Red", "Blue", "Yellow", "Green", "Pink", "Cyan", "Orange", "Violet" };
+static uint32_t HUE_PAL[PLAYERS][13]; static const uint32_t* g_hue = SPIDER_PAL;   // g_hue: what the centipede is drawn with right now
+static void initHues() {
+    static const uint32_t C[PLAYERS] = { 0xff252b, 0x2f78ff, 0xffd420, 0x35e04a, 0xff4fc8, 0x28ecec, 0xff8418, 0x9a48ff }; static const float STEP[9] = { .05f, .09f, .13f, .20f, .28f, .43f, .62f, .82f, 1 };
+    auto mix = [](uint32_t a, uint32_t b, float t) { uint32_t o = 0; for (int s = 0; s < 24; s += 8) o |= (uint32_t)((a >> s & 255) * (1 - t) + (b >> s & 255) * t + .5f) << s; return RAW(o); };
+    for (int i = 0; i < PLAYERS; i++) { for (int k = 0; k < 12; k++) HUE_PAL[i][k] = SPIDER_PAL[k]; { static const uint32_t B[3] = { 0xffffff, 0xd6c6ae, 0x8c7266 }; for (int k = 0; k < 3; k++) HUE_PAL[i][k] = mix(B[k], C[i], .20f + k * .12f); for (int k = 0; k < 9; k++) HUE_PAL[i][3 + k] = mix(0x0c0410, C[i], STEP[k]); } HUE_PAL[i][12] = mix(0xffffff, C[i], .55f); }
+}
 static void initTheme() {
+    initHues();
     static const uint8_t S[22] = { 6, 5, 4, 3, 2, 1, 0, 1, 1, 2, 3, 4, 5, 6, 6, 5, 4, 3, 6, 5, 7, 7 };   // in the order of PALETTE
     for (g_magic = 0x9E3779B1u;; g_magic += 0x6A09E667u * 2) { uint64_t used = 0; bool ok = true; for (uint32_t c : PALETTE) { uint64_t b = 1ull << (c * g_magic >> 26); if (used & b) ok = false; used |= b; } if (ok) break; }
     for (int i = 0; i < 22; i++) g_shade[PALETTE[i] * g_magic >> 26] = S[i];

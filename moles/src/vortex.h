@@ -33,9 +33,11 @@ static int drawVortex(int cx, int cy, float time) {   // returns how many of its
 
 // The floating land: flat shapes with a few cracks. Their edges are marked by the way they face, and the ones that face the vortex light up
 enum { ED_R = 20, ED_L, ED_U, ED_D };
-struct Floe { int w, h, cx, cy; std::vector<u8> p; float x, y, par, ph; bool far_; }; static std::vector<Floe> g_floe;
+// A monolith: a bare slab. A cross runs over it from edge to edge, but it can only be seen while the slab passes one spot on the screen
+struct Slab { int x, y, w, h; float spot; };   // its upper left corner from the middle of the land it stands on; spot: the x on the screen
+struct Floe { int w, h, cx, cy; std::vector<u8> p; float x, y, par, ph; bool far_; std::vector<Slab> slab; }; static std::vector<Floe> g_floe;
 static void makeFloes() {
-    struct Want { float x, y, half, deep, par; int top; }; static const Want WANT[] = {   // top: 1 a church, 2 a huge tree, 3 crosses, 0 nothing. The far ones first
+    struct Want { float x, y, half, deep, par; int top; }; static const Want WANT[] = {   // top: 1 three monoliths, 2 a huge tree, 3 one small monolith, 0 nothing. The far ones first
         { 70, 84, 24, 34, .070f, 0 }, { 470, 60, 32, 40, .075f, 3 }, { 800, 104, 27, 36, .070f, 0 }, { 1090, 72, 36, 48, .078f, 3 }, { 300, 176, 84, 92, .155f, 1 }, { 940, 158, 70, 84, .150f, 2 } };
     uint32_t q = 9241; for (int i = 0; i < 6; i++) xrand(q); int id = 0;
     for (auto& k : WANT) {
@@ -49,15 +51,28 @@ static void makeFloes() {
             float a = frange(q, .1f, PI - .1f), d = frange(q, 1.05f, 1.35f), r = frange(q, 1.2f, far_ ? 2.6f : 4.6f); int cx = MX + (int)(cosf(a) * k.half * d), cy = MY + 6 + (int)(sinf(a) * k.deep * d);
             for (int j = -6; j <= 6; j++) for (int i = -6; i <= 6; i++) if (fabsf((float)i) * .8f + fabsf((float)j) * (j > 0 ? .6f : 1.3f) + (hash2(cx + i, cy + j) & 1) * .5f < r) s.set(cx + i, cy + j, body);
         }
-        if (k.top == 1) cathedral(s, MX, MY + 2); else if (k.top == 2) hugeTree(s, MX - 8, MY + 4, .80f); else if (k.top == 3) for (int c = -1; c <= 1; c++) { int x = MX + c * 9 + (c ? 0 : 2), h = 9 + (c + id & 1) * 4; skyBox(s, x, MY - h, 1 + (c == 0), h + 5, body, body); skyBox(s, x - 2, MY - h + 3, 5 + (c == 0), 1, body, body); }
+        std::vector<Slab> slabs; if (k.top == 2) hugeTree(s, MX - 8, MY + 4, .80f); else if (k.top == 1) slabs = { { -17, -104, 33, 104, 250 }, { -58, -50, 15, 50, 420 }, { 37, -68, 19, 68, 130 } }; else if (k.top == 3) slabs = { { -6, -36 - id % 3 * 4, 11, 36 + id % 3 * 4, id & 1 ? 200.f : 470.f } };
+        for (auto& b : slabs) skyBox(s, MX + b.x, MY + b.y, b.w, b.h + 12, body, body);
         int x0 = SKP, x1 = 0, y0 = SH, y1 = 0; for (int y = 0; y < SH; y++) for (int x = 0; x < SKP; x++) if (s.get(x, y) != 255) { x0 = tmin(x0, x); x1 = tmax(x1, x); y0 = tmin(y0, y); y1 = tmax(y1, y); }
         Floe f; f.w = x1 - x0 + 1; f.h = y1 - y0 + 1; f.cx = MX - x0; f.cy = MY - y0; f.x = k.x; f.y = k.y; f.par = k.par; f.ph = id * 2.1f; f.far_ = far_; f.p.resize(f.w * f.h);
         for (int y = 0; y < f.h; y++) for (int x = 0; x < f.w; x++) {
             int X = x + x0, Y = y + y0, v = s.get(X, Y); if (v != 255 && (hash2(X / 2, Y / 2) & 7)) { if (s.get(X + 1, Y) == 255) v = ED_R; else if (s.get(X - 1, Y) == 255) v = ED_L; else if (s.get(X, Y - 1) == 255) v = ED_U; else if (s.get(X, Y + 1) == 255) v = ED_D; }
             f.p[y * f.w + x] = (u8)v;
         }
-        g_floe.push_back(f);
+        f.slab = slabs; g_floe.push_back(f);
     }
+}
+// The cross comes up as the slab gets near its spot and is gone again behind it. A glint runs along all four arms on the way, and
+// right on the spot a star flares where they meet
+static const float SPOT_NEAR = 17, SPOT_FAR = 9;   // this many pixels to either side of it, which is about 110 pixels of the world
+static int g_crosses;   // drawn so far, for the self-test
+static void slabCross(const Slab& b, int x0, int y0, float win, float time) {   // x0, y0: the middle of its land on the screen
+    float d = (x0 + b.x + b.w / 2 - b.spot) / win; if (d <= -1 || d >= 1) return; g_crosses++; int cx = x0 + b.x + b.w / 2, cy = y0 + b.y + b.h * 3 / 10, th = b.w > 24 ? 1 : 0; float up = smooth01(1, .45f, fabsf(d)), run = d * .5f + .5f;
+    auto dot = [&](int x, int y, float v) { if (v >= 1 && (unsigned)x < (unsigned)W && (unsigned)y < (unsigned)H) { u32& o = FB[y * W + x]; int k = tclamp((int)floorf(v + bayer8(x, y) / 64.f), 0, 9); if (k > 2) o = VORTEX_PAL[k]; } };
+    auto lit = [&](float at) { float e = (at - run) * 5; return up * (4.2f + 5.5f * expf(-e * e)); };   // at: 0 to 1 along an arm
+    for (int y = y0 + b.y; y < y0 + b.y + b.h; y++) for (int i = -th; i <= th; i++) dot(cx + i, y, lit((y - y0 - b.y) / (float)b.h) - (i ? 1.6f : 0)); for (int x = x0 + b.x; x < x0 + b.x + b.w; x++) for (int j = -th; j <= th; j++) dot(x, cy + j, lit((x - x0 - b.x) / (float)b.w) - (j ? 1.6f : 0));
+    float star = smooth01(.34f, .05f, fabsf(d)) * (.85f + .15f * sinf(time * 23)); if (star <= 0) return; int L = (int)((b.w > 24 ? 34 : b.w > 12 ? 20 : 13) * star);
+    for (int k = -L; k <= L; k++) { float f = 1 - fabsf((float)k) / (L + 1); dot(cx + k, cy, 4 + 7 * f); dot(cx, cy + k, 4 + 7 * f); if (abs(k) < L / 3) { dot(cx + k, cy + k, 3 + 6 * f); dot(cx + k, cy - k, 3 + 6 * f); } } for (int j = -2; j <= 2; j++) for (int i = -2; i <= 2; i++) if (i * i + j * j < 6) dot(cx + i, cy + j, 9);
 }
 static double posMod(double v, double m) { v = fmod(v, m); return v < 0 ? v + m : v; }
 static void drawFloes(bool far_, double camx, int camy, float time, int mx, int my) {
@@ -68,5 +83,6 @@ static void drawFloes(bool far_, double camx, int camy, float time, int mx, int 
             if (v >= ED_R) { float dx = (float)(mx - X), dy = (float)(my - Y), d = sqrtf(dx * dx + dy * dy) + 1, c = (v == ED_R ? dx : v == ED_L ? -dx : v == ED_U ? -dy : dy) / d, l = c * tclamp(1.25f - d / 420, .25f, 1.f); v = l > .15f ? tclamp((int)(3.2f + l * 4.6f + bayer8(x, y) / 90.f), 4, 8) : far_ ? 2 : 0; if (far_) v = tmin(v, 6); }
             FB[Y * W + X] = VORTEX_PAL[v];
         }
+        for (auto& b : f.slab) slabCross(b, x0 + f.cx, y0 + f.cy, far_ ? SPOT_FAR : SPOT_NEAR, time);
     }
 }
