@@ -22,6 +22,7 @@ static const ProtoSet PROTO[5] = {
     { "Overtime", "All of it at once", 4, { 17, 18, 19, 20 } } };
 static int setOf(int room) { for (int s = 0; s < 5; s++) for (int k = 0; k < PROTO[s].n; k++) if (PROTO[s].room[k] == room) return s; return -1; }
 static int placeOf(int room) { const int s = setOf(room); for (int k = 0; s >= 0 && k < PROTO[s].n; k++) if (PROTO[s].room[k] == room) return k; return -1; }
+static const int NPROTO = 20; static int numOf(int room) { int n = 0; for (const ProtoSet& S : PROTO) for (int k = 0; k < S.n; k++, n++) if (S.room[k] == room) return n; return -1; }   // its place among all of them
 static int roomAfter(int i) { const int s = setOf(i), k = placeOf(i); if (s >= 0) return k + 1 < PROTO[s].n ? PROTO[s].room[k + 1] : s < 4 ? PROTO[s + 1].room[0] : -1; for (i++; i < NROOM; i++) if (setOf(i) < 0) return i; return -1; }   // -1: that was the last one
 // on which side of its lever a man stands in the written way (0 right, 1 down, 2 left, 3 up), -1 if nobody ever touches it: the console is turned to him
 static void roomSides(int i, int side[2]) { side[0] = side[1] = -1; RoomRules R; RoomS s, o; if (!roomStart(i, R, s)) return; for (const char* k = ROOMS[i].keys; *k; k++) { if (*k == '/') { s.who ^= 1; continue; } const int w = s.who, m = roomMove(*k); if (m == RM_UP || m == RM_DOWN) if (const int g = R.leverAt(s, w)) if (side[g - 1] < 0) side[g - 1] = (s.d[w] + 2) & 3; if (!R.step(s, w, m, o)) return; s = o; } }

@@ -8,8 +8,8 @@ template <int N> static void blocks(Forge& f) {   // hollow concrete blocks, two
     u32 r = 41; for (int c = 0; c < N * 2; c++) {
         const bool top = c == N * 2 - 1; const float w = .985f - (c / 2) * .055f, bw = w / 2 - .014f, bd = w / 3 - .014f, t = .050f;
         f.at(V(0, c * .25f, 0), c & 1 ? PI / 2 : 0, [&] { for (int a = 0; a < 2; a++) for (int b = -1; b < 2; b++) f.at(V((a - .5f) * w * .5f, 0, b * w / 3), (rnd01(r) - .5f) * .05f, [&] {
-            f.paint(V(.37f, .37f, .36f) * (.84f + .30f * rnd01(r)), STONE); if (!top) { f.box(V(0, .123f, 0), V(bw, .240f, bd), .008f); return; }
-            f.both([&](float s) { f.box(V(0, .123f, s * (bd - t) * .5f), V(bw, .246f, t), .006f); f.box(V(s * (bw - t) * .5f, .123f, 0), V(t, .246f, bd - t), .006f); }); f.box(V(0, .123f, 0), V(t, .246f, bd - t), .006f); f.paint(V(.035f, .035f, .036f)); f.box(V(0, .04f, 0), V(bw - .04f, .06f, bd - .04f), 0);
+            f.paint(V(.072f, .073f, .075f) * (.84f + .30f * rnd01(r)), STONE); if (!top) { f.box(V(0, .123f, 0), V(bw, .240f, bd), .008f); return; }
+            f.both([&](float s) { f.box(V(0, .123f, s * (bd - t) * .5f), V(bw, .246f, t), .006f); f.box(V(s * (bw - t) * .5f, .123f, 0), V(t, .246f, bd - t), .006f); }); f.box(V(0, .123f, 0), V(t, .246f, bd - t), .006f); f.paint(V(.010f, .010f, .011f)); f.box(V(0, .04f, 0), V(bw - .04f, .06f, bd - .04f), 0);
         }); });
     }
 }

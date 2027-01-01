@@ -60,7 +60,7 @@ static void thigh(Forge& f) { f.paint(TROUSER, SOFT); f.capsule(V(0, 0, 0), V(0,
 static void shin(Forge& f) { f.paint(TROUSER, SOFT); f.capsule(V(0, 0, 0), V(0, -.128f, 0), .080f, .077f, 18); f.ring(V(0, -.158f, 0), V(0, 1, 0), .063f, .016f, 20, 7); f.paint(V(.028f, .027f, .028f), SOFT); f.cyl(V(0, -.13f, 0), V(0, -.2016f, 0), .060f, .062f, 16, 0); }
 static void foot(Forge& f) { f.paint(V(.028f, .027f, .028f), SOFT); f.ball(V(0, -.018f, -.010f), V(.071f, .052f, .074f), 16, 9); f.ball(V(0, -.032f, .072f), V(.074f, .038f, .080f), 16, 9); f.paint(V(.090f, .088f, .085f)); skin(f, { { -.0616f, .070f, .108f, .034f }, { -.0560f, .077f, .116f, .034f }, { -.0400f, .076f, .114f, .034f } }, 2.6f, 28, 3, 0, all); f.box(V(0, -.0605f, .034f), V(.098f, .002f, .17f), 0); }
 static void (*const PARTS[10])(Forge&) = { body<0>, body<1>, head, armU, armF, hand, thigh, shin, foot, rest };
-// two colors for every set of rooms, and which of the two vests each of them wears
-struct Crew { const char* name; u32 own[2]; int vest[2]; };
-static const Crew CREW[5] = { { "Orange and purple", { 0xff8a26, 0x9a55cf }, { 0, 0 } }, { "Blue and yellow", { 0x3f86e6, 0xffc51f }, { 0, 0 } }, { "Teal and orange", { 0x22b0b0, 0xf4662a }, { 0, 1 } }, { "Navy and pink", { 0x2f55bd, 0xff82a8 }, { 0, 1 } }, { "Red and green", { 0xe8362a, 0x3fa845 }, { 1, 0 } } };
+// two colors for every set of rooms, which of the two vests each of them wears, and the color of their ladders: the hue that is farthest from both of theirs
+struct Crew { const char* name; u32 own[2]; int vest[2]; u32 ladder; };
+static const Crew CREW[5] = { { "Orange and purple", { 0xff8a26, 0x9a55cf }, { 0, 0 }, 0x3fe08a }, { "Blue and yellow", { 0x3f86e6, 0xffc51f }, { 0, 0 }, 0xf04cc4 }, { "Teal and orange", { 0x22b0b0, 0xf4662a }, { 0, 1 }, 0xa45cf5 }, { "Navy and pink", { 0x2f55bd, 0xff82a8 }, { 0, 1 }, 0xb4e632 }, { "Red and green", { 0xe8362a, 0x3fa845 }, { 1, 0 }, 0x5a78ff } };
 }

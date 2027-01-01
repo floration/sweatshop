@@ -59,7 +59,9 @@ PROTOTYPE 1 (on the title and in the list of jobs)
     3  Locked in       4 rooms   cable drums       teal and orange
     4  Cut and weld    4 rooms   plastic wrap      navy and pink
     5  Overtime        4 rooms   concrete blocks   red and green
-  The number next to a room is how many steps it takes. Every room is open from the start. The table is PROTO in src\rooms.h.
+  The number next to a room is how many steps it takes. Doing a room opens the next one; being shown how
+  doesn't. The button at the top of the list opens all of them, or locks all but the first again. Ladders are mint, magenta, violet,
+  lime and blue, one color for each set. The table is PROTO in src\rooms.h.
 
 THE TEST ROOMS (on the title and in the list of jobs)
   The same rules: two rooms to play around in and 19 more with a goal. Those were made for low walls, and nearly all of them need the
@@ -72,7 +74,7 @@ RULES AND KEYS OF BOTH
     W A S D          go where you press, up, left, down, right on the screen; hold to keep walking
                      with a ladder in hand: along it he walks, forward or back; across it he swings the end in front of him that way
                      The button in the list of rooms changes this to tank keys: W / S forward and back, A / D a quarter turn
-    Space            pick the ladder up from inside it / put it down. The one he would take has a thin white outline
+    Space            pick the ladder up from inside it / put it down. The one he would take has a thin glowing line along its silhouette
                      Up to six keys pressed ahead are remembered
     Left / Right     turn on the spot, with or without a ladder
     Up / Down        the ladder in his hands: hip (0.5), shoulder (1.0), above the head (1.5)
