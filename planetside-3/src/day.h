@@ -24,7 +24,7 @@ static const Weather WEATHER[W_KINDS] = {
     { "THUNDERSTORM", 0x44505e, 0x8a959c, 0xdfe2de, .95f, 2, .86f, 480, 900, .5f, .22f, 1, 1, 1, .22f, FALL_RAIN },
     { "SNOWFALL", 0x8fa2b8, 0xdce4ea, 0xfff4e4, .8f, 5, .9f, 560, 0, .3f, .24f, 0, .55f, .8f, .45f, FALL_SNOW },
     { "BLIZZARD", 0xa4b0bc, 0xd4dce2, 0xf4f4f0, .95f, 5, 1, 420, 0, .2f, .58f, 0, 1, 1, .32f, FALL_SNOW },
-    { "DUST STORM", 0x94703f, 0xd0a062, 0xffd890, .92f, 5, .7f, 500, 0, .2f, .55f, 0, 1, .8f, .42f, FALL_DUST },
+    { "DUST STORM", 0x8a7258, 0xbfa280, 0xf0d8b4, .92f, 5, .7f, 500, 0, .2f, .55f, 0, 1, .8f, .42f, FALL_DUST },
     { "ASHFALL", 0x3a2824, 0x9c4c34, 0xff9050, .8f, 5, .85f, 650, 0, .3f, .26f, 0, .6f, .7f, .45f, FALL_ASH },
 };
 struct Sky {
@@ -109,9 +109,11 @@ static Sky at(double clock, int map, float level, float time, int fixed = -1) {
     o.sun = s;
     const vec3 sl = V(powf(p.c[7].x, 2.2f), powf(p.c[7].y, 2.2f), powf(p.c[7].z, 2.2f));
     const float pk = tmax(sl.x, tmax(sl.y, sl.z));
-    o.sunCol = moon ? V(.20f, .27f, .42f) * (strong * lerpf(.35f, 1, light)) : sl * (1 / tmax(pk, .01f) * 1.50f * strong * light);
+    o.sunCol = moon ? V(.20f, .27f, .42f) * (strong * lerpf(.60f, 1, light)) : sl * (1 / tmax(pk, .01f) * 1.50f * strong * light);
     o.pal[9][0] += .010f * o.night, o.pal[9][1] += .016f * o.night, o.pal[9][2] += .030f * o.night; // never so dark that the war stops
     o.pal[8][0] += .012f * o.night, o.pal[8][1] += .014f * o.night, o.pal[8][2] += .020f * o.night;
+    const float murk = own * o.night; // a storm or ash at night takes the moon away: some of it comes back from everywhere, and the clouds stay visible
+    for (int c = 0; c < 10; c++) { const float k = c >= 8 ? .075f : c == 7 ? 0 : .018f; o.pal[c][0] += k * .70f * murk, o.pal[c][1] += k * .90f * murk, o.pal[c][2] += k * 1.5f * murk; }
     // ---- what it does
     const float change = fabsf(b * 2 - 1);
     o.what = C.what, o.fall = C.fall * (w0 == w1 ? 1 : change);

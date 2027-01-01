@@ -68,6 +68,7 @@ void main() {
         n = normalize(n + (w3.x > w3.z ? vec3(0, s.y, s.x) : vec3(s.x, s.y, 0)) * .8 * ro);
     }
     c *= .82 + .36 * a;
+    c = mix(vec3(dot(c, vec3(.3, .6, .1))), c, mix(.48, .82, lush));
     float sn = settled(iN.y / length(iN.xyz), P.xz) * (1. - .75 * road);
     c = mix(c, vec3(.62, .66, .74) * (.9 + .12 * noise(P * 5.)), sn);
     // rain: everything darker, puddles in the hollows of flat ground
@@ -84,6 +85,7 @@ void main() {
     float sk;
     vec3 v = normalize(g.cam.xyz - P);
     vec3 r = c * lightAt(P, n, .92, sk);
+    r += c * g.sunCol.rgb * (.05 + .10 * smoothstep(.1, .6, slope)); // what the sunny ground throws back onto walls in the shade
     float shine = max(wet * .35, pud), fr = pow(1. - max(dot(n, v), 0.), 5.);
     vec3 rf = reflect(-v, n);
     r += skyBase(vec3(rf.x, abs(rf.y), rf.z)) * shine * (.03 + .8 * fr);

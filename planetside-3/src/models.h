@@ -5,6 +5,7 @@
 #include "feel.h"
 #include "guns.h"
 #include "looks.h"
+#include "trades.h"
 #include <array>
 #include "baked.h"
 
@@ -16,7 +17,10 @@ enum Mesh {
     M_HANDR, M_HANDL, M_HANDP, M_GRIPR, M_GRIPL, M_GRIPP, M_FIST,
     M_TANK, M_TANKTUR, M_TANKGUN, M_BUGGY, M_BUGGYGUN, M_SHIP, M_FAN, M_APC, M_RAMP, M_APCGUN, M_WHEELS, M_WHEELB,
     M_POINT, M_SENTRY, M_SENTRYGUN, M_NADE, M_ROCKET, M_POD, M_BAKED,
-    M_DEBRIS = M_BAKED, M_CASE, M_LASER, M_KIT0, M_PART0 = M_KIT0 + KINDS * 3, M_THROW0 = M_PART0 + GUNUPS * 3, M_DART = M_THROW0 + THROWS, M_AP, M_SPEC0, M_HURDLE0 = M_SPEC0 + KITS * SPECIALS, M_PROP0 = M_HURDLE0 + HURDLES, M_SITE0 = M_PROP0 + P_KINDS, M_SCAPE0 = M_SITE0 + K_KINDS, M_COUNT = M_SCAPE0 + SCAPES // from M_SCAPE0 on: what ggscapes grew, each in three finenesses
+    M_DEBRIS = M_BAKED, M_CASE, M_LASER, M_KIT0, M_PART0 = M_KIT0 + KINDS * 3, M_THROW0 = M_PART0 + GUNUPS * 3, M_DART = M_THROW0 + THROWS, M_AP, M_SPEC0, M_HURDLE0 = M_SPEC0 + KITS * SPECIALS, 
+    M_HULL0 = M_HURDLE0 + HURDLES, M_ADD0 = M_HULL0 + 15, M_ROCKETS0 = M_ADD0 + 15, M_BACK0 = M_ROCKETS0 + 3, M_TOPGUN = M_BACK0 + BACKS, M_FLAKGUN, M_DOORGUN, M_ROTOR, M_WHEELQ, M_GIANT0, M_STILT0 = M_GIANT0 + 9 * (GPARTS + 1), // machines.h
+    M_WORK0 = M_STILT0 + 2, M_CSPEC0 = M_WORK0 + WORKS, M_GEAR0 = M_CSPEC0 + CRAFTS * SPECIALS, M_SENSOR = M_GEAR0 + JOBS * 3, M_LIMB0, M_HALL0 = M_LIMB0 + 3, M_PROP0 = M_HALL0 + 5,
+    M_SITE0 = M_PROP0 + P_KINDS, M_SCAPE0 = M_SITE0 + K_KINDS, M_COUNT = M_SCAPE0 + SCAPES // from M_SCAPE0 on: what ggscapes grew, each in three finenesses
 };
 static const char* const BAKED[M_BAKED] = { "M_SOLDIER0", "M_SOLDIER1", "M_SOLDIER2",
     "M_PACK0", "M_PACK1", "M_PACK2", "M_PACK3", "M_PACK4",
@@ -235,6 +239,7 @@ static void prop(Forge& f, int k, const Pak& pak) {
 }
 #include "gunsmith.h"
 namespace models {
+#include "machines.h"
 static void all(Builder& b) {
     for (int m = M_G_RIFLE0; m <= M_G_SCATTER; m++) FIT[m].rail = m != M_G_LONG; // the ten guns that came first
     FIT[M_G_RIFLE0].tip = V(0, .062f, .575f), FIT[M_G_RIFLE1].tip = V(0, .060f, .500f), FIT[M_G_RIFLE2].tip = V(0, .062f, .600f), FIT[M_G_SMG].tip = V(0, .062f, .425f), FIT[M_G_DMR].tip = V(0, .062f, .720f);
@@ -272,6 +277,7 @@ static void all(Builder& b) {
         put(M_HURDLE0 + k);
     }
     for (int m = M_G_RIFLE0; m <= M_G_TUBE; m++) LOG("  %s: %d triangles in your hands, %d and %d further away", BAKED[m] + 4, (int)b.range[m].count / 3, (int)b.low[0][m].count / 3, (int)b.low[1][m].count / 3);
+    allMachines(b);
     for (int k = 0; k < P_KINDS; k++) prop(f, k, pak), put(M_PROP0 + k);
     SiteGeo* geo = World::geos();
     for (int i = 0; i < K_KINDS; i++) b.add(M_SITE0 + i, geo[i].f);

@@ -91,6 +91,8 @@ void main() {
     vec3 n = normalize(iN), v = normalize(g.cam.xyz - P), px = dFdx(P), py = dFdy(P), ng = cross(px, py);
     if (dot(ng, v) < 0.) ng = -ng;
     int mat = int(C.w * 127. + .5);
+    bool large = mat >= 32 && mat < 48; // a giant: the same materials, in plates as big as a door
+    if (large) mat -= 32;
     if (mat != 100 && dot(n, ng) < 0.) n = -n;
     if (M.y > .5) { // cloaked: a shimmer that lets most of the picture through
         ivec2 q = ivec2(gl_FragCoord.xy);
@@ -109,6 +111,11 @@ void main() {
             vec2 dx = dFdx(U), dy = dFdy(U);
             vec4 t = textureGrad(paints, vec3(U, k), dx, dy), s = textureGrad(forms, vec3(U, k), dx, dy);
             c = t.rgb * mix(vec3(1), C.rgb / .16, t.a), rough = s.z, metal = s.w;
+            if (K != 0u && t.a > .02) { // a vehicle or an armor in a skin: where it would have the army's color. Bit 7: the pattern is as big as a vehicle needs it
+                float R = .5, Me = 0., We = 0.;
+                vec3 q = skinned(1, L * ((K >> 7 & 1u) != 0u ? .11 : .36), R, Me, We, shine);
+                c = mix(c, q * clamp(t.r / .16, .35, 1.6), t.a), rough = mix(rough, max(R, .2), t.a), metal = mix(metal, Me, t.a), shine *= t.a;
+            }
             // the same sum as in tools/kit.py, turned round
             float side = dot(n, cross(px, py)) < 0. ? -1. : 1.;
             vec3 ta = cross(py, n) * side, tb = cross(n, px) * side, T = ta * dx.x + tb * dy.x, B = ta * dx.y + tb * dy.y;
@@ -139,7 +146,7 @@ void main() {
         } else if (mat < 16) {
             vec3 lx = dFdx(L), ly = dFdy(L), a = abs(cross(lx, ly)); // laid on from the side the surface faces most
             int k = a.x > a.y && a.x > a.z ? 0 : a.y > a.z ? 1 : 2;
-            float s = 1. / TILE[mat];
+            float s = 1. / (large ? TILE[mat] * 7. : TILE[mat]);
             vec2 uv, dx, dy;
             if (k == 0) uv = L.zy, dx = lx.zy, dy = ly.zy;
             else if (k == 1) uv = L.xz, dx = lx.xz, dy = ly.xz;
@@ -159,7 +166,26 @@ void main() {
             float near_ = 1. - smoothstep(10., 60., length(P - g.cam.xyz)), dirt = noise(L * 1.7 + 3.);
             if (M.z > .5 && WEARS[mat] > 0.) wear = max(wear, smoothstep(.42, .62, noise(L * 34.) * .55 + noise(L * 7.) * .45) * .75 * near_);
             int zone = K != 0u ? int(U.x * 65535. + .5) : 0;
-            if (zone > 0) c = skinned(zone, L, rough, metal, wear, shine) * mix(1., t.z * 2., .7), lamp = 0.;
+            if (zone > 0) c = skinned(min(zone, 9) > 3 ? 1 : zone, L * (zone <= 3 ? 1. : (K >> 7 & 1u) != 0u ? .11 : .36),rough, metal, wear, shine) * mix(1., t.z * 2., .7), lamp = 0.;
+            if (large && (mat == 1 || mat == 2)) { // plates in rows, rivets along them, rust and soot running down
+                vec2 w2 = (abs(dx) + abs(dy)) / s + 1e-4, q = uv / vec2(3.4, 1.9), cell;
+                q.x += hash(vec3(floor(q.y), float(k), 4.)) * 3.;
+                cell = floor(q);
+                float h = hash(vec3(cell, 7. + float(k)));
+                if (h > .62) q.x *= 2., cell.x = floor(q.x) + 91.; // some are only half as long
+                vec2 e = min(fract(q), 1. - fract(q)) * vec2(h > .62 ? 1.7 : 3.4, 1.9);
+                float tone = hash(vec3(cell, 3.)), seam = 1. - smoothstep(.02, .035 + max(w2.x, w2.y), min(e.x, e.y));
+                float sharp_ = 1. - smoothstep(.05, .25, max(w2.x, w2.y));
+                vec2 r1 = abs(fract(uv * 2.9) - .5);
+                float rivet = (1. - smoothstep(.10, .16, length(r1))) * (1. - smoothstep(.02, .05, abs(min(e.x, e.y) - .15))) * sharp_;
+                float vent = hash(vec3(cell, 11.)) > .90 ? step(.3, e.x) * step(.3, e.y) * (.35 + .65 * step(.5, fract(uv.y * 5.))) : 0.;
+                float run = k == 1 ? 0. : smoothstep(.45, .85, noise(vec3(uv.x * 2.2, uv.y * .22, float(k) * 9.))) * .5;
+                c *= .80 + .36 * tone, c *= 1. - .62 * seam, c *= 1. + .5 * rivet, c = mix(c, vec3(.018), vent * .85);
+                c = mix(c, vec3(.085, .05, .03), run * .55), rough = clamp(rough + .25 * run + .1 * (tone - .5), .1, 1.);
+                float chip = noise(L * 1.1) * .45 + noise(L * 4.3) * .55; // paint comes off along the seams first
+                wear = max(wear * .12, max(smoothstep(.76, .82, chip) * .45, smoothstep(.56, .66, chip) * (1. - smoothstep(.05, .22, min(e.x, e.y))) * .5));
+                c *= .78 * mix(.80, 1.06, smoothstep(.35, .65, noise(L * .16 + 5.)));
+            }
             c = mix(c, vec3(.33, .32, .31), wear), metal = mix(metal, .9, wear), rough = mix(rough, .38, wear);
             c *= .80 + .38 * dirt;
             if (!studio()) { // dust settles on what lies flat

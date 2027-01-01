@@ -913,6 +913,13 @@ struct Renderer {
             const MeshRange& a = range[0][m];
             if (m < M_BAKED || m >= M_SCAPE0) { range[1][m] = mb.low[0][m], range[2][m] = mb.low[1][m]; continue; }
             if (m == M_PROP0 + P_TOWER) { range[1][m] = range[2][m] = a; continue; }
+            if (m >= M_HULL0 && m < M_PROP0) { // machines and giants: big things, seen from far
+                coarse(mb.v, a, m >= M_GIANT0 && m < M_WORK0 ? 60.0f : 44.0f, v, range[1][m]);
+                if (range[1][m].count < 60 || range[1][m].count > a.count * 3 / 4) range[1][m] = a;
+                coarse(mb.v, a, m >= M_GIANT0 && m < M_WORK0 ? 26.0f : 20.0f, v, range[2][m]);
+                if (range[2][m].count < 60 || range[2][m].count > range[1][m].count * 3 / 4) range[2][m] = range[1][m];
+                continue;
+            }
             const bool place = m >= M_SITE0; // a stronghold is only made coarser by what no longer fills a pixel where it is used
             coarse(mb.v, a, place ? a.reach / .35f : m >= M_KIT0 && m < M_PART0 ? 52.0f : 24.0f, v, range[1][m]);
             if (range[1][m].count < 60 || range[1][m].count > a.count * 3 / 4) range[1][m] = a;

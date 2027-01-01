@@ -1,4 +1,4 @@
-// main.cpp - LOW WATER. The window, the keys, the settings file and the loop.
+// main.cpp - LAST ASCENT. The window, the keys, the settings file and the loop.
 #include <windows.h>
 #include "base.h"
 static FILE* g_log = 0;
@@ -21,7 +21,7 @@ void fatal(const char* fmt, ...) {
     vsnprintf(b, sizeof b, fmt, a);
     va_end(a);
     LOG("FATAL: %s", b);
-    if (!g_testing) MessageBoxA(g_wnd, b, "LOW WATER", MB_ICONERROR);
+    if (!g_testing) MessageBoxA(g_wnd, b, "LAST ASCENT", MB_ICONERROR);
     ExitProcess(3);
 }
 #include "tests.h"
@@ -44,8 +44,18 @@ template <class F> static void fields(F f) {
     for (int i = 0; i < KB_COUNT; i++) snprintf(n, sizeof n, "key%d", i), f(n, c.key[i], 4, 254);
     for (int i = 0; i < 8; i++) snprintf(n, sizeof n, "total%d", i), f(n, c.all[i], 0, 99999999);
     for (int i = 0; i < 3; i++) snprintf(n, sizeof n, "order%d", i), f(n, c.todo[i], 0, 999999);
-    for (int i = 0; i < JOBS; i++) snprintf(n, sizeof n, "first%d", i), f(n, c.with[i][0], 0, KINDS - 1), snprintf(n, sizeof n, "second%d", i), f(n, c.with[i][1], 0, KINDS - 1);
-    for (int i = 0; i < KITS; i++) snprintf(n, sizeof n, "arms%d", i), f(n, c.arms[i], 0, 7775), snprintf(n, sizeof n, "looks%d", i), f(n, c.looks[i], 0, (1 << 26) - 1);
+    const int SKIN = (1 << 27) - 1, MANY = 99999999;
+    auto row = [&](const char* name, int* v, int count, int lo, int hi) {
+        for (int i = 0; i < count; i++) snprintf(n, sizeof n, "%s%d", name, i), f(n, v[i], lo, hi);
+    };
+    row("with", &c.with[0][0], JOBS * 3, 0, KINDS - 1);
+    for (int i = 0; i < KITS; i++) snprintf(n, sizeof n, "arms%d", i), f(n, c.arms[i], 0, 7775), snprintf(n, sizeof n, "looks%d", i), f(n, c.looks[i], 0, SKIN);
+    f("gadget0", c.gad0, 0, GADGETS - 1), f("gadget1", c.gad1, 0, GADGETS - 1), f("secondjob", c.second, 0, JOBS - 1), f("prestige", c.prestige, 0, 10), f("goldleft", c.goldLeft, 0, 99), f("gore", c.gore, 0, 1), f("work", c.work, 0, WORKS - 1), f("started", c.started, 0, 1);
+    row("jobarmy", c.jobArmy, JOBS, 0, 7), row("craftarmy", c.craftArmy, MACHINES, 0, 7), row("joblook", c.jobLook, JOBS, 0, SKIN), row("craftlook", c.craftLook, CREWS * MACHINES, 0, SKIN);
+    row("vparts", c.vparts, MACHINES, 0, MANY), row("perk", c.perk, PICKS, 0, 10), row("count", c.counts, COUNTS, 0, MANY), row("mate", c.mates, MATES, 0, JOBS - 1);
+    f("finals", c.finals, 0, MANY), f("finalon", c.finalOn, 0, MANY), row("wreck", c.wrecks, 9, 0, MANY), f("tagcount", c.tagCount, 0, MANY), row("tagn", c.tagN, 24, 0, MANY), row("tagt", c.tagT, 24, 0, MANY);
+    f("warmap", c.warMap, 0, MAPS - 1), row("hold", c.warHold, MAPS, 0, 0x7fffffff), f("warno", c.warNo, 1, MANY), f("warclock", c.warClock, 0, MANY), f("warsteps", c.warScore, 0, MANY), f("warbattles", c.warBattles, 0, MANY), f("warminutes", c.warMinutes, 0, MANY), f("warkills", c.warKills, 0, MANY), f("wardeaths", c.warDeaths, 0, MANY), f("warfell", c.warFell, 0, 15);
+    row("warlog", c.warLog, 48, 0, 0x7fffffff), f("warlogn", c.warLogN, 0, 12), f("score", c.score, 0, MANY), f("scoren", c.scoreN, 0, 50);
     // how the guns feel, in thousandths. "feel." was before STANDARD existed: a new name, so everyone begins with it once
     for (int i = 0; i < FEELS; i++) {
         int v = (int)floorf(c.feel[i] * 1000 + .5f);
@@ -56,7 +66,7 @@ template <class F> static void fields(F f) {
 }
 static void save() {
     char p[MAX_PATH + 32], q[MAX_PATH + 40];
-    snprintf(p, sizeof p, "%slowwater.cfg", g_dir), snprintf(q, sizeof q, "%s.new", p);
+    snprintf(p, sizeof p, "%slastascent.cfg", g_dir), snprintf(q, sizeof q, "%s.new", p);
     FILE* f = fopen(q, "w");
     if (!f) return;
     fields([&](const char* n, int& v, int, int) { fprintf(f, "%s %d\n", n, v); });
@@ -67,7 +77,7 @@ static void save() {
 }
 static void load() {
     char p[MAX_PATH + 32], l[200];
-    snprintf(p, sizeof p, "%slowwater.cfg", g_dir);
+    snprintf(p, sizeof p, "%slastascent.cfg", g_dir);
     FILE* f = fopen(p, "r");
     if (!f) return;
     while (fgets(l, sizeof l, f)) {
@@ -225,7 +235,11 @@ static void hear(float dt) {
     }
     P.g.cue.clear();
     war = clampf(war + near_ - dt * .12f, 0, 1.2f);
-    A.volume = P.cfg.volume / 100.0f, A.musicVol = P.cfg.music / 100.0f * .8f, A.wind = .35f;
+    A.volume = P.cfg.volume / 100.0f, A.musicVol = P.cfg.music / 100.0f * .8f, A.wind = .35f * P.g.sky.wind * (P.g.range ? .6f : 1) + .25f * (P.g.sky.what == FALL_DUST || P.g.sky.what == FALL_SNOW ? P.g.sky.fall : 0), A.rain = (P.g.sky.what == FALL_RAIN ? P.g.sky.fall : 0) * (P.paused ? .3f : 1);
+    static float flashed = 0, roll = 0; // thunder comes a while after the lightning
+    if (P.g.sky.flash > .5f && flashed <= .5f) roll = .6f + 2.4f * (float)(rand() & 255) / 255;
+    flashed = P.g.sky.flash;
+    if (roll > 0 && (roll -= dt) <= 0) A.ui(S_BIGBOOM, .34f, .42f), A.ui(S_BIGBOOM, .22f, .30f, .35f);
     A.band.want = far_ ? .05f : clampf(war, .1f, 1);
     A.band.muffle = P.paused ? .8f : 0;
 }
@@ -306,7 +320,7 @@ int WINAPI WinMain(HINSTANCE hi, HINSTANCE, LPSTR cmd, int) {
     char* sl = strrchr(g_dir, '\\');
     if (sl) sl[1] = 0;
     char lp[MAX_PATH + 32];
-    snprintf(lp, sizeof lp, "%slowwater.log", g_dir);
+    snprintf(lp, sizeof lp, "%slastascent.log", g_dir);
     g_log = fopen(hidden ? "obj\\test_window.log" : lp, "w");
     typedef BOOL(WINAPI * DpiFn)(HANDLE);
     DpiFn dpi = (DpiFn)(void*)GetProcAddress(GetModuleHandleA("user32.dll"), "SetProcessDpiAwarenessContext");
@@ -320,19 +334,18 @@ int WINAPI WinMain(HINSTANCE hi, HINSTANCE, LPSTR cmd, int) {
     wc.hCursor = LoadCursor(0, IDC_ARROW);
     wc.hIcon = LoadIcon(0, IDI_APPLICATION);
     wc.hbrBackground = (HBRUSH)GetStockObject(BLACK_BRUSH);
-    wc.lpszClassName = "lowwater";
+    wc.lpszClassName = "lastascent";
     RegisterClassExA(&wc);
     RECT r = { 0, 0, 1600, 900 };
     AdjustWindowRect(&r, WS_OVERLAPPEDWINDOW, FALSE);
-    g_wnd = CreateWindowExA(0, "lowwater", "LOW WATER", WS_OVERLAPPEDWINDOW, 60, 40, r.right - r.left, r.bottom - r.top, 0, 0, hi, 0);
+    g_wnd = CreateWindowExA(0, "lastascent", "LAST ASCENT", WS_OVERLAPPEDWINDOW, 60, 40, r.right - r.left, r.bottom - r.top, 0, 0, hi, 0);
     if (!g_wnd) fatal("Could not create a window");
     RAWINPUTDEVICE rd = { 1, 2, 0, g_wnd };
     RegisterRawInputDevices(&rd, 1, sizeof rd);
     if (!hidden) ShowWindow(g_wnd, SW_SHOW), SetForegroundWindow(g_wnd), SetFocus(g_wnd);
     if (P.cfg.fullscreen) setFullscreen(true);
-    int n = (int)std::thread::hardware_concurrency();
-    W.make(tmax(2, n - 2));
-    models::all(B, W);
+    W.make(P.cfg.warMap);
+    models::all(B);
     R.init(g_wnd, hi, hidden || strstr(cmd, "--validate") != 0, P.cfg.vsync != 0);
     A.init();
     P.init(&R, &W, &B);

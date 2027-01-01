@@ -56,7 +56,7 @@
             const float nose = has && !down ? clampf(c.pitch, -.62f, .42f) * (drop_ ? .35f : .85f) - push : 0, lean = has && !down ? -turn * .32f + c.side * .34f : 0;
             o.pitch = approach(o.pitch, nose, (drop_ ? .7f : 1.15f) * DT), o.roll += (lean - o.roll) * tmin(1.0f, (drop_ ? 1.6f : 2.6f) * DT);
             const vec3 fw = aimDir(o.yaw, 0), rt = V(-fw.z, 0, fw.x);
-            const float gain = K.speed / 40 * motor * o.power;
+            const float gain = K.speed * .031f * motor * o.power;
             o.v += (fw * (-o.pitch * 27 + c.fwd * 7) + rt * (c.side * 10)) * ((down ? 0 : gain) * DT);
             const float drag = down ? 3.0f : .52f;
             o.v.x *= 1 - drag * DT, o.v.z *= 1 - drag * DT;

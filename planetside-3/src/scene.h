@@ -24,6 +24,21 @@ struct Stage {
     void put(int mesh, const Xf& m, vec3 tint, float s = 1, float flash = 0, float cloak = 0) { list[mesh].push_back(inst(m, s, tint, flash, cloak)), list[mesh].back().spare[1] = skin; }
     static float glare(const Fighter& q) { return q.flash > .12f ? .7f : q.flash > 0 ? .2f : 0; } // somebody you hit lights up more than the others
     std::vector<Inst>* bones = 0; // where fighters leave their bones: the view's own list, unless told otherwise
+    u32 armor = 0;                // the skin of the armor of whoever is posed next
+    const Xf* saddle = 0;         // set: astride something, here
+    vec3 astride = { 0, 0, 0 };   // the hip, as the saddle sees it
+    bool steers = false;
+    static u32 armorOf(const Game& g, int i) { // what somebody's armor looks like: yours, and from the seventh prestige on that of your 25
+        if (g.me < 0 || g.range) return 0;
+        const Fighter& q = g.f[i];
+        if (i != g.me && !(g.prestige >= 7 && q.crew == g.f[g.me].crew && g.groupOf(i) >= 0 && g.groupOf(i) <= 1)) return 0;
+        const int job = g.f[g.me].job, id = g.prestige >= 10 ? (int)LK_GOLD : g.final_[FC_SELF] ? (int)LK_FINAL : g.jobSkin[job];
+        return bitsOf(anyLook(JOBSPECIAL[job], id, q.crew));
+    }
+    static u32 craftBits(int kind, int id, int army) {
+        const u32 b = id ? bitsOf(anyLook(CRAFTSPECIAL[kind < CRAFTS ? kind : 0], id, army)) : 0;
+        return b ? b | 128 : 0;
+    }
     void fighter(const Fighter& q, vec3 p, float yaw, int gunMesh, float dead) { // dead: 0 standing .. 1 on its back
         using namespace models;
         static const Rest REST[2] = { Rest(-1), Rest(1) };
@@ -31,19 +46,25 @@ struct Stage {
         const vec3 tint = paintCol(q.crew);
         const float cl = q.job == J_RECON && q.active > 0 && dead <= 0 ? 1.0f : 0, fl = glare(q);
         const bool run = q.pace > 6.2f && q.ground && !q.c.fire;
-        const float amp = tmin(.44f, q.pace * .075f), hip = .925f - q.crouch * .46f - amp * .09f + fabsf(sinf(q.stride)) * amp * .07f;
+        const float amp = saddle ? 0 : tmin(.44f, q.pace * .075f), hip = saddle ? astride.y : .925f - q.crouch * .46f - amp * .09f + fabsf(sinf(q.stride)) * amp * .07f;
         Xf root = aimXf(p, yaw);
+        if (saddle) root = mul(*saddle, aimXf(V(astride.x, 0, astride.z), 0));
+        const u32 keep = skin;
+        const int gone = dead > 0 ? q.gone_ : 0;
         if (dead > 0) root = aimXf(p + V(0, .16f * dead, 0), yaw, dead * PI / 2 * .97f);
         vec3 hv = V(q.v.x, 0, q.v.z), dir = V(0, 0, 1);
         if (flat(hv) > .3f) {
             hv = norm(hv);
             dir = V(dot(hv, root.x), 0, dot(hv, root.z));
         }
-        const float lean = dead > 0 ? 0 : run ? -.20f : clampf(q.pitch, -1, 1) * .55f - .06f;
+        const float lean = saddle ? -.22f : dead > 0 ? 0 : run ? -.20f : clampf(q.pitch, -1, 1) * .55f - .06f;
         Xf body = mul(root, aimXf(V(0, hip, 0), 0, lean));
         const Xf chest = mul(body, twist());
         bone[B_HIP] = mul(root, aimXf(V(0, hip, 0), 0, lean * .3f)), bone[B_CHEST] = chest;
-        put(M_PACK0 + q.job, chest, tint, 1, fl, cl);
+        skin = armor;
+        if (q.job >= J_RECON && q.job <= J_HEAVY) put(M_PACK0 + q.job - J_RECON, chest, tint, 1, fl, cl); // the five that were sculpted, and what each army puts on top
+        put(M_GEAR0 + q.job * 3 + q.crew, chest, tint, 1, fl, cl);
+        skin = keep;
         // the weapon first; then both hands on it, and arms that reach them
         vec3 wrist[2];
         bool held[2] = { false, false }; // right, left
@@ -74,10 +95,12 @@ struct Stage {
         for (int s = -1; s <= 1; s += 2) {
             const int k = s > 0;
             const vec3 a = mul(chest, V(s * ARMAT.x, ARMAT.y, ARMAT.z)), bend = rot(body, held[k] ? V(s * (s > 0 ? .30f : .60f), -1, -.15f) : V(s * .4f, 0, -1));
-            if (!held[k]) wrist[k] = mul(body, dead > 0 ? V(s * .42f, .14f + s * .10f, -.02f) : V(s * .30f, .02f, .10f));
+            if (saddle) wrist[k] = steers ? mul(*saddle, V(s * .36f, 1.16f, .33f)) : mul(root, V(s * .20f, hip + .12f, .42f));
+            else if (!held[k]) wrist[k] = mul(body, dead > 0 ? V(s * .42f, .14f + s * .10f, -.02f) : V(s * .30f, .02f, .10f));
             const vec3 e = joint(a, wrist[k], UPARM, FOREARM, bend), w1 = e + norm(wrist[k] - e) * FOREARM;
             bone[k ? B_ARML : B_ARMR] = mul(hang(a, e, bend * -1.0f), REST[k].arm);
             bone[k ? B_FOREL : B_FORER] = mul(hang(e, w1, bend * -1.0f), REST[k].fore);
+            if (gone >> (s > 0 ? 1 : 2) & 1) { bone[k ? B_ARML : B_ARMR] = bone[k ? B_FOREL : B_FORER] = none(a); continue; }
             if (!held[k]) {
                 Xf m = hang(w1, w1 * 2 - e, bend * -1.0f);
                 if (s < 0) m.x = -m.x;
@@ -88,7 +111,7 @@ struct Stage {
             const bool sights = gunMesh && dead <= 0 && !run;
             Xf h = mul(root, aimXf(V(0, 0, 0), sights ? .04f : 0, dead > 0 ? 0 : clampf(q.pitch, -1, 1) * .7f - (sights ? .10f : 0), sights ? .20f : 0));
             h.t = mul(chest, NECK) + (sights ? rot(root, V(-.045f, -.024f, .028f)) : V(0, 0, 0));
-            bone[B_HEAD] = mul(h, REST[1].head);
+            bone[B_HEAD] = gone & 1 ? none(h.t) : mul(h, REST[1].head);
         }
         for (int s = -1; s <= 1; s += 2) {
             const float ph = q.stride + (s > 0 ? PI : 0);
@@ -101,17 +124,20 @@ struct Stage {
             float toe = 0;
             if (dead <= 0 && !q.ground) toe = .35f;
             else if (dead <= 0) toe = amp * (2.0f * tmax(0.0f, cosf(ph + .9f)) - .7f * tmax(0.0f, cosf(ph - 1.4f))) * (dot(dir, V(0, 0, 1)) < -.3f ? -.3f : 1.0f) + (s < 0 ? .8f * q.crouch : 0);
-            const vec3 ank = foot + V(0, ANKLE + .13f * fabsf(sinf(toe)) * (toe > 0 ? 1.0f : .5f), 0), k = joint(h, ank, THIGH, SHIN, V(s * .10f, 0, 1)), a1 = k + norm(ank - k) * SHIN;
+            if (saddle) foot = V(s * .33f, .40f, .22f), toe = 0;
+            const vec3 ank = foot + V(0, ANKLE + .13f * fabsf(sinf(toe)) * (toe > 0 ? 1.0f : .5f), 0), k = joint(h, ank, THIGH, SHIN, V(s * (saddle ? .7f : .10f), 0, 1)), a1 = k + norm(ank - k) * SHIN;
             const int b0 = s > 0 ? B_LEGL : B_LEGR, r = s > 0;
+            if (gone >> (s > 0 ? 3 : 4) & 1) { bone[b0] = bone[b0 + 1] = bone[b0 + 2] = none(mul(root, h)); continue; }
             bone[b0] = mul(root, mul(leg(h, k), REST[r].leg)), bone[b0 + 1] = mul(root, mul(leg(k, a1), REST[r].shin));
             bone[b0 + 2] = mul(root, mul(aimXf(a1, s * .10f, -toe), REST[r].foot));
         }
         std::vector<Inst>& to = bones ? *bones : v->bones;
-        Inst skin = inst(bone[B_CHEST], 1, tint, fl, cl);
-        skin.spare[0] = (u32)to.size() + 1;
-        list[M_SOLDIER0 + q.crew].push_back(skin);
+        Inst whole = inst(bone[B_CHEST], 1, tint, fl, cl);
+        whole.spare[0] = (u32)to.size() + 1, whole.spare[1] = armor;
+        list[M_SOLDIER0 + q.crew].push_back(whole);
         for (const Xf& b : bone) to.push_back(inst(b, 1, V(0, 0, 0)));
     }
+    static Xf none(vec3 at) { return { V(0, 0, 0), V(0, 0, 0), V(0, 0, 0), at }; } // a limb that is gone draws together where it was
     // far away a fighter is one piece: six steps of a walk, standing, and fallen, melted together from the real parts
     static void crowd(models::Builder& b) {
         static const float CELLS[CROWD_LODS] = { 28, 13, 7.5f, 4.6f };
@@ -199,11 +225,53 @@ struct Stage {
         });
     }
     void machine(const Machine& o, vec3 p, float yaw) {
-        const vec3 t = paintCol(o.crew);
+        const vec3 t = paintCol(o.make); // whoever has stolen it, it looks like those who built it
         const float fl = o.flash > 0 ? .35f : 0;
         Machine q = o; // as it stands in this picture, between two ticks
         q.p = p, q.yaw = yaw;
+        if (isGiant(o.kind)) { giant(q); return; }
         const Xf x = aimXf(p, yaw, o.pitch, o.roll);
+        struct Back { u32& s; u32 was; ~Back() { s = was; } } back = { skin, skin };
+        skin = craftBits(o.kind, o.skin, o.make);
+        if (o.skin >= LOOKS && o.skin < ALLLOOKS) put(M_CSPEC0 + o.kind * SPECIALS + o.skin - LOOKS, x, t, 1, fl);
+        static const int ADD[CRAFTS] = { -1, 0, -1, 1, -1, 2, 3, -1, -1 };
+        if (ADD[o.kind] >= 0) put(M_ADD0 + ADD[o.kind] * 3 + o.make, x, t, 1, fl);
+        auto wheels = [&](int mesh, float side, float y, const float* z, int n, int turning, float R) {
+            for (int i = 0; i < n * 2; i++) put(mesh, mul(x, mul(aimXf(V(i & 1 ? side : -side, y, z[i / 2]), i / 2 < turning ? o.steer * (i / 2 ? .55f : 1) : 0), Xf{ V(1, 0, 0), V(0, cosf(o.walk / R), sinf(o.walk / R)), V(0, -sinf(o.walk / R), cosf(o.walk / R)), V(0, 0, 0) })), t, 1, fl);
+        };
+        auto fan = [&](vec3 at, float R, float turn, float lean) {
+            put(M_ROTOR, mul(x, mul(aimXf(at, 0, lean), Xf{ V(cosf(turn), 0, -sinf(turn)), V(0, 1, 0), V(sinf(turn), 0, cosf(turn)), V(0, 0, 0) })), t, R, fl);
+        };
+        // the gun of the second seat
+        if (CRAFT[o.kind].gun2 >= 0 && (o.kind != C_TRUCK || o.back_ == BK_FLAK)) {
+            const Xf g2 = aimXf(mul(x, Game::mount2(q)), o.gyaw, o.gpitch);
+            put(o.kind == C_TRUCK ? M_FLAKGUN : o.kind == C_DROP ? M_DOORGUN : M_TOPGUN, g2, t, 1, fl);
+        }
+        if (o.kind == C_QUAD) {
+            static const float Z[2] = { .84f, -.84f };
+            put(M_HULL0 + X_QUADM * 3 + o.make, x, t, 1, fl), wheels(M_WHEELQ, .58f, .36f, Z, 2, 1, .36f);
+            return;
+        }
+        if (o.kind == C_TRUCK) {
+            put(M_HULL0 + X_TRUCKM * 3 + o.make, x, t, 1, fl), put(M_BACK0 + o.back_, x, t, 1, fl), wheels(M_WHEELB, 1.02f, .56f, models::TRUCKAXLE, 3, 1, .56f);
+            return;
+        }
+        if (o.kind == C_ARTY) {
+            put(M_HULL0 + X_ARTYM * 3 + o.make, x, t, 1, fl), wheels(M_WHEELB, 1.04f, .56f, models::ARTYAXLE, 4, 2, .56f);
+            put(M_ROCKETS0 + o.make, mul(x, aimXf(V(0, 2.3f, -1.4f), wrapAngle(o.tyaw - yaw), o.tpitch)), t, 1, fl);
+            return;
+        }
+        if (o.kind == C_DROP) {
+            put(M_HULL0 + X_DROPM * 3 + o.make, x, t, 1, fl);
+            const float lean = clampf(dot(o.v, x.z) * .014f, -.3f, .6f);
+            for (int i = 0; i < models::DROPFAN[o.make].n; i++) fan(models::dropFan(o.make, i), models::DROPFAN[o.make].R, o.walk * 24 * (i & 1 ? 1 : -1) + i, -lean * .3f);
+            return;
+        }
+        if (o.kind == C_INTER) {
+            put(M_HULL0 + X_INTERM * 3 + o.make, x, t, 1, fl);
+            if (o.power > .3f) glow(mul(x, V(0, 0, -3.5f)), .55f + .25f * (len(o.v) > 85), V(1, .55f, .22f) * o.power);
+            return;
+        }
         auto spin = [](float a) { return Xf{ V(1, 0, 0), V(0, cosf(a), sinf(a)), V(0, -sinf(a), cosf(a)), V(0, 0, 0) }; }; // about the axle
         if (o.kind == C_SHIP) {
             put(M_SHIP, x, t, 1, fl);
@@ -218,7 +286,7 @@ struct Stage {
         float gp;
         const Xf u = Game::onHull(q, gp);
         if (o.kind == C_TANK) {
-            put(M_TANK, x, t, 1, fl), put(M_TANKTUR, u, t, 1, fl);
+            put(M_TANK, x, t, 1, fl), put(M_TANKTUR, u, t, 1, fl), put(M_ADD0 + 4 * 3 + o.make, u, t, 1, fl);
             const float kick = o.driver >= 0 && o.cool > 1.9f ? (o.cool - 1.9f) * 1.2f : 0;
             put(M_TANKGUN, mul(u, mul(aimXf(V(0, .42f, 1.15f), 0, gp), aimXf(V(0, 0, -kick), 0))), t, 1, fl);
         } else if (o.kind == C_BUGGY) {
@@ -230,6 +298,232 @@ struct Stage {
             const float a = o.ramp * 2.15f;
             put(M_RAMP, mul(x, Xf{ V(1, 0, 0), V(0, cosf(a), -sinf(a)), V(0, sinf(a), cosf(a)), V(0, .84f, -3.45f) }), t, 1, fl);
         }
+    }
+    enum { X_QUADM, X_TRUCKM, X_DROPM, X_ARTYM, X_INTERM }; // as in machines.h
+    void giant(const Machine& o) { // the body, and every piece that is still on it
+        const int n = o.kind - C_GIANT, base = M_GIANT0 + n * (GPARTS + 1);
+        if (o.lean > .97f) return;
+        const vec3 t = paintCol(o.make);
+        const float fl = o.flash > 0 ? .25f : 0;
+        const Xf x = aimXf(o.p, o.yaw, o.pitch, o.roll);
+        const u32 keep = skin;
+        skin = craftBits(o.kind, o.skin, o.make);
+        put(base, x, t, 1, fl);
+        const bool open = [&] { for (int j = 0; j < GPARTS; j++) if (PIECE[n][j].name && PIECE[n][j].what != GP_HEART && o.part[j] > 0) return false; return true; }();
+        for (int j = 0; j < GPARTS; j++) {
+            const Piece& P = PIECE[n][j];
+            if (!P.name || o.part[j] <= 0) continue;
+            Xf m = aimXf(P.c, 0);
+            if (P.what == GP_GUN && (n == 0 || n == 1 || n == 3 || n == 4 || n == 6 || n == 7)) { // it follows what it aims at
+                const vec3 d = o.aim - mul(x, P.c), l = V(dot(d, x.x), dot(d, x.y), dot(d, x.z));
+                const float far_ = tmax(1.0f, sqrtf(l.x * l.x + l.z * l.z)), limit = n == 0 && j != 2 ? 2.2f : n == 0 ? 3.2f : n == 7 ? .6f : 1.5f;
+                float a = aimYaw(l);
+                if (n == 0 && j == 2 && o.driver < 0) a = PI;
+                m = aimXf(P.c, clampf(a, -limit, limit), clampf(atan2f(l.y, far_) + .05f, -.7f, .5f));
+                if (o.back_ == j && o.gcool > .1f) m.t = m.t - m.z * (o.gcool * 2.2f);
+            }
+            if (n == 3 && P.what == GP_MOVE) { const float a = o.walk * .5f + time * (o.driver >= 0 ? 1.3f : 0); m = { V(cosf(a), sinf(a), 0), V(-sinf(a), cosf(a), 0), V(0, 0, 1), P.c }; }
+            if (n == 8 && P.what == GP_MOVE) m = aimXf(P.c, time * (j == 1 ? .25f : -.35f));
+            if (n == 8 && P.what == GP_OWN) m = aimXf(P.c, time * .12f);
+            put(base + 1 + j, mul(x, m), t, 1, fl);
+            if (n == 5 && P.what == GP_MOVE) for (int s = -1; s <= 1; s += 2) put(M_ROTOR, mul(x, aimXf(P.c + V(0, 0, s * 2.4f), time * 17 * s)), t, 2.1f, fl);
+            if (P.what == GP_HEART && open) glow(mul(x, P.c), tmax(P.h.x, P.h.y) * 1.9f, V(1, .5f, .2f) * (.5f + .3f * sinf(time * 7)));
+        }
+        if (n == 4) { // six legs: three stand while three go
+            const float go = clampf(flat(o.v) / 1.2f, 0, 1);
+            for (int i = 0; i < 6; i++) {
+                const int s = i & 1 ? 1 : -1, r = i / 2; // r: 0 in front
+                if (o.part[2 + r] <= 0) continue;
+                float ph = o.walk / 11 + ((r + (s > 0)) & 1) * .5f;
+                ph -= floorf(ph);
+                const float off = ph < .6f ? lerpf(3.3f, -3.3f, ph / .6f) : lerpf(-3.3f, 3.3f, smooth(.6f, 1, ph)), up = ph < .6f ? 0 : sinf((ph - .6f) / .4f * PI) * 5 * go;
+                const vec3 h = mul(x, V(s * 5.9f, 15.5f, (1 - r) * 6.5f));
+                vec3 foot = mul(x, V(s * 14.0f, 0, (1 - r) * 9.5f + off));
+                foot.y = w->heightAt(foot.x, foot.z) + up;
+                const vec3 a = V(foot.x - h.x, 0, foot.z - h.z), k = models::joint(h, foot, models::STILT_A, models::STILT_B, norm(a) + V(0, 1.4f, 0)), e = k + norm(foot - k) * models::STILT_B;
+                put(M_STILT0, models::hang(h, k, x.z), t, 1, fl), put(M_STILT0 + 1, models::hang(k, e, x.z), t, 1, fl);
+            }
+        }
+        skin = keep;
+        bool pylons = false;
+        for (int j = 0; j < GPARTS; j++) pylons = pylons || (PIECE[n][j].name && PIECE[n][j].what == GP_OWN && o.part[j] > 0);
+        if (n == 7 && pylons) dome(o.p, Game::DOME, CREWCOL[o.make] * (o.flash > 0 ? .16f : .075f));
+        if (n == 2 && o.phase > .02f) for (int i = 0; i < 9; i++) if (i < o.phase * 9) glow(mul(x, V(0, 15, 8 + i * 2.9f)), 2.6f, V(1, .6f, .3f) * (.5f + .4f * sinf(time * 30 + i)));
+        if (n == 8 && o.phase > .05f) {
+            const vec3 a = mul(x, V(0, -13.5f, 0));
+            const float k = o.phase > .6f ? 1.0f : o.phase * .25f;
+            beam(a, o.beam, .004f, .004f, V(.75f, .92f, 1) * (2.2f * k)), streak(a, o.beam, 1.4f, V(.55f, .8f, 1) * (1.3f * k)), streak(a, o.beam, 4.0f, V(.35f, .6f, 1) * (.35f * k)), glow(o.beam + V(0, .6f, 0), 7, V(.7f, .9f, 1) * (1.6f * k)), glow(a, 4, V(.7f, .9f, 1) * k);
+            if (o.phase > .6f && v->lights.size() < 16) v->lights.push_back({ o.beam + V(0, 3, 0), 45, V(.7f, .9f, 1) * 5 });
+        }
+    }
+    void dome(vec3 c, float R, vec3 col) { // panes of a field, ring over ring
+        for (int j = 0; j < 7; j++) {
+            const float a = (j + .5f) / 7 * PI / 2, half = PI / 28;
+            const int n = tmax(4, (int)(26 * cosf(a)));
+            for (int i = 0; i < n; i++) {
+                const float q = (i + (j & 1) * .5f) * 2 * PI / n;
+                const vec3 o = V(cosf(q) * cosf(a), sinf(a), sinf(q) * cosf(a)), s = V(-sinf(q), 0, cosf(q)), u = cross(s, o);
+                quad(c + o * R, s * (R * cosf(a) * tanf(PI / n) * .98f), u * (R * half), 6, col * (1 + .8f * (1 - fabsf(dot(norm(c + o * R - v->cam), o)))), 0);
+            }
+        }
+    }
+    void weather(const Game& g) { // what falls: drops, flakes, dust and ash in a box that goes along with you
+        const Sky& S = g.sky;
+        if (S.what == FALL_NONE || S.fall < .03f) return;
+        vec3 n;
+        const bool roof = w->cast(v->cam, V(0, 40, 0), &n) < 1;
+        const bool rain = S.what == FALL_RAIN, dust = S.what == FALL_DUST;
+        const int many = (int)((rain ? 900 : dust ? 420 : 1100) * S.fall);
+        const float box = rain ? 26.0f : 22.0f, high = 16;
+        const vec3 wind = V(.8f, 0, .45f) * (S.wind * (rain ? 2.2f : dust ? 13.0f : 2.4f)), fall = V(0, rain ? -19.0f : dust ? -.6f : S.what == FALL_ASH ? -1.0f : -1.7f, 0) + wind;
+        const vec3 col = rain ? V(.55f, .62f, .70f) * (S.dim * .35f) : dust ? V(S.pal[0][3], S.pal[1][3], S.pal[2][3]) * (1.6f * S.dim) : S.what == FALL_ASH ? V(.16f, .15f, .15f) * S.dim : V(.9f, .93f, 1) * S.dim;
+        auto wrap = [](float a, float c, float size) { a -= c; return c + a - size * floorf(a / size + .5f); };
+        const float T = fmodf(time, 3600);
+        for (int i = 0; i < many; i++) {
+            const float a = (hash2(i, 1, 9) & 0xffff) / 65536.0f, b = (hash2(i, 2, 9) & 0xffff) / 65536.0f, c = (hash2(i, 3, 9) & 0xffff) / 65536.0f, k = .8f + .4f * a;
+            vec3 p = V(a * box * 2, b * high * 2, c * box * 2) + fall * (T * k);
+            if (!rain) p += V(sinf(T * (1 + a) + i), 0, cosf(T * (1 + b) + i * 2)) * .5f;
+            p = V(wrap(p.x, v->cam.x, box * 2), wrap(p.y, v->cam.y, high * 2), wrap(p.z, v->cam.z, box * 2));
+            const vec3 d = p - v->cam;
+            const float e = len(d);
+            if (dot(d, v->f) < .4f || e > box || (roof && e < 11)) continue;
+            const float fade = smooth(box, box * .6f, e) * smooth(.4f, 1.6f, e);
+            if (rain) {
+                const vec3 l = norm(fall) * .42f, s = norm(cross(l, d)) * .006f;
+                quad(p, s * (1 + e * .12f), l, 4, col * fade, 0);
+            } else {
+                const float s = dust ? .04f + .05f * b : .014f + .016f * b, al = fade * (dust ? .35f : .85f);
+                if (dust) quad(p, norm(cross(fall, d)) * s * .5f, norm(fall) * (s * 5), 4, col * al, al);
+                else quad(p, v->r * s, v->u * s, 9, col * al, al);
+            }
+        }
+    }
+    void nature(const Game& g, float fine) { // everything that grows or lies about, square by square; and the grass right around you
+        const World& W = *w;
+        const float FAR_ = 1500 * tmin(1.5f, fine);
+        const int c0 = tmax(0, (int)((v->cam.x - FAR_ + World::HALF) / 64)), c1 = tmin(World::PG - 1, (int)((v->cam.x + FAR_ + World::HALF) / 64)), d0 = tmax(0, (int)((v->cam.z - FAR_ + World::HALF) / 64)), d1 = tmin(World::PG - 1, (int)((v->cam.z + FAR_ + World::HALF) / 64));
+        for (int j = d0; j <= d1; j++)
+            for (int i = c0; i <= c1; i++) {
+                const std::vector<int>& in = W.propAt[(size_t)j * World::PG + i];
+                if (in.empty()) continue;
+                const vec3 mid = V(i * 64 + 32 - World::HALF, W.prop[in[0]].p.y, j * 64 + 32 - World::HALF);
+                const float near_ = flat(mid - v->cam) - 46;
+                if (near_ > FAR_ || !v->sees(mid, 90)) continue;
+                for (int k : in) {
+                    const Prop& o = W.prop[k];
+                    if (o.kind == P_TOWER || o.s <= 0) continue;
+                    const int s = o.kind - P_KINDS, mesh = s < 0 ? M_PROP0 + o.kind : M_SCAPE0 + s;
+                    const float e = len(o.p - v->cam), d = e / tmax(.5f, fine), r = s < 0 ? (o.kind == P_CABLE ? 26.0f : o.kind == P_POST ? 1.0f : 5.0f) : tmax(scapes().hi[s].y, scapes().hi[s].x) * o.s;
+                    if (d > tmin(1500.0f, 60 + r * 130) || (e > 50 && !v->sees(o.p + V(0, r * .4f, 0), r * 1.3f))) continue;
+                    list = v->lod[d < 20 + r * 3 ? 0 : d < 60 + r * 14 ? 1 : 2];
+                    Xf m = aimXf(o.p, o.yaw, o.kind == P_CABLE ? o.pitch : 0);
+                    if (o.fall > 0) { // on its way down
+                        const float a = o.fall * o.fall * 1.48f;
+                        const vec3 f = aimDir(o.fallTo, 0), ax = norm(cross(V(0, 1, 0), f));
+                        auto tip = [&](vec3 q) { return q * cosf(a) + cross(ax, q) * sinf(a) + ax * (dot(ax, q) * (1 - cosf(a))); };
+                        m.x = tip(m.x), m.y = tip(m.y), m.z = tip(m.z);
+                    }
+                    put(mesh, m, NOBODY, o.s);
+                }
+            }
+        // the broken tower stands over everything; from the other maps it is seen where it lies
+        const MapDef &M = MAPDEF[W.map], &C = MAPDEF[MAP_CORE];
+        list = v->lod[0];
+        if (W.map == MAP_CORE) put(M_PROP0 + P_TOWER, aimXf(W.site[0].p, 0), NOBODY);
+        else if (!g.range) {
+            const vec3 to = norm(V(-(C.u - M.u), 0, C.v - M.v));
+            put(M_PROP0 + P_TOWER, aimXf(V(v->cam.x * .6f, -40, v->cam.z * .6f) + to * 5200.0f, .4f), NOBODY, .62f);
+        }
+        // grass: every square of 2.6 m has its own, always the same
+        static const struct { int s; float many; float size; } GROW[LANDS][4] = {
+            { { S_agave, .035f, 1 }, { S_tumble, .025f, 1 }, { S_heath, .10f, .8f }, { S_grass, .05f, .8f } }, { { S_grass, .62f, 1 }, { S_fern, .10f, .9f }, { S_bracken, .08f, .9f }, { S_bigleaf, .035f, .9f } },
+            { { S_heath, .14f, 1 }, { S_grass, .07f, .8f }, { S_heath, .05f, 1.2f }, { S_grass, 0, 1 } }, { { S_heath, .07f, .9f }, { S_grass, .035f, .7f }, { S_heath, 0, 1 }, { S_grass, 0, 1 } } };
+        const auto& G = GROW[M.land];
+        const float cell = 2.6f, reach = 52;
+        const int gx = (int)floorf(v->cam.x / cell), gz = (int)floorf(v->cam.z / cell), R = (int)(reach / cell);
+        if (v->cam.y - W.heightAt(v->cam.x, v->cam.z) < 60)
+            for (int j = gz - R; j <= gz + R; j++)
+                for (int i = gx - R; i <= gx + R; i++) {
+                    const u32 h = hash2(i, j, 500 + W.map);
+                    float x = (h & 0xfff) / 4096.0f;
+                    int t = 0;
+                    while (t < 4 && (x -= G[t].many) >= 0) t++;
+                    if (t == 4) continue;
+                    vec3 p = V((i + (h >> 12 & 255) / 256.0f) * cell, 0, (j + (h >> 20 & 255) / 256.0f) * cell);
+                    const float e = flat(p - v->cam);
+                    if (e > reach || W.bareAt(p.x, p.z) || fabsf(p.x) > World::HALF - 8 || fabsf(p.z) > World::HALF - 8) continue;
+                    p.y = W.heightAt(p.x, p.z);
+                    if (!v->sees(p, 1.5f) || W.normalAt(p.x, p.z).y < .82f) continue;
+                    list = v->lod[e < 9 ? 0 : e < 24 ? 1 : 2];
+                    put(M_SCAPE0 + G[t].s, aimXf(p - V(0, .03f, 0), (h >> 4 & 255) * .0245f), NOBODY, G[t].size * (.75f + .5f * (h >> 8 & 15) / 15.0f) * smooth(reach, reach * .72f, e));
+                }
+    }
+    void trades(const Game& g) { // what masons, shield bearers and scouts have put up, and what is left of people
+        const World& W = *w;
+        for (const Made& q : g.made) {
+            if (!v->sees(q.p + V(0, 2, 0), 7)) continue;
+            list = v->lod[len(q.p - v->cam) < 90 ? 0 : 1];
+            Xf m = aimXf(q.p, q.yaw);
+            if (q.done < 1) m.y = m.y * tmax(.06f, q.done), m.t.y -= .02f; // it grows out of the ground
+            put(M_WORK0 + q.kind, m, paintCol(q.crew), 1, q.flash > 0 ? .25f : 0);
+        }
+        const Fighter* me = g.me >= 0 && g.f[g.me].alive ? &g.f[g.me] : 0;
+        if (me && me->job == J_MASON && me->slot == SL_TOOL && me->ride < 0) { // what you would build, drawn in light
+            Box b[20];
+            const int n = Game::workBoxes(g.work, b);
+            const vec3 c = (g.workOk && g.stuff >= WORK[g.work].stuff ? V(.35f, .95f, .55f) : V(1, .25f, .15f)) * .55f;
+            const Xf x = aimXf(g.workAt, g.workYaw);
+            for (int i = 0; i < n; i++)
+                for (int e = 0; e < 12; e++) {
+                    const int ax = e / 4, s = e & 1 ? 1 : -1, t = e & 2 ? 1 : -1;
+                    vec3 a = ax == 0 ? V(-b[i].h.x, s * b[i].h.y, t * b[i].h.z) : ax == 1 ? V(s * b[i].h.x, -b[i].h.y, t * b[i].h.z) : V(s * b[i].h.x, t * b[i].h.y, -b[i].h.z), z = a;
+                    (ax == 0 ? z.x : ax == 1 ? z.y : z.z) *= -1;
+                    streak(mul(x, b[i].c + a), mul(x, b[i].c + z), .012f, c);
+                }
+        }
+        for (const Screen& q : g.screen) {
+            if (!v->sees(q.p + V(0, 1.4f, 0), 4)) continue;
+            const float k = clampf(q.hp / 900, .2f, 1) * tmin(1.0f, q.t) * (q.flash > 0 ? 2.2f : 1);
+            quad(q.p + V(0, 1.45f, 0), aimDir(q.yaw + PI / 2, 0) * 2.5f, V(0, 1.45f, 0), 6, CREWCOL[q.crew] * (.55f * k), .10f);
+            list = v->lod[0];
+            for (int s = -1; s <= 1; s += 2) put(M_SENSOR, aimXf(q.p + aimDir(q.yaw + PI / 2, 0) * (s * 2.4f), 0), paintCol(q.crew), 2.2f);
+        }
+        list = v->lod[0];
+        for (const Sensor& q : g.sensor) {
+            if (!v->sees(q.p, 2)) continue;
+            put(M_SENSOR, aimXf(q.p, 0), paintCol(q.crew)), glow(q.p + V(0, .15f, 0), .14f, CREWCOL[q.crew] * (fmodf(q.t, 1) > .8f ? 2.0f : .4f));
+        }
+        for (const Stain& q : g.stain) {
+            if (len(q.p - v->cam) > 70 || !v->sees(q.p, 1)) continue;
+            const vec3 a = norm(fabsf(q.n.x) < .8f ? cross(q.n, V(1, 0, 0)) : cross(q.n, V(0, 0, 1))), b = cross(a, q.n);
+            const float al = .86f * clampf((60 - q.t) / 12, 0, 1), s = q.r * smooth(-.1f, .6f, q.t) * 1.5f;
+            quad(q.p + q.n * .012f, a * s, b * s, 5, V(.14f, .006f, .005f) * al, al);
+        }
+        for (const Chunk_& q : g.bits) {
+            if (!v->sees(q.p, 1)) continue;
+            Xf m = aimXf(q.p, q.yaw, q.what ? q.yaw * .7f + PI / 2 : q.yaw);
+            put(M_LIMB0 + (q.what == 0 ? 2 : q.what < 3 ? 0 : 1), m, paintCol(q.crew), smooth(24, 22, q.t) * .999f + .001f);
+        }
+        // the doors of the spawn rooms: a field only its owners pass
+        for (int i = 0; i < W.sites; i++) {
+            const Site& s = W.site[i];
+            if (len(s.p - v->cam) > 420) continue;
+            const int owner = g.hold[i].owner;
+            if (owner < 0) continue;
+            for (const auto& d : s.field) {
+                const vec3 c = d.c + V(0, d.h / 2, 0);
+                if (v->sees(c, 4)) quad(c, aimDir(d.yaw + PI / 2, 0) * (d.w / 2), V(0, d.h / 2, 0), 6, CREWCOL[owner] * (g.hold[i].cut >= 1 ? .06f : .38f), .05f);
+            }
+            const bool dark = g.hold[i].cut >= 1;
+            const float e = len(s.p - v->cam);
+            if (e < 260) { // the switch in the power room, the lamp of the spawn room
+                glow(s.power + V(0, 1.6f, 0), .5f, dark ? V(1, .1f, .05f) * (.6f + .5f * sinf(time * 9)) : V(.4f, 1, .6f) * .6f);
+                if (!dark && v->lights.size() < 15 && e < 130) v->lights.push_back({ s.room.c + V(0, s.room.h.y * .6f, 0), 13, V(1, .84f, .62f) * 1.6f });
+            }
+            if (!dark && g.sky.night > .25f && e < 200)
+                for (const vec3& p : s.pad) if (v->lights.size() < 14) v->lights.push_back({ p + V(0, 7, 0), 22, V(1, .84f, .6f) * (1.9f * g.sky.night) }), glow(p + V(0, 7.5f, 0), .8f, V(1, .84f, .6f) * g.sky.night);
+        }
+        if (g.hookT > 0 && me) streak(mul(Xf{ -v->r, v->u, v->f, v->cam }, V(-.2f, -.25f, .5f)), g.hookAt, .012f, V(.8f, .8f, .75f));
     }
     // ---- light and smoke
     void quad(vec3 p, vec3 a, vec3 b, float shape, vec3 c, float al) {
@@ -274,11 +568,12 @@ struct Stage {
             const float e = len(p - v->cam) * fine;
             return v->lod[e < a ? 0 : e < b ? 1 : 2];
         };
-        for (int i = 0; i < SITES; i++) {
+        for (int i = 0; i < W.sites; i++) {
             const Site& s = W.site[i];
-            if (!v->sees(s.p + V(0, 10, 0), i ? 95.0f : 720.0f) && len(s.p - v->cam) > 260) continue;
-            list = lit(s.p, 420, 760);
-            put(M_SITE0 + i, aimXf(s.p, s.yaw), paintCol(g.hold[i].owner));
+            if (!v->sees(s.p + V(0, 10, 0), 130) && len(s.p - v->cam) > 260) continue;
+            list = lit(s.p, 420, 900);
+            skin = g.me >= 0 && g.final_[FC_BUILDINGS] && g.hold[i].owner == g.f[g.me].crew ? bitsOf(FINALLOOK[g.f[g.me].crew]) | 128 : 0;
+            put(M_SITE0 + s.kind, aimXf(s.p, s.yaw), paintCol(g.hold[i].owner)), skin = 0;
         }
         for (size_t b = 0; b < g.post.size(); b++) {
             vec3 p = W.beacon[b];
@@ -290,18 +585,11 @@ struct Stage {
             streak(p + V(0, 3.4f, 0), p + V(0, 34, 0), .30f, c * k), streak(p + V(0, 3.4f, 0), p + V(0, 24, 0), 1.3f, c * (k * .45f));
             glow(p + V(0, 3.15f, 0), 1.5f, c * .35f);
         }
-        for (int k = 0; k < HURDLES && g.range; k++) {
+        for (int k = 0; k < HURDLES && g.range && !g.peace; k++) {
             const vec3 p = g.rangeSpot(HURDLE[k].far_, HURDLE[k].side);
             if (v->sees(p + V(0, 1, 0), 4)) list = lit(p, 60, 160), put(M_HURDLE0 + k, aimXf(p, g.rangeYaw), NOBODY);
         }
-        for (const Prop& o : W.prop) {
-            static const float SIZE[P_KINDS] = { 14, 16, 4, 5, 6, 2.2f, 5, 5 };
-            float r = SIZE[o.kind] * o.s, d = len(o.p - v->cam);
-            if (d > (o.kind == P_SCRUB ? 230 : 260 + r * 65) || (d > 60 && !v->sees(o.p + V(0, r * .4f, 0), r))) continue;
-            list = lit(o.p, 14 * r, 45 * r);
-            Xf m = aimXf(o.p, o.yaw);
-            put(M_PROP0 + o.kind, m, NOBODY, o.s);
-        }
+        nature(g, fine), trades(g), weather(g);
         // whoever is close moves limb by limb; the other thousands are the card's business
         int ring[(int)Renderer::CLOSE + 1] = {}, sum = 0; // in a huge crowd only the nearest 1500, the card takes the others
         g.each(v->cam, Renderer::CLOSE / zoom + 3, [&](int i) {
@@ -316,7 +604,7 @@ struct Stage {
             vec3 p = mix(q.old, q.p, a);
             const float d = len(p - v->cam);
             if (d * zoom >= close || !v->sees(p + V(0, 1, 0), d < 60 ? 6.0f : 1.6f)) return;
-            list = lit(p, 15, 30);
+            list = lit(p, 15, 30), armor = armorOf(g, i);
             if (q.alive) fighter(q, p, q.oldYaw + wrapAngle(q.yaw - q.oldYaw) * a, GUN[g.gunOf(q, q.slot)].mesh, 0);
             else {
                 p.y -= smooth(1.5f, 0, q.body) * .5f;
@@ -324,15 +612,32 @@ struct Stage {
                 if (q.revive > 0) glow(p + V(0, .5f, 0), .8f, V(.3f, 1, .8f) * q.revive);
             }
         });
+        armor = 0;
         for (const Machine& o : g.m) {
             vec3 p = mix(o.old, o.p, a);
-            if (!o.alive || !v->sees(p + V(0, 2, 0), 9)) continue;
-            list = lit(p, 60, 200);
-            machine(o, p, o.oldYaw + wrapAngle(o.yaw - o.oldYaw) * a);
+            const bool big = isGiant(o.kind);
+            if (!o.alive || !v->sees(p + V(0, 2, 0), big ? 42.0f : 10.0f)) continue;
+            list = big ? lit(p, 260, 800) : lit(p, 70, 220);
+            const float yaw_ = o.oldYaw + wrapAngle(o.yaw - o.oldYaw) * a;
+            machine(o, p, yaw_);
+            if (o.kind == C_QUAD && len(p - v->cam) < 160) // the only ones that sit in the open
+                for (int s = 0; s < 2; s++) {
+                    const int i = s ? o.seat[1] : o.driver;
+                    if (i < 0) continue;
+                    const Xf x = aimXf(p, yaw_, o.pitch, o.roll);
+                    saddle = &x, astride = V(0, s ? 1.06f : .98f, s ? -.66f : -.22f), steers = !s, armor = armorOf(g, i);
+                    fighter(g.f[i], p, yaw_, 0, 0), saddle = 0, steers = false, armor = 0;
+                }
             if (o.kind == C_SHIP && o.driver >= 0)
                 for (int s = -1; s <= 1; s += 2) glow(mul(aimXf(p, o.yaw, o.pitch, o.roll), V(s * .56f, .42f, -2.8f)), .42f, V(1, .55f, .22f) * .8f);
         }
         for (const Support& q : g.sup) {
+            if (q.kind == B_TOWER) { // a piece of the tower on its way down
+                const float h = tmax(0.0f, q.t) * 190;
+                const vec3 p = q.p + V(h * .25f, h, h * .1f);
+                if (q.t > 0) list = v->lod[0], put(M_HULL0 + X_ARTYM * 3, aimXf(p, time * 2, time * 3), NOBODY * .3f, 3.2f), glow(p, 15, V(1, .5f, .18f) * 1.5f), streak(p, p + V(h * .25f, h, h * .1f) * .4f + V(0, 60, 0), 4, V(1, .45f, .15f) * 1.2f);
+                continue;
+            }
             if (q.kind != B_POD) continue;
             const vec3 p = q.p + V(0, g.podHeight(q), 0);
             if (!v->sees(p, 3)) continue;
@@ -359,9 +664,10 @@ struct Stage {
         for (const Trap& q : g.trap)
             if (v->sees(q.p, 1)) list = lit(q.p, 20, 50), put(M_THROW0 + TH_MINE, aimXf(q.p + V(0, .03f, 0), 0), NOBODY), glow(q.p + V(0, .07f, 0), .09f, V(1, .12f, .05f) * (q.t < .8f || fmodf(time, 1) < .2f ? 2.5f : .3f));
         list = v->lod[0];
-        for (const Game::Nade& q : g.nade) put(M_THROW0 + q.kind, aimXf(q.p, time * 9, time * 7), paintCol(q.crew)), glow(q.p, .16f, crewCol(q.crew) * .7f);
+        for (const Game::Nade& q : g.nade) put(q.kind == Game::TH_SENSOR ? M_SENSOR : M_THROW0 + q.kind,aimXf(q.p, time * 9, time * 7), paintCol(q.crew)), glow(q.p, .16f, crewCol(q.crew) * .7f);
         list = v->lod[1];
         for (const Trail& q : g.trail) {
+            if (g.me < 0) break;
             const float k = 1 - q.t / TRAILTIME;
             ownLine(q.a, q.b, q.gone, q.gun, g.f[g.me].crew, g.f[g.me].ride, k * k);
         }
@@ -386,7 +692,8 @@ struct Stage {
                     glow(q.p, .22f, mix(c, V(1, .8f, .5f), .5f) * 1.5f), streak(q.p, q.p - d * 1.6f, .05f, mix(c, V(1, .8f, .5f), .5f) * 1.2f);
                     continue;
                 }
-                if (q.gun != G_TANK) put(M_ROCKET, aimXf(q.p, aimYaw(d), asinf(clampf(d.y, -1, 1))), NOBODY, 1.4f);
+                if (q.gun == G_RAIL || q.gun == G_BEAM) { streak(q.p, q.p - d * 60, .5f, V(1, .8f, .55f) * 3); continue; }
+                if (q.gun != G_TANK && q.gun != G_BROAD) put(M_ROCKET, aimXf(q.p, aimYaw(d), asinf(clampf(d.y, -1, 1))), NOBODY, 1.4f);
                 glow(q.p, .8f, mix(c, V(1, .8f, .5f), .5f) * 1.6f), streak(q.p, q.p - d * 5, .16f, mix(c, V(1, .8f, .5f), .5f) * 1.4f);
             } else {
                 const float l = tmin(tmin(q.gone, 9.0f), len(q.v) * .02f);
@@ -422,7 +729,7 @@ struct Stage {
             if (q.glow >= 3 && v->lights.size() < 10) v->lights.push_back({ q.p + V(0, .8f, 0), 9 + q.s1 * 3.2f, V(q.r, q.g, q.b) * (5 * (1 - q.t / q.life)) });
         for (size_t b = 0; b < g.post.size() && v->lights.size() < 16; b++)
             if (len(W.beacon[b] - v->cam) < 90) v->lights.push_back({ W.beacon[b] + V(0, 3.15f, 0), 13, crewCol(g.post[b].owner) * 1.1f });
-        for (int i = 0; i < SITES; i++)
+        for (int i = 0; i < W.sites; i++)
             if (W.site[i].kind == K_LIGHT) { // a red lamp on the mast
                 const float k = powf(.5f + .5f * sinf(time * 2.2f + i), 6);
                 glow(W.site[i].p + V(0, 42.1f, 0), 2.5f, V(1, .12f, .05f) * (.3f + 2 * k));
@@ -466,10 +773,10 @@ struct Hold1 {
         const int mesh = GUN[gun].mesh;
         const vec3 end = tipOf(mesh);
         if (!FIT[mesh].made) look = 0;
-        st.skin = look ? lookBits(GUN[gun].kind, look) : 0;
+        st.skin = look ? lookBits(GUN[gun].kind, look, GUN[gun].army) : 0;
         st.put(mesh, x, t, 1, 0, cl);
         if (FIT[mesh].made && lv) better(st, x, mesh, lv, ap, t, cl);
-        if (look >= LOOKS) st.put(M_SPEC0 + (mesh - M_KIT0) * SPECIALS + look - LOOKS, x, t, 1, 0, cl); // the special ones bring a piece with them
+        if (look >= LOOKS && look < ALLLOOKS) st.put(M_SPEC0 + (mesh - M_KIT0) * SPECIALS + look - LOOKS, x, t, 1, 0, cl); // the special ones bring a piece with them
         st.skin = 0;
         if (railed(mesh)) st.put(scope ? M_A_SCOPE : M_A_DOT, mul(x, aimXf(V(0, RAIL, .040f), 0)), t, 1, 0, cl);
         else if (FIT[mesh].made && FIT[mesh].tube) st.put(M_A_DOT, mul(x, aimXf(V(.067f, FIT[mesh].sight - OPTIC, .040f), 0)), t, 1, 0, cl); // beside a launcher's tube
@@ -548,7 +855,7 @@ struct Hold1 {
         const bool glass = g.glass(q) && aim > .75f, laser = gun != G_TOOL && !F.made && g.lvl[gun][T_SPREAD] >= 3; // through a scope there is only the picture in it
         static const u8 PLAIN[TUNES] = {};
         const u8* lv = q.held == gun && q.slot == 0 ? PLAIN : g.lvl[gun];
-        const int look = q.held == gun && q.slot == 0 ? 0 : g.skinOf[gun]; // only what you arrived with is painted
+        const int look = q.held == gun && q.slot == 0 ? 0 : g.final_[FC_WEAPONS] && GUN[gun].army == q.crew ? (int)LK_FINAL : g.skinOf[gun]; // only what you arrived with is painted
         const vec3 paint = F.made ? paintCol(GUN[gun].army) : t;
         Xf second = x;
         if (twin) { // the left one, a mirror of the right

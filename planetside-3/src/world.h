@@ -845,6 +845,22 @@ struct World {
         for (int i = 0; i < sites; i++) target.push_back(site[i].dock);
         way.resize(target.size());
         gang().run((int)target.size(), 1, [&](int b) { flow(b); });
+        for (int i = 0; i < sites; i++) { // a dock that no way leads to moves to the nearest spot where trucks can get
+            const int b = dockWay(i), cx = navAt(site[i].dock.x), cz = navAt(site[i].dock.z);
+            if (way[b][(size_t)navAt(target[0].z) * NAV + navAt(target[0].x)] != 255) continue;
+            float best = 1e9f;
+            vec3 to = site[i].dock;
+            for (int z = tmax(0, cz - 12); z <= tmin(NAV - 1, cz + 12); z++)
+                for (int x = tmax(0, cx - 12); x <= tmin(NAV - 1, cx + 12); x++) {
+                    if (way[0][(size_t)z * NAV + x] == 255) continue;
+                    const vec3 m = navMid(x, z);
+                    const float d = flat(m - site[i].dock) + (solidAt(m.x, m.z, 2.2f) ? 8.0f : 0);
+                    if (d < best) best = d, to = m;
+                }
+            to.y = heightAt(to.x, to.z);
+            LOG("dock of %s moved by %.0f m", site[i].name, flat(to - site[i].dock));
+            site[i].dock = target[b] = to, flow(b);
+        }
         LOG("map %d %s: land %.0f ms, %d props and %d blocks %.0f ms, ways to %d points %.0f ms", map, MAPDEF[map].name, t1 - t0, (int)prop.size(), (int)box.size(), t2 - t1, (int)beacon.size(), clockMs() - t2);
     }
 };

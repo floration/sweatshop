@@ -9,9 +9,9 @@ struct Lab {
     Renderer R;
     App a;
     void open(int W, int H, bool gpu = true, bool check = true) {
-        w.make(8);
+        w.make(3);
         if (!gpu) return;
-        models::all(b, w);
+        models::all(b);
         LOG("models: %d triangles", (int)b.v.size() / 3);
         R.W = W, R.H = H;
         R.init(0, 0, check, false);
@@ -27,23 +27,49 @@ static double nowMs() {
     QueryPerformanceFrequency(&f), QueryPerformanceCounter(&t);
     return t.QuadPart * 1000.0 / f.QuadPart;
 }
-static int testWar(int secs, u32 seed, int per) {
+static int testCampaign(int wars) { // the war over ten maps, only the numbers: how long until one army is alone
+    static App a;
+    a.warDice = 99;
+    double all = 0;
+    int won[3] = {};
+    for (int k = 0; k < wars; k++) {
+        a.newWar();
+        int n = 0;
+        double first = 0;
+        for (; n < 20000 && a.armies() > 1; n++) {
+            a.warStep(-1);
+            if (!first && a.armies() < 3) first = n / 360.0;
+            if (k == 0 && n % 180 == 0) LOG("  %4.1f h: maps %d %d %d", n / 360.0, a.mapsOf(0), a.mapsOf(1), a.mapsOf(2));
+        }
+        int c = 0;
+        while (c < 2 && a.outOf(c)) c++;
+        won[c]++, all += n / 360.0;
+        LOG("war %d: first army out after %.1f h, over after %.1f h, won by %s", k, first, n / 360.0, a.armies() == 1 ? CREW[c] : "NOBODY");
+    }
+    LOG("campaign: %.1f h on average, won %d %d %d", all / wars, won[0], won[1], won[2]);
+    return 0;
+}
+static int testWar(int secs, u32 seed, int per, int map) {
     static World w;
     double t0 = nowMs();
-    w.make(8);
+    w.make(map);
     LOG("war %d %u: world in %.0f ms, %d blocks, %d props, %d beacons", secs, seed, nowMs() - t0, (int)w.box.size(), (int)w.prop.size(), (int)w.beacon.size());
     for (size_t b = 0; b < w.beacon.size(); b++) { // every beacon has to be reachable from every place anybody spawns
         int bad = 0, n = 0;
-        for (int i = 0; i < SITES; i++)
-            for (vec3 p : w.site[i].spawn) {
+        for (int i = 0; i < w.sites; i++)
+            for (size_t z = 0; z < w.site[i].spawn.size(); z += 5) {
+                const vec3 p = w.site[i].spawn[z];
                 n++;
                 vec3 q = p;
                 bool ok = false;
-                for (int k = 0; k < 1500 && !ok; k++) q = w.toward(q, (int)b, 1), ok = flat(q - w.beacon[b]) < 6;
+                for (int k = 0; k < 9000 && !ok; k++) q = w.toward(q, (int)b, 1), ok = flat(q - w.beacon[b]) < 6;
                 bad += !ok;
             }
         if (bad) LOG("UNREACHABLE beacon %d (%s): from %d of %d spawns", (int)b, w.site[w.beaconSite[b]].name, bad, n);
     }
+    for (int i = 0; i < w.sites; i++) // and every dock from every landing
+        for (int k = w.bases; k < w.sites; k++)
+            if (w.way[w.dockWay(i)][(size_t)World::navAt(w.site[k].pad[0].z) * World::NAV + World::navAt(w.site[k].pad[0].x)] == 255) LOG("NO WAY from %s to the dock of %s", w.site[k].name, w.site[i].name);
     static Game g;
     g.quiet = true;
     t0 = nowMs();
@@ -60,7 +86,7 @@ static int testWar(int secs, u32 seed, int per) {
         for (const Fighter& q : g.f)
             if (q.stuck > 3.98f && q.ride < 0) { // where people get stuck, as the stronghold sees it
                 int at = 0;
-                for (int i = 1; i < SITES; i++)
+                for (int i = 1; i < w.sites; i++)
                     if (flat(q.p - w.site[i].p) < flat(q.p - w.site[at].p)) at = i;
                 vec3 d = q.p - w.site[at].p, l = World::toBox({ V(0, 0, 0), V(0, 0, 0), 0, cosf(w.site[at].yaw), sinf(w.site[at].yaw), false }, d);
                 static int said = 0;
@@ -84,7 +110,7 @@ static int testWar(int secs, u32 seed, int per) {
                 if (tick_ != g.tick && said < 24) LOG("stuck: kind %d at %.0f %.1f %.0f, away %.0f, going to %d of %s, friend %d foe %d ground %d", w.site[at].kind, l.x, l.y, l.z, flat(q.p - w.beacon[q.goal]), q.goal - w.site[w.beaconSite[q.goal]].beacon0, w.site[w.beaconSite[q.goal]].name, q.friend_ >= 0, q.foe >= 0, q.ground), tick_ = g.tick;
             }
         for (const Fighter& q : g.f)
-            if (q.alive && !(fabsf(q.p.x) < 1600 && fabsf(q.p.z) < 1600 && fabsf(q.p.y) < 900)) {
+            if (q.alive && !(fabsf(q.p.x) < World::HALF + 50 && fabsf(q.p.z) < World::HALF + 50 && fabsf(q.p.y) < 1500)) {
                 LOG("LOST FIGHTER at %.1f %.1f %.1f", q.p.x, q.p.y, q.p.z);
                 return 2;
             }
@@ -131,22 +157,54 @@ static int testModels() {
         studio(n, V(0, .95f, 0), view == 2 ? 4.0f : 6.6f, view == 0 ? PI + .5f : view == 1 ? .5f : PI - .6f, -.12f, [&](Stage& s) {
             for (int i = 0; i < (view == 2 ? 3 : 5); i++) {
                 Fighter q;
-                q.crew = i % 3, q.job = i, q.alive = true, q.v = V(0, 0, i * 1.8f), q.pace = i * 1.8f, q.stride = i * 1.1f, q.primary = 0;
+                q.crew = i % 3, q.job = i + (view == 1 ? 5 : 0), q.alive = true, q.v = V(0, 0, i * 1.8f), q.pace = i * 1.8f, q.stride = i * 1.1f, q.primary = 0;
                 static Game g;
                 s.fighter(q, V((i - (view == 2 ? 1 : 2)) * 1.1f, 0, 0), 0, GUN[g.gunOf(q, 0)].mesh, 0);
             }
         });
     }
-    for (int k = 0; k < CRAFTS; k++)
+    for (int k = 0; k < CRAFTS; k++) // the three armies' versions side by side
         for (int side = 0; side < 2; side++) {
             char n[32];
             snprintf(n, sizeof n, "vehicle%d_%d", k, side);
-            studio(n, V(0, k == C_SHIP ? 0 : 1.4f, 0), k == C_BUGGY ? 8.5f : 13, side ? .65f : PI + .7f, -.24f, [&](Stage& s) {
+            const Craft& K = CRAFT[k];
+            const float wide = K.half.x * 2 + 2.2f + (k == C_INTER || k == C_SHIP || k == C_DROP ? 3 : 0);
+            studio(n, V(0, K.mid, 0), wide * 3.0f + 4, side ? .5f : PI + .6f, -.24f, [&](Stage& s) {
+                for (int c = 0; c < CREWS; c++) {
+                    Machine m;
+                    m.kind = k, m.crew = m.make = c, m.alive = true, m.hp = K.hp, m.tyaw = side ? 0 : .3f, m.steer = side ? 0 : .3f, m.ramp = (float)side, m.age = 1, m.back_ = (c + side) % BACKS;
+                    s.machine(m, V((c - 1) * wide, 0, 0), 0);
+                }
+            });
+        }
+    for (int k = C_GIANT; k < MACHINES; k++)
+        for (int side = 0; side < 2; side++) {
+            char n[32];
+            snprintf(n, sizeof n, "giant%d_%d", k - C_GIANT, side);
+            studio(n, V(0, isAir(k) ? 0 : 10, 0), 78, side ? .6f : PI + .7f, side ? -.1f : -.3f, [&](Stage& s) {
                 Machine m;
-                m.kind = k, m.crew = k % 3, m.alive = true, m.tyaw = side ? 0 : .3f, m.steer = side ? 0 : .3f, m.ramp = (float)side, m.age = 1;
+                m.kind = k, m.crew = m.make = giantArmy(k);
+                for (float& q : m.part) q = 1;
+                static Game wg;
+                wg.w = &L.w, s.w = &L.w, m.aim = V(0, 0, 200), m.alive = true, m.hp = CRAFT[k].hp, m.age = 40;
                 s.machine(m, V(0, 0, 0), 0);
             });
         }
+    for (int c = 0; c < CREWS; c++) // the ten classes of every army, from the front and from behind
+        for (int v = 0; v < 2; v++) {
+            char n[32];
+            snprintf(n, sizeof n, "class%d_%d", c, v);
+            studio(n, V(0, .95f, 0), 9.6f, v ? .35f : PI + .35f, -.10f, [&](Stage& s) {
+                for (int i = 0; i < JOBS; i++) {
+                    Fighter q;
+                    q.crew = c, q.job = i, q.alive = true;
+                    s.fighter(q, V((i - 4.5f) * .92f, 0, 0), 0, GUN[G_KIT0 + i * 3 + c].mesh, 0);
+                }
+            });
+        }
+    studio("works", V(0, 2, 0), 34, PI + .4f, -.25f, [&](Stage& s) {
+        for (int i = 0; i < WORKS; i++) s.put(M_WORK0 + i, aimXf(V((i - 3) * 6.4f, 0, 0), .3f), paintCol(i % 3));
+    });
     for (int k = M_KIT0; k < M_PROP0; k++) {
         const int n = (int)L.b.range[k].count / 3;
         if (k < M_PART0 && n > 3000) LOG("TOO MANY triangles: %s has %d", GUN[G_KIT0 + k - M_KIT0].name, n);
@@ -228,7 +286,7 @@ static int testModels() {
         });
     }
     studio("props", V(0, 3, 0), 42, PI + .3f, -.15f, [&](Stage& s) {
-        for (int k = 0; k < P_KINDS; k++) s.put(M_PROP0 + k, aimXf(V((k - 3.5f) * 5.2f, 0, 0), .4f), NOBODY, 1);
+        for (int k = 0; k < P_KINDS; k++) if (k != P_TOWER) s.put(M_PROP0 + k, aimXf(V((k - 3.5f) * 5.2f, 0, 0), .4f), NOBODY, 1);
     });
     studio("small", V(0, 1.4f, 0), 13, PI + .3f, -.15f, [&](Stage& s) {
         s.put(M_POINT, aimXf(V(-3.5f, 0, 0), 0), paintCol(0)), s.put(M_POD, aimXf(V(0, 0, 0), .4f), paintCol(1));
@@ -271,9 +329,9 @@ static int testShots(int part) {
             a.lay(KD_BURST, 2), a.cfg.credits = 30, run(.1f, nop), click(a.u.W / 2 - 85, 677), LOG("too poor: %d credits left, %d missing", a.cfg.credits, a.poor), L.snap("armory_poor");
             a.cfg.credits = 30000, a.poorT = 0, click(a.u.W / 2 - 85, 677), LOG("bought the Accord's: %d, %d credits left (28000 is right)", a.owns(KD_BURST * 3 + 2), a.cfg.credits);
             a.lay(KD_ASSAULT, 1), run(.1f, nop), click(a.u.W - 50 - 84, 116 + 58 + 128 + 40), LOG("bought a bolt: level %d, %d credits left (3, 27810), the war has %d", a.levelOf(id, UP_BOLT), a.cfg.credits, a.g.lvl[G_KIT0 + id][T_RATE]);
-            click(a.u.W - 50 - 120, 138), click(a.u.W - 50 - 400, 116 + 58 + 2 * 74 + 30), LOG("looking at skin %d, wears %d, paid nothing: %d", a.trying, a.worn(id), a.cfg.credits), L.snap("armory_skins");
-            click(a.u.W / 2 - 85, 677), LOG("bought it: wears %d, %d credits left, the war shows %d", a.worn(id), a.cfg.credits, a.g.skinOf[G_KIT0 + id]);
-            click(a.u.W - 50 - 250, 116 + 552 + 30), L.snap("armory_special0"), click(a.u.W / 2 - 85, 677), LOG("the special one: wears %d, %d credits left", a.worn(id), a.cfg.credits);
+            click(a.u.W - 50 - 120, 138), click(a.u.W - 50 - 400, 116 + 58 + 2 * 74 + 30), LOG("looking at skin %d, wears %d, paid nothing: %d", a.trying, a.wornIn(a.cfg.looks[id]), a.cfg.credits), L.snap("armory_skins");
+            click(a.u.W / 2 - 85, 677), LOG("bought it: wears %d, %d credits left, the war shows %d", a.wornIn(a.cfg.looks[id]), a.cfg.credits, a.g.skinOf[G_KIT0 + id]);
+            click(a.u.W - 50 - 250, 116 + 552 + 30), L.snap("armory_special0"), click(a.u.W / 2 - 85, 677), LOG("the special one: wears %d, %d credits left", a.wornIn(a.cfg.looks[id]), a.cfg.credits);
             a.trying = LOOKS + 1, run(.1f, nop), L.snap("armory_special1");
             a.lay(KINDS, 1), run(.1f, nop), L.snap("armory_gear"), a.lay(0, 1), a.benchPage = 0;
         }
@@ -283,7 +341,26 @@ static int testShots(int part) {
         LOG("keys: reload on %s, grenade on %s (G and R are right)", a.key(KB_RELOAD), a.key(KB_NADE));
         for (int i = 0; i < KB_COUNT; i++) a.cfg.key[i] = BIND[i].key;
         a.keys_ = false;
-        a.page = PG_RECORD, run(.1f, nop), L.snap("record");
+        for (int i = 0; i < 4; i++) { char n[32]; a.recordPage = i, a.cfg.prestige = i == 2 ? 3 : 0, a.page = PG_RECORD, run(.1f, nop), snprintf(n, sizeof n, "record%d", i), L.snap(n); }
+        a.cfg.prestige = 0;
+        { // the trophy hall, with something in it, and then out of it again
+            const Cfg keep = a.cfg;
+            a.cfg.prestige = 4, a.cfg.tagCount = 11, a.cfg.counts[N_KILL] = 640, a.cfg.counts[N_HEAD] = 2100, a.cfg.counts[N_POINT] = 31, a.cfg.counts[N_GIANT] = 9, a.cfg.counts[N_WIN] = 3;
+            for (int i = 0; i < 9; i++) a.cfg.wrecks[i] = i != 2;
+            for (int i = 0; i < 11; i++) a.cfg.tagN[i] = (i * 977 % 90000) * 4 + i % 3 + 1, a.cfg.tagT[i] = 11 - i;
+            for (int i = 0; i < 7; i++) a.cfg.looks[i * 11] |= 1 << 26;
+            a.leaveFor(a.cfg.crew, 2), run(.5f, nop), L.snap("hall0");
+            auto look = [&](vec3 from, vec3 at, const char* n) {
+                Fighter& q = a.g.f[a.g.me];
+                const vec3 p = mul(a.hallX, from), d = mul(a.hallX, at) - p - V(0, 1.6f, 0);
+                q.p = q.old = p, a.yaw = aimYaw(d), a.pitch = atan2f(d.y, flat(d)), run(.3f, nop), L.snap(n);
+                LOG("hall: %.2f m above its floor, %.1f m off", a.g.f[a.g.me].p.y - p.y, flat(a.g.f[a.g.me].p - p));
+            };
+            look(V(-2.9f, .05f, -11.5f), V(-6.2f, 1.6f, -8), "hall1"), look(V(-9.8f, .05f, -2), V(-12.8f, 2.4f, 1), "hall2"), look(V(9.8f, .05f, -2), V(12.8f, 2.3f, 1), "hall3"), look(V(0, .05f, -18), V(0, 2.5f, -22), "hall4"), look(V(1, .05f, 13.5f), V(2.5f, 1.5f, 18), "hall5");
+            a.title(), a.cfg = keep, run(.2f, nop);
+        }
+        a.page = PG_BARRACKS, run(.1f, nop), L.snap("barracks"), a.bunk = J_HEAVY, run(.1f, nop), L.snap("barracks_locked");
+        a.page = PG_GARAGE, run(.1f, nop), L.snap("garage"), a.hangar = C_TANK, run(.1f, nop), L.snap("garage_tank"), a.hangar = giantOf(1, 0), run(.1f, nop), L.snap("garage_giant");
         a.play(1), run(1.5f, nop), L.snap("deploy");
         a.deploy(), run(4, nop);
         LOG("in the war you hold %s and %s, skin %d", GUN[a.g.gunOf(a.g.f[a.g.me], 0)].name, GUN[a.g.gunOf(a.g.f[a.g.me], 1)].name, a.g.skinOf[a.g.gunOf(a.g.f[a.g.me], 0)]), L.snap("war_skin");
@@ -349,7 +426,7 @@ static int testShots(int part) {
             k.mb[0] = k.mb[1] = false;
         }
         // your fireteam on the march, a scan, a supply pod and a shelling; then the sights and barrels
-        a.cfg.taught = 5, a.job = J_MEDIC, a.g.xp = 30000, a.g.supply = 750;
+        a.cfg.taught = 5, a.job = J_MEDIC, a.g.xp = 30000;
         a.g.die(a.g.me, -1, -1, false), a.g.respawn = 0, a.pick = -1, run(.1f, nop), a.deploy();
         Fighter& q = a.g.f[a.g.me];
         a.yaw = aimYaw(a.w->site[a.g.aim_[q.crew][0]].p - q.p), k.down['W'] = true;
@@ -361,7 +438,7 @@ static int testShots(int part) {
         for (int i = 1; i <= MATES; i++) with += a.g.f[a.g.me + i].alive && flat(a.g.f[a.g.me + i].p - q.p) < 40;
         LOG("fireteam: %d of %d still with you after 9 s and %.0f m", with, MATES, flat(q.p - from));
         a.pitch = -.12f, a.g.call(B_POD), a.g.callWait = 0, run(3, [&](int) { q.hp = 100; }), L.snap("pod");
-        a.g.scan = 20, a.pitch = 0, a.g.point(), run(3, [&](int) { q.hp = 100; }), L.snap("order");
+        a.g.scan = 20, a.pitch = 0, a.g.order_(0), run(3, [&](int) { q.hp = 100; }), L.snap("order");
         for (int j = 0; j < 4; j++) {
             a.g.sight = j == 1, a.g.barrel = j ? j + 1 : 0, k.mb[1] = j == 1, run(.6f, [&](int) { q.hp = 100; });
             char n[32];
@@ -387,9 +464,9 @@ static int testShots(int part) {
         a.play(0);
         run(15, nop);
         for (int j = 0; j < CRAFTS; j++) {
-            a.g.supply = 750, a.g.respawn = 0;
+            a.g.respawn = 0;
             if (a.alive()) a.g.die(a.g.me, -1, -1, false), a.g.respawn = 0;
-            a.pick = -1, run(.1f, nop), a.ride = j, a.deploy();
+            a.pick = -1, run(.1f, nop), a.pick = a.w->bases, a.g.hold[a.pick].store = 9000, a.ride = j, a.deploy();
             Fighter& q = a.g.f[a.g.me];
             if (q.ride < 0) { LOG("machine %d: NOT BUILT", j); continue; }
             vec3 from = q.p;
@@ -405,18 +482,20 @@ static int testShots(int part) {
         }
     } else if (part == 3) { // the strongholds and the land, from the air
         run(40, nop);
-        for (int i : { 0, 1, 4, 7, 10 })
+        for (int i = 0; i < a.w->sites; i++)
             for (int v = 0; v < 2; v++) {
                 run(.05f, nop);
                 const Site& s = a.w->site[i];
-                a.f.clear();
-                a.f.sun = norm(V(.52f, .50f, .62f)), a.f.sunCol = V(1.30f, 1.06f, .80f), a.f.time = a.time;
+                a.f.ui.clear();
+                View& c0 = a.f.view;
+                c0.clear();
+                a.f.time = a.time;
                 float yaw = s.yaw + (v ? 2.4f : .6f), d = v ? 46.0f : 125.0f;
                 View& c = a.f.view;
                 c.cam = s.p + V(sinf(yaw) * d, v ? 7.0f : 52.0f, cosf(yaw) * d);
                 c.cam.y = tmax(c.cam.y, a.w->heightAt(c.cam.x, c.cam.z) + 3);
                 c.f = norm(s.p + V(0, v ? 5.0f : 6.0f, 0) - c.cam), c.r = norm(cross(c.f, V(0, 1, 0))), c.u = cross(c.r, c.f);
-                c.x = c.y = 0, c.w = L.R.W, c.h = L.R.H, c.tx = 1, c.ty = c.tx * c.h / c.w, c.zn = .05f, c.zf = 6000;
+                c.x = c.y = 0, c.w = L.R.W, c.h = L.R.H, c.tx = 1, c.ty = c.tx * c.h / c.w, c.zn = .05f, c.zf = 14000;
                 a.g.ear = c.cam;
                 Stage st;
                 st.v = &c, st.time = a.time;
@@ -435,7 +514,7 @@ static int testShots(int part) {
         for (int i = 0; i < 4000; i++) { // flat ground with a free view of 75 m
             p = V(g.R(-700, 700), 0, g.R(-700, 700)), p.y = a.w->heightAt(p.x, p.z);
             const vec3 e = V(p.x, 0, p.z + 75);
-            if (p.y > World::WATER + 2 && a.w->normalAt(p.x, p.z).y > .98f && fabsf(a.w->heightAt(e.x, e.z) - p.y) < 2 && !a.w->solidAt(p.x, p.z, 3) && a.w->clear(p + V(0, 1.2f, 0), V(e.x, a.w->heightAt(e.x, e.z) + .5f, e.z))) break;
+            if (a.w->normalAt(p.x, p.z).y > .98f && fabsf(a.w->heightAt(e.x, e.z) - p.y) < 2 && !a.w->solidAt(p.x, p.z, 3) && a.w->clear(p + V(0, 1.2f, 0), V(e.x, a.w->heightAt(e.x, e.z) + .5f, e.z))) break;
         }
         for (int j = 0; j < 7; j++) {
             for (size_t i = 0; i < g.f.size(); i++)
@@ -448,7 +527,7 @@ static int testShots(int part) {
             at.y = a.w->heightAt(at.x, at.z);
             Fighter& q = g.f[me];
             if (j == 5) { Machine& o = g.m[0]; o = Machine(), o.alive = true, o.crew = 1, o.kind = C_TANK, o.hp = 1900, o.p = o.old = at; }
-            else if (j != 3) g.rise(foe, at, PI, J_HEAVY);
+            else if (j != 3) g.rise(foe, at, PI, J_HEAVY), g.f[foe].safe = 0;
             g.sight = 0, q.ammo[0] = 30, q.reload = 0;
             k.mb[1] = j == 2;
             auto hold = [&](int) {
@@ -562,6 +641,79 @@ static int testShots(int part) {
         bool up = true;
         run(40, [&](int) { const bool now = a.alive(); fell += up && !now, back += now && !up, up = now; });
         LOG("standing still and shot at for 40 s: fell %d times, came back %d times", fell, back);
+    } else if (part == 8) { // the first mission from its start to its end, played with the keys; only the walks inside the base are skipped
+        a.leaveFor(a.cfg.crew, 1), run(.5f, nop);
+        Game& g = a.g;
+        const int me = g.me, crew = a.cfg.crew, had = a.cfg.credits;
+        int step = -2;
+        float since = 0, t = 0;
+        LOG("mission: map %s, base %s", MAPDEF[a.w->map].name, a.w->site[a.tutorSite].name);
+        for (; t < 900 && g.tutor >= 0; t += DT) {
+            if (g.tutor != step) {
+                char n[32];
+                step = g.tutor, since = 0, snprintf(n, sizeof n, "tutor%d", step);
+                LOG("mission: step %d begins at %.0f s", step, t);
+                k.next(), a.frame(DT, k, L.R.W, L.R.H), L.snap(n);
+            }
+            Fighter& q = g.f[me];
+            const Site& s = a.w->site[a.tutorSite];
+            auto jumpTo = [&](vec3 p) { q.p = q.old = p, q.v = V(0, 0, 0); };
+            k.next(), k.down['W'] = k.mb[0] = false;
+            since += DT;
+            const int tick = (int)(since * 60), use = a.cfg.key[KB_USE];
+            if (q.alive) q.hp = g.hpMax(q);
+            else if (tick % 60 == 5 && a.deploying() && !a.dying()) a.pick = g.spawnsAt(crew, a.tutorSite) ? a.tutorSite : a.w->bases + crew, g.respawn = 0, a.deploy(), LOG("mission: back into it at %.0f s", t);
+            if (step == 5 && tick % (60 * 20) == 30) {
+                LOG("mission: store %.0f, at the landing %.0f", g.hold[a.tutorSite].store, g.hold[a.w->bases + crew].store);
+                for (const Machine& o : g.m) if (o.alive && o.crew == crew && o.back_ == BK_SUPPLY) LOG("    supply truck run %d, %.0f m from the base, %.0f from its dock, %.1f m/s, hp %.0f, stuck %.1f, driver %d", o.run, flat(o.p - s.p), flat(o.p - s.dock), flat(o.v), o.hp, o.stuck, o.driver);
+            }
+            if (step == 0 && a.tutorRide >= 0 && since > 1) {
+                const Machine& o = g.m[a.tutorRide];
+                if (tick % 60 == 1) { vec3 p; if (g.beside(o, p)) jumpTo(p); }
+                if (tick % 60 == 30) k.hit[use] = true;
+            } else if (step == 1 && q.ride >= 0) a.yaw = aimYaw(a.w->toward(g.m[q.ride].p, s.beacon0) - g.m[q.ride].p), k.down['W'] = true, g.m[q.ride].hp = CRAFT[C_TRUCK].hp;
+            else if (step == 2) {
+                if (q.ride >= 0) { if (tick % 60 == 30) k.hit[use] = true; }
+                else if (flat(q.p - s.power) > 1.5f) jumpTo(s.power);
+            } else if (step == 3 || step == 4) {
+                if (q.ride < 0 && tick % (60 * 20) == 1) jumpTo(a.w->beacon[s.beacon0 + (tick / (60 * 20)) % tmax(1, s.beacons)] + V(1.5f, .1f, 0));
+            } else if (step == 6 && a.tutorRide >= 0 && since > 1) {
+                if (tick % 60 == 1) { vec3 p; if (g.beside(g.m[a.tutorRide], p)) jumpTo(p); }
+                if (tick % 60 == 30) k.hit[use] = true;
+            } else if (step == 7 && a.tutorRide >= 0 && q.ride >= 0) {
+                Machine& o = g.m[q.ride];
+                o.hp = CRAFT[C_TANK].hp;
+                const vec3 d = g.m[a.tutorRide].p + V(0, 1.5f, 0) - g.eye(q);
+                a.yaw = aimYaw(d), a.pitch = atan2f(d.y, flat(d)) + .004f * (tick / 120 % 8), k.mb[0] = true;
+            }
+            a.frame(DT, k, L.R.W, L.R.H);
+            if (step == 8 && since > 6 && since < 6.02f) L.snap("tutor_end");
+        }
+        LOG("mission: over after %.0f s at step %d, taught %d (5 is right), %d credits more, back at the title: %d", t, step, a.cfg.taught, a.cfg.credits - had, g.me < 0);
+        if (g.tutor >= 0) LOG("MISSION NEVER ENDED"), g_validationErrors++;
+    } else if (part == 9) { // all ten maps, each in two kinds of weather and at two hours
+        static const struct { int w; float h; } SKY[MAPS][2] = { { { W_RIPPLES, 18.2f }, { W_DUST, 13 } }, { { W_RAIN, 11 }, { W_FOG, 6.8f } }, { { W_SNOW, 10 }, { W_WISPS, 23 } }, { { W_CLEAR, 12 }, { W_CLEAR, 1 } }, { { W_PUFFS, 9 }, { W_STORM, 20.5f } },
+            { { W_BLIZZARD, 14 }, { W_PUFFS, 7 } }, { { W_ASH, 13 }, { W_WISPS, 19 } }, { { W_PUFFS, 16 }, { W_BLANKET, 12 } }, { { W_PUFFS, 13 }, { W_CLEAR, 18.6f } }, { { W_ASH, 22 }, { W_RIPPLES, 11 } } };
+        a.cfg.army = 600;
+        for (int m = 0; m < MAPS; m++) {
+            a.leaveFor(m), run(.5f, nop);
+            LOG("map %d %s: %d sites, bases held %d %d %d", m, MAPDEF[a.w->map].name, a.w->sites, a.g.owned(0), a.g.owned(1), a.g.owned(2));
+            for (int v = 0; v < 2; v++) {
+                a.g.weather = SKY[m][v].w, a.g.dayClock = SKY[m][v].h * 60, run(12, nop);
+                const Site& s = a.w->site[v ? 3 : 0];
+                View& c = a.f.view;
+                a.f.ui.clear(), c.clear(), a.f.time = a.time;
+                const float yaw = s.yaw + (v ? 2.1f : .5f), d = v ? 90.0f : 190.0f;
+                c.cam = s.p + V(sinf(yaw) * d, v ? 6.0f : 45.0f, cosf(yaw) * d), c.cam.y = tmax(c.cam.y, a.w->heightAt(c.cam.x, c.cam.z) + 2.2f);
+                c.f = norm(s.p + V(0, v ? 9.0f : 20.0f, 0) - c.cam), c.r = norm(cross(c.f, V(0, 1, 0))), c.u = cross(c.r, c.f);
+                c.x = c.y = 0, c.w = L.R.W, c.h = L.R.H, c.tx = 1, c.ty = c.tx * c.h / c.w, c.zn = .05f, c.zf = 14000, a.g.ear = c.cam;
+                Stage st;
+                st.v = &c, st.time = a.time, a.crowd(1, -1), st.war(a.g, 1, -1);
+                char n[32];
+                snprintf(n, sizeof n, "map%d_%d", m, v), L.snap(n);
+            }
+            a.g.weather = -1;
+        }
     } else { // speed: how long a crowded picture takes
         if (part == 5) a.cfg.army = 10000; // the same with a bigger war
         a.play(2);
@@ -705,7 +857,7 @@ static int testRules() { // things that once went wrong: nothing passes through 
     auto stand = [&](int i, vec3 p, float yaw, int job) {
         g.rise(i, p, yaw, job);
         for (int k = 1; k <= MATES; k++) g.f[me + k].wait = 1e9f;
-        g.f[i].shield = 0;
+        g.f[i].shield = 0, g.f[i].safe = 0;
     };
     vec3 a[2], b[2]; // two places to stand: with a thin wall between them, and the same out in the open
     bool found = false;
@@ -723,7 +875,7 @@ static int testRules() { // things that once went wrong: nothing passes through 
     for (int i = 0; i < 400; i++) { // a flat open spot for the other half
         const vec3 p = w.site[0].p + V(g.R(-400, 400), 0, g.R(-400, 400)), q = p + (b[0] - a[0]);
         a[1] = p, b[1] = q, a[1].y = w.heightAt(p.x, p.z), b[1].y = w.heightAt(q.x, q.z);
-        if (fabsf(a[1].y - b[1].y) < .05f && a[1].y > World::WATER + 1 && w.normalAt(p.x, p.z).y > .98f && !w.solidAt(p.x, p.z, 4)) break;
+        if (fabsf(a[1].y - b[1].y) < .05f &&w.normalAt(p.x, p.z).y > .98f && !w.solidAt(p.x, p.z, 4)) break;
     }
     for (int k = 0; k < 2; k++) { // k = 1: in the open all of it has to work
         const char* where = k ? "in the open" : "through a wall";
@@ -731,12 +883,12 @@ static int testRules() { // things that once went wrong: nothing passes through 
         char s[96];
         auto judge = [&](float n, const char* what) { snprintf(s, sizeof s, "%s %s", what, where), check(k ? n > 0 : n == 0, s, n); };
         empty(), stand(me, a[k], yaw, J_ENGI), stand(foe, b[k], yaw + PI, J_ENGI), g.rehash(), g.stab(me);
-        judge(100 - g.f[foe].hp, "rifle butt");
+        judge(g.hpMax(g.f[foe]) - g.f[foe].hp, "rifle butt");
         empty(), stand(me, a[k], yaw, J_ENGI), stand(foe, b[k], yaw + PI, J_ENGI), g.rehash();
         const vec3 d = aimDir(yaw, -.15f);
         g.fire(G_RIFLE0, g.ahead(g.f[me], d, .45f), d, me, 0, -1, 0);
         for (int i = 0; i < 5; i++) g.moveShots();
-        judge(100 - g.f[foe].hp, "a shot from close up");
+        judge(g.hpMax(g.f[foe]) - g.f[foe].hp, "a shot from close up");
         empty(), stand(me, a[k], yaw, J_ENGI);
         g.s[0] = Sentry(), g.s[0].alive = true, g.s[0].crew = 1, g.s[0].owner = foe, g.s[0].p = b[k], g.s[0].hp = 260, g.rehash();
         g.blast(a[k] + V(0, .7f, 0) - aimDir(yaw, 0) * .3f, 6, 100, me, 0, G_NADE);
@@ -785,18 +937,18 @@ static int testRules() { // things that once went wrong: nothing passes through 
             z.jump = true, g.step(z);
             check((q.v.y > 3) == (late < 6), "jump after walking off an edge, ticks late", (float)late);
         }
-        land(J_MEDIC), z = Ctl(), z.slot = 1, g.step(z), z.slot = -1;
+        land(J_MEDIC), z = Ctl(), z.slot = SL_PISTOL, g.step(z), z.slot = -1;
         for (int i = 0; i < 2; i++) g.step(z);
-        const float had = q.ammo[1];
+        const float had = q.ammo[SL_PISTOL];
         z.fire = true, g.step(z), z.fire = false;
         for (int i = 0; i < 30; i++) g.step(z);
-        check(q.ammo[1] == had - 1, "a click while the pistol comes up fires once it is there, shots", had - q.ammo[1]);
+        check(q.ammo[SL_PISTOL] == had - 1, "a click while the pistol comes up fires once it is there, shots", had - q.ammo[SL_PISTOL]);
         land(J_RECON), z = Ctl(), z.aim = true, n = 0;
         while (n < 100 && g.eyeT < 1) g.step(z), n++;
         check(n > 3 && n < 15, "the long rifle is accurate once the sight is up, ticks", (float)n);
     }
     int spots = 0, lost = 0, walls = 0;
-    for (int i = 0; i < SITES; i++)
+    for (int i = 0; i < w.sites; i++)
         for (vec3 p : w.site[i].pad)
             for (int k = 0; k < 20; k++) {
                 Machine o;
@@ -808,15 +960,18 @@ static int testRules() { // things that once went wrong: nothing passes through 
             }
     LOG("beside an APC: %d spots, %d in a wall, %d times no room", spots, walls, lost), bad += walls > 0 || !spots;
     empty(), stand(me, a[1], 0, J_ENGI), g.deal();
-    g.post[w.site[0].beacon0].owner = 2, g.post[w.site[0].beacon0].hold = 1, g.clock = TIDE + 1, g.step(Ctl());
-    check(g.winner == 2 && g.owned(0) == g.owned(2), "a tie goes to the army with more control points, winner", (float)g.winner);
+    for (int i = 0; i < 2; i++) g.hold[i].owner = 2;
+    g.clock = TIDE + 1, g.step(Ctl());
+    check(g.winner == 2, "when the time is over the army with the most bases wins, winner", (float)g.winner);
     LOG("rules: %d wrong", bad);
     return bad ? 7 : 0;
 }
 static int runTests(const char* cmd) {
     const char* p = strstr(cmd, "--") + 2;
     int a = 0, b = 1, c = 3000;
-    if (sscanf(p, "war %d %d %d", &a, &b, &c) >= 1) return testWar(a, (u32)b, c);
+    int m = 3;
+    if (sscanf(p, "war %d %d %d %d", &a, &b, &c, &m) >= 1) return testWar(a, (u32)b, c, m);
+    if (sscanf(p, "campaign %d", &a) == 1) return testCampaign(a);
     if (!strncmp(p, "rules", 5)) return testRules();
     if (!strncmp(p, "models", 6)) return testModels();
     if (!strncmp(p, "perf", 4)) return a = 1600, b = 900, sscanf(p, "perf %d %d", &a, &b), testPerf(a, b);

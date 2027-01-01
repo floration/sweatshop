@@ -66,7 +66,7 @@ struct Letters {
             for (int c = 32; c < 127; c++) {
                 Glyph& q = g[s][c - 32];
                 memset(&q, 0, sizeof q);
-                if (s == T_LOGO && c != ' ' && !strchr("LOWATER", c)) continue;
+                if (s == T_LOGO && c != ' ' && !strchr("LASTCEN", c)) continue;
                 GLYPHMETRICS m;
                 MAT2 id = { { 0, 1 }, { 0, 0 }, { 0, 0 }, { 0, 1 } };
                 DWORD n = GetGlyphOutlineA(dc, c, GGO_GRAY8_BITMAP, &m, 0, 0, &id);

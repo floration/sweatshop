@@ -160,8 +160,8 @@ struct Audio {
     HANDLE ev, th;
     volatile bool quit;
     bool ok = false;
-    volatile float volume = 1, musicVol = .5f, wind = .3f;
-    float w1 = 0, w2 = 0, gust = .4f, duck = 0, squeeze = 0;
+    volatile float volume = 1, musicVol = .5f, wind = .3f, rain = 0;
+    float w1 = 0, w2 = 0, r1 = 0, r2 = 0, r3 = 0, drop = 0, pour = 0, gust = .4f, duck = 0, squeeze = 0;
     u32 r = 99991;
     Band band;
 
@@ -563,7 +563,16 @@ struct Audio {
             const float f = .004f + .012f * gust;
             w1 += (x - w1) * f, w2 += (w1 - w2) * f * 1.6f;
             band.render(ml, mr);
-            war[i * 2] = w2 * .55f * wd + ml * mv, war[i * 2 + 1] = w2 * .48f * wd + mr * mv, own[i * 2] = own[i * 2 + 1] = 0;
+            pour += (rain - pour) * .00003f;
+            float ra = 0, rb = 0;
+            if (pour > .01f) { // a broad hiss, and single drops close by
+                const float y = rnd01(r) * 2 - 1;
+                r1 += (x - r1) * .42f, r2 += (r1 - r2) * .05f, r3 += (y - r3) * .36f;
+                if (rnd01(r) < .0011f) drop = .5f + .5f * rnd01(r);
+                drop *= .975f;
+                ra = ((r1 - r2) * .075f + drop * x * .05f) * pour, rb = ((r3 - r2) * .075f + drop * y * .035f) * pour;
+            }
+            war[i * 2] = w2 * .55f * wd + ml * mv + ra, war[i * 2 + 1] = w2 * .48f * wd + mr * mv + rb, own[i * 2] = own[i * 2 + 1] = 0;
         }
         EnterCriticalSection(&cs);
         for (size_t k = 0; k < voices.size();) {

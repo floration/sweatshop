@@ -40,6 +40,11 @@ static const Medal MEDAL[] = {
     { "GUNSMITH", "Make %d guns as good as they get", N_GUNS, { 1, 6, 27 } },
 };
 static const int MEDALS = (int)(sizeof MEDAL / sizeof MEDAL[0]);
+static void medalText(char* b, size_t size, int m, int want) { // what it takes, and right for one of something as well
+    const char* t = MEDAL[m].text;
+    if (want == 1) t = MEDAL[m].count == N_GIANT ? "Be there when %d giant falls" : MEDAL[m].count == N_WAR ? "Win %d whole war" : MEDAL[m].count == N_GUNS ? "Make %d gun as good as it gets" : t;
+    snprintf(b, size, t, want);
+}
 static int medalStep(int m, const int* count) { // 0 none, 1 bronze, 2 silver, 3 gold
     int n = 0;
     while (n < 3 && count[MEDAL[m].count] >= MEDAL[m].step[n]) n++;

@@ -113,7 +113,7 @@ if exist test.req (
   if not exist shots mkdir shots
   del /q obj\test_*.log 2>nul
   powershell -NoProfile -Command "$me = [Diagnostics.Process]::GetCurrentProcess(); $me.PriorityClass = 'Idle'; $half = [Math]::Max(1, [int]([Environment]::ProcessorCount / 2)); $me.ProcessorAffinity = [IntPtr][long]([Math]::Pow(2, $half) - 1); $run = @(); foreach ($n in (Get-Content test.req)) { $n = $n.Trim(); if ($n) { while (@($run | Where-Object { -not $_.HasExited }).Count -ge 4) { Start-Sleep -Milliseconds 200 }; $p = Start-Process -FilePath .\lastascent.exe -ArgumentList ('--' + $n) -PassThru; $null = $p.Handle; $run += $p } }; foreach ($p in $run) { if (-not $p.WaitForExit(400000)) { $p.Kill(); 'TEST HUNG' } elseif ($p.ExitCode -ne 0) { 'TEST exit code ' + $p.ExitCode } }"
-  type obj\test_*.log 2>nul
+  for %%l in (obj\test_*.log) do echo ---- %%~nl & findstr /v /c:" triangles" /c:"font: " /c:"gpu: " /c:"pak: " %%l
   del /q obj\test_*.log test.req 2>nul
 )
 for %%s in (lastascent_prebuilt.exe) do echo PREBUILT SIZE %%~zs bytes

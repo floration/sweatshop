@@ -134,19 +134,22 @@ static const Look JOBSPECIAL[JOBS][SPECIALS] = {
     { { "TEST PILOT", PT_STRIPES, { .56f, .55f, .50f }, { .09f, .16f, .30f }, FN_SATIN, false }, { "GREASE", PT_SPECKLE, { .15f, .13f, .10f }, { .04f, .035f, .03f }, FN_SATIN, false } },
     { { "FOREMAN", PT_PLAIN, { .55f, .36f, .03f }, { .12f, .11f, .10f }, FN_GLOSS, false }, { "STONECUTTER", PT_SPECKLE, { .34f, .33f, .31f }, { .16f, .155f, .15f }, FN_MATTE, false } },
 };
-static const Look GOLD = { "GOLD", PT_BRUSHED, { .83f, .58f, .16f }, { .42f, .25f, .05f }, FN_METAL, false }; // a prestige pays for one of these
+static const Look GOLDLOOK = { "GOLD", PT_BRUSHED, { .83f, .58f, .16f }, { .42f, .25f, .05f }, FN_METAL, false }; // a prestige pays for one of these
 enum { LK_GOLD = ALLLOOKS, LK_FINAL, LOOKIDS }; // after all others: gold, and the army's final skin
+static const Look& finalLook(int army);
+const Look& rareLook(int id, int army) { return id == LK_GOLD ? GOLDLOOK : finalLook(army); }
 static const int FINALCOST = 100000;
 enum { FC_VEHICLES, FC_WEAPONS, FC_BUILDINGS, FC_SELF, FINALS };
 static const char* const FINALNAME[3] = { "WHITE HEAT", "LIVING COVER", "EDGE OF LIGHT" };
 static const char* const FINALKIND[FINALS] = { "VEHICLES", "WEAPONS", "BUILDINGS", "SOLDIER" };
 static const Look FINALLOOK[3] = { { "WHITE HEAT", PT_CRACKS, { .06f, .035f, .03f }, { 1, .48f, .12f }, FN_METAL, true }, { "LIVING COVER", PT_CAMO, { .10f, .26f, .07f }, { .25f, .62f, .18f }, FN_SATIN, true }, { "EDGE OF LIGHT", PT_CONTOUR, { .05f, .07f, .11f }, { .45f, .80f, 1 }, FN_GLOSS, true } };
+static const Look& finalLook(int army) { return FINALLOOK[army]; }
 static u32 bitsOf(const Look& q) {
     if (q.pat == PT_NONE) return 0;
     auto c = [](vec3 v) { auto f = [](float x) { return (u32)(sqrtf(clampf(x, 0, 1)) * 15 + .5f); }; return f(v.x) << 8 | f(v.y) << 4 | f(v.z); };
     return (u32)q.pat | (u32)q.finish << 4 | (u32)q.glow << 6 | c(q.a) << 8 | c(q.b) << 20;
 }
-static const Look& anyLook(const Look* special, int id, int army) { return id < LOOKS ? LOOK[id] : id < ALLLOOKS ? special[id - LOOKS] : id == LK_GOLD ? GOLD : FINALLOOK[army]; }
+static const Look& anyLook(const Look* special, int id, int army) { return id < LOOKS ? LOOK[id] : id < ALLLOOKS ? special[id - LOOKS] : id == LK_GOLD ? GOLDLOOK : FINALLOOK[army]; }
 
 // ---- prestige
 static const int PRESTIGES = 10;

@@ -69,11 +69,12 @@ static const Look SPECIAL[KINDS][SPECIALS] = {
     { { "KNOCK TWICE", PT_BANDS, { .55f, .53f, .48f }, { .52f, .17f, .02f }, FN_MATTE, false }, { "WRECKING CREW", PT_SPLINTER, { .44f, .27f, .04f }, { .09f, .08f, .07f }, FN_SATIN, false } },
     { { "BIG SUNDAY", PT_STRIPES, { .48f, .46f, .38f }, { .10f, .15f, .10f }, FN_GLOSS, false }, { "FAREWELL", PT_FADE, { .07f, .065f, .06f }, { .50f, .16f, .05f }, FN_MATTE, false } },
 };
-static const Look& lookAt(int kind, int id) { return id < LOOKS ? LOOK[id] : SPECIAL[kind][id - LOOKS]; }
+extern const Look& rareLook(int id, int army); // gold and the final skins, see trades.h
+static const Look& lookAt(int kind, int id, int army = 0) { return id < LOOKS ? LOOK[id] : id < ALLLOOKS ? SPECIAL[kind][id - LOOKS] : rareLook(id, army); }
 static int lookCost(int id) { return !id ? 0 : id < CHEAP ? 500 : id < LOOKS ? 2000 : 10000; }
-static u32 lookBits(int kind, int id) { // all of it in one number for the card: pattern, finish, shine, two colors of 12 bits
+static u32 lookBits(int kind, int id, int army = 0) { // all of it in one number for the card: pattern, finish, shine, two colors of 12 bits
     if (!id) return 0;
-    const Look& q = lookAt(kind, id);
+    const Look& q = lookAt(kind, id, army);
     auto c = [](vec3 v) { auto f = [](float x) { return (u32)(sqrtf(clampf(x, 0, 1)) * 15 + .5f); }; return f(v.x) << 8 | f(v.y) << 4 | f(v.z); };
     return (u32)q.pat | (u32)q.finish << 4 | (u32)q.glow << 6 | c(q.a) << 8 | c(q.b) << 20;
 }
