@@ -20,6 +20,7 @@ static const ExtraDef EXTRA_DEFS[] = {
 #define STYLES_MORE_EXTRAS
 #include "styles5.h"
 #include "styles6.h"
+#include "styles7.h"
 #undef STYLES_MORE_EXTRAS
 };
 

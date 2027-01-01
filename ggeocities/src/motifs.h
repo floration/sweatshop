@@ -1,6 +1,6 @@
 // motifs.h - the catalog of every motif, by subject. The list order is the order in the picker; styles refer to motifs by name or to a whole subject as @subject.
 #pragma once
-#include "clip5.h"
+#include "clip6.h"
 
 struct Motif { const char* name; void (*fn)(G&, float); int cat; };
 enum { CT_ANIMALS, CT_PEOPLE, CT_FACES, CT_SPOOKY, CT_FOOD, CT_NATURE, CT_SPACE, CT_TECH, CT_MUSIC, CT_TRAVEL, CT_PLAY, CT_MAGIC, CT_THINGS, CT_SIGNS, CT_ABSTRACT, CT_PIXEL, CT_COUNT };
@@ -91,6 +91,45 @@ static const Motif MOTIFS[] = {
 #undef CAT
 #define CAT CT_PIXEL
     M_(pixelstarburst), M_(pixelcassette), M_(pixeltv), M_(pixelmoon), M_(pixeleye), M_(pixelwizard),
+#undef CAT
+#define CAT CT_FACES
+    M_(headframes), M_(headwoven), M_(headsunrise), M_(layeredmask), M_(eyeribbon), M_(starryeye), M_(totemface),
+#undef CAT
+#define CAT CT_NATURE
+    M_(daisy), M_(bellflower), M_(cloudbank),
+#undef CAT
+#define CAT CT_ABSTRACT
+    M_(hyperdisc), M_(prismrays), M_(glassmarble), M_(energytendrils), M_(labyrinthblob), M_(pixelcloud), M_(gridroom), M_(weaveorb), M_(spikyorb),
+#undef CAT
+#define CAT CT_ANIMALS
+    M_(dove), M_(tigerface), M_(echocat), M_(cosmiccat), M_(thirdeyecat), M_(cattotem), M_(atlasmoth),
+#undef CAT
+#define CAT CT_THINGS
+    M_(nesteddoors), M_(cloudladder),
+#undef CAT
+#define CAT CT_TRAVEL
+    M_(stairsarch), M_(compassstar), M_(gardenfountain),
+#undef CAT
+#define CAT CT_MAGIC
+    M_(stormsword),
+#undef CAT
+#define CAT CT_SPOOKY
+    M_(skullcastle),
+#undef CAT
+#define CAT CT_SPACE
+    M_(crackleorb),
+#undef CAT
+#define CAT CT_FOOD
+    M_(milkcarton), M_(halfberry),
+#undef CAT
+#define CAT CT_TECH
+    M_(wirehead), M_(windowstack), M_(crtglobe), M_(crtspectrum), M_(crtwall),
+#undef CAT
+#define CAT CT_MUSIC
+    M_(speakerstack), M_(synthstation),
+#undef CAT
+#define CAT CT_PIXEL
+    M_(pixelgasmask), M_(pixelserpent), M_(pixelchess), M_(pixelcamper), M_(pixelringeye), M_(pixelcarp), M_(pixelcircuiteye), M_(pixelmilk),
 #undef CAT
 };
 #undef M_
