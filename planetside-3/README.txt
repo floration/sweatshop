@@ -64,10 +64,11 @@ go on the guns they fit: scope, suppressor, compensator, long barrel. SOLDIER GE
 
 TESTING RANGE (on the first page)
 A flat place with targets at 10, 25, 50, 100 and 200 m, some of them walking, and an APC to shoot at. No war, nothing is earned or lost.
-  F1 to F6       six presets: As it was, Snappy, Weighty, Punchy, Tactical, Smooth
+  F1 to F7       seven presets: As it was, Snappy, Weighty, Punchy, Tactical, Smooth, and Standard (halfway between Snappy and Smooth),
+                 which everyone starts with
   Tab            the panel with all 24 numbers and the ten guns. While it is open, the buttons of the mouse still fire and aim beside it
 The panel can also make the targets shoot back, and copy the numbers as text. They are saved by themselves and count for your own guns
-in the war too, never for the bots. The little line on each bar is where the number was before. In the range you hold the plain guns,
+in the war too, never for the bots. The little line on each bar is the Standard. In the range you hold the plain guns,
 without upgrades. The presets and numbers are in src/feel.h.
 
 

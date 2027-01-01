@@ -212,7 +212,8 @@ PLANNED, no answer yet on the details. Not started: waits for usbTypeF's go.
      8. Time to kill: about 0.6 s with body hits today. Proposed to keep, quicker with head hits; a slider like the rest.
   BUILT: the range (TESTING RANGE on the first page) with ten guns, 24 numbers on sliders and six presets (src/feel.h), targets at all distances,
   shooting back on a switch, numbers copied as text. In it: 1, 2, 3 and 8, the shove of 5, the weight of 6, pitch, bass and echo of 4.
-  Waits for usbTypeF: which preset and numbers feel right. Not built: different echo by place, four kinds of hit, sliding, climbing,
+  DECIDED by usbTypeF: "something between smooth and snappy is perfect i think". Built as the seventh preset STANDARD (F7), the exact
+  middle of the two, and what everyone starts with. Waits for their word on it. Not built: different echo by place, four kinds of hit, sliding, climbing,
   reloads that keep their steps.
   D. Being shot: you see and hear from where, the screen stays readable, no shaking that throws off your aim.
   Done when usbTypeF says the one rifle feels right. Bots use the same guns and numbers.

@@ -10,7 +10,7 @@ struct Cfg {
     float feel[FEELS]; // as Game::feel
     Cfg() {
         for (int i = 0; i < KB_COUNT; i++) key[i] = BIND[i].key;
-        for (int i = 0; i < FEELS; i++) feel[i] = KNOB[i].set[FP_WAS];
+        for (int i = 0; i < FEELS; i++) feel[i] = KNOB[i].set[FP_STANDARD];
     }
     int volume = 80, music = 50, sens = 100, fov = 90, invert = 0, fullscreen = 0, vsync = 1, crew = 1, credits = 0, ups = 0, army = 3000; // army: fighters on each side
     int tune[MINE][TUNES] = {}; // how far each upgrade of each gun is
@@ -225,7 +225,7 @@ struct App {
         u.text(T_HEAD, in_, y + 12, "GUN FEEL", INK), u.fit(T_SMALL, x + w_ - 20, y + 20, now >= 0 ? "Saved by itself" : "Your own mix. Saved by itself", DIM, 1, 300);
         y += 54;
         for (int i = 0; i < FPRESETS; i++) {
-            const float bw = (iw - 16) / 3, bx = in_ + i % 3 * (bw + 8), by = y + i / 3 * 46;
+            const float bw = (iw - 24) / 4, bx = in_ + i % 4 * (bw + 8), by = y + i / 4 * 46;
             snprintf(b, sizeof b, "F%d  %s", i + 1, FPNAME[i]);
             if (u.button(bx, by, bw, 40, b, true, GOLD, now == i)) setFeel(i);
         }
@@ -252,7 +252,7 @@ struct App {
                 const float step = K.unit == 's' || K.unit == '%' ? .01f : K.unit == 'n' ? .1f : .05f;
                 cfg.feel[i] = clampf(floorf((K.lo + (K.hi - K.lo) * clampf((u.mx - sx) / sw, 0, 1)) / step + .5f) * step, K.lo, K.hi), save = true;
             }
-            const float v = cfg.feel[i], t = (v - K.lo) / (K.hi - K.lo), t0 = (K.set[FP_WAS] - K.lo) / (K.hi - K.lo);
+            const float v = cfg.feel[i], t = (v - K.lo) / (K.hi - K.lo), t0 = (K.set[FP_STANDARD] - K.lo) / (K.hi - K.lo);
             u.over = u.over || hot;
             if (hot || on) tip = K.tip;
             u.fit(T_SMALL, in_, y + 3, K.name, hot || on ? GOLD : INK, 0, 180);
@@ -1543,7 +1543,7 @@ struct App {
                 rangeMarks();
                 char b[96];
                 const int p = presetNow();
-                snprintf(b, sizeof b, "%s     F1 to F6  change it     %s  %s", p >= 0 ? FPNAME[p] : "YOUR OWN MIX", key(KB_SCORES), panel ? "hide the panel and play" : "all the numbers");
+                snprintf(b, sizeof b, "%s     F1 to F7  change it     %s  %s", p >= 0 ? FPNAME[p] : "YOUR OWN MIX", key(KB_SCORES), panel ? "hide the panel and play" : "all the numbers");
                 u.text(T_TEXT, panel ? (u.W - PANELW) / 2 : u.W / 2, 22, b, INK, .5f);
                 if (panel) rangePanel(k);
             }

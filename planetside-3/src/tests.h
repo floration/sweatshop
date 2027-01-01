@@ -413,13 +413,13 @@ static int testShots(int part) {
         a.openRange(), run(1.5f, nop), L.snap("range_panel");
         k.cx = 300, k.cy = 300, k.mb[0] = true, run(.4f, nop), k.mb[0] = false, k.cx = k.cy = 0;
         LOG("beside the panel: %.0f shots left of %.0f", a.g.f[a.g.me].ammo[0], a.g.magOf(a.g.f[a.g.me], 0));
-        k.next(), k.hit[VK_F1 + FP_PUNCHY] = true, a.frame(DT, k, L.R.W, L.R.H);
+        k.next(), k.hit[VK_F1 + FP_STANDARD] = true, a.frame(DT, k, L.R.W, L.R.H);
         k.next(), k.hit[VK_TAB] = true, a.frame(DT, k, L.R.W, L.R.H);
         run(3, nop), a.yaw = a.g.rangeYaw + .29f, k.mb[1] = true, run(.6f, nop), k.mb[0] = true;
         float most = 0;
         run(.5f, [&](int) { for (const Mark& e : a.g.mark) most = tmax(most, e.n); });
         L.snap("range_fire"), k.mb[0] = k.mb[1] = false;
-        LOG("range: preset %d (%d is right), %.0f damage done, mouse %s, credits %.0f", a.presetNow(), FP_PUNCHY, most, a.captured() ? "held" : "FREE", a.g.credits);
+        LOG("range: preset %d (%d is right), %.0f damage done, mouse %s, credits %.0f", a.presetNow(), FP_STANDARD, most, a.captured() ? "held" : "FREE", a.g.credits);
         a.g.rangeShoot = true;
         int fell = 0, back = 0;
         bool up = true;

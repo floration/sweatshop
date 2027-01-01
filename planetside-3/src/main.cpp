@@ -47,10 +47,11 @@ template <class F> static void fields(F f) {
     for (int i = 0; i < JOBS; i++) snprintf(n, sizeof n, "weapon%d", i), f(n, c.prim[i], 0, 2);
     for (int i = 0; i < MINE; i++)
         for (int t = 0; t < TUNES; t++) snprintf(n, sizeof n, "gun%d.%d", i, t), f(n, c.tune[i][t], 0, TUNEMAX);
-    for (int i = 0; i < FEELS; i++) { // how the guns feel, in thousandths
+    // how the guns feel, in thousandths. "feel." was before STANDARD existed: a new name, so everyone begins with it once
+    for (int i = 0; i < FEELS; i++) {
         int v = (int)floorf(c.feel[i] * 1000 + .5f);
         const int was = v;
-        snprintf(n, sizeof n, "feel.%s", KNOB[i].key), f(n, v, (int)(KNOB[i].lo * 1000 + .5f), (int)(KNOB[i].hi * 1000 + .5f));
+        snprintf(n, sizeof n, "feel2.%s", KNOB[i].key), f(n, v, (int)(KNOB[i].lo * 1000 + .5f), (int)(KNOB[i].hi * 1000 + .5f));
         if (v != was) c.feel[i] = v / 1000.0f;
     }
 }

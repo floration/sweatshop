@@ -1,11 +1,12 @@
 // feel.h - how your gun feels: every number the testing range can change, and the presets to begin from.
 // They count for you alone, never for the bots, in the range and in the war. "AS IT WAS" is the game before the range existed.
+// "STANDARD" is what a new player gets: halfway between SNAPPY and SMOOTH, as usbTypeF asked.
 #pragma once
 #include "base.h"
 
 enum { F_DMG, F_RATE, F_HEAD, F_SPEED, F_AIM, F_READY, F_RELOAD, F_LUCK, F_HIP, F_CLIMB, F_SIDE, F_BACK, F_KICK, F_SHAKE, F_FLASH, F_SWAY, F_BOB, F_WALK, F_GRIP, F_STAGGER, F_PITCH, F_BASS, F_ECHO, F_HITS, FEELS };
-enum { FP_WAS, FP_SNAPPY, FP_WEIGHTY, FP_PUNCHY, FP_TACTICAL, FP_SMOOTH, FPRESETS };
-static const char* const FPNAME[FPRESETS] = { "AS IT WAS", "SNAPPY", "WEIGHTY", "PUNCHY", "TACTICAL", "SMOOTH" };
+enum { FP_WAS, FP_SNAPPY, FP_WEIGHTY, FP_PUNCHY, FP_TACTICAL, FP_SMOOTH, FP_STANDARD, FPRESETS };
+static const char* const FPNAME[FPRESETS] = { "AS IT WAS", "SNAPPY", "WEIGHTY", "PUNCHY", "TACTICAL", "SMOOTH", "STANDARD" };
 struct Knob {
     const char *key, *name, *tip;
     float lo, hi;
@@ -13,30 +14,30 @@ struct Knob {
     float set[FPRESETS];
 };
 static const Knob KNOB[FEELS] = {
-    { "damage", "DAMAGE", "Damage of every shot", .4f, 2.5f, 'x', { 1, 1, 1.15f, 1.1f, 1.6f, .9f } },
-    { "rate", "FIRE RATE", "Shots a second", .5f, 1.6f, 'x', { 1, 1.1f, .85f, .95f, .9f, 1.1f } },
-    { "head", "HEAD SHOTS", "Damage to the head", 1, 4, 'x', { 1.75f, 1.75f, 2, 2, 3, 1.5f } },
-    { "speed", "BULLET SPEED", "Slow bullets make you lead a runner", .3f, 2.5f, 'x', { 1, 1.3f, .9f, 1.1f, 1.2f, 2 } },
-    { "aim", "AIM TIME", "Until the sight is up. Longer feels heavier", .04f, .6f, 's', { .10f, .13f, .28f, .18f, .24f, .12f } },
-    { "ready", "RUN TO SHOT", "Out of a sprint until the gun can fire", 0, .6f, 's', { 0, .08f, .28f, .14f, .24f, .05f } },
-    { "reload", "RELOAD TIME", "How long a reload takes", .5f, 1.8f, 'x', { 1, .85f, 1.2f, 1, 1.15f, .9f } },
-    { "luck", "LUCK, AIMING", "Random spread with the sight up. 0: it goes where the dot is", 0, 3, 'x', { 1, 0, 0, 0, 0, 0 } },
-    { "hip", "LUCK, HIP", "Random spread without aiming", 0, 3, 'x', { 1, .7f, 1.2f, .9f, 1.5f, .5f } },
-    { "climb", "VIEW CLIMB", "How far a shot pushes your view up", 0, 4, 'x', { 1, .7f, 1.3f, .8f, 1.8f, .25f } },
-    { "side", "VIEW SIDEWAYS", "How far your view wanders left and right", 0, 4, 'x', { 1, .5f, .9f, .7f, 1.4f, .2f } },
-    { "back", "SETTLES BACK", "How much of the climb comes back by itself", 0, 1, '%', { .8f, .95f, .7f, .9f, .5f, 1 } },
-    { "kick", "GUN KICK", "How hard the gun itself jumps in your hands", 0, 4, 'x', { 1, 1.1f, 1.8f, 2.4f, 1.5f, .6f } },
-    { "shake", "SCREEN SHAKE", "Shaking with every shot", 0, 3, 'x', { 1, .4f, 1.1f, 1.5f, .8f, 0 } },
-    { "flash", "MUZZLE FLASH", "Size of the fire at the muzzle", 0, 3, 'x', { 1, 1, 1.3f, 1.7f, .8f, .7f } },
-    { "sway", "GUN LAG", "How far the gun trails behind your mouse", 0, 4, 'x', { 1, .7f, 2, 1.3f, 1.8f, .5f } },
-    { "bob", "WALK BOB", "How much the gun moves with your steps", 0, 3, 'x', { 1, .7f, 1.6f, 1.2f, 1.4f, .5f } },
-    { "walk", "MOVE SPEED", "Walking and running", .6f, 1.6f, 'x', { 1, 1.1f, .88f, 1, .85f, 1.1f } },
-    { "grip", "QUICK FEET", "How fast you start and stop. Low has weight", 3, 30, 'n', { 13, 18, 6.5f, 11, 8, 20 } },
-    { "stagger", "STAGGER", "How hard a hit shoves them back", 0, 4, 'n', { 0, .6f, 1.5f, 2, 1, .3f } },
-    { "pitch", "SHOT PITCH", "Lower sounds bigger", .6f, 1.5f, 'x', { 1, 1.08f, .84f, .92f, .96f, 1.12f } },
-    { "bass", "SHOT BASS", "A deep thump under every shot", 0, 2, 'n', { 0, .3f, 1, 1.2f, .6f, .1f } },
-    { "echo", "SHOT ECHO", "What comes back from the hills", 0, 3, 'x', { 1, .8f, 1.5f, 1.3f, 1.6f, .6f } },
-    { "hits", "HIT SOUND", "Loudness of the click when you hit", 0, 2, 'x', { 1, 1.1f, 1, 1.4f, .6f, 1.2f } },
+    { "damage", "DAMAGE", "Damage of every shot", .4f, 2.5f, 'x', { 1, 1, 1.15f, 1.1f, 1.6f, .9f, .95f } },
+    { "rate", "FIRE RATE", "Shots a second", .5f, 1.6f, 'x', { 1, 1.1f, .85f, .95f, .9f, 1.1f, 1.1f } },
+    { "head", "HEAD SHOTS", "Damage to the head", 1, 4, 'x', { 1.75f, 1.75f, 2, 2, 3, 1.5f, 1.65f } },
+    { "speed", "BULLET SPEED", "Slow bullets make you lead a runner", .3f, 2.5f, 'x', { 1, 1.3f, .9f, 1.1f, 1.2f, 2, 1.65f } },
+    { "aim", "AIM TIME", "Until the sight is up. Longer feels heavier", .04f, .6f, 's', { .10f, .13f, .28f, .18f, .24f, .12f, .125f } },
+    { "ready", "RUN TO SHOT", "Out of a sprint until the gun can fire", 0, .6f, 's', { 0, .08f, .28f, .14f, .24f, .05f, .065f } },
+    { "reload", "RELOAD TIME", "How long a reload takes", .5f, 1.8f, 'x', { 1, .85f, 1.2f, 1, 1.15f, .9f, .875f } },
+    { "luck", "LUCK, AIMING", "Random spread with the sight up. 0: it goes where the dot is", 0, 3, 'x', { 1, 0, 0, 0, 0, 0, 0 } },
+    { "hip", "LUCK, HIP", "Random spread without aiming", 0, 3, 'x', { 1, .7f, 1.2f, .9f, 1.5f, .5f, .6f } },
+    { "climb", "VIEW CLIMB", "How far a shot pushes your view up", 0, 4, 'x', { 1, .7f, 1.3f, .8f, 1.8f, .25f, .475f } },
+    { "side", "VIEW SIDEWAYS", "How far your view wanders left and right", 0, 4, 'x', { 1, .5f, .9f, .7f, 1.4f, .2f, .35f } },
+    { "back", "SETTLES BACK", "How much of the climb comes back by itself", 0, 1, '%', { .8f, .95f, .7f, .9f, .5f, 1, .975f } },
+    { "kick", "GUN KICK", "How hard the gun itself jumps in your hands", 0, 4, 'x', { 1, 1.1f, 1.8f, 2.4f, 1.5f, .6f, .85f } },
+    { "shake", "SCREEN SHAKE", "Shaking with every shot", 0, 3, 'x', { 1, .4f, 1.1f, 1.5f, .8f, 0, .2f } },
+    { "flash", "MUZZLE FLASH", "Size of the fire at the muzzle", 0, 3, 'x', { 1, 1, 1.3f, 1.7f, .8f, .7f, .85f } },
+    { "sway", "GUN LAG", "How far the gun trails behind your mouse", 0, 4, 'x', { 1, .7f, 2, 1.3f, 1.8f, .5f, .6f } },
+    { "bob", "WALK BOB", "How much the gun moves with your steps", 0, 3, 'x', { 1, .7f, 1.6f, 1.2f, 1.4f, .5f, .6f } },
+    { "walk", "MOVE SPEED", "Walking and running", .6f, 1.6f, 'x', { 1, 1.1f, .88f, 1, .85f, 1.1f, 1.1f } },
+    { "grip", "QUICK FEET", "How fast you start and stop. Low has weight", 3, 30, 'n', { 13, 18, 6.5f, 11, 8, 20, 19 } },
+    { "stagger", "STAGGER", "How hard a hit shoves them back", 0, 4, 'n', { 0, .6f, 1.5f, 2, 1, .3f, .45f } },
+    { "pitch", "SHOT PITCH", "Lower sounds bigger", .6f, 1.5f, 'x', { 1, 1.08f, .84f, .92f, .96f, 1.12f, 1.1f } },
+    { "bass", "SHOT BASS", "A deep thump under every shot", 0, 2, 'n', { 0, .3f, 1, 1.2f, .6f, .1f, .2f } },
+    { "echo", "SHOT ECHO", "What comes back from the hills", 0, 3, 'x', { 1, .8f, 1.5f, 1.3f, 1.6f, .6f, .7f } },
+    { "hits", "HIT SOUND", "Loudness of the click when you hit", 0, 2, 'x', { 1, 1.1f, 1, 1.4f, .6f, 1.2f, 1.15f } },
 };
 static void knobText(char* b, size_t n, int k, float v) {
     const char u = KNOB[k].unit;
