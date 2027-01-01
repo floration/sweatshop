@@ -90,14 +90,18 @@ static void drawMenu(float time) {
         if (button(150, "Resume")) g_mode = M_PLAY;
         if (button(176, "Restart this map")) startGame();
         if (button(202, "New map")) { nextSeed(); startGame(); return; }
-        if (button(228, "How to play")) { g_back2 = g_mode; g_mode = M_HELP; }
-        if (button(254, "Main menu")) toTitle();
+        int y = 228; if (g_isles) {   // what this map looks like. Everything dug so far stays
+            if (button(228, fmt("Soil: %s", ZONE_NAME[g_isleSoil] + 4).c_str())) setSoil((g_isleSoil + 1) % ZONES);   // without "The "
+            if (button(254, fmt("Sky: %s", SKY_NAME[g_isleSky]).c_str())) g_isleSky = (g_isleSky + 1) % SKIES; y = 280;
+        }
+        if (button(y, "How to play")) { g_back2 = g_mode; g_mode = M_HELP; }
+        if (button(y + 26, "Main menu")) toTitle();
     } else if (g_mode == M_HELP) {
         rectBlend(0, 0, W, H, INK, 0.5f); rectFill(60, 12, W - 120, 332, INK); rectLine(60, 12, W - 120, 332, PURPLE); textC(W / 2, 22, "How to play", YELLOW, 2);
         static const char* const L[][2] = { { "A D", "Walk" }, { "Space", "Jump, or let go of the rope" }, { "Mouse", "Aim and look around" }, { "Right mouse", "Dig with your claws, any direction. Climbs earth walls too" }, { "Left mouse", "Use the weapon or tool. Hold to throw harder" }, { "1 - 0, wheel", "Pick a weapon or tool" }, { "W S", "Climb or lower yourself on the rope" }, { "F11", "Full screen" } };
         if (g_isles) {
-            static const char* const I[][2] = { { "Space, in soil", "Hold to eat toward the mouse" }, { "Space, in the air", "Shoot the web. Let go to let go" }, { "Left mouse", "Drill rocket" }, { "A D", "Walk, steer in the air, swing" }, { "W", "Jump, or climb the web" }, { "S", "Lower yourself on the web" } };
-            static const char* const TI[] = { "Every bite of fresh soil makes you faster, up to 6 times.", "Leave the soil and you keep all of that speed.", "Long stripes of soil are for picking it up.", "The faster you are, the wider you turn.", "The lake drowns you." };
+            static const char* const I[][2] = { { "Space", "Hold to eat toward the mouse" }, { "Left mouse", "Drill rocket" }, { "A D", "Walk, steer in the air" }, { "W", "Jump" }, { "Esc", "Pause. Soil and sky are in that menu too" } };
+            static const char* const TI[] = { "Every bite of fresh soil makes you faster, up to 6 times.", "Leave the soil and you keep all of that speed.", "Long stripes of soil are for picking it up.", "The faster you are, the wider you turn.", "Left and right the map goes on in a circle.", "The lake drowns you." };
             int y = 62; for (auto& r : I) { text(236 - textW(r[0]), y, r[0], YELLOW); text(252, y, r[1], WHITE); y += 19; } y += 12; for (auto t : TI) { textC(W / 2, y, t, SKY); y += 16; } if (button(y + 14, "Back")) g_mode = g_back2; return;
         }
         int y = 56; for (auto& r : L) { text(196 - textW(r[0]), y, r[0], YELLOW); text(212, y, r[1], WHITE); y += 17; }

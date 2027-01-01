@@ -1,7 +1,7 @@
 #pragma once
 // The rules: one mole, its weapons and tools, and what lives in the caves. Everything runs in real time, 60 ticks a second.
-static float G_MOLE = 0.18f, ROPE_MAX = 280;   // the archipelago changes these two
-static const float G_SHOT = 0.12f, REACH = 110;
+static float G_MOLE = 0.18f;   // the archipelago changes it
+static const float ROPE_MAX = 280, G_SHOT = 0.12f, REACH = 110;
 static const int DIRT_MAX = 6000;
 
 struct Mole { float x, y, vx, vy; int hp, face; bool ground, knock, dead; float step, dig, ang, walk; int flash, inv; };
@@ -41,7 +41,7 @@ static void debris(float x, float y, float r, int n, float sp) {
     for (int i = 0; i < n && g_bits.size() < 900; i++) {
         float a = rnd(0, TAU), d = sqrtf(rnd()) * r; int px = fl(x + cosf(a) * d), py = fl(y + sinf(a) * d);
         if (!g_solid.get(px, py) || g_hard.get(px, py)) continue;
-        float v = rnd(0.3f, 1) * sp; g_bits.push_back({ (float)px, (float)py, cosf(a) * v, sinf(a) * v - sp * 0.5f, 40 + (int)rnd(0, 50), g_col[py][px], rnd() < 0.3f ? 2 : 1 });
+        float v = rnd(0.3f, 1) * sp; g_bits.push_back({ (float)px, (float)py, cosf(a) * v, sinf(a) * v - sp * 0.5f, 40 + (int)rnd(0, 50), g_col[py][wrapX(px)], rnd() < 0.3f ? 2 : 1 });
     }
 }
 static void sparks(float x, float y, int n, u32 c) { for (int i = 0; i < n; i++) g_bits.push_back({ x, y, rnd(-1.6f, 1.6f), rnd(-2.2f, 0.4f), 12 + (int)rnd(0, 14), c, 1 }); }
@@ -83,7 +83,7 @@ static void blast(float x, float y, float r, float dmg, float push) {
 static int moveMole(Mole& m, float dx, float dy) {
     int n = tmax(1, (int)ceilf(tmax(fabsf(dx), fabsf(dy)))), hit = 0; dx /= n; dy /= n;
     for (int i = 0; i < n; i++) {
-        if (!(hit & 1) && dx) { if (m.x + dx < 12 || m.x + dx > WW - 12 || bodyHit(fl(m.x + dx), fl(m.y))) hit |= 1; else m.x += dx; }
+        if (!(hit & 1) && dx) { if ((!g_isles && (m.x + dx < 12 || m.x + dx > WW - 12)) || bodyHit(fl(m.x + dx), fl(m.y))) hit |= 1; else m.x += dx; }
         if (!(hit & 2) && dy) { if (bodyHit(fl(m.x), fl(m.y + dy))) hit |= 2; else m.y += dy; }
     }
     return hit;
@@ -91,7 +91,7 @@ static int moveMole(Mole& m, float dx, float dy) {
 static void walkMole(Mole& m, int dir) {
     m.face = dir; m.walk += 1.25f;
     while (m.walk >= 1) {
-        m.walk -= 1; int ix = fl(m.x) + dir, iy = fl(m.y), up = 0; if (ix < 12 || ix > WW - 12) return; while (up <= 5 && bodyHit(ix, iy - up)) up++;
+        m.walk -= 1; int ix = fl(m.x) + dir, iy = fl(m.y), up = 0; if (!g_isles && (ix < 12 || ix > WW - 12)) return; while (up <= 5 && bodyHit(ix, iy - up)) up++;
         if (up > 5) return;
         m.x += dir; m.y -= up; m.step += 0.22f;
         if (!up) for (int d = 0; d < 5 && !bodyHit(ix, fl(m.y) + 1); d++) m.y += 1;
@@ -296,7 +296,7 @@ static void tickProjs() {
         if (p.kind == W_TURNIP && p.age % 3 == 0) g_bits.push_back({ p.x, p.y, rnd(-.2f, .2f), rnd(-.4f, 0), 16, WHITE, 2 });
         if ((p.kind == W_ACORN || p.kind == W_SEED || p.kind == W_TNT) && p.fuse % 30 == 0 && p.fuse) sfx(S_TICK);
         if (p.kind == W_TNT && p.age % 4 == 0) g_bits.push_back({ p.x + 7, p.y - 4, rnd(-.6f, .6f), rnd(-1.2f, -.2f), 12, p.age & 4 ? YELLOW : PINK, 1 });
-        if (!done) g_proj.push_back(p); else if (p.x > -200 && p.x < WW + 200) explode(p);
+        if (!done) g_proj.push_back(p); else if (g_isles || (p.x > -200 && p.x < WW + 200)) explode(p);
     }
 }
 
@@ -407,7 +407,7 @@ static bool caveSpot(uint32_t& s, const Cave& c, bool up, int hw, int hh, float&
 static void respawn() { Mole m = {}; m.x = g_homeX; m.y = g_homeY; m.hp = HP_MAX; m.dig = -1; m.face = 1; g_me = m; g_spray = 0; g_rope.on = g_auger.on = g_charging = g_packing = false; g_spits.clear(); g_shots.clear(); for (int i = 0; i < 12 && bodyHit(fl(g_me.x), fl(g_me.y)); i++) carveDisc(g_me.x, g_me.y, 9); lightDisc(g_me.x, g_me.y, SIGHT); }
 static void newGame(uint32_t seed) {
     if (g_isles) { newIsles(seed); return; }
-    G_MOLE = .18f; ROPE_MAX = 280; genMap(seed); uint32_t s = seed * 7331u | 1; xrand(s); xrand(s); g_rng = seed * 48271u | 1;
+    G_MOLE = .18f; genMap(seed); uint32_t s = seed * 7331u | 1; xrand(s); xrand(s); g_rng = seed * 48271u | 1;
     g_en.clear(); g_proj.clear(); g_acid.clear(); g_bits.clear(); g_booms.clear(); g_pops.clear(); g_grubs.clear(); g_crates.clear(); g_spits.clear(); g_camps.clear(); g_huts.clear(); g_swats = g_bursts = 0; g_first = 0; memset(g_live, 0, sizeof g_live);
     int x = WW / 2; while (g_solid.get(x, g_surf[x] - 6) || !g_solid.get(x, g_surf[x] + 1)) x += 9; int y = g_surf[x] - 40; while (!bodyHit(x, y + 1)) y++; g_homeX = x; g_homeY = y; respawn();
     for (size_t c = 0; c < g_caves.size(); c++) {
@@ -485,7 +485,7 @@ static void barBox(int x, int y, int w, int h) { rectFill(x, y, w, h, INK); rect
 #include "isleplay.h"
 static void drawWorld(float time) {
     SprayAim sweep;
-    int sx = fl(g_camX + sinf(time * 71) * g_shake), sy = fl(g_camY + cosf(time * 83) * g_shake); sx = tclamp(sx, 0, WW - W); sy = tmin(sy, WH - H); g_scrX = sx; g_scrY = sy; Mole& m = g_me;
+    int sx = fl(g_camX + sinf(time * 71) * g_shake), sy = fl(g_camY + cosf(time * 83) * g_shake); if (!g_isles) sx = tclamp(sx, 0, WW - W); sy = tmin(sy, WH - H); g_scrX = sx; g_scrY = sy; Mole& m = g_me;
     if (g_isles) isleSky(sx, sy, time); else if (sy < 560) drawSky(sx, sy, time); else rectFill(0, 0, W, H, INK);
     bool night = g_theme && sy < g_lith; if (night) readSky();
     drawGround(sx, sy, time); if (night) moonlight(sx, sy);

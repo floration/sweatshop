@@ -20,7 +20,7 @@ struct Canvas {
     }
     void stamp(int x0, int y0, bool standing) const {
         for (int y = 0; y < h; y++) for (int x = 0; x < w; x++) if (c[y * w + x]) {
-            int u = x + x0, v = y + y0; if ((unsigned)u >= (unsigned)WW || (unsigned)v >= (unsigned)WH) continue;
+            int u = wrapX(x + x0), v = y + y0; if ((unsigned)u >= (unsigned)WW || (unsigned)v >= (unsigned)WH) continue;
             if (standing && v >= g_surf[u] + (int)(hash2(u, 8) & 1)) continue;   // the grass grows in front of its foot
             g_solid.set(u, v); g_hard.r[v][(u >> 6) + 1] &= ~(1ull << (u & 63)); g_col[v][u] = c[y * w + x]; g_lay[v][u] = lay[y * w + x]; if (v < g_lith) g_nrm[v][u] = n[y * w + x];
         }

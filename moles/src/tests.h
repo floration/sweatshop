@@ -34,7 +34,7 @@ static bool wayOut(const Cave& c) {
 static int g_offB; static bool g_strict = true;
 // strict: every pixel must come from the palette of the layer it lies in, or from the HUD's, or be one of the spider's own
 static void shotB(const char* name, bool hud = true, int scale = 2) {
-    g_shake = 0; drawWorld(g_tick / 60.f); auto in = [](u32 c, int z) { for (int i = 0; i < 8; i++) if (((i < 4 ? ACCENT[z][i] : 0) & 0xFFFFFF) == c || (PAL8[z][i] & 0xFFFFFF) == c) return c != 0; for (u32 s : SPIDER_PAL) if (s == c) return true; for (u32 s : ACID_PAL) if (s == c) return true; return false; };
+    g_shake = 0; drawWorld(g_tick / 60.f); auto in = [](u32 c, int z) { for (int i = 0; i < 8; i++) if (((i < 4 ? ACCENT[z][i] : 0) & 0xFFFFFF) == c || (PAL8[z][i] & 0xFFFFFF) == c) return c != 0; for (u32 s : SPIDER_PAL) if (s == c) return true; for (u32 s : ACID_PAL) if (s == c) return true; if (g_isles && g_isleSky) for (u32 s : VORTEX_PAL) if (s == c) return true; return false; };
     for (int y = 0; y < H; y++) for (int x = 0; x < W; x++) { u32 c = FB[y * W + x]; if (c >> 24 || !in(c, zoneAt(x + g_scrX, y + g_scrY))) g_offB++; }
     if (hud) { drawHud(); drawCursor(fl(g_mx) - g_scrX, fl(g_my) - g_scrY); paintRest(hudZone()); for (u32 c : FB) if (c >> 24) g_offB++; } writePNG(fmt("test_results/%s.png", name).c_str(), 0, 0, W, H, scale);
 }

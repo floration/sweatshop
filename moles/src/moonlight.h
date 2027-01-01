@@ -10,12 +10,12 @@ static float glowAt(float x, float y) {
 }
 // Reads the finished sky, before the ground covers it: how brightly each 8x8 block burns, and how much of the moon is free
 static void readSky() {
-    static float bright[768]; static int full = 0; auto sum = [](u32 c) { return (c & 255) + (c >> 8 & 255) + (c >> 16 & 255); };
-    if (!full) { static const float B[10] = { 0, 0, .04f, .12f, .20f, .40f, .62f, .82f, 1, 1.3f }; for (int i = 0; i < 10; i++) bright[sum(SKY_PAL[i])] = B[i]; for (auto& r : g_moonPx) for (u8 v : r) full += v == 9; }
+    static float bright[768]; static int made = -1; auto sum = [](u32 c) { return (c & 255) + (c >> 8 & 255) + (c >> 16 & 255); };
+    if (made != g_skyKind) { made = g_skyKind; memset(bright, 0, sizeof bright); static const float B[10] = { 0, 0, .04f, .12f, .20f, .40f, .62f, .82f, 1, 1.3f }; for (int i = 0; i < 10; i++) bright[sum(g_sky[i])] = B[i]; }
     static float raw[GLH][GLW]; int white = 0;
-    for (int j = 0; j < GLH; j++) for (int i = 0; i < GLW; i++) { float s = 0; for (int y = 0; y < 8; y++) { const u32* p = &FB[(j * 8 + y) * W + i * 8]; for (int x = 0; x < 8; x++) { s += bright[sum(p[x])]; white += p[x] == PURE; } } raw[j][i] = s / 64; }
+    for (int j = 0; j < GLH; j++) for (int i = 0; i < GLW; i++) { float s = 0; for (int y = 0; y < 8; y++) { const u32* p = &FB[(j * 8 + y) * W + i * 8]; for (int x = 0; x < 8; x++) { s += bright[sum(p[x])]; white += p[x] == g_sky[9]; } } raw[j][i] = s / 64; }
     for (int j = 0; j < GLH; j++) for (int i = 0; i < GLW; i++) { float s = 0; for (int b = -1; b <= 1; b++) for (int a = -1; a <= 1; a++) s += raw[tclamp(j + b, 0, GLH - 1)][tclamp(i + a, 0, GLW - 1)]; g_glow[j][i] = s / 9; }
-    g_moonVis = .35f + .65f * sat(white * 1.1f / full);
+    g_moonVis = .35f + .65f * sat(white * 1.1f / g_skyFull);
 }
 static void moonlight(int sx, int sy) {
     if (sy >= g_lith) return;
@@ -23,8 +23,8 @@ static void moonlight(int sx, int sy) {
     // open sky. In the archipelago that is wherever there was no island to begin with, and the light creeps around all of it
     auto open = [&](int x, int y) { return !g_solid.get(x, y) && (g_isles ? !g_back.get(x, y) : y < g_surf[tclamp(x, 0, WW - 1)]); };
     for (int y = 0; y < H; y++) { int wy = y + sy; if (wy < 2 || wy >= g_lith) continue; u64 skin = 0; for (int x = 0; x < W; x++) {
-        int wx = x + sx, d; if (wx < 2 || wx > WW - 3) continue;
-        if (g_isles) { if (!(x & 63) || x + sx == 2) { int at = (x & ~63) + sx; skin = g_solid.get64(at, wy) & ~(g_back.get64(at - 3, wy) & g_back.get64(at + 3, wy) & g_back.get64(at, wy - 3) & g_back.get64(at, wy + 3)); } if (!(skin >> (x & 63) & 1)) continue; d = g_back.get(wx, wy) ? 0 : -1; }
+        int wx = wrapX(x + sx), d; if (!g_isles && (wx < 2 || wx > WW - 3)) continue;
+        if (g_isles) { if (!(x & 63)) { int at = (x & ~63) + sx; skin = g_solid.get64(at, wy) & ~(g_back.get64(at - 3, wy) & g_back.get64(at + 3, wy) & g_back.get64(at, wy - 3) & g_back.get64(at, wy + 3)); } if (!(skin >> (x & 63) & 1)) continue; d = g_back.get(wx, wy) ? 0 : -1; }
         else { d = wy - g_surf[wx]; if (d > 2 || !g_solid.get(wx, wy)) continue; }
         u32& out = FB[y * W + x]; if (!(out >> 24)) continue;
         bool thing = d < 0 && g_lay[wy][wx] == L_PLANT; int k = shadeOf(out); u32 h = hash2(wx, wy + 31); float t = .62f * (bayer8(wx, wy) / 64.f) + .38f * ((h & 255) / 255.f) - .5f;
@@ -43,7 +43,7 @@ static void moonlight(int sx, int sy) {
         // the burning sky: its light creeps around every edge, strongest where the clouds behind are brightest
         float red = 0; if (edge) { float l = tmax(1.f, sqrtf((float)(ex * ex + ey * ey))); red = glowAt(x + ex / l * 9, y + ey / l * 9) * (thing ? 1.7f : 1.f) + .10f; }
         else if (N && k) { float f = 1 - nz; red = (glowAt(x + nx * 14, y + ny * 14) + .08f) * sat(f * 1.7f) * ao * (.95f + .22f * k) * (1 - .55f * sat(nx * ux + ny * uy)); }
-        int r = (int)floorf(3 + red * 5.4f + t * 1.2f); if (r >= (edge ? 4 : k < 3 ? 4 : 5)) { out = SKY_PAL[tmin(r, 8)]; continue; }
+        int r = (int)floorf(3 + red * 5.4f + t * 1.2f); if (r >= (edge ? 4 : k < 3 ? 4 : 5)) { out = g_sky[tmin(r, 8)]; continue; }
         // and what the moon reaches of the front
         if (N && k) { float lam = tmax(0.f, (nx * ux + ny * uy) * .95f + nz * .10f); int up = (int)floorf(k + lam * ao * ao * moon * 3.4f + t * .8f); if (up > k) out = TK(tmin(up, 7)); }
     } }

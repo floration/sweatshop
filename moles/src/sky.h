@@ -61,8 +61,24 @@ static void cathedral(Strip& s, int x, int y) {   // y: ground
         for (int j = 0; j < 13; j++) for (int k = 0; k < 4; k++) if (j > 1 || k == 1 || k == 2) s.p[(y - h + 5 + j) * SKP + (tx + 5 + k + SKP) % SKP] = 255;
     }
 }
+// A huge dead tree, one flat dark shape like the churches: a trunk that leans and twists, roots, and bare limbs that reach out and sag
+static void hugeTree(Strip& s, int x, int y, float z) {   // y: ground; z: size, 1 is about 110 pixels high
+    uint32_t q = 90210; for (int i = 0; i < 6; i++) xrand(q); const int C = 1; auto dot = [&](float cx, float cy, float r) { int R = (int)ceilf(r); for (int j = -R; j <= R; j++) for (int i = -R; i <= R; i++) if (i * i + j * j <= r * r + .3f) s.set((int)floorf(cx) + i, (int)floorf(cy) + j, C); };
+    struct Limb { float x, y, a, len, r; int depth; }; std::vector<Limb> todo; float px = (float)x, py = y + 18 * z;
+    for (float t = 0; t < 1; t += .008f) { float h = t * 68 * z, w = (7.6f - 3.4f * t + 9 * powf(1 - t, 7)) * z; px = x + (sinf(t * 4.2f + .4f) * 5 - t * 6) * z; py = y + 14 * z - h; dot(px, py, w); if (((int)(t * 125)) % 9 == 0) dot(px + (xrand(q) & 1 ? w : -w), py, 1.6f * z); }
+    for (int k = -3; k <= 3; k++) if (k) { float a = k < 0 ? PI - .30f - (k + 3) * .25f : .30f + (3 - k) * .25f, rx = (float)x, ry = y - 1.f; for (float t = 0; t < 26 * z; t += .6f) { rx += cosf(a) * .6f; ry += sinf(a) * .35f; dot(rx, ry, (3.4f - t / (26 * z) * 2.6f) * z); } }
+    static const float A[6][4] = { { -2.30f, 36, 3.6f, 0 }, { -.78f, 38, 3.9f, .08f }, { -1.90f, 27, 3.2f, .0f }, { -1.25f, 29, 3.4f, .0f }, { -2.75f, 27, 2.5f, .36f }, { -.32f, 25, 2.4f, .28f } };   // direction, length, thickness, how far below the crown
+    for (auto& k : A) todo.push_back({ px + k[3] * 8 * z, py + k[3] * 62 * z, k[0], k[1] * z, k[2] * z, 4 });
+    for (size_t i = 0; i < todo.size(); i++) {
+        Limb b = todo[i]; float turn = 0, r1 = b.r * .58f; int kinks = 0; for (float t = 0; t < b.len; t += .5f) {
+            if (((int)(t * 2)) % 11 == 0) turn = frange(q, -.075f, .075f); b.a += turn + (sinf(b.a) < -.1f ? 0 : -.02f) * (cosf(b.a) > 0 ? 1 : -1); if (b.y < y - 94 * z && sinf(b.a) < 0) b.a += cosf(b.a) > 0 ? .06f : -.06f; b.x += cosf(b.a) * .5f; b.y += sinf(b.a) * .5f; if (b.y < y - 116 * z) break; dot(b.x, b.y, lerpf(b.r, r1, t / b.len));
+            if (b.depth > 1 && t > b.len * (.35f + .3f * kinks) && kinks < 2) { kinks++; todo.push_back({ b.x, b.y, b.a + frange(q, .55f, 1.15f) * (xrand(q) & 1 ? 1 : -1), b.len * frange(q, .35f, .55f), tmax(.3f, b.r * .42f), b.depth - 2 }); }   // twigs along the way
+        }
+        if (b.depth > 0) { float e = frange(q, .28f, .60f); todo.push_back({ b.x, b.y, b.a + e, b.len * frange(q, .55f, .78f), r1, b.depth - 1 }); todo.push_back({ b.x, b.y, b.a - frange(q, .25f, .65f), b.len * frange(q, .50f, .75f), r1 * .85f, b.depth - 1 }); }
+    }
+}
 static const int RH = 260, RTOP[3] = { 130, 150, 150 };   // the strips of the ridges, and the row their middle line is on
-static const int CHURCH[2] = { 760, 170 };
+static const int CHURCH[2] = { 760, 170 };   // the church, and where the second one was: the huge dead tree
 // Broken rock, repeating every SKP pixels: from corner to corner in straight lines, some of them so steep that they are cliffs. -1..1
 static float crag(float x, int step, int seed) {
     int n = SKP / step; x = fmodf(x + SKP * 2, (float)SKP) / step; int i = (int)x; float t = x - i; u32 h = hash2(i % n + 300, seed); auto at = [&](int c) { return (hash2(c % n, seed + 50) & 1023) / 511.5f - 1; };
@@ -90,7 +106,7 @@ static void makeRidges() {
             for (int x = (int)a; x <= (int)b; x++) { bool lit = x > crest; float v = (lit ? 4.3f : 2.7f) + (row ? 0.7f : 0) + tmin(d / 90, 1.f) * 1.0f; if (lit && x < crest + 2 + d * 0.06f && d < h * 0.8f) v += 1.5f; if (lit && x >= (int)b - 1) v += 1; if (fabsf(vnoise((x - crest) / 7.f + d * 0.06f, d / 26 + ph, 64) - 0.5f) < 0.045f) v -= 0.9f; f.set(ax + x, y, tmin(7, skyDither(v, ax + x + SKP, y, 0.8f))); } }
     }
     for (int l = 1; l < 3; l++) g_ridge[l].init(RH);
-    Strip& m = g_ridge[1]; for (int c : CHURCH) cathedral(m, c, RTOP[1] - CLIFF + 2);
+    Strip& m = g_ridge[1]; cathedral(m, CHURCH[0], RTOP[1] - CLIFF + 2); hugeTree(m, CHURCH[1] + 6, RTOP[1] - CLIFF + 2, 1);
     // the cliffs: dark, split from top to bottom, and only what falls away toward the moon has a lit edge
     for (int l = 1; l < 3; l++) for (int x = 0; x < SKP; x++) {
         int t = (int)ridgeLine(l, (float)x), next = (int)ridgeLine(l, (float)((x + 1) % SKP)); bool church = false; for (int c : CHURCH) church |= l == 1 && abs(x - c - 1) < 54;
@@ -124,7 +140,7 @@ static void makeSky() {
     for (int y = 0; y < LIT; y++) for (int x = 0; x < LIT; x++) g_moonlight[y][x] = (u8)(tclamp(1.25f - sqrtf((float)(x * x + y * y)) / 155, 0.f, 1.f) * 150);
     // high streaks, torn by the wind and lit from below
     g_streaks.init(190); for (int y = 0; y < 190; y++) for (int x = 0; x < SKP; x++) {
-        auto D = [&](float px, float py) { px = fmodf(px + SKP, (float)SKP); float yy = py + sinf(px * TAU * 2 / SKP) * 16 + skyNoise(px, py, 60, 26, 7) * 22; return skyNoise(px, yy, 105, 13, 5) + 0.10f * sinf(px * TAU * 3 / SKP + 1) - fabsf(py - 95) / 95 * 0.20f; };
+        auto D = [&](float px, float py) { px = fmodf(px + SKP, (float)SKP); float yy = py + sinf(px * TAU * 2 / SKP) * 16 + skyNoise(px, py, 60, 26, 7) * 22; return skyNoise(px, yy, 105, 13, 5) + 0.10f * sinf(px * TAU * 3 / SKP + 1) - fabsf(py - 95) / 95 * 0.20f - sat((fabsf(py - 95) - 62) / 30) * 0.35f; };   // gone before the strip ends
         float d = D((float)x, (float)y); if (d < 0.52f) continue; float lit = tclamp((d - D(x + 2.f, y + 4.f)) * 9, -0.5f, 1.4f); int v = skyDither(3.4f + lit * 3.2f + (d - 0.52f) * 3, x, y, 0.8f); if (d < 0.55f && bayer8(x, y) > (d - 0.52f) / 0.03f * 64) continue; g_streaks.set(x, y, tclamp(v, 2, 8));
     }
     makeBank(g_bankA, 175, 520, 7, 24, 3.4f, 7.4f, 1.6f, 101); makeBank(g_bankB, 190, 520, 10, 38, 1.7f, 8.6f, 0.9f, 233);
@@ -133,33 +149,42 @@ static void makeSky() {
       std::sort(p.begin(), p.end(), [](const Puffy& c, const Puffy& d) { return c.y + c.r > d.y + d.r; }); for (auto& c : p) puff(s, c.x, c.y, c.r, 0.25f, 0.97f, 0.7f, 2.6f + 4.2f * c.u, c.x); }
     makeRidges();
 }
+#include "vortex.h"
 static float g_moonX, g_moonY;   // the middle of the lit part of the moon on the screen
-static void drawSkyB(int camx, int camy, float time) {
-    static bool made = false; if (!made) { made = true; makeSky(); }
-    int sx = tclamp((int)(camx * 0.03f), 0, SBW - W), sy = tclamp((int)(camy * 0.12f) + 30, 0, SBH - H), mx = MOONX - sx, my = MOONY + 30 - sy; g_moonX = mx + 26.f; g_moonY = my + 12.f;
-    for (int y = 0; y < H; y++) { const u8* p = &g_skyBack[y + sy][sx]; u32* o = &FB[y * W]; for (int x = 0; x < W; x++) o[x] = SKY_PAL[p[x]]; }
+static int g_skyKind = 0, g_skyFull = 1; static const uint32_t* g_sky = SKY_PAL;   // which sky was drawn last, how many white pixels its light has when nothing covers it, and its colors
+// loop: in the archipelago the world repeats sideways and camx has no limits. The moon, the vortex and the stars stand still
+// there, as far away as they are, and everything else repeats on its own, so there is no place where the picture could jump
+static void drawSkyC(double camx, int camy, float time, int kind, bool loop) {
+    static bool made = false; if (!made) { made = true; makeSky(); makeVortex(); makeFloes(); }
+    const bool vortex = kind == 1; const uint32_t* SKY_PAL = vortex ? VORTEX_PAL : ::SKY_PAL; g_sky = SKY_PAL; g_skyKind = kind;
+    int sx = loop ? 24 : tclamp((int)(camx * 0.03f), 0, SBW - W), sy = tclamp((int)(camy * 0.12f) + 30, 0, SBH - H), mx = (vortex ? VX : MOONX) - sx, my = (vortex ? VY : MOONY) + 30 - sy; g_moonX = mx + (vortex ? 0.f : 26.f); g_moonY = my + (vortex ? 0.f : 12.f);
+    for (int y = 0; y < H; y++) { const u8* p = vortex ? &g_vortBack[y + sy][sx] : &g_skyBack[y + sy][sx]; u32* o = &FB[y * W]; for (int x = 0; x < W; x++) o[x] = SKY_PAL[p[x]]; }
     for (int j = 0; j < 12; j++) for (int i = 0; i < 30; i++) {
         uint32_t h = hash2(i + 70, j + 9); if ((h >> 16 & 3) == 0) continue; int x = i * 24 + (h & 23) - sx, y = j * 14 + (h >> 8 & 15) - sy + 10, dx = x - mx, dy = y - my; if (dx * dx + dy * dy < 80 * 80) continue;
         bool big = (h >> 20 & 15) == 0; int tw = (int)(time * 2 + (h >> 12 & 63)) % 9; pset(x, y, SKY_PAL[tw ? big ? 9 : 7 : 5]); if (big && tw) { pset(x - 1, y, SKY_PAL[7]); pset(x + 1, y, SKY_PAL[7]); pset(x, y - 1, SKY_PAL[7]); pset(x, y + 1, SKY_PAL[7]); }
     }
     // a strip at a speed; light: clouds near the moon catch more of it
     auto lay = [&](const Strip& s, float y0, float par, float wind, bool light) {
-        int off = (int)floorf(camx * par - time * wind) % SKP; if (off < 0) off += SKP; int oy = (int)floorf(y0);
+        int off = (int)floor(posMod(camx * par - time * wind, SKP + 0.)) % SKP; int oy = (int)floorf(y0);
         for (int y = tmax(0, oy); y < tmin(H, oy + s.h); y++) {
             const u8* p = &s.p[(y - oy) * SKP]; u32* o = &FB[y * W]; int dy = abs(y - my), at = off; const u8* ml = light && dy < LIT ? g_moonlight[dy] : 0;
             for (int x = 0; x < W; x++, at++) { if (at >= SKP) at -= SKP; int v = p[at]; if (v == 255) continue; if (ml) { int dx = abs(x - mx); if (dx < LIT && v < 8 && ml[dx]) v = tmin(8, v + ((ml[dx] * v / 4 + bayer8(at, y - oy)) >> 6)); } o[x] = SKY_PAL[v]; }
         }
     };
     lay(g_streaks, 2 - camy * 0.13f, 0.045f, 1.6f, true);
-    for (int j = 0; j < 2 * MOONR; j++) for (int i = 0; i < 2 * MOONR; i++) if (g_moonPx[j][i] != 255) pset(mx + i - MOONR, my + j - MOONR, SKY_PAL[g_moonPx[j][i]]);
+    if (vortex) g_skyFull = tmax(1, drawVortex(mx, my, time));
+    else { static int full = 0; if (!full) for (auto& r : g_moonPx) for (u8 v : r) full += v == 9; g_skyFull = full; for (int j = 0; j < 2 * MOONR; j++) for (int i = 0; i < 2 * MOONR; i++) if (g_moonPx[j][i] != 255) pset(mx + i - MOONR, my + j - MOONR, SKY_PAL[g_moonPx[j][i]]); }
+    if (vortex) drawFloes(true, camx, camy, time, mx, my);
     lay(g_bankA, 106 - camy * 0.17f, 0.08f, 3.0f, true);
-    lay(g_ridge[0], 78 - camy * 0.22f, 0.12f, 0, false);
+    if (!vortex) lay(g_ridge[0], 78 - camy * 0.22f, 0.12f, 0, false);
+    if (vortex) drawFloes(false, camx, camy, time, mx, my);
     lay(g_bankB, 128 - camy * 0.25f, 0.17f, 6.5f, true);
-    lay(g_ridge[1], 92 - camy * 0.34f, 0.24f, 0, false);
+    if (!vortex) lay(g_ridge[1], 92 - camy * 0.34f, 0.24f, 0, false);
     // bats crossing the glow
-    for (int i = 0; i < 9; i++) { uint32_t h = hash2(i, 505); float fx = fmodf(time * 13 + i * 11 + (h & 15) - camx * 0.2f + 9000, 900.f) - 130; int x = fl0(fx), y = fl0(74 + (h >> 4 & 31) + sinf(time * 1.3f + i) * 7 - camy * 0.18f), f = (int)(time * 7 + i) & 1; for (int s = -1; s <= 1; s += 2) { pset(x + s, y, SKY_PAL[0]); pset(x + s * 2, y - (f ? 1 : 0), SKY_PAL[0]); pset(x + s * 3, y - (f ? 2 : -1), SKY_PAL[0]); pset(x + s * 4, y - (f ? 1 : -2), SKY_PAL[0]); } pset(x, y, SKY_PAL[0]); pset(x, y + 1, SKY_PAL[0]); }
-    lay(g_shelf, -14 - camy * 0.30f, 0.33f, 12.f, true);
+    for (int i = 0; i < 9; i++) { uint32_t h = hash2(i, 505); float fx = (float)posMod(time * 13. + i * 11 + (h & 15) - camx * 0.2, 900.) - 130; int x = fl0(fx), y = fl0(74 + (h >> 4 & 31) + sinf(time * 1.3f + i) * 7 - camy * 0.18f), f = (int)(time * 7 + i) & 1; for (int s = -1; s <= 1; s += 2) { pset(x + s, y, SKY_PAL[0]); pset(x + s * 2, y - (f ? 1 : 0), SKY_PAL[0]); pset(x + s * 3, y - (f ? 2 : -1), SKY_PAL[0]); pset(x + s * 4, y - (f ? 1 : -2), SKY_PAL[0]); } pset(x, y, SKY_PAL[0]); pset(x, y + 1, SKY_PAL[0]); }
+    lay(g_shelf, tmin(-14.f, -14 - camy * 0.30f), 0.33f, 12.f, true);   // never lower: its upper end is a straight cut
     lay(g_ridge[2], 128 - camy * 0.48f, 0.42f, 0, false);
-    // embers, rising
-    for (int i = 0; i < 46; i++) { uint32_t h = hash2(i, 606); float sp = 9 + (h & 15), life = 260.f, t = fmodf(time * sp + (h >> 4 & 1023), life); int x = fl0(fmodf((h >> 9) % 900 + t * 0.55f + sinf(t * 0.05f + i) * 9 - camx * (0.2f + (h & 3) * 0.1f) + 9000, 700.f)) - 30, y = fl0(330 - t - camy * 0.4f); if (((h >> 3) + (int)(time * 6)) % 7 == 0) continue; int c = t < 90 ? 8 : t < 180 ? 7 : 5; pset(x, y, SKY_PAL[c]); if ((h >> 20 & 3) == 0) pset(x + 1, y, SKY_PAL[c]); }
+    // embers, rising. (drawSkyB, the sky of the graveyard, follows below)
+    for (int i = 0; i < 46; i++) { uint32_t h = hash2(i, 606); float sp = 9 + (h & 15), life = 260.f, t = fmodf(time * sp + (h >> 4 & 1023), life); int x = (int)floor(posMod((h >> 9) % 900 + t * 0.55f + sinf(t * 0.05f + i) * 9 - camx * (0.2 + (h & 3) * 0.1), 700.)) - 30, y = fl0(330 - t - camy * 0.4f); if (((h >> 3) + (int)(time * 6)) % 7 == 0) continue; int c = t < 90 ? 8 : t < 180 ? 7 : 5; pset(x, y, SKY_PAL[c]); if ((h >> 20 & 3) == 0) pset(x + 1, y, SKY_PAL[c]); }
 }
+static void drawSkyB(int camx, int camy, float time) { drawSkyC(camx, camy, time, 0, false); }

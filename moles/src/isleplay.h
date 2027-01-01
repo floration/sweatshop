@@ -2,17 +2,18 @@
 // The archipelago mode: a movement test for the centipede. There is nobody else, nothing costs anything and only the lake kills.
 //   Eating     as long as Space is held and there is soil in reach. The more soil goes through its mouth, the faster it gets,
 //              and the faster it is, the wider it turns.
-//   In the air it keeps all of its speed; Space pressed there shoots the web, letting go of Space lets go of it. Whoever
-//              swings into soil goes on eating at the speed of the swing.
+//   In the air it keeps all of its speed. Whoever holds Space on the way into soil goes on eating at the speed they arrive with.
+// Left and right the map goes on forever: it repeats every WW pixels, see wrapX() in terrain.h.
 static const float EAT0 = 1.1f, EATMAX = 6.6f;   // pixels a tick: the speed of digging in the other modes, and six times that
 static const float GAIN = (EATMAX - EAT0) / 10400;   // speed for every pixel of soil eaten: full after about 600 pixels of fresh tunnel
-static const float G_ISLE = .14f, ROPE_ISLE = 340, ROCKET_AIR = 14, ROCKET_SOIL = 10; static const int RELOAD = 18;
-static int g_idle, g_ropeT, g_eaten; static float g_top, g_wasX, g_wasY;   // the last two: where it was a tick ago. ticks without a bite; ticks on the web; soil eaten; fastest so far
+static const float G_ISLE = .14f, ROCKET_AIR = 14, ROCKET_SOIL = 10; static const int RELOAD = 18;
+static int g_idle, g_eaten; static float g_top;   // ticks without a bite; soil eaten; fastest so far
+static double g_lap;   // what has been taken off every position so far, so that the numbers stay small: always whole maps. The background counts it in
 static float speedOf(const Mole& m) { return sqrtf(m.vx * m.vx + m.vy * m.vy); }
 
 static void splash(float x, float power) {
     sfx(S_SPLASH, tclamp(power / 6, .4f, 1.f), tclamp(1.5f - power * .06f, .7f, 1.5f)); int n = (int)(14 + power * 9);
-    for (int i = 0; i < n; i++) g_bits.push_back({ x + rnd(-7, 7), LAKE - 2.f, rnd(-1.f, 1.f) * (.5f + power * .16f), -rnd(.6f, 1.6f + power * .5f), 40 + (int)rnd(0, 50), SKY_PAL[i % 7 == 0 ? 9 : 5 + i % 4], i % 4 ? 1 : 2 });
+    for (int i = 0; i < n; i++) g_bits.push_back({ x + rnd(-7, 7), LAKE - 2.f, rnd(-1.f, 1.f) * (.5f + power * .16f), -rnd(.6f, 1.6f + power * .5f), 40 + (int)rnd(0, 50), (g_isleSky ? VORTEX_PAL : SKY_PAL)[i % 7 == 0 ? 9 : 5 + i % 4], i % 4 ? 1 : 2 });
 }
 static bool gripping(const Mole& m, float s) { return g_solid.countBox(fl(m.x) - 10, fl(m.y) - 10, 21, s < -.3f ? 14 : 21) > 0; }
 static void eatTick(Mole& m) {
@@ -42,8 +43,8 @@ static void flyTick(Mole& m, const Input& in) {   // in the air, or on foot
     float sx = m.vx, sy = m.vy; int hit = moveMole(m, m.vx, m.vy); if (hit & 1) m.vx = -sx * .4f;
     if (hit & 2) { if (fabsf(sy) > 1.5f) sfx(S_LAND, tmin(1.f, fabsf(sy) / 6)); m.vy = 0; }
 }
-static void drown(Mole& m) { splash(m.x, speedOf(m)); m.dead = true; g_deadT = 0; g_rope.on = false; m.vx *= .25f; m.vy = tmin(m.vy * .25f, 1.6f); m.dig = -1; say("Drowned"); }
-static void isleHome() { respawn(); g_idle = 99; layBody(g_body, g_me.x, g_me.y, 1); }
+static void drown(Mole& m) { splash(m.x, speedOf(m)); m.dead = true; g_deadT = 0; m.vx *= .25f; m.vy = tmin(m.vy * .25f, 1.6f); m.dig = -1; say("Drowned"); }
+static void isleHome() { float from = g_me.x; respawn(); g_me.x += WW * floorf((from - g_homeX) / WW + .5f); g_idle = 99; layBody(g_body, g_me.x, g_me.y, 1); }
 static void fxTick() {
     size_t n = 0; for (auto& b : g_bits) { b.x += b.vx; b.y += b.vy; if (b.vx || b.vy) b.vy += 0.09f; if (--b.life > 0 && !(b.vy > 0 && b.life < 60 && g_solid.get(fl(b.x), fl(b.y))) && !(g_isles && b.vy > 0 && b.y > LAKE)) g_bits[n++] = b; } g_bits.resize(n);
     n = 0; for (auto& b : g_booms) if (++b.t < 26) g_booms[n++] = b; g_booms.resize(n);
@@ -54,48 +55,45 @@ static bool flyRocket(Proj& p) {   // straight through soil, in a faint arc thro
     p.drilling = in; float sp = in ? ROCKET_SOIL : ROCKET_AIR; for (int i = 0; i < (int)sp; i++) { p.x += c; p.y += s; if (g_hard.get(fl(p.x + c * 5), fl(p.y + s * 5))) return true; if (p.y >= LAKE) { splash(p.x, 8); p.y = LAKE; return true; } }
     if (carveCapsule(p.x - c * sp, p.y - s * sp, p.x + c * 2, p.y + s * 2, 5.5f)) { debris(p.x + c * 4, p.y + s * 4, 6, 5, 1.6f); if (g_tick % 4 == 0) sfx(S_DRILL, .8f); }
     p.vx = c * sp; p.vy = s * sp + (in ? 0 : G_SHOT * .5f); for (int i = 0; i < 3; i++) g_bits.push_back({ p.x - c * sp * i / 3, p.y - s * sp * i / 3, rnd(-.3f, .3f), rnd(-.4f, .1f), 8 + (int)rnd(0, 12), SKY_PAL[6 + xrand(g_rng) % 3], 1 + (i == 0) });
-    return p.x < -300 || p.x > WW + 300;
+    return false;
+}
+static void shiftIsles(int maps) {   // moves everything by whole maps, which nobody can see
+    float d = (float)maps * WW; g_lap -= d; g_me.x += d; g_camX += d; g_mx += d; for (auto& q : g_body.s) q.x += d; for (auto& q : g_proj) q.x += d; for (auto& q : g_bits) q.x += d; for (auto& q : g_booms) q.x += d; for (auto& q : g_pops) q.x += d;
 }
 static void tickIsles(Input in) {
     g_tick++; Mole& m = g_me; for (float& k : g_kick) k = k < .05f ? 0 : k * .82f; if (g_msgT) g_msgT--; if (g_cool[W_DRILL]) g_cool[W_DRILL]--;
     g_mx = in.tx; g_my = in.ty; g_aim = atan2f(in.ty - m.y, in.tx - m.x);
-    if (m.dead) { m.vx *= .97f; m.vy += (.42f - m.vy) * .05f; m.x = tclamp(m.x + m.vx, 12.f, WW - 12.f); m.y += m.vy; if (g_tick % 9 == 0) g_bits.push_back({ m.x + rnd(-5, 5), LAKE - 1.f, 0, -.25f, 9, SKY_PAL[7], 1 }); if (++g_deadT > 100) isleHome(); }
+    if (m.dead) { m.vx *= .97f; m.vy += (.42f - m.vy) * .05f; m.x += m.vx; m.y += m.vy; if (g_tick % 9 == 0) g_bits.push_back({ m.x + rnd(-5, 5), LAKE - 1.f, 0, -.25f, 9, (g_isleSky ? VORTEX_PAL : SKY_PAL)[7], 1 }); if (++g_deadT > 100) isleHome(); }
     else {
-        if (g_rope.on && (!in.dig || (in.up && g_rope.x.size() == 1 && g_rope.len < 13))) g_rope.on = false;   // let go, or climbed all the way up: there it bites
-        // pulled against soil and going nowhere, around a corner for example: it bites there as well
-        static int stall; stall = g_rope.on && in.up && dist(m.x, m.y, g_wasX, g_wasY) < .5f && gripping(m, 1) ? stall + 1 : 0; g_wasX = m.x; g_wasY = m.y; if (stall > 8) { g_rope.on = false; stall = 0; }
-        // climbing is real speed too, so letting go at the right moment throws it
-        if (g_rope.on && in.up && g_rope.len > 12) { float ux = g_rope.x.back() - m.x, uy = g_rope.y.back() - m.y, l = tmax(1.f, dist(0, 0, ux, uy)), v = (m.vx * ux + m.vy * uy) / l; if (v < 1.9f) { m.vx += ux / l * (1.9f - v); m.vy += uy / l * (1.9f - v); } }
-        // the web pulls it into soil: it bites, at the speed of the swing. Rock it bounces off
-        if (g_rope.on && ++g_ropeT > 6 && speedOf(m) > .5f) { int nx = fl(m.x + m.vx * 1.5f), ny = fl(m.y + m.vy * 1.5f); if (bodyHit(nx, ny) && !bodyHit(nx, ny, g_hard)) { g_rope.on = false; eatTick(m); goto moved; } }
-        if (g_rope.on) { m.dig = -1; ropeTick(m, in); }
-        else if (in.dig && (gripping(m, speedOf(m) > 2 ? m.vy / speedOf(m) : sinf(g_aim)) || bodyHit(fl(m.x + m.vx), fl(m.y + m.vy)))) eatTick(m);
-        else { m.dig = -1; g_idle = 99; if (in.jump) { ropeShoot(m); g_ropeT = 0; } if (g_rope.on) ropeTick(m, in); else flyTick(m, in); }
-    moved:
+        if (in.dig &&(gripping(m, speedOf(m) > 2 ? m.vy / speedOf(m) : sinf(g_aim)) || bodyHit(fl(m.x + m.vx), fl(m.y + m.vy)))) eatTick(m);
+        else { m.dig = -1; g_idle = 99; flyTick(m, in); }
         if (in.fire && !g_cool[W_DRILL]) { float x = m.x, y = m.y, a = fireEye(x, y); Proj q = {}; q.kind = W_DRILL; q.x = x; q.y = y; q.vx = cosf(a) * ROCKET_AIR; q.vy = sinf(a) * ROCKET_AIR; q.fuse = 100; g_proj.push_back(q); g_cool[W_DRILL] = RELOAD; sfx(S_SHOOT, 1, .8f); }
         if (m.y > LAKE + 3) drown(m);
     }
     crawl(g_body, m.x, m.y, m.face); tickProjs(); fxTick(); g_shake *= .88f;
     // the camera looks ahead, but never above the top of the map or below its bottom
     float tx = m.x + (in.tx - g_camX - W / 2) * .35f + m.vx * 14, ty = m.y - 6 + (in.ty - g_camY - H / 2) * .35f + m.vy * 11;
-    g_camX = tclamp(g_camX + (tx - W / 2 - g_camX) * .1f, 0.f, (float)WW - W); g_camY = tclamp(g_camY + (ty - H / 2 - g_camY) * .1f, 0.f, (float)WH - H);
+    g_camX += (tx - W / 2 - g_camX) * .1f; g_camY = tclamp(g_camY + (ty - H / 2 - g_camY) * .1f, 0.f, (float)WH - H);
+    if (fabsf(m.x) > WW * 4) shiftIsles(-(int)floorf(m.x / WW));
 }
+static uint32_t g_isleSeed;
 static void newIsles(uint32_t seed) {
-    genMap(seed); g_rng = seed * 48271u | 1; G_MOLE = G_ISLE; ROPE_MAX = ROPE_ISLE; g_en.clear(); g_proj.clear(); g_acid.clear(); g_bits.clear(); g_booms.clear(); g_pops.clear(); g_grubs.clear(); g_crates.clear(); g_spits.clear(); g_shots.clear(); g_camps.clear(); g_huts.clear(); memset(g_live, 0, sizeof g_live);
+    if (seed != g_isleSeed) { g_isleSeed = seed; u32 h = hash2((int)(seed & 0xFFFFF), (int)(seed >> 20) + 77); g_isleSoil = (h >> 4) % ZONES; g_isleSky = h >> 16 & 1; }   // a new map rolls its soil and its sky. The pause menu can change both
+    genMap(seed); g_rng = seed * 48271u | 1; G_MOLE = G_ISLE; g_lap = 0; g_me.x = WW / 2; g_en.clear(); g_proj.clear(); g_acid.clear(); g_bits.clear(); g_booms.clear(); g_pops.clear(); g_grubs.clear(); g_crates.clear(); g_spits.clear(); g_shots.clear(); g_camps.clear(); g_huts.clear(); memset(g_live, 0, sizeof g_live);
     int x = WW / 2, y = 100; while (y < LAKE && !bodyHit(x, y + 1)) y++; g_homeX = (float)x; g_homeY = (float)y; memset(g_cool, 0, sizeof g_cool); g_dirt = 0; g_wep = W_DRILL; g_msgT = g_eaten = 0; g_top = 0; g_shake = 0; g_aim = 0; g_spent = g_charging = false; isleHome();
-    g_camX = tclamp(g_me.x - W / 2, 0.f, (float)WW - W); g_camY = tclamp(g_me.y - H / 2, 0.f, (float)WH - H); say("Hold Space to eat. Space in the air: web");
+    g_camX = g_me.x - W / 2; g_camY = tclamp(g_me.y - H / 2, 0.f, (float)WH - H); say("Hold Space to eat");
 }
 
 // ---- drawing ----
 static u32 g_skyKeep[H * W];   // the sky alone, for the water to look at
 static void isleSky(int sx, int sy, float time) {   // the same sky, moved more slowly, so that it fills the picture from the top of the map to the lake
-    drawSkyB((int)(sx * .62f), (int)lerpf(-200, 56, tclamp(sy / (float)(WH - H), 0.f, 1.f)), time); memcpy(g_skyKeep, FB, sizeof FB);
+    drawSkyC((sx + g_lap) * .62, (int)lerpf(-200, 56, tclamp(sy / (float)(WH - H), 0.f, 1.f)), time, g_isleSky, true); memcpy(g_skyKeep, FB, sizeof FB);
 }
 // The lake is a dark mirror: every pixel looks up what is above the shore, the further down the higher, pushed around by
 // slow swell and by streaks of noise that drift. Bright sky throws glints, the moon breaks into pieces, islands are black.
 static void drawLake(int sx, int sy, float time) {
-    int s0 = LAKE - sy; if (s0 >= H || s0 <= 0) return; static u8 level[256 * 3], pic[H][W]; static bool made = false; auto sum = [](u32 c) { return (c & 255) + (c >> 8 & 255) + (c >> 16 & 255); };
-    if (!made) { made = true; for (int i = 0; i < 10; i++) level[sum(SKY_PAL[i])] = (u8)i; }
+    int s0 = LAKE - sy; if (s0 >= H || s0 <= 0) return; static u8 level[256 * 3], pic[H][W]; static int made = -1; auto sum = [](u32 c) { return (c & 255) + (c >> 8 & 255) + (c >> 16 & 255); };
+    if (made != g_skyKind) { made = g_skyKind; memset(level, 0, sizeof level); for (int i = 0; i < 10; i++) level[sum(g_sky[i])] = (u8)i; }
     for (int i = 0; i < s0 * W; i++) pic[0][i] = FB[i] == g_skyKeep[i] ? level[sum(FB[i])] : 20;
     int t1 = (int)(time * 9), t2 = (int)(time * 15), t3 = (int)(time * 5);
     for (int d = 0; d + s0 < H; d++) {
@@ -106,7 +104,7 @@ static void drawLake(int sx, int sy, float time) {
             int px = tclamp((int)(x + swell * 2 + n * (.02f + d * .0009f)), 0, W - 1), py = tclamp((int)(up + n * (.02f + d * .0012f)), 0, s0 - 1), v = pic[py][px]; float k;
             if (v == 20) k = g > 196 ? 1.6f : .3f; else if (v == 9) k = g > 104 ? 9 : 5; else { k = v - dim; if (g > 214 - v * 9) k += 1.8f; if (e[wx >> 1 & DM] < 92) k -= 1.1f; }
             if (d == 0) k = tmax(k, g > 120 ? 6.f : 4.f); else if (d == 1) k -= 1;
-            out[x] = SKY_PAL[k >= 9 ? 9 : tclamp((int)floorf(k + (bayer8(wx, d) / 64.f) * .9f), 0, 8)];
+            out[x] = g_sky[k >= 9 ? 9 : tclamp((int)floorf(k + (bayer8(wx, d) / 64.f) * .9f), 0, 8)];
         }
     }
 }
@@ -115,9 +113,8 @@ static void isleHud() {
     for (int i = 1; i < 6; i++) rectFill(8 + i * (BW - 1) / 6, 9, 1, 11, TK(0)); text(BW + 15, 10, fmt("x%.1f", x).c_str(), TK(7));
     if (g_msgT) textC(W / 2, 46, g_msg, g_msgT > 140 && (g_msgT & 2) ? TK(7) : TK(6));
     const int S = 32, mw = WW / S, mh = WH / S, mx0 = W - mw - 8, my0 = H - mh - 8; barBox(mx0 - 2, my0 - 2, mw + 4, mh + 4);
-    for (int j = 0; j < mh; j++) for (int i = 0; i < mw; i++) { int n = 0; for (int q = 4; q < S; q += 8) n += popc(g_solid.get64(i * S, j * S + q) & 0xFFFFFFFFu); FB[(my0 + j) * W + mx0 + i] = j * S + 16 > LAKE ? SKY_PAL[5] : n > 80 ? TK(5) : n > 30 ? TK(4) : TK(1); }
-    { int u = mx0 + tclamp(fl(m.x) / S, 1, mw - 2), v = my0 + tclamp(fl(m.y) / S, 1, mh - 2); rectFill(u - 1, v - 1, 3, 3, TK(0)); pset(u, v, g_tick / 10 & 1 ? PURE : SKY_PAL[8]); }
+    for (int j = 0; j < mh; j++) for (int i = 0; i < mw; i++) { int n = 0; for (int q = 4; q < S; q += 8) n += popc(g_solid.get64(i * S, j * S + q) & 0xFFFFFFFFu); FB[(my0 + j) * W + mx0 + i] = j * S + 16 > LAKE ? g_sky[5] : n > 80 ? TK(5) : n > 30 ? TK(4) : TK(1); }
+    { int u = mx0 + tclamp(wrapX(fl(m.x)) / S, 1, mw - 2), v = my0 + tclamp(fl(m.y) / S, 1, mh - 2); rectFill(u - 1, v - 1, 3, 3, TK(0)); pset(u, v, g_tick / 10 & 1 ? PURE : SKY_PAL[8]); }
     if (m.dead) return; int up = g_scrY - fl(m.y);
     if (up > 14) { int u = tclamp(fl(m.x) - g_scrX, 14, W - 15), v = u < 205 ? 25 : 4; for (int j = 0; j < 6; j++) rectFill(u - j, v + j, 2 * j + 1, 1, j == 5 ? TK(0) : PURE); textC(u, v + 9, fmt("%d", up).c_str(), TK(7)); }   // above the picture
-    else if (!g_rope.on && !gripping(m, sinf(g_aim))) { float c = cosf(g_aim), s = sinf(g_aim), t = rayGround(m.x + c * 7, m.y + s * 7, c, s, ROPE_MAX); if (t > 0) { float u = m.x - g_scrX + c * (t + 7), v = m.y - g_scrY + s * (t + 7); ring(u, v, 5, 1.6f, TK(0)); ring(u, v, 4, 1.2f, PURE); } }   // where the web would catch
 }

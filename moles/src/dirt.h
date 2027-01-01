@@ -43,8 +43,9 @@ static const Soil SOIL[ZONES + 1] = {
     { .21f, .45f, .80f, .30f, 1.0f, 1.0f, 0.f,  .55f, 9, 6, 26 },  // the furnace: char with embers in the cracks
     { .56f, .85f, .00f, .40f, 1.3f, 1.3f, 0.f,  .25f, 0, 0, 30 },    // packed by the spider
 };
+// (in the archipelago sx is rounded to quarters: then everything repeats after 4096 pixels, where the map starts over)
 static inline float relief(const Soil& s, int x, int y) {
-    int b = g_cloud[(y + 517) & DM][(x + 211) & DM] - 128, wx = x + b / 14 + (int)(y * s.slant), wy = y - b / 11, u = (int)floorf(wx * s.sx), v = (int)floorf(wy * s.sy);
+    int b = g_cloud[(y + 517) & DM][(x + 211) & DM] - 128, wx = x + b / 14 + (int)(y * s.slant), wy = y - b / 11, u = (int)floorf(wx * (g_isles ? floorf(s.sx * 4 + .5f) * .25f : s.sx)), v = (int)floorf(wy * s.sy);
     return (g_clod[v & DM][u & DM] * s.clod + g_slab[wy & DM][wx & DM] * s.slab + g_cloud[(v * 3 + 77) & DM][(u * 3) & DM] * s.lump) / 255.f;
 }
 static inline float dirtTone(const Soil& s, int x, int y) {
@@ -67,7 +68,7 @@ static int rockShade(int x, int y) {   // broken plates, each tilted its own way
 static u32 packedB(int x, int y) { return TK(tclamp(dirtShade(ZONES, x, y), 1, 4)); }
 
 // ---- buried in it ----
-static void put(int x, int y, int k) { if (x < 1 || y < 1 || x >= WW - 1 || y >= WH - 1 || y < g_surf[x] + 7) return; int l = g_lay[y][x]; if (l < L_DEEP || l >= L_DEEP + ZONES || g_hard.get(x, y)) return; g_col[y][x] = TK(tclamp(k, 0, 7)); }
+static void put(int x, int y, int k) { if (g_isles) { x = wrapX(x); if (y < 1 || y >= WH - 1 || g_lay[y][x] < L_DEEP || g_lay[y][x] >= L_DEEP + ZONES) return; g_art.set(x, y); g_col[y][x] = TK(tclamp(k, 0, 7)); return; } if (x < 1 || y < 1 || x >= WW - 1 || y >= WH - 1 || y < g_surf[x] + 7) return; int l = g_lay[y][x]; if (l < L_DEEP || l >= L_DEEP + ZONES || g_hard.get(x, y)) return; g_col[y][x] = TK(tclamp(k, 0, 7)); }
 struct Pt { float x, y, r; };
 static void tube(const std::vector<Pt>& p, int base) {   // a round thing along a line, with a black rim
     for (int pass = 0; pass < 2; pass++) for (auto& q : p) { float r = q.r + (pass ? 0 : 1.1f); int R = (int)ceilf(r); int cx = (int)floorf(q.x), cy = (int)floorf(q.y);
@@ -129,7 +130,7 @@ static void bury(const Relief& r, int x, int y, float ang, bool flip, int top, i
         int X = x + i, Y = y + j; float v = at(i, j), low = sink ? (deep / r.h - .62f) * 2.6f : 0; if (low > 0 && low > rough(X, Y)) continue; bool dirt = g_cloud[(Y * 3 / 2 + 31) & DM][(X * 3 / 2) & DM] < cover;
         if (v >= 0 && !dirt) { put(X, Y, relicShade(v, X, Y, top, .045f, true)); continue; }
         if (v >= 0) continue; float shade = 0; for (int k = 1; k <= 3 && !shade; k++) for (int q = 0; q < 8; q++) { static const int DX[8] = { 1, 1, 0, -1, -1, -1, 0, 1 }, DY[8] = { 0, 1, 1, 1, 0, -1, -1, -1 }; if (at(i + DX[q] * k * k * 2 / 3 + DX[q] * (k == 1), j + DY[q] * k * k * 2 / 3 + DY[q] * (k == 1)) >= 0) { shade = 1.25f - k * .30f; break; } }
-        if (shade > rough(X, Y) && X >= 0 && Y >= 0 && X < WW && Y < WH) put(X, Y, shade > .9f ? 0 : tmax(0, shadeOf(g_col[Y][X]) - 2));
+        if (shade > rough(X, Y) && Y >= 0 && Y < WH && onMap(X) == wrapX(X)) put(X, Y, shade > .9f ? 0 : tmax(0, shadeOf(g_col[Y][wrapX(X)]) - 2));
     }
 }
 static const Relief& deadOne(int from, int n, uint32_t& s) { return g_dead[from + xrand(s) % n]; }
@@ -205,7 +206,7 @@ static void buryHorrors(uint32_t& s) {
         auto heap = [&](int count, auto f) { while (count > 0) { int x = X(), y = Y(), k = 1 + xrand(s) % 7; for (int i = 0; i < k && count > 0; i++, count--) f(x + (int)frange(s, -34, 34), y + (int)frange(s, -20, 20)); } };
         for (int i = 0; i < n[6]; i++) { int x = X(), y = Y(); float r = frange(s, 20, 44); face(x, y, r, frange(s, -.5f, .5f), false); g_dread.push_back({ -1, (float)x, (float)y, r * .9f }); }
         for (int k = 0; k < DREADS; k++) for (int i = 0; i < (int)(DREAD[z][k] * share * (g_isles ? 1.6f : 1) + .5f); i++) for (int t = 0; t < 30; t++) {
-            int x = X(), y = Y(); bool ok = !g_hard.get(x, y) && (g_isles ? roomy(x, y, ROOM[k] * .72f) : y > g_surf[x] + ROOM[k] * .7f); for (auto& o : g_dread) if (ok && fabsf(o.y - y) < 130 && sqrtf((o.x - x) * (o.x - x) + (o.y - y) * (o.y - y)) < o.r + ROOM[k]) ok = false; if (!ok) continue; g_dread.push_back({ k, (float)x, (float)y, ROOM[k] });
+            int x = X(), y = Y(); bool ok = !g_hard.get(x, y) && (g_isles ? roomy(x, y, ROOM[k] * .72f) : y > g_surf[x] + ROOM[k] * .7f); for (auto& o : g_dread) if (ok && fabsf(o.y - y) < 130) { float dx = (float)gapX((int)o.x, x), dy = o.y - y; if (sqrtf(dx * dx + dy * dy) < o.r + ROOM[k]) ok = false; } if (!ok) continue; g_dread.push_back({ k, (float)x, (float)y, ROOM[k] });
             if (k == 0) choir(x, y, s); else if (k == 1) bury(deadOne(SCREAMS, GRIPS, s), x, y - 14, frange(s, -.45f, .45f), xrand(s) & 1, 5, 50, true); else if (k == 2) grasping(x, y, s); else if (k == 3) eyeMass(x, y, frange(s, 32, 50), frange(s, 11, 18), 12 + xrand(s) % 22, s);
             else if (k == 4) { float a = frange(s, 12, 24); gullet(x, y, a, a * frange(s, .55f, 1), frange(s, 0, PI), s); } else if (k == 5) bury(deadOne(SCREAMS + GRIPS + REACHES, HUSKS, s), x, y, frange(s, -.7f, .7f), xrand(s) & 1, 5, 52, false); else if (k == 6) seraph(x, y, s); else entrails((float)x, (float)y, frange(s, 3.2f, 6.2f), frange(s, 150, 330), s);
             break;

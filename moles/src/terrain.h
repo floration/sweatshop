@@ -12,20 +12,26 @@ static inline int popc(u64 v) { return __builtin_popcountll(v); }
 static inline int ctz(u64 v) { return __builtin_ctzll(v); }
 #endif
 
-static const int WW0 = 1920, WHMAX = 8192, WWMAX = 3840; static int WW = WW0, WH = 1536;   // the size depends on the theme and the mode
+static const int WW0 = 1920, WHMAX = 8192, WWMAX = 4096; static int WW = WW0, WH = 1536;   // the size depends on the theme and the mode
 static int RW = WW0 / 64 + 2;   // one always-empty word on either side, so unaligned reads never need a check
 static const size_t AREA = (size_t)WW0 * WHMAX;   // room for this many pixels, however wide the rows are
 static bool g_isles = false;    // the archipelago mode: isles.h and isleplay.h
+// The archipelago has no left and right end. Positions of things are never wrapped, they just go on and on; only a look at the
+// ground wraps, here. That way nothing that moves, the camera and the background included, ever jumps
+static inline int wrapX(int x) { if (!g_isles || (unsigned)x < (unsigned)WW) return x; x %= WW; return x < 0 ? x + WW : x; }
+static inline int onMap(int x) { return g_isles ? wrapX(x) : x < 0 ? 0 : x >= WW ? WW - 1 : x; }
+static inline int gapX(int a, int b) { int d = a > b ? a - b : b - a; if (!g_isles) return d; d %= WW; return d > WW / 2 ? WW - d : d; }
 
 // rows of pixels, or of words of 64, as long as the map is wide right now
 template <class T, size_t N> struct Grid { T p[N]; T* operator[](int y) { return p + (size_t)y * WW; } const T* operator[](int y) const { return p + (size_t)y * WW; } };
 struct Mask {
     struct Rows { u64 p[(size_t)WHMAX * (WW0 / 64 + 2)]; u64* operator[](int y) { return p + (size_t)y * RW; } const u64* operator[](int y) const { return p + (size_t)y * RW; } } r;
     void clear() { memset(r.p, 0, sizeof r.p); }
-    bool get(int x, int y) const { return (unsigned)x < (unsigned)WW && (unsigned)y < (unsigned)WH && (r[y][(x >> 6) + 1] >> (x & 63) & 1); }
-    void set(int x, int y) { if ((unsigned)x < (unsigned)WW && (unsigned)y < (unsigned)WH) r[y][(x >> 6) + 1] |= 1ull << (x & 63); }
+    bool get(int x, int y) const { x = wrapX(x); return (unsigned)x < (unsigned)WW && (unsigned)y < (unsigned)WH && (r[y][(x >> 6) + 1] >> (x & 63) & 1); }
+    void set(int x, int y) { x = wrapX(x); if ((unsigned)x < (unsigned)WW && (unsigned)y < (unsigned)WH) r[y][(x >> 6) + 1] |= 1ull << (x & 63); }
     // the 64 pixels starting at any x
     u64 get64(int x, int y) const {
+        if (g_isles) { if ((unsigned)y >= (unsigned)WH) return 0; x = wrapX(x); int w = (x >> 6) + 1, s = x & 63; return s ? (r[y][w] >> s) | (r[y][w * 64 >= WW ? 1 : w + 1] << (64 - s)) : r[y][w]; }
         if ((unsigned)y >= (unsigned)WH || x <= -64 || x >= WW) return 0;
         int w = (x >> 6) + 1, s = x & 63;
         return s ? (r[y][w] >> s) | (r[y][w + 1] << (64 - s)) : r[y][w];
@@ -51,6 +57,10 @@ static uint32_t g_mapSeed = 1;
 
 // Calls f(word index, mask) for the words covering pixels x0..x1 of a row.
 template <class F> static inline void spanWords(int x0, int x1, F f) {
+    if (g_isles) {   // around the back: two pieces
+        if (x0 > x1) return; int n = x1 - x0; if (n >= WW) n = WW - 1;
+        x0 = wrapX(x0); x1 = x0 + n; if (x1 >= WW) { spanWords(0, x1 - WW, f); x1 = WW - 1; }
+    }
     if (x0 < 0) x0 = 0;
     if (x1 >= WW) x1 = WW - 1;
     if (x0 > x1) return;
@@ -167,16 +177,15 @@ static u32 packedDirt(int x, int y) { int l = g_theme ? L_PACKED_B : L_PACKED; g
 
 // ---- theme 1: which of the ten layers a pixel is in. The seams wander a little and are dithered ----
 static const int ZONE_TOP = 240, ZONE_H = 795; static short g_wob[WWMAX];
-// (in the archipelago every island has a layer of its own instead, looked up in a map of 4x4 blocks)
-static const int ZMW = WWMAX / 4, ZMH = 640; static u8 g_zmap[ZMH][ZMW];
-static inline int isleZone(int x, int y) { return g_zmap[tclamp(y, 0, WH - 1) >> 2][tclamp(x, 0, WW - 1) >> 2]; }
-static inline int zoneAt(int x, int y) { if (g_isles) { int b = bayer8(x, y); return isleZone(x + (b >> 3) - 4, y + (b & 7) - 4); } int v = y - ZONE_TOP + g_wob[x] + (bayer8(x, y) - 32) * 3 / 4; return v < 0 ? 0 : tmin(v / ZONE_H, ZONES - 1); }
-static int zoneHere(float x, float y) { if (g_isles) return isleZone((int)x, (int)y); return tclamp(((int)y - ZONE_TOP + g_wob[tclamp((int)x, 0, WW - 1)]) / ZONE_H, 0, ZONES - 1); }
+// (in the archipelago the whole map is made of one of them, and has one of the skies)
+static int g_isleSoil = 0, g_isleSky = 0; static Mask g_art;   // g_art: what is drawn into the soil there, and stays when the soil is exchanged
+static inline int zoneAt(int x, int y) { if (g_isles) return g_isleSoil; int v = y - ZONE_TOP + g_wob[x] + (bayer8(x, y) - 32) * 3 / 4; return v < 0 ? 0 : tmin(v / ZONE_H, ZONES - 1); }
+static int zoneHere(float x, float y) { if (g_isles) return g_isleSoil; return tclamp(((int)y - ZONE_TOP + g_wob[tclamp((int)x, 0, WW - 1)]) / ZONE_H, 0, ZONES - 1); }
 // Turns the shades of the finished world picture into colors, each pixel with the palette of the layer it lies in.
 static void paintWorld(int camx, int camy) {
     for (int y = 0; y < H; y++) {
         int wy = y + camy, a = tclamp((wy - ZONE_TOP - 130) / ZONE_H, 0, ZONES - 1), b = tclamp((wy - ZONE_TOP + 130) / ZONE_H, 0, ZONES - 1); u32* p = &FB[y * W];
-        if (g_isles) { for (int x = 0; x < W; x++) if (p[x] >> 24) p[x] = toPal(p[x], zoneAt(x + camx, wy)); }
+        if (g_isles) { for (int x = 0; x < W; x++) p[x] = toPal(p[x], g_isleSoil); }
         else if (a == b) for (int x = 0; x < W; x++) p[x] = toPal(p[x], a); else for (int x = 0; x < W; x++) p[x] = toPal(p[x], zoneAt(x + camx, wy));
     }
 }

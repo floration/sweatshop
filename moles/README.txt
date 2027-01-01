@@ -56,17 +56,22 @@ THEMES
 
 ARCHIPELAGO
   A movement test, to find out whether this would work as a multiplayer game. Start it from the main menu. You are the centipede,
-  there are no enemies, nothing costs health and nothing is locked. 3840x2560 pixels of open sky with about 85 ragged islands,
-  each made of one of the ten soils with its horrors, and with graves on top, above a dark lake that mirrors the sky.
+  there are no enemies, nothing costs health and nothing is locked. 4096x2560 pixels of open sky with about 90 ragged islands
+  with horrors inside and graves on top, above a dark lake that mirrors the sky.
   Seven of the islands are long stripes, two level, two upright and three slanted, for picking up speed.
-    Space           in soil: hold it to eat toward the mouse
-                    in the air: press it to shoot the web, let go of it to let go
+  Every map has one of the ten soils and one of two skies, Blood moon or Green vortex (src\vortex.h). A new map rolls both; the
+  Soil and Sky buttons in the pause menu change them on the spot, and everything you dug stays.
+  Left and right the map goes around in a circle. Nothing is ever moved back to the other side: positions just go on, and only
+  looking up the ground wraps (wrapX in src\terrain.h), so the camera and the background never jump. Moon, vortex and stars
+  stand still; the other layers of the background repeat on their own.
+  Below and to the left of every edge the soil has a side 7 pixels thick in its own darker shades (drawSide in src\draw.h).
+    Space           hold it to eat toward the mouse
     Left mouse      drill rocket, no limit, hold to keep firing
-    A D             walk, steer in the air, swing          W S     climb and lower yourself on the web; W also jumps
+    A D             walk, steer in the air                 W       jump
   Speed: eating starts at 1.1 pixels a tick, as in the other modes, and every pixel of fresh soil adds to it, up to 6.6 (x6.0)
   after about 600 pixels of tunnel, 3 seconds. The faster you are, the wider you turn. In a tunnel that is already eaten
-  you slowly lose speed again. Out of the soil you keep all of it; falls and swings can take you past x6.0.
-  Holding Space while you fly or swing into soil goes on eating at the speed you arrive with.
+  you slowly lose speed again. Out of the soil you keep all of it; falls can take you past x6.0.
+  Holding Space while you fly into soil goes on eating at the speed you arrive with.
   The drill rocket flies at 14 pixels a tick (1.6 to 11 in the other modes) and bores at 10 (2.6). Its blast pushes you.
   The camera stops at the top of the map, an arrow shows how far above it you are. Falling into the lake drowns you, and
   you start again on the island in the middle.

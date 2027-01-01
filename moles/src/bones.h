@@ -14,10 +14,10 @@ static void ribs(int x, int n, float size, int face, uint32_t& s) {   // ribs of
 // Who stands where, so that nothing grows out of anything else. Skulls may lie in heaps and at the foot of a stone; hands,
 // trees, ribs and big skulls want their ground for themselves.
 enum { ST_SKULL, ST_STONE, ST_ALONE }; struct Stand { int x, r, kind, y = 0; }; static std::vector<Stand> g_stand;   // y: only in the archipelago, where things stand above each other
-static bool standsClear(const Stand& a, const Stand& b) { return abs(a.y - b.y) > 130 || abs(a.x - b.x) >= a.r + b.r || (a.kind == ST_SKULL && b.kind == ST_SKULL) || (a.kind + b.kind == ST_SKULL + ST_STONE); }
-static bool claim(int x, int r, int kind) { Stand a = { x, r, kind }; if (x < 60 || x > WW - 60) return false; if (g_isles) { if (g_surf[x] >= WH) return false; a.y = g_surf[x]; } for (auto& b : g_stand) if (!standsClear(a, b)) return false; g_stand.push_back(a); return true; }
+static bool standsClear(const Stand& a, const Stand& b) { return abs(a.y - b.y) > 130 || gapX(a.x, b.x) >= a.r + b.r || (a.kind == ST_SKULL && b.kind == ST_SKULL) || (a.kind + b.kind == ST_SKULL + ST_STONE); }
+static bool claim(int x, int r, int kind) { Stand a = { x, r, kind }; if (!g_isles && (x < 60 || x > WW - 60)) return false; if (g_isles) { a.y = g_surf[wrapX(x)]; if (a.y < 0 || a.y >= WH) return false; } for (auto& b : g_stand) if (!standsClear(a, b)) return false; g_stand.push_back(a); return true; }
 static void smallSkull(int x, uint32_t& s) {
-    if (!claim(x, 13, ST_SKULL)) return; const Relief& r = g_skull[xrand(s) % SKULLS]; standRelic(r, x, g_surf[tclamp(x, 0, WW - 1)] - (int)(r.size * frange(s, .85f, 1.25f)), 6, .05f); }
+    if (!claim(x, 13, ST_SKULL)) return; const Relief& r = g_skull[xrand(s) % SKULLS]; standRelic(r, x, g_surf[onMap(x)] - (int)(r.size * frange(s, .85f, 1.25f)), 6, .05f); }
 static bool grave(int x, int kind, uint32_t& s) {
     if (!claim(x, kind == T_HAND ? 25 : 17, kind == T_HAND ? ST_ALONE : ST_STONE)) return false;
     g_plants.push_back(x); standRelic(g_tomb[kind * 2 + (xrand(s) & 1)], x, g_surf[x], kind == T_HAND ? 6 : 5, kind == T_HAND ? .03f : .06f); return true;
@@ -30,7 +30,7 @@ static void branch(Canvas& a, float x, float y, float an, float len, float r, in
     if (depth) for (int k = 0; k < 2 + (depth > 2); k++) branch(a, x, y, an + frange(s, 0.35f, 0.85f) * (k & 1 ? 1 : -1), len * frange(s, 0.55f, 0.8f), r * 0.55f, depth - 1, s);
 }
 static void deadTree(int x, uint32_t& s) { g_plants.push_back(x); Canvas a(161, 140); branch(a, 80, 128, -PI / 2 + frange(s, -0.15f, 0.15f), 32, 4.6f, 3, s); for (int i = -3; i <= 3; i++) for (int j = 0; j < 12; j++) a.set(80 + i, 126 + j, TK(i < 0 ? 3 : 2), L_PLANT); a.outline(L_PLANT, TK(0)); a.stamp(x - 80, g_surf[x] - 122, true); }
-static void bigSkull(int x, int i) { g_plants.push_back(x); const Relief& r = g_big[i % BIGS]; int low = g_surf[x], reach = (int)(r.size * .9f); for (int k = -reach; k <= reach; k++) low = tmax(low, (int)g_surf[tclamp(x + k, 0, WW - 1)]); standRelic(r, x, low - (int)(r.size * (i % BIGS % 3 == 1 ? .86f : 1.2f)), 6, .045f); }   // without a jaw it sits deeper
+static void bigSkull(int x, int i) { g_plants.push_back(x); const Relief& r = g_big[i % BIGS]; int low = g_surf[x], reach = (int)(r.size * .9f); for (int k = -reach; k <= reach; k++) low = tmax(low, (int)g_surf[onMap(x + k)]); standRelic(r, x, low - (int)(r.size * (i % BIGS % 3 == 1 ? .86f : 1.2f)), 6, .045f); }   // without a jaw it sits deeper
 
 // ---- things lying in the soil: 0 bone, 1 skull, 2 cogwheel, 3 spine, 4 ammonite ----
 static void fossil(int kind, int x, int y, uint32_t& s) {

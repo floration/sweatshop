@@ -328,6 +328,19 @@ static void drawFog(int camx, int camy, float time, const Cave* only = 0) {
     }
 }
 
+// The archipelago: what makes its islands thick. Below and to the left of every edge, away from the light, follow a few pixels
+// in the dark shades of the soil, over the sky and over the walls of tunnels. What stands on the ground gets only one.
+static const int THICK = 7;
+static void drawSide(u32* out, int camx, int wy) {
+    static const int SX[THICK + 1] = { 0, 0, 1, 1, 2, 2, 3, 3 }, SHADE[THICK + 1] = { 0, 3, 3, 3, 2, 2, 1, 0 };
+    for (int x = 0; x < W; x += 64) {
+        int wx = x + camx; u64 open = ~g_solid.get64(wx, wy);
+        for (int k = 1; k <= THICK && open && wy - k >= 0; k++) for (u64 v = open & g_solid.get64(wx + SX[k], wy - k); v; v &= v - 1) {
+            int i = ctz(v); if (x + i >= W) break; int from = wrapX(wx + i + SX[k]); bool thing = g_lay[wy - k][from] == L_PLANT; if (thing && k > 1) continue;
+            open &= ~(1ull << i); int s = SHADE[k]; if (s > 1 && (hash2(from, wy >> 2) & 3) == 0) s--; out[x + i] = TK(thing ? 0 : s);
+        }
+    }
+}
 // The ground, 64 pixels at a time. Edges and shadows are the masks shifted by a pixel or a few and combined.
 // Soil the mole hasn't been near is a hatching of slanted lines that slowly thickens and thins.
 static void drawGround(int camx, int camy, float time) {
@@ -341,7 +354,7 @@ static void drawGround(int camx, int camy, float time) {
             u64 up = s & ~g_solid.get64(wx, wy - 1), dn = s & ~g_solid.get64(wx, wy + 1), side = s & ~(g_solid.get64(wx - 1, wy) & g_solid.get64(wx + 1, wy));
             u64 cave = up & g_back.get64(wx, wy - 1), burn = g_burn.get64(wx, wy);
             u64 sh = b & (g_solid.get64(wx - 1, wy - 1) | g_solid.get64(wx - 3, wy - 3) | g_solid.get64(wx - 5, wy - 5));
-            const u32* col = g_col[wy] + wx; const u32* bk = g_colBack[wy] + wx; const u8* lay = g_lay[wy] + wx;
+            const u32 *colRow = g_col[wy], *bkRow = g_colBack[wy]; const u8* layRow = g_lay[wy]; auto at = [&](int i) { return wrapX(wx + i); };
             // scorched earth is a mask too: ink wherever this row of the char pattern has a bit
             static const u64 CHAR[4] = { 0x7777777777777777ull, 0x5555555555555555ull, 0xDDDDDDDDDDDDDDDDull, 0x5555555555555555ull }; int rot = wx & 3; u64 ch = CHAR[wy & 3]; if (rot) ch = ch >> rot | ch << (64 - rot); u64 ink = burn & ch, edge = dn | side;
             u64 hide = g_seeAll ? 0 : g_hide.get64(wx, wy), dark = g_seeAll ? 0 : (s & g_dark.get64(wx, wy)) | hide; b &= ~hide; float row = 30 + sinf(wy * 0.033f - time * 0.2f) * 9;
@@ -351,13 +364,14 @@ static void drawGround(int camx, int camy, float time) {
             }
             else for (u64 v = dark; v; v &= v - 1) { int i = ctz(v); if (x + i >= W) break; int line = abs(((wx + i + 2 * wy) & 15) - 8) * 8 + (bayer8(wx + i, wy) >> 3); float t = row + haze[x + i] + slant[x + i + y]; out[x + i] = line < t - 34 ? NAVY : line < t ? thin : PLUM; }
             for (u64 v = s & ~dark; v; v &= v - 1) {
-                int i = ctz(v); if (x + i >= W) break; u64 bit = 1ull << i; u32 c = col[i];
-                if ((cave | edge) & bit) { int l = lay[i]; c = l >= L_PLANT ? (l == L_GRASS ? c : INK) : LAYER[l].col[cave & ~burn & bit ? 2 : 1]; }
+                int i = ctz(v); if (x + i >= W) break; u64 bit = 1ull << i; u32 c = colRow[at(i)];
+                if ((cave | edge) & bit) { int l = layRow[at(i)]; c = l >= L_PLANT ? (l == L_GRASS ? c : INK) : LAYER[l].col[cave & ~burn & bit ? 2 : 1]; }
                 else if (ink & bit) c = INK;
                 out[x + i] = c;
             }
-            for (u64 v = b; v; v &= v - 1) { int i = ctz(v); if (x + i >= W) break; out[x + i] = (sh | burn) >> i & 1 ? INK : bk[i]; }
+            for (u64 v = b; v; v &= v - 1) { int i = ctz(v); if (x + i >= W) break; out[x + i] = (sh | burn) >> i & 1 ? INK : bkRow[at(i)]; }
         }
+        if (g_isles && wy >= 0 && wy < WH) drawSide(out, camx, wy);
     }
     drawFog(camx, camy, time);
 }
