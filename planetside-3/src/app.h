@@ -618,6 +618,7 @@ struct App {
             if (h.timer[e] > 0) u.arc(x, y, s * 1.3f, s * .3f, 0, h.timer[e] * 2 * PI, rgba(CREWCOL[e]));
         if (names) u.fit(T_SMALL, x, y + s * 1.5f, w->site[i].name, INK, .5f, 176);
     }
+    bool mapAll = false; // for pictures: the enemy's fighters and vehicles too
     void drawMap(float x, float y, float s, bool big) {
         const int crew = g.me >= 0 ? g.f[g.me].crew : cfg.crew;
         auto X = [&](float wx) { return x + mapU(wx) * s; };
@@ -632,13 +633,15 @@ struct App {
                     u.line(X(w->site[i].p.x), Y(w->site[i].p.z), X(w->site[k].p.x), Y(w->site[k].p.z), a == b ? 3.0f : 2.0f, c);
                 }
         const float dot_ = g.per > 400 ? 2.0f : 3.0f;
-        for (size_t i = 0, every = 1 + g.f.size() / 9000; i < g.f.size(); i += every) { // of a huge war only some, or the dots alone would stop the game
+        for (size_t i = 0, every = mapAll ? 1 : 1 + g.f.size() / 9001; i < g.f.size(); i += every) { // of a huge war only some, or the dots alone would stop the game
             const Fighter& q = g.f[i];
-            if (q.alive && q.ride < 0 && (q.crew == crew || q.loud > 0)) u.rect(X(q.p.x) - dot_ / 2, Y(q.p.z) - dot_ / 2, dot_, dot_, rgba(CREWCOL[q.crew], q.crew == crew ? .8f : 1));
+            if (!q.alive || q.ride >= 0 || (q.crew != crew && q.loud <= 0 && !mapAll)) continue;
+            if (big) u.rect(X(q.p.x) - dot_ / 2 - 1, Y(q.p.z) - dot_ / 2 - 1, dot_ + 2, dot_ + 2, { .02f, .03f, .04f, .75f }); // or green dots vanish on green land
+            u.rect(X(q.p.x) - dot_ / 2, Y(q.p.z) - dot_ / 2, dot_, dot_, rgba(CREWCOL[q.crew], q.crew == crew ? .8f : 1));
         }
         for (size_t i = 0; i < g.m.size(); i++) {
             const Machine& m = g.m[i];
-            if (!m.alive || (m.crew != crew && m.shown <= 0 && !isGiant(m.kind))) continue;
+            if (!m.alive || (m.crew != crew && m.shown <= 0 && !isGiant(m.kind) && !mapAll)) continue;
             float px = X(m.p.x), py = Y(m.p.z);
             const float mr = isGiant(m.kind) ? 8.0f : 3.0f;
             u.rect(px - mr - 1, py - mr - 1, 2 * mr + 2, 2 * mr + 2, { .03f, .05f, .06f, 1 }), u.rect(px - mr, py - mr, 2 * mr, 2 * mr, rgba(CREWCOL[m.crew]));

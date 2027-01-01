@@ -313,7 +313,7 @@ static int testModels() {
 }
 static int testShots(int part) {
     static Lab L;
-    L.open(1600, 900);
+    L.open(part == 11 ? 2560 : 1600, part == 11 ? 1440 : 900);
     App& a = L.a;
     Keys k;
     a.title();
@@ -745,6 +745,33 @@ static int testShots(int part) {
                 snprintf(n, sizeof n, "map%d_%d", m, v), L.snap(n);
             }
             a.g.weather = -1;
+        }
+    } else if (part == 11) { // a whole battle of 9,000 on THE ASCENT as the map sees it, everybody shown
+        a.cfg.army = 3000, a.leaveFor(MAP_CORE), run(.5f, nop);
+        const int AT[3] = { 2, 5, 30 }; // the last one is the moment somebody wins
+        int t = 0;
+        for (int j = 0; j < 3; j++) {
+            for (; t < AT[j] * 3600 && a.g.winner < 0; t++) a.g.step(Ctl());
+            run(.2f, nop);
+            auto& u = a.u;
+            a.f.ui.clear(), u.rect(0, 0, u.W, u.H, { .02f, .035f, .045f, 1 });
+            const float S = u.H - 60, tx = S + 90;
+            a.mapAll = true, a.pick = -1, a.drawMap(30, 30, S, true), a.mapAll = false;
+            char b[64];
+            u.text(T_TITLE, tx, 40, "THE ASCENT", INK), snprintf(b, sizeof b, "%d minutes in", t / 3600), u.text(T_HEAD, tx, 124, b, GOLD);
+            float yy = 210;
+            for (int c = 0; c < CREWS; c++, yy += 170) {
+                int men = 0, mach = 0;
+                for (const Fighter& q : a.g.f) men += q.alive && q.crew == c;
+                for (const Machine& m : a.g.m) mach += m.alive && m.crew == c;
+                u.text(T_HEAD, tx, yy, CREW[c], rgba(CREWCOL[c]));
+                snprintf(b, sizeof b, "%d bases", a.g.owned(c)), u.text(T_TEXT, tx, yy + 46, b, INK);
+                snprintf(b, sizeof b, "%d fighters alive", men), u.text(T_TEXT, tx, yy + 78, b, INK);
+                snprintf(b, sizeof b, "%d vehicles", mach), u.text(T_TEXT, tx, yy + 110, b, INK);
+                LOG("map at %d min: %s %d bases, %d alive, %d vehicles, winner %d", t / 3600, CREW[c], a.g.owned(c), men, mach, a.g.winner);
+            }
+            char n[32];
+            snprintf(n, sizeof n, "battlemap%d", j), L.snap(n);
         }
     } else if (part == 10) { // the map in the middle, from several places
         a.cfg.army = 1500, a.leaveFor(MAP_CORE), run(.5f, nop);
