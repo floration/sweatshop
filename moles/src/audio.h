@@ -14,10 +14,16 @@ static const Snd SND[SOUNDS] = {
     { .55f, 1900, 70, .7f, .6f, .9f, .05f, .50f, 1 }, { .7f, 90, 360, .8f, .25f, .1f, .3f, .42f, 0 },
 };
 struct Voice { int id = -1; float t = 0, ph = 0, lp = 0, pitch = 1, vol = 1; };
-static struct { HWAVEOUT h = 0; HANDLE ev = 0, th = 0; CRITICAL_SECTION cs; Voice v[24]; WAVEHDR hd[4]; short buf[4][512]; volatile bool on = false; volatile float sound = .8f, music = .5f; } A;   // the two sliders in the settings, 0 to 1
+static struct { HWAVEOUT h = 0; HANDLE ev = 0, th = 0; CRITICAL_SECTION cs; Voice v[24]; WAVEHDR hd[4]; short buf[4][512]; volatile bool on = false; volatile float sound = .8f, music = .5f, panic = 0; } A;   // the two sliders in the settings, 0 to 1. panic: how close to death you are, 0 to 1
+// The heartbeat over the music when there is little health left: the closer to death, the louder and the faster
+struct Pulse {
+    float t = 9, lvl = 0; int beats = 0;
+    static float thud(float u) { if (u < 0) return 0; float x = TAU * (46 * u + 2.6f * (1 - expf(-u * 22))); return (sinf(x) + .5f * sinf(x * 2) + .2f * sinf(x * 3)) * expf(-u * 7); }
+    float step(float want) { lvl += (want - lvl) * .0001f; if (want <= 0 && lvl < .004f) { lvl = 0; t = 9; return 0; } const float every = lerpf(1.1f, .5f, lvl); if ((t += 1 / 44100.f) >= every) { t = 0; beats++; } return lvl * (thud(t) + .65f * thud(t - every * .3f)) * tmin(1.f, (every - t) * 25); }
+};
 
 static DWORD WINAPI audioThread(void*) {
-    uint32_t r = 0x1234567; size_t at = 0; float vs = A.sound, vm = 0;   // vs, vm: the volumes glide, so that nothing crackles
+    uint32_t r = 0x1234567; size_t at = 0; Pulse pulse; float vs = A.sound, vm = 0;  // vs, vm: the volumes glide, so that nothing crackles
     while (A.on) {
         for (int b = 0; b < 4; b++) {
             if (!(A.hd[b].dwFlags & WHDR_DONE)) continue;
@@ -34,7 +40,7 @@ static DWORD WINAPI audioThread(void*) {
             }
             LeaveCriticalSection(&A.cs);
             const std::vector<short>* song = g_song; const float ts = A.sound * A.sound * 1.5625f, tm = song ? A.music * A.music * 1.6f : 0;   // squared, because that is how loudness feels; 80% is as loud as it always was
-            for (int i = 0; i < 512; i++) { vs += (ts - vs) * .002f; vm += (tm - vm) * .0001f; float m = 0; if (song) { size_t k = at >> 1, n = song->size(); m = (*song)[k]; if (at & 1) m = (m + (*song)[k + 1 < n ? k + 1 : 0]) * .5f; if (++at >= n * 2) at = 0; } A.buf[b][i] = (short)(tanhf(mix[i] * vs + m / 32768 * vm) * 26000); }
+            for (int i = 0; i < 512; i++) { vs += (ts - vs) * .002f; vm += (tm - vm) * .0001f; float m = 0; if (song) { size_t k = at >> 1, n = song->size(); m = (*song)[k]; if (at & 1) m = (m + (*song)[k + 1 < n ? k + 1 : 0]) * .5f; if (++at >= n * 2) at = 0; } A.buf[b][i] = (short)(tanhf(mix[i] * vs + (m / 32768 + pulse.step(A.panic) * .9f) * vm) * 26000); }
             waveOutWrite(A.h, &A.hd[b], sizeof(WAVEHDR));
         }
         WaitForSingleObject(A.ev, 50);

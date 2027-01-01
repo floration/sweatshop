@@ -246,7 +246,7 @@ static void follow(const Pl& p, float lookX, float lookY, float& cx, float& cy) 
 }
 static void tickIsles(Input in) {
     g_tick++; if (g_msgT) g_msgT--; for (auto& f : g_feed) f.t--; while (!g_feed.empty() && g_feed.front().t <= 0) g_feed.pop_front(); g_mx = in.tx; g_my = in.ty; bool arms = !g_over; if (g_over > 1 || (g_over && !isHost())) g_over--;
-    for (int i = 0; i < PLAYERS; i++) { Pl& p = g_pl[i]; if (!p.in) continue; if (p.mine) { Input k = isMe(i) ? in : think(p); tickPl(p, k, arms); if (!isMe(i) && !p.m.dead) follow(p, 0, 0, p.camX, p.camY); } else glidePl(p); comeNear(p, g_camX + W / 2); }
+    for (int i = 0; i < PLAYERS; i++) { Pl& p = g_pl[i]; if (!p.in) continue; if (p.mine) { Input k = isMe(i) ? in : think(p); tickPl(p, k, arms); if (!isMe(i) && !p.m.dead) follow(p, 0, 0, p.camX, p.camY); } else glidePl(p); heatTick(p); comeNear(p, g_camX + W / 2); }
     tickArms(); gibTick(); fxTick(); g_shake *= .88f; Pl& me = g_pl[g_self]; if (!g_dedicated && (!me.m.dead || me.how == BY_LAKE)) follow(me, in.tx - g_camX - W / 2, in.ty - g_camY - H / 2, g_camX, g_camY); if (me.m.dead) g_deadT++;
     if (g_tick & 1) { if (isHost()) hostFrame(); else clientFrame(); if (g_sock != INVALID_SOCKET) { for (auto& q : g_peers) q.c.send(q.a); netFlush(); } }
     if (!g_dedicated && fabsf(g_pl[g_self].m.x) > WW * 4) shiftIsles(-(int)floorf(g_pl[g_self].m.x / WW));

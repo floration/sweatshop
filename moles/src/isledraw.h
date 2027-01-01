@@ -76,9 +76,9 @@ static float heartShape(float x, float y, int& part) {   // how far outside; par
     float ves = tmin(cap(x, y, -5.4f, -5, -5.6f, -10.5f, 1.7f), tmin(cap(x, y, -1.2f, -4, -1, -8.5f, 2.3f), tmin(cap(x, y, -1, -8.5f, 2.6f, -9.6f, 2.1f), cap(x, y, 2.6f, -9.6f, 5, -7.2f, 1.7f)))); ves = tmin(ves, cap(x, y, .6f, -4, 6.6f, -6.2f, 1.6f)); if (muscle > -2) add(ves, 2);
     if (ell(x, y, -5.6f, -11, 0, 1.2f, .8f) < 0 || ell(x, y, -1.1f, -10.4f, 0, 1.1f, .8f) < 0) part = 3; return d;
 }
-static void drawHeartAt(float X, float Y, float time, float z) {
+static void drawHeartAt(float X, float Y, float time, float z, bool shine = true) {
     float t = fmodf(time, 1.15f), beat = expf(-t * 9) * sinf(tmin(1.f, t * 14) * PI * .5f) + (t > .22f ? .6f * expf(-(t - .22f) * 10) * sinf(tmin(1.f, (t - .22f) * 14) * PI * .5f) : 0), s = z * (1 + beat * .17f); const u32* S = SPIDER_PAL; int cx = fl(X), cy = fl(Y), R = (int)(15 * s) + 2, q;
-    glow(X, Y, 19 * z + beat * 8, S[10], .30f + beat * .5f);
+    if (shine) glow(X, Y, 19 * z + beat * 8, S[10], .30f + beat * .5f);
     for (int j = -R; j <= R; j++) for (int i = -R; i <= R; i++) {
         float x = (i + .5f) / s, y = (j + .5f) / s, d = heartShape(x, y, q); if (d > 1.15f / s) continue; if (d > 0) { pset(cx + i, cy + j, S[3]); continue; } if (q == 3) { pset(cx + i, cy + j, S[4]); continue; }
         int q2; float gx = heartShape(x + .6f, y, q2) - heartShape(x - .6f, y, q2), gy = heartShape(x, y + .6f, q2) - heartShape(x, y - .6f, q2), in = sat(-d / (q == 2 ? 2.f : 5.f)), v = .52f - (gx * .28f + gy * .36f) * (1 - in * .75f) + (q == 1 ? -.10f : 0);
@@ -96,7 +96,7 @@ static void drawPlayers(int sx, int sy) {
     for (auto& p : g_proj) if (p.age > 1) drawArm(p.kind, p.owner, p.x, p.y, p.kind == W_GRENADE ? p.rot : atan2f(p.vy, p.vx), p.fuse, sx, sy);
     for (int k = 1; k <= PLAYERS; k++) {   // yourself last, so that you are in front
         int i = (g_self + k) % PLAYERS; Pl& p = g_pl[i]; Mole& m = p.m; if (!p.in || (m.dead && p.how != BY_LAKE) || (p.safe && p.drop <= 0 && (p.safe / 4 & 1))) continue; float x = m.x - sx, y = m.y - sy; if (x < -170 || x > W + 170 || y < -170 || y > H + 170) continue;
-        float aim = p.bot && p.mine ? (p.kick > .1f ? p.b.sa : p.b.a) : p.aim; g_hue = HUE_PAL[i]; drawCentipede(p.body, (float)sx, (float)sy, true, aim, tmax(p.kick, m.dig >= 0 ? .5f + .5f * sinf(m.dig * TAU) : 0.f), p.kick, (g_tick + i * 37) % 190 < 6, m.flash > 4, g_tick / 60.f + i); g_hue = SPIDER_PAL;
+        float aim = p.bot && p.mine ? (p.kick > .1f ? p.b.sa : p.b.a) : p.aim; g_hue = HUE_PAL[i]; drawCentipede(p.body, (float)sx, (float)sy, true, aim, m.dig >= 0 ? .5f + .5f * sinf(m.dig * TAU) : 0.f, p.kick, p.spit, p.heat, (g_tick + i * 37) % 190 < 6, m.flash > 4, g_tick / 60.f + i); g_hue = SPIDER_PAL;
         if (i == g_self || m.dead) continue; if (!p.bot) textC(fl(x), fl(y) - 34, p.name, HUE_PAL[i][12]); if (m.hp != HEALTH) { int w = tmax(HEALTH, m.hp) * 22 / HEALTH; rectFill(fl(x) - w / 2 - 1, fl(y) - 20, w + 2, 4, HUE_PAL[i][3]); rectFill(fl(x) - w / 2, fl(y) - 19, tmax(1, m.hp * 22 / HEALTH), 2, HUE_PAL[i][12]); }
     }
 }
@@ -109,15 +109,12 @@ static void scoreBoard() {
 }
 // The health bar of g_bar's kind (forge.h). What a hit takes stays lit for a moment; above 100 the bar fills a second time, white hot.
 // It is forged again only when something about it has changed, ten times a second at most for its breathing
-static int healthBar(int x, int y, int hp, int slot, float time) {   // returns how wide it is
-    static float shown = -1, was = 0; static int tick = 0, wide = 0; static u32 key = ~0u; static Stamp s; const float want = (float)tclamp(hp, 0, HEALTH_MAX); int steps = tclamp(g_tick - tick, 0, 60); tick = g_tick; if (shown < 0 || g_tick < 2) shown = was = want;
+// With little health left its legs twitch, twenty times a second. panic: see panicOf
+static void healthBar(int x, int y, int hp, int slot, float time, float panic) {
+    static float shown = -1, was = 0; static int tick = 0; static u32 key = ~0u; static Stamp s; const float want = (float)tclamp(hp, 0, HEALTH_MAX); int steps = tclamp(g_tick - tick, 0, 60); tick = g_tick; if (shown < 0 || g_tick < 2) shown = was = want;
     for (; steps > 0; steps--) { shown = want < shown ? want : tmin(want, shown + 3); was = was > shown ? tmax(shown, was - 1.2f) : shown; }
-    const int beat = (int)(time * 10) % 1000; const u32 k = ((((u32)shown * 256 + (u32)was) * 1000 + beat) * 8 + slot) * BARS + g_bar; if (k != key) { key = k; Fill q = { tmin(1.f, shown / HEALTH), tmin(1.f, was / HEALTH), tmax(0.f, (shown - HEALTH) / (HEALTH_MAX - HEALTH)) }; wide = makeBar(g_forge, g_bar, q, beat * .1f); g_forge.shade(s, slot, g_bar * 9); }
-    s.draw(x, y); return wide;
-}
-static void speedBar(int x, int y, const Pl& p, float v) {   // v: how many times the slowest speed
-    rectFill(x + 9, y + 5, RACK_W - 22, 12, METAL[0][0]); for (int i = 0; i < 10; i++) { int w = (int)(sat(v - i) * (RACK_STEP - 2) + .5f); const u32* S = i < 6 ? SPIDER_PAL : HUE_PAL[2]; int c = i < 2 ? 9 : i < 4 ? 10 : 11; for (int j = 0; j < 11; j++) rectFill(x + RACK_X + i * RACK_STEP, y + 5 + j, w, 1, j == 2 && i > 3 ? S[0] : S[tmax(6, c - (j < 1 || j > 6) - (j > 8))]); }
-    speedRack(6 + p.boost).draw(x, y); text(x + RACK_W + 4, y + 6, fmt("x%.1f", v).c_str(), TK(7));
+    const float rate = panic > 0 ? 20.f : 10.f; const int beat = (int)(time * rate) % 1000; const u32 k = ((((u32)shown * 256 + (u32)was) * 1000 + beat) * 8 + slot) * BARS + g_bar; if (k != key) { key = k; Fill q = { tmin(1.f, shown / HEALTH), tmin(1.f, was / HEALTH), tmax(0.f, (shown - HEALTH) / (HEALTH_MAX - HEALTH)), panic }; makeBar(g_forge, g_bar, q, beat / rate); g_forge.shade(s, slot, g_bar * 9); }
+    s.draw(x, y);
 }
 // The weapons, each in a plate of its own. The rod below fills up until the weapon can shoot again; then it flares and the weapon glows
 static void weaponSlots(const Pl& me, int slot) {
@@ -125,30 +122,28 @@ static void weaponSlots(const Pl& me, int slot) {
     for (int i = 0; i < WEAPONS; i++) {
         const bool on = me.wep == i; const int cx = W / 2 + i * SLOT_W - SLOT_W * (WEAPONS - 1) / 2; float u = 1 - me.cool[i] / (float)RELOAD[i]; if (on && me.draw) u = tmin(u, 1 - me.draw / (float)DRAW); const bool ready = u >= 1;
         if (ready && was[i]) flare[i] = g_tick + (RELOAD[i] > 30 ? 9 : 4); was[i] = !ready; const bool lit = g_tick < flare[i] && flare[i] - g_tick < 10;
-        drawSlot(cx, cy, slot, i, on); drawIcon(i, cx, cy - 3, slot, ready); const int w = (int)(ROD * sat(u)); for (int j = 0; j < 3; j++) rectFill(cx - ROD / 2, cy + 11 + j, w, 1, lit ? S[0] : ready ? S[j ? 12 - j * 2 : 0] : S[j ? 9 - j : 9]); if (!ready && w > 1) rectFill(cx - ROD / 2 + w - 2, cy + 11, 2, 3, S[0]); }
-    textC(W / 2, cy - 44, WNAME[me.wep], S[12]);
+        drawSlot(cx, cy, slot, i, on, g_tick / 60.f); drawIcon(i, cx, cy - 3, slot, ready); const int w = (int)(ROD * sat(u)); for (int j = 0; j < 3; j++) rectFill(cx - ROD / 2, cy + 11 + j, w, 1, lit ? S[0] : ready ? S[j ? 12 - j * 2 : 0] : S[j ? 9 - j : 9]); if (!ready && w > 1) rectFill(cx - ROD / 2 + w - 2, cy + 11, 2, 3, S[0]); }
 }
-// Where the others are whose heads are outside of the picture, the shorter way around the map. The pointers run along a path with round corners
+// Where the others are whose heads are outside of the picture, the shorter way around the map, and where the heart is while it can be
+// taken. The pointers run along a path with round corners. The further away, the smaller and darker; the closest are in front
+static const float NEAR_BY = 450, FAR_OFF = 1700;   // pixels: as big and bright as they get, and as small and dark
+static int pointLevel(float d, int was) { float u = (1 - sat((d - NEAR_BY) / (FAR_OFF - NEAR_BY))) * (POINT_LV - 1); return was >= 0 && fabsf(u - was) < .65f ? was : (int)(u + .5f); }   // doesn't flicker between two sizes
 static void pointers(const Pl& me) {
-    static float ang[PLAYERS]; static int seen[PLAYERS]; const float A = W / 2.f - 25, B = H / 2.f - 25, N = 3.2f, mx = g_scrX + W / 2.f, my = g_scrY + H / 2.f;
-    for (int i = 0; i < PLAYERS; i++) {
-        const Pl& p = g_pl[i]; if (i == g_self || !p.in || p.m.dead) continue; float dx = nearX(p.m.x, me.m.x) - mx, dy = p.m.y - my; if (fabsf(dx) < W / 2 + 4 && fabsf(dy) < H / 2 + 4) continue;
-        float a = atan2f(dy, dx); int gap = g_tick - seen[i]; if (gap < 0 || gap > 3) ang[i] = a; else ang[i] = wrapAngle(ang[i] + wrapAngle(a - ang[i]) * (1 - powf(.72f, (float)gap))); seen[i] = g_tick; a = ang[i];
-        float c = cosf(a), s = sinf(a), r = powf(powf(fabsf(c) / A, N) + powf(fabsf(s) / B, N), -1 / N); drawPointer(W / 2 + c * r, H / 2 + s * r, a, i); }
+    static float ang[PLAYERS + 1]; static int seen[PLAYERS + 1], lvl[PLAYERS + 1]; const float A = W / 2.f - 25, B = H / 2.f - 25, N = 3.2f, mx = g_scrX + W / 2.f, my = g_scrY + H / 2.f; struct Show { float x, y, a; int who, lv; } show[PLAYERS + 1]; int n = 0;
+    for (int i = PLAYERS; i >= 0; i--) {
+        float tx, ty; if (i == PLAYERS) { if (!g_heartOn) continue; tx = g_heart.x; ty = g_heart.y; } else { const Pl& p = g_pl[i]; if (i == g_self || !p.in || p.m.dead) continue; tx = p.m.x; ty = p.m.y; } float dx = nearX(tx, me.m.x) - mx, dy = ty - my; if (fabsf(dx) < W / 2 + 4 && fabsf(dy) < H / 2 + 4) continue;
+        float a = atan2f(dy, dx); int gap = g_tick - seen[i]; const bool fresh = gap < 0 || gap > 3; lvl[i] = pointLevel(apart(tx, ty, me.m.x, me.m.y), fresh ? -1 : lvl[i]); if (fresh) ang[i] = a; else ang[i] = wrapAngle(ang[i] + wrapAngle(a - ang[i]) * (1 - powf(.72f, (float)gap))); seen[i] = g_tick; a = ang[i];
+        float c = cosf(a), s = sinf(a), r = powf(powf(fabsf(c) / A, N) + powf(fabsf(s) / B, N), -1 / N); show[n++] = { W / 2 + c * r, H / 2 + s * r, a, i, lvl[i] }; }
+    for (int lv = 0; lv < POINT_LV; lv++) for (int k = 0; k < n; k++) { const Show& q = show[k]; if (q.lv != lv) continue; if (q.who < PLAYERS) { drawPointer(q.x, q.y, q.a, q.who, lv); continue; } drawHeartPointer(q.x, q.y, q.a, lv); drawHeartAt(q.x, q.y, g_tick / 60.f, .6f * pointSize(lv), false); }
 }
 static void isleHud() {
     Pl& me = g_pl[g_self]; Mole& m = me.m; if (!me.in) { textC(W / 2, H / 2 - 20, "Waiting for the host", TK(7)); return; }
-    speedBar(4, 3, me, speedOf(m) / EAT0); int hp = m.dead ? 0 : tclamp(m.hp, 0, HEALTH_MAX), hw = healthBar(4, 22, hp, g_self, g_tick / 60.f); text(hw + 8, 46, fmt("%d", hp).c_str(), TK(7)); if (!g_over) weaponSlots(me, g_self); if (!g_over && !m.dead) pointers(me);
+    healthBar(4, 3, m.dead ? 0 : tclamp(m.hp, 0, HEALTH_MAX), g_self, g_tick / 60.f, panicOf(me)); if (!g_over) weaponSlots(me, g_self); if (!g_over && !m.dead) pointers(me);
     // your score and the best of the others, then what has happened
     auto o = ranking(); int y = 10, lines = 0; for (int i : o) { if (i != g_self && (lines || o.size() < 2)) continue; if (i != g_self) lines = 1; std::string s = fmt("%s %d", i == g_self ? "You" : g_pl[i].name, g_pl[i].frags); text(W - 12 - textW(s.c_str()), y, s.c_str(), HUE_PAL[i][12]); y += 15; } { std::string s = fmt("of %d", g_limit); text(W - 12 - textW(s.c_str()), y, s.c_str(), TK(6)); y += 21; }
     for (auto& f : g_feed) { text(W - 12 - textW(f.s), y, f.s, HUE_PAL[f.who][12]); y += 14; }
     if (g_msgT && !g_over) textC(W / 2, 92, g_msg, g_msgT > 140 && (g_msgT & 2) ? TK(7) : TK(6));
-    const int S = 32, mw = WW / S, mh = WH / S, mx0 = W - mw - 8, my0 = H - mh - 8; barBox(mx0 - 2, my0 - 2, mw + 4, mh + 4);
-    for (int j = 0; j < mh; j++) for (int i = 0; i < mw; i++) { int n = 0; for (int q = 4; q < S; q += 8) n += popc(g_solid.get64(i * S, j * S + q) & 0xFFFFFFFFu); FB[(my0 + j) * W + mx0 + i] = j * S + 16 > LAKE ? g_sky[5] : n > 80 ? TK(5) : n > 30 ? TK(4) : TK(1); }
-    for (auto& q : g_items) if (q.on) { int u = mx0 + tclamp((int)q.x / S, 1, mw - 3), v = my0 + tclamp((int)q.y / S, 1, mh - 3); rectFill(u - 1, v - 1, 4, 4, TK(0)); rectFill(u, v, 2, 2, q.kind == IT_HEAL ? SPIDER_PAL[11] : HUE_PAL[2][11]); }
-    if (g_heartOn) { int u = mx0 + tclamp((int)g_heart.x / S, 3, mw - 4), v = my0 + tclamp((int)g_heart.y / S, 3, mh - 4); rectFill(u - 2, v - 2, 5, 5, TK(0)); rectFill(u - 1, v - 2, 3, 5, PURE); rectFill(u - 2, v - 1, 5, 3, PURE); u32 c = SPIDER_PAL[g_tick % 69 < 12 ? 11 : 9]; rectFill(u, v - 1, 1, 3, c); rectFill(u - 1, v, 3, 1, c); }
-    for (int k = 1; k <= PLAYERS; k++) { int i = (g_self + k) % PLAYERS; Pl& p = g_pl[i]; if (!p.in || p.m.dead) continue; int u = mx0 + tclamp(wrapX(fl(p.m.x)) / S, 1, mw - 2), v = my0 + tclamp(fl(p.m.y) / S, 1, mh - 2); rectFill(u - 1, v - 1, 3, 3, TK(0)); u32 c = HUE_PAL[i][12]; if (i == g_self) { rectFill(u - 1, v - 1, 3, 3, c); pset(u, v, g_tick / 10 & 1 ? PURE : c); } else { pset(u, v, c); pset(u + 1, v, c); pset(u, v + 1, c); pset(u + 1, v + 1, c); } }
     if (g_over) { if (g_winner >= 0 && g_winner < PLAYERS) titleBars(W / 2, 46, g_winner == g_self ? "You win" : fmt("%s wins", g_pl[g_winner].name).c_str(), 3, g_tick / 60.f); scoreBoard(); return; }
     if (g_showScore) scoreBoard(); if (m.dead) return; int up = g_scrY - fl(m.y);
-    if (up > 14 && me.drop <= 0) { int u = tclamp(fl(m.x) - g_scrX, 14, W - 15), v = u < 305 ? 84 : 4; for (int j = 0; j < 6; j++) rectFill(u - j, v + j, 2 * j + 1, 1, j == 5 ? TK(0) : PURE); textC(u, v + 9, fmt("%d", up).c_str(), TK(7)); }   // above the picture
+    if (up > 14 && me.drop <= 0) { int u = tclamp(fl(m.x) - g_scrX, 14, W - 15), v = u < 285 ? 64 : 4; for (int j = 0; j < 6; j++) rectFill(u - j, v + j, 2 * j + 1, 1, j == 5 ? TK(0) : PURE); textC(u, v + 9, fmt("%d", up).c_str(), TK(7)); }   // above the picture
 }

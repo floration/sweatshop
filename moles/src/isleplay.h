@@ -39,7 +39,7 @@ struct Brain { float gx, gy, a, sa, sd, lx, ly; int since, seen, fireT, still, f
 struct Flying { ShotW w; float x, y, tx, ty; };
 struct Pl {
     bool in = false, mine = false, bot = false, gone = true; char name[16] = ""; Mole m = {}; Crawler body = {}; float aim = 0, mx = 0, my = 0, kick = 0, camX = 0, camY = 0, top = 0;   // mine: worked out on this PC. gone: waiting for a new start
-    int wep = W_ROCKET, cool[WEAPONS] = {}, draw = 0, stun = 0, idle = 99, deadT = 0, safe = 0, how = 0, frags = 0, deaths = 0, hpHost = 100, boost = 0; float drop = 0; u8 life = 0, nextId = 0; std::vector<Op> ops;   // draw: ticks until the weapon just taken is ready. boost: spurs taken in this life. drop: still falling in, down to this height; 0: landed
+    int wep = W_ROCKET, cool[WEAPONS] = {}, draw = 0, stun = 0, idle = 99, deadT = 0, safe = 0, how = 0, frags = 0, deaths = 0, hpHost = 100, boost = 0, spit = 0; float drop = 0, heat = 0; u8 life = 0, nextId = 0; std::vector<Op> ops;   // draw: ticks until the weapon just taken is ready. boost: spurs taken in this life. drop: still falling in, down to this height; 0: landed. spit: the weapon of the last shot. heat: the speed, in times the slowest, as its legs show it
     Part last; float fx = 0, fy = 0, tx = 0, ty = 0; int bt = 0; std::vector<Flying> shots;   // somebody else's: on the way from f to t
     Brain b = {};
 };
@@ -106,11 +106,11 @@ static int doOp(Pl& p, const Op& o, bool fx) {
         for (int i = 0; i < PELLETS; i++) {
             float ex = o.px[i] / 16.f, ey = o.py[i] / 16.f, l = tmax(1.f, dist(0, 0, ex, ey)); if (seen) g_nails.push_back({ X, y, ex / l, ey / l, l, 0, slot });
             if (o.dug >> i & 1) { if (seen) debris(X + ex, y + ey, 5, 8, 1.6f); n += carveDisc(x + ex, y + ey, 3.5f); burnDisc(x + ex, y + ey, 5); } if (seen) sparks(X + ex, y + ey, 3, S); }
-        if (fx) { p.kick = 1; sfxAt(S_SHOTGUN, .8f, 1, x, y); if (&p == &g_pl[g_self]) g_shake = tmax(g_shake, 2.5f); for (int j = 0; j < o.n; j++) { Pl& v = g_pl[o.who[j]]; float l = tmax(1.f, dist(0, 0, o.px[2], o.py[2])), k = o.dmg[j] / (float)(PELLETS * PELLET); fling(v, o.px[2] / l, o.py[2] / l, 2.6f * k, .8f * k, 0); } } break;
+        if (fx) { p.kick = 1; p.spit = W_SHOTGUN; sfxAt(S_SHOTGUN, .8f, 1, x, y); if (&p == &g_pl[g_self]) g_shake = tmax(g_shake, 2.5f); for (int j = 0; j < o.n; j++) { Pl& v = g_pl[o.who[j]]; float l = tmax(1.f, dist(0, 0, o.px[2], o.py[2])), k = o.dmg[j] / (float)(PELLETS * PELLET); fling(v, o.px[2] / l, o.py[2] / l, 2.6f * k, .8f * k, 0); } } break;
     case OP_RAIL: {
         float ex = o.px[0] / 16.f, ey = o.py[0] / 16.f, l = tmax(1.f, dist(0, 0, ex, ey)); if (fx) for (float t = 0; t < l; t += 6) if (inSight(x + ex * t / l, y + ey * t / l, 10)) debris(X + ex * t / l, y + ey * t / l, 4, 2, 1.4f);
-        n = carveCapsule(x, y, x + ex, y + ey, RAIL_R); if (!fx) break; if (!g_headless) g_beams.push_back({ X, y, ex, ey, 0, slot }); p.kick = 1; sfxAt(S_RAIL, 1, 1, x, y); if (&p == &g_pl[g_self]) g_shake = tmax(g_shake, 4.f); for (int j = 0; j < o.n; j++) fling(g_pl[o.who[j]], ex / l, ey / l, 3.5f, .8f, 0); break; }
-    case OP_SHOOT: case OP_LOB: if (fx) { p.kick = 1; sfxAt(S_SHOOT, 1, o.k == OP_LOB ? .55f : .8f, x, y); } break;
+        n = carveCapsule(x, y, x + ex, y + ey, RAIL_R); if (!fx) break; if (!g_headless) g_beams.push_back({ X, y, ex, ey, 0, slot }); p.kick = 1; p.spit = W_RAIL; sfxAt(S_RAIL, 1, 1, x, y); if (&p == &g_pl[g_self]) g_shake = tmax(g_shake, 4.f); for (int j = 0; j < o.n; j++) fling(g_pl[o.who[j]], ex / l, ey / l, 3.5f, .8f, 0); break; }
+    case OP_SHOOT: case OP_LOB: if (fx) { p.kick = 1; p.spit = o.k == OP_LOB ? W_GRENADE : W_ROCKET; sfxAt(S_SHOOT, 1, o.k == OP_LOB ? .55f : .8f, x, y); } break;
     }
     return n;
 }
@@ -224,6 +224,13 @@ static void landed(Pl& p) {
 }
 static void dropFx(const Pl& p) {   // what comes off somebody who falls in
     if (!inSight(p.m.x, p.m.y)) return; const u32* S = HUE_PAL[&p - g_pl]; float x = nearX(p.m.x, g_camX + W / 2); for (int i = 0; i < 3; i++) g_bits.push_back({ x + rnd(-6, 6), p.m.y - rnd(0, 16), rnd(-.3f, .3f), -rnd(.2f, 1.2f), 10 + (int)rnd(0, 16), S[7 + xrand(g_rng) % 4], i ? 1 : 2 });
+}
+static const int PANIC = 25;   // with this much health or less the legs of the health bar twitch and the heartbeat is heard, more and more towards 0
+static float panicOf(const Pl& p) { return p.in && !p.m.dead && p.m.hp > 0 && p.m.hp <= PANIC ? .4f + .6f * (1 - p.m.hp / (float)PANIC) : 0; }
+// How fast somebody is can be seen on the body: the legs glow from the tail on, and at the top speed sparks come off it
+static void heatTick(Pl& p) {
+    if (g_headless) return; const float sp = p.m.dead ? 0 : speedOf(p.m); p.heat += (sp / EAT0 - p.heat) * .15f; if (p.m.dead || p.drop > 0 || sp < eatMax(p) - .08f || !inSight(p.m.x, p.m.y, 120)) return; const u32* S = HUE_PAL[&p - g_pl];
+    for (int i = 0; i < 2; i++) { const Seg& q = p.body.s[SEGS - 1 - xrand(g_rng) % 7]; g_bits.push_back({ nearX(q.x, g_camX + W / 2) + rnd(-3, 3), q.y + rnd(-3, 3), -p.m.vx * .12f + rnd(-.7f, .7f), -p.m.vy * .12f + rnd(-1.f, .4f), 10 + (int)rnd(0, 18), S[xrand(g_rng) % 3 ? 11 : 0], i ? 1 : 2 }); }
 }
 // One tick of somebody who is worked out on this PC. arms: may they shoot
 static void tickPl(Pl& p, const Input& in, bool arms) {

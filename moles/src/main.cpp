@@ -146,7 +146,7 @@ static void drawMenu(float time) {
 
 // The clock. A match never stops: not for menus, not while the window is dragged or minimized
 static LARGE_INTEGER g_freq, g_t0; static double g_acc, g_time; static Input g_in;
-static void passed() { LARGE_INTEGER t; QueryPerformanceCounter(&t); double dt = tmin(0.1, (double)(t.QuadPart - g_t0.QuadPart) / g_freq.QuadPart); g_t0 = t; g_time += dt; g_acc += dt; }
+static void passed() { LARGE_INTEGER t; QueryPerformanceCounter(&t); double dt = tmin(0.1, (double)(t.QuadPart - g_t0.QuadPart) / g_freq.QuadPart); g_t0 = t; g_time += dt; g_acc += dt; A.panic = g_live && g_mode != M_EDIT ? panicOf(g_pl[g_self]) : 0; }
 static void runIsles() {
     netPoll(); static bool guest = false; if (g_net == NET_CLIENT && g_joined && g_mode == M_TITLE) { g_mode = M_PLAY; g_field = -1; guest = true; g_acc = 0; }
     if (guest && g_net != NET_CLIENT) { guest = false; if (g_live) { std::string why = g_why; toTitle(); snprintf(g_why, sizeof g_why, "%s", why.c_str()); } }

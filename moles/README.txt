@@ -29,27 +29,31 @@ WEAPONS
   Blasts       50 damage in the middle, still 40 at two thirds of the radius, then quickly down to 0 at the edge (blastDmg).
                They reach 53 pixels for a rocket, 59 for a grenade, and throw whoever they hurt hard enough to be hit again in
                the air. Your own only throw you
-  The rod under each weapon at the bottom fills up while it reloads; the weapon stays dark until it is ready.
+  All of it is spat out: the jaws fly open with every shot, for each weapon in its own way (drawHead in src\centipede.h).
+  The slots at the bottom show what comes out. The rod under each fills up while it reloads, and it stays dark until it is ready.
+  The one in use has its legs out, and lights run around its frame.
   The numbers are at the top of src\isleplay.h.
 
 HEALTH
   You have 100, shown by the iron centipede in the upper left. Above 100 it lights up further, up to 200.
+  At 25 or less its legs twitch, and a heartbeat gets louder and faster the closer you are to 0. It is part of the music's volume.
   Heart   in the middle of every map: +100, up to 200. At 200 you can still take it, so nobody else gets it. Back after 20
           seconds. It sits in a tiny cave of its own, away from the edge of its island (placeHeart in src\isles.h)
   Vial    five on each map: +50, up to 100. At 100 or more you can't take it. Back after 15 seconds
   Spur    four on each map: +1 to your highest speed until you die, from x6 up to x10. At x10 you can't take it. Back after 30
           seconds
-  The small map shows all of them.
   Whoever is killed by a shot flies apart. Falling into the lake drowns you and takes one kill off your score. 1.7 seconds
   later you start again, far from everybody else. You always drop in from above the picture, and can't be hurt while you fall
   and for 1.4 seconds after you land.
-  The pointers around the picture show where the others are, in their colors, always the shorter way around the map.
+  The pointers around the picture show where the others are, in their colors, always the shorter way around the map, and the one
+  with a heart in it where the heart is, while it can be taken. Closer than 450 pixels they have their full size; from there to
+  1700 pixels they get smaller and darker.
 
 MOVING
   Eating starts at 1.1 pixels a tick, and every pixel of fresh soil adds to it, up to 6.6 (x6.0) after about 600 pixels of
-  tunnel, 3 seconds. Each spur adds 1.1 (x1.0) to that limit, up to 11 (x10.0). The bar above your health shows the speed, and
-  rusted shut is what you have no spur for yet. The faster you are, the wider you turn. In a tunnel that is already eaten you
-  slowly lose speed again.
+  tunnel, 3 seconds. Each spur adds 1.1 (x1.0) to that limit, up to 11 (x10.0). The legs of everybody
+  show how fast they are: they start to glow at the tail, at x10 all of them do, and at the top speed sparks come off. The faster
+  you are, the wider you turn. In a tunnel that is already eaten you slowly lose speed again.
   Out of the soil you keep all of it; falls can take you past your limit. Holding eat while you fly into soil goes on eating at the
   speed you arrive with.
   Soil that is on nobody's screen grows back at once. Tunnels that are cut off by that get round ends (growBack).
