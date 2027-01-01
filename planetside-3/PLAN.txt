@@ -42,7 +42,11 @@ war for an average player. Simple camo or charm 500, good skin 2,000, fancy skin
 prestige brings in.
 NOTE: credits go back to 0 at a prestige, so a final skin means staying at level 50 and saving: about 43 average wars without buying
 anything, 13 of them after level 50. Credits must keep coming in at level 50.
-PROPOSED, no answer yet: only a few final skins, one per army and one for the giants, animated, and seen by everyone on the field.
+DECIDED: a final skin is a special effect, covers one whole category (vehicles, weapons, buildings, player model) and applies to one army only.
+So there are 4 x 3 = 12 of them, 1,200,000 credits for all, about 260 hours for an average player who buys nothing else.
+PROPOSED, no answer yet: one effect per army: Halden glowing hot metal with sparks and heat haze, Verdant living camo that shifts with
+movement, Accord light running along the edges. Giants count as vehicles. Vehicles: the ones you drive or call in. Buildings: bases your
+army takes while you are there, until they are lost; the effect spreads over the walls at the moment of capture.
 PROPOSED, no answer yet: bought things are only for looks and survive every prestige, so leftover credits are best spent before one.
 Skins for weapons and vehicles (camo, worn metal, painted stripes, each army's own set), armor and helmets, charms hanging from the gun, kill marks
 on the barrel and the hull, banners, horns. Every price is shown, never a random box. Gold stays for prestiges only. Collectables: dog tags
