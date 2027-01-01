@@ -68,12 +68,12 @@ It costs the army's saved up supplies, comes at most once a war, and can be dest
 DECIDED: the levels after the last unlock pay credits. Credits also buy weapon skins and collectables.
 DECIDED: about 100,000 credits come in on the way to level 50 (1 credit for every 7 points instead of 10 makes 91,000, levels 4,900, the rest
 from orders), about 3,300 a war for an average player. Simple camo or charm 500, good skin 2,000, fancy skin 10,000.
-DECIDED: a final skin costs more than a whole prestige brings in. It was 100,000 when a prestige brought 70,000.
-PROPOSED, no answer yet: 150,000 now, to keep it that way.
-NOTE: credits go back to 0 at a prestige, so a final skin means staying at level 50 and saving: at 150,000 about 45 average wars without
-buying anything, 15 of them after level 50. Credits must keep coming in at level 50.
+DECIDED: a final skin costs 100,000, as much as a whole prestige brings in. Nobody gets to level 50 without buying upgrades, so it still
+takes saving after that.
+NOTE: credits go back to 0 at a prestige, so a final skin means staying at level 50 and saving: whoever spent 60,000 on the way needs about
+18 more average wars, 9 hours. Credits must keep coming in at level 50.
 DECIDED: a final skin is a special effect, covers one whole category (vehicles, weapons, buildings, player model) and applies to one army only.
-So there are 4 x 3 = 12 of them, at 150,000 each 1,800,000 credits for all, about 270 hours for an average player who buys nothing else.
+So there are 4 x 3 = 12 of them, 1,200,000 credits for all, about 180 hours for an average player who buys nothing else.
 DECIDED: only real players wear final skins, never bots, not even the player's own fireteam.
 DECIDED: multiplayer eventually, for about 24 players at most, bots fill the rest. Not hundreds of players. Everything built before that should
 be made with it in mind: no rule that assumes there is only one player, and the war kept apart from the screen and the menus.
