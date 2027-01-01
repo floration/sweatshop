@@ -89,8 +89,11 @@ cloak. Airborne grenade launcher, jump pack. Medic burst rifle, healing wave. En
 Saboteur silenced rifle, disguise. Shield Bearer one-handed hand cannon, planted shield. Crewman flak gun against aircraft, repairs the
 vehicle while driving. Medic and Engineer keep their healing and repair tools. Generic weapons: carbine, submachine gun, marksman rifle. Pistols:
 quick light one, heavy revolver, machine pistol. Gadgets: frag grenades, smoke, rocket launcher, motion sensor, grappling hook.
-PROPOSED, no answer yet: guns go like the vehicles: the same 15 kinds for all armies, each army with its own model of each = 45 models, and a small
-difference in feel (Halden hits harder, Verdant bigger magazines, Accord more precise).
+DECIDED: 15 guns per army, 45 in all. The three guns of a kind share one model; each army's has its own stats, skin and name. So 15 models to
+make, every upgrade part only once per kind.
+PROPOSED, no answer yet: the army's stats, the same rule for all 15, measured against the plain gun of the kind. Halden: damage +10%, fire rate -10%.
+Verdant: magazine +25%, spread +10%. Accord: spread -20%, magazine -15%. The skin is more than a color: Halden dark red paint worn to
+bare steel, Verdant green with cloth wraps and tape, Accord clean blue and white with a small lit sight.
 PROPOSED, no answer yet: enemy guns can be picked up until you die. Armies go after the leader harder; truces between the two that are losing.
 
 1. GUNS
