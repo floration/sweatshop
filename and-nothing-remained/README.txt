@@ -8,6 +8,7 @@ Run and-nothing-remained_prebuilt.exe (Windows 10/11, any GPU with Vulkan 1.3).
 THE WORLD
 ---------
 This is the world it comes with. The world editor (below) can change all of it.
+A new game starts in a capsule, shot from orbit toward the first zone. "It" talks to you on the way down.
 Four zones on the ground and one in the sky. Each one on the ground is a 256 x 256 m map that loops forever in every direction, so you can't walk out of one.
 The way out is underground: every zone has two huts with a green lamp over a dark doorway, and the tunnel
 under each leads to the next zone. The four zones make a ring, and a third tunnel leads from the first one to a fifth
@@ -111,6 +112,7 @@ Doors use mindfuck-sp's transition, and the whole game stands still until it is 
 
 CONTROLS
 --------
+Hold E         skip a cutscene
 W A S D        move
 Mouse          look
 Space          jump, or up while you're in the acid
@@ -278,6 +280,19 @@ enemies  The kinds of enemies. Make as many as you like: the model (soldier, ora
 weapons  Every number of every weapon, in your hands and in an enemy's.
 items    How many fit in one place, armor, healing, and how likely a thing lies around or is in a pocket.
 recipes  What can be combined into what.
+scenes   Cutscenes. Left: which one, when it plays (a new game starts, you get into a zone, you come near a spot, or
+         never by itself) and who is in it. Middle: a map for putting people and spots down, buttons that add a clip
+         at the red line, and the picture exactly as it will be at that second. Under it the timeline: drag clips,
+         pull their ends, Space plays. Right: everything about the selected clip.
+         place           where it happens: a spot in a zone, the capsule falling, the capsule landed
+         you look        at a spot, a character, a screen, or a direction (drag in the picture to turn it)
+         you move        to a spot or in a direction, with buttons for the length it takes to sneak, walk, run or flee
+         text            who says what for how long. "It" talks over the screens, the radio or in a vision
+         a character     appears, walks, faces something, stands, crouches, lies down, and is gone: vanishes, fades,
+                         drops dead, is torn apart, or is killed by a drone or lightning
+         the rest        explosions, lightning, sounds, shaking, black, the hatch, and what the screens show
+         "test it" plays it in the game at once, "test from the line" from the red line on. When it's over, or with
+         Esc, you're back in the editor.
 game     You (health, speed, how heavy you are, how much your head wobbles, what you start with), sounds, drones, lightning, rock hail, acid, batteries, blood, how much lies around.
 On these pages: drag a line or use the wheel (with Shift ten steps), click a number to write one, right click
 for the normal one. Yellow means it isn't the normal one.
@@ -341,5 +356,7 @@ build.bat finds the Visual Studio Build Tools, or g++. No libraries needed.
 Every number of the game is in src\props.h (enemies, weapons, items, recipes, game). A line in one of its tables
 puts it into the editor, the world file and the layout. The skies' numbers and the ready-made ones are in
 src\skyprops.h, they are drawn by openSky() in shaders\sky.frag out of the noise from src\noise3.h.
+Cutscenes: src\cutdata.h is what they're made of (and the first one), src\cuts.h plays them, src\crt.h draws what the
+screens show, src\podmesh.h is the capsule, src\cutstab.h the editor's page. Self-tests: cuts, cutedit.
 
 Fonts: Digital Numbers for the HUD, the menu and titles, Determination for the editor and item descriptions. The Vulkan headers in vkheaders\ are Khronos' own.

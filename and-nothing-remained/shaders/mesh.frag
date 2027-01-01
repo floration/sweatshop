@@ -11,14 +11,14 @@ void main() {
     ivec3 t = ivec3(floor(lp*misc.z)) + 4096, t2 = ivec3(floor(lp*misc.z*0.31)) + 4096;
     float a = hash(t), b = hash(t2); bool glow = fl.x > 0.5, th = thermal(), dk = dark();
     const int PLAIN = 0, ROOM = 1, CAVE = 2, WALL = 3, CLAY = 4, LENS = 5; int kind = PLAIN, set = -1; bool isSteel = false, isGrimy = false, isConcrete = false;
-    vec3 q = c.rgb, base = c.rgb; float wet = 0.0, gl = 0.0, rust = 0.0, k = 1.0;
+    vec3 q = c.rgb, base = c.rgb; float wet = 0.0, gl = 0.0, rust = 0.0, k = 1.0, fine = 1.0;   // fine: how much finer the dirt is than usual
 
     // ---- what it's made of
     if (!th) {
         if (misc.w < -5.5) {   // inside buildings and tunnels (rooms.glsl). -6 to -11 the texture sets, -20 painted steel, -21 a grating, -22 whatever stands around, and its lit parts as bright as misc.y
             int m = int(0.5 - misc.w); kind = ROOM;
-            if (m == 22 && glow) { o = vec4(mix(c.rgb*misc.y, vec3(0.0), fogAmt(rel, 1.3)), 1); return; }
-            if (m < 20) { built = true; set = m - 5; } else if (m == 22) { isGrimy = true; rust = c.a; } else isSteel = true;
+            if (m > 21 && glow) { o = vec4(mix(c.rgb*misc.y, vec3(0.0), fogAmt(rel, 1.3)), 1); return; }
+            if (m < 20) { built = true; set = m - 5; } else if (m == 24) wet = 0.8; /* clean and wet: an eye */ else if (m > 21) { isGrimy = true; rust = c.a; if (m == 23) fine = 3.0; /* what you get close to */ } else isSteel = true;
             if (m == 21) { vec2 g = abs(fract(wp.xz/vec2(0.034, 0.10)) - 0.5); k = near_(wp.xz, 0.034); if (abs(n.y) > 0.5 && k > 0.35 && g.x < 0.33 && g.y < 0.42) discard; k = mix(0.62, 1.0, k); } }
         else if (misc.w < -4.5) {   // what's dug out under the ground: dirt with stones in it, eaten smooth and shiny by the acid. c.a: how much daylight gets there
             kind = CAVE; vec3 p = wp; float l0 = lump(p*0.55), l1 = lump(p*1.9 + 7.0), l2 = lump(p*6.5 + 21.0), g = hash(ivec3(floor(p*9.0)) + 4096), st = smoothstep(0.58, 0.66, l1*0.6 + l2*0.4), lay = 0.5 + 0.5*sin(p.y*5.0 + l0*7.0);
@@ -33,7 +33,7 @@ void main() {
             const vec3 EC[8] = vec3[](vec3(1,0,0), vec3(0,1,0.8), vec3(0,1,0), vec3(1,0,1), vec3(1,1,0), vec3(0,0.15,1), vec3(1,0.5,0), vec3(0.55,0,1));
             bool lit = misc.y > 0.9; int e = int((lit ? misc.y : misc.y*16.0) + 0.5) - 1; vec3 ec = (e >= 0 && e < 8) ? EC[e] : vec3(1.0,0.16,0.10); kind = LENS; q = misc.y > 0.0 ? ec*0.75 + 0.03 : vec3(0.20); if (lit) { kind = -1; q = ec*(0.92+0.08*a); } }
         if (isConcrete) base = concrete(dk ? wp : wp + vec3(0.0, 14.0, 0.0), N); else if (isGrimy && kind == WALL) base = planks(lp, wp, N, c.rgb)*1.15;
-        if (set >= 0) q = roomSet(set, wp, N, base, wet); else if (isSteel) q = steel(wp, N, c.rgb, wet)*k; else if (isGrimy) q = grimy(wp, N, base, rust, wet); else if (isConcrete) q = base*1.15;
+        if (set >= 0) q = roomSet(set, wp, N, base, wet); else if (isSteel) q = steel(wp, N, c.rgb, wet)*k; else if (isGrimy) q = grimy(wp*fine, N, base, rust, wet); else if (isConcrete) q = base*1.15;
     }
 
     // ---- the light on it: li from the lamps, sp its shine (only in the dark), dl the daylight

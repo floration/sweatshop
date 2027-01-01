@@ -1,6 +1,7 @@
 // meshes.h - every model in the game, built from code at startup.
 #pragma once
 #include "world.h"
+#include "podgeom.h"
 
 struct Vtx { float p[3]; int8_t n[4]; u8 c[4]; };   // n.w = 127: glowing lens, 24..60: clay.  c.a: body heat, 255 = gun barrel
 struct MeshRange { u32 first, count; };
@@ -299,8 +300,9 @@ struct MeshBuilder {
               if (k < .05f) mat(.30f, .24f, .18f, 0); else if (k < .20f) mat(sh * .72f, sh * .80f, sh * .95f, 0); else mat(sh * .96f, sh * .98f, sh, 0);   // dirt, blue ice, snow
               if (i == 0) tri(a, c, d, m); else if (i == NR - 1) tri(a, b, c, m); else quad(a, b, c, d, m); }
           for (int k = 0; k < 9; k++) { vec3 n = norm(V(rr(-1, 1), rr(-1, 1), rr(-1, 1))), s = norm(cross(n, V(.3f, 1, .2f))); mat(.22f, .15f, .09f, 0); cyl(n * .9f, n * 1.13f + s * rr(-.18f, .18f), .03f, .012f, 5); } }   // broken branches sticking out
-        end(M_SNOWBALL); roomProps(); yardProps();
+        end(M_SNOWBALL); roomProps(); yardProps(); podProps();
     }
+#include "podmesh.h"
 #include "propmesh.h"
 #include "yardmesh.h"
 };

@@ -43,6 +43,7 @@ enum MeshId {
     M_XPIPEEND0, M_XPIPEEND1, M_XPIPESEND0, M_XPIPESEND1, M_XTRAYEND0, M_XTRAYEND1, M_XDUCTEND,
     M_OCAR, M_OHEDGEHOG, M_OBAGS, M_OBARRIER, M_OCULVERT, M_OLOG, M_OSTUMP, M_OTOWER, M_OSIGN, M_OLAMP, M_OGRAVE, M_OCART, M_OFENCE, M_OCHIMNEY,   // outside (yardmesh.h), listed in yard.h
   // what comes by itself where a pipe, a tray or a duct stops. 0: on its left side, 1: on its right
+    M_PODIN, M_PODOUT, M_PODDOOR, M_PODCRT, M_PODEYE, M_PODBALL, M_PODALL, M_XCRT,   // the capsule, its parts, all of it, and the console with a screen (podmesh.h)
     M_COUNT
 };
 static_assert(M_COUNT < 255, "Prop::mesh is a byte");

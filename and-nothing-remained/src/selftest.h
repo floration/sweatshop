@@ -1,6 +1,6 @@
 // selftest.h - --test <word>: hidden and muted, pictures into obj\t_*.bmp (build.bat puts them on sheets), counts into the log.
 #pragma once
-static void frame(bool hud = true) { if (G.worldChanged) { G.worldChanged = false; R.setWorld(G.A().w); } F.clear(); drawWorld(); drawGun(); if (hud) drawHud(); drawDoor(); R.draw(F); }
+static void frame(bool hud = true) { if (G.worldChanged) { G.worldChanged = false; R.setWorld(G.A().w); } F.clear(); drawWorld(); drawGun(); if (G.C.on) drawCutHud(); else if (hud) drawHud(); drawDoor(); R.draw(F); }
 static void picture(const char* name, int n, bool hud = true) { R.shotHud = true; LOG("picture %s %d: area %d at %.2f %.2f %.2f yaw %.3f pitch %.3f", name, n, G.cur, G.me.pos.x, G.me.pos.y, G.me.pos.z, G.me.yaw, G.me.pitch); frame(hud); snprintf(R.shotPath, sizeof R.shotPath, "obj\\t_%s_%d.bmp", name, n); frame(hud); }
 static void look(int area, vec3 p, vec3 at) { G.cur = area; setWorldSize((float)G.A().size); G.worldChanged = true; G.clearAir(); G.me.pos = canon(p); G.me.pos.y = G.A().w.floorAt(p + V(0, .3f, 0)); vec3 d = delta(at, G.eye()); G.me.yaw = yawOf(d); G.me.pitch = pitchOf(d); G.me.draw = 1; }
 static bool openTo(Area& a, vec3 p) { const int c = a.at(p); return c >= 0 && a.flow[c] != 0xffff; }
@@ -316,6 +316,8 @@ static int testBurner() {
 #include "solidtest.h"
 #include "feeltest.h"
 #include "pronetest.h"
+#include "cuttest.h"
+#include "cutedittest.h"
 static int testTrailer();   // trailer.h
 static int testReel();      // reel.h
 static int selftest(const char* w) {
@@ -340,7 +342,7 @@ static int selftest(const char* w) {
     else if (!strcmp(w, "trailer")) bad += testTrailer(); else if (!strcmp(w, "reel")) bad += testReel();
     else if (!strcmp(w, "rooms")) bad += testRooms(); else if (!strcmp(w, "props")) bad += testProps(); else if (!strcmp(w, "sets")) bad += testSets(); else if (!strcmp(w, "lights")) bad += testLights();
     else if (!strcmp(w, "sounds")) bad += testSounds(); else if (!strcmp(w, "feel")) bad += testFeel();
-    else if (!strcmp(w, "solid")) bad += testSolid(); else if (!strcmp(w, "yard")) bad += testYard();
+    else if (!strcmp(w, "cuts")) bad += testCuts(); else if (!strcmp(w, "cutedit")) bad += testCutEdit(); else if (!strcmp(w, "solid")) bad += testSolid(); else if (!strcmp(w, "yard")) bad += testYard();
     else if (!strcmp(w, "diver")) bad += testDiver(); else if (!strcmp(w, "prone")) bad += testProne(); else if (!strcmp(w, "bones")) bad += testBones();
     else if (!strcmp(w, "caves")) bad += testCaves();
     else if (!strcmp(w, "sky")) bad += testSky(); else if (!strcmp(w, "skies")) bad += testSkies();

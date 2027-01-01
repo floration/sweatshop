@@ -50,8 +50,23 @@ void puff() {   // smoke, sparks, drops, bits of fire. The small ones are only a
     vec2 q = snap(uv.xy, vec2(N)); float n = vnoise(q*2.3 + s, 256, 61)*0.65 + vnoise(q*5.0 + s*1.7, 256, 62)*0.35, k = 1.0 - length(q) - (n - 0.30)*0.75; if (k < 0.0) discard;
     float lev = k > 0.50 ? 0.85 : k > 0.22 ? 0.58 : 0.30; o = c.a > 0.0 ? vec4(c.rgb*lev*(q.y + n*0.8 > 0.45 ? 1.30 : 0.92), c.a*lev) : c*lev;
 }
+layout(std430,set=0,binding=5) readonly buffer Screens { uint P[]; };   // the pictures on the screens (crt.h): 224 by 168 each, as many as there are. Must match render.h
+vec3 px(int s, ivec2 i) { if (any(lessThan(i, ivec2(0))) || i.x > 223 || i.y > 167) return vec3(0.0); uint c = P[(s*168 + i.y)*224 + i.x]; vec3 k = vec3(c & 255u, c >> 8 & 255u, c >> 16 & 255u)/255.0; return k*k; }
+vec3 dot4(int s, vec2 p, float w) {   // w: how many of its dots one pixel of ours covers
+    if (w < 1.0) { vec2 q = p - 0.5; ivec2 i = ivec2(floor(q)); vec2 f = smoothstep(vec2(0.5 - 0.5*w), vec2(0.5 + 0.5*w), fract(q)); return mix(mix(px(s, i), px(s, i + ivec2(1, 0)), f.x), mix(px(s, i + ivec2(0, 1)), px(s, i + ivec2(1, 1)), f.x), f.y); }
+    vec3 t = vec3(0.0); float o = w*0.25; for (int k = 0; k < 4; k++) { vec2 q = p + vec2(k & 1, k >> 1)*2.0*o - o; t += px(s, ivec2(floor(q))); } return t*0.25; }
+void tube() {   // a tube's picture behind its glass. c.r: how bright, c.g: how badly it's disturbed, c.b: 1 no glass at all, it hangs in your eyes (a vision), c.a: how much of it there is
+    int s = clamp(int(uv.z - 20.0 + 0.25), 0, 5); float t = v.cam.w; vec2 q = vec2(uv.x, -uv.y); bool eyes = c.b > 0.5; float r2 = dot(q, q); if (!eyes && c.b > 0.1 && r2 > 1.0) discard; if (!eyes) q *= 1.0 + 0.035*q.yx*q.yx + 0.012*r2; float edge = max(abs(q.x), abs(q.y));
+    vec2 p = (q*0.5 + 0.5)*vec2(224.0, 168.0), fw = vec2(length(dFdx(p)), length(dFdy(p))); float w = max(fw.x, fw.y); int row = int(p.y), beat = int(floor(t*17.0));
+    float bad = c.g*c.g, tear = hash(ivec3(row/5, beat, 21)); if (tear < bad*0.55) p.x += (hash(ivec3(row/5, beat, 22)) - 0.5)*46.0*c.g; p.x += sin(p.y*0.09 + t*9.0)*bad*5.0 + sin(p.y*0.7 + t*31.0)*(0.10 + bad*1.2); if (hash(ivec3(beat/3, 23, s)) < bad*0.4) p.y = mod(p.y + fract(t*1.7)*168.0, 168.0);
+    float sp = eyes ? 1.5 + 5.0*c.g : 0.45 + 3.0*bad; vec3 k = vec3(dot4(s, p + vec2(sp, 0.0), w).r, dot4(s, p, w).g, dot4(s, p - vec2(sp, 0.0), w).b);
+    k *= mix(1.0, 0.72 + 0.42*abs(sin(p.y*3.14159)), clamp(1.6 - w*1.4, 0.0, 1.0)); k *= 0.94 + 0.06*sin(t*61.0) + 0.16*smoothstep(0.90, 1.0, fract(uv.y*0.45 + t*0.21));
+    float sn = hash(ivec3(ivec2(p), int(t*30.0))); k += vec3(0.75, 0.9, 1.0)*(0.010 + bad*0.55*step(0.72, sn))*sn; k *= c.r;
+    if (eyes) { float l = max(k.r, max(k.g, k.b))*(1.0 - smoothstep(0.80, 1.0, edge)); o = vec4(k*c.a*(1.0 - smoothstep(0.80, 1.0, edge)), clamp(l*0.55, 0.0, 1.0)*c.a); return; }
+    k *= (1.0 - smoothstep(0.97, 1.0, edge))*(1.0 - 0.30*r2*0.5); vec3 glass = vec3(0.012, 0.015, 0.014) + vec3(0.020, 0.024, 0.024)*smoothstep(0.35, 1.0, uv.y*0.7 - uv.x*0.5);
+    o = vec4(mix(k*1.5 + glass, dark() ? vec3(0.0) : skyCol(normalize(rel)), fogAmt(rel, 1.2))*c.a, c.a); }
 void main() {
-    float a = 1.0;
+    float a = 1.0; if (uv.z > 19.5) { tube(); return; }
     if (uv.z > 11.9) { puff(); return; } if (uv.z > 11.25) { vec2 q = snap(uv.xy, vec2(uv.z > 11.6 ? 36.0 : 16.0)); float k = 1.0 - dot(q, q); if (k <= 0.0) discard; o = c*(ceil(k*k*5.0)/5.0); return; }
     if (uv.z > 10.9) { blast(); return; } if (uv.z > 9.9) { curtain(); return; } if (uv.z > 7.9) { flame(); return; }
     if (uv.z > 6.5) { acid(); return; } if (uv.z > 4.9) { blood(); return; }
