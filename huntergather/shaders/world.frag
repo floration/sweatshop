@@ -11,7 +11,7 @@ layout(location = 0) in vec3 vP; layout(location = 1) in vec3 vN; layout(locatio
 layout(location = 0) out vec4 o; layout(set = 0, binding = 9) uniform sampler2DArray photos;
 void main() {
     CUT; vec3 n = normalize(vN), alb = lin(vC.rgb), v = u.cam.xyz - vP; float a = 1.0, layer = float(vM.x), gloss = float(vM.z) / 255.0; vec3 t;
-    if (vM.y == 2u) { vec4 q = texture(tex, vec3(vUv.x, 1.0 - vUv.y, layer)); a = clamp((q.a - 0.5) / max(fwidth(q.a), 0.001) + 0.5, 0.0, 1.0); t = q.rgb * (4.3 / 1.72); if (a < 0.05) discard; }
+    if (vM.y == 2u) { vec4 q = texture(tex, vec3(vUv.x, 1.0 - vUv.y, layer)); a = clamp((q.a - 0.5) / max(fwidth(q.a), 0.001) + 0.5, 0.0, 1.0); a = mix(a, min(q.a * 1.25, 1.0), smoothstep(2.5, 5.0, textureQueryLod(tex, vec2(vUv.x, 1.0 - vUv.y)).y)); /* far away a card is only a few pixels: as much of it as the leaves cover, or the crowns would get thin */ t = q.rgb * (4.3 / 1.72); if (a < 0.05) discard; }
     else if (vM.y == 1u) { vec3 b = pow(abs(normalize(vLn)), vec3(5.0)); b /= b.x + b.y + b.z; vec3 q = vL * vUv.x; t = texture(tex, vec3(-q.z, -q.y, layer)).rgb * b.x + texture(tex, vec3(q.x, q.z, layer)).rgb * b.y + texture(tex, vec3(q.x, -q.y, layer)).rgb * b.z; }
     else t = texture(tex, vec3(vUv.x, 1.0 - vUv.y, layer)).rgb;
     if (u.sh.z > 0.0 && u.camF.w < 0.5 && (vM.x == 0u || vM.x == 14u) && vC.r > 0.80 && vC.g > 0.80 && vC.b > 0.80) t = vec3(0.54);      // the igloo and the snowman are painted like a plastered wall, with stains, and get their snow from the winter outside. Down here is none

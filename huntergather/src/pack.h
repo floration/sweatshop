@@ -82,7 +82,9 @@ struct Pack {
     }
     // a model the game makes by itself at the start (the slides, see slide.h), before anything is sent to the graphics card
     std::vector<Model> made; std::vector<vec3> holes; /* where no grass may grow: the holes in the ground */
-    int add(const char* name, const std::vector<Vtx>& vs, const std::vector<u16>& ix) {
+    int add(const char* name, const std::vector<Vtx>& vs_, const std::vector<u16>& ix_) {
+        // a point without a place (a length divided by nothing) would spoil the sphere around the whole model, and it would be left out while one still sees it
+        std::vector<Vtx> vs = vs_; std::vector<u16> ix; auto sound = [&](const Vtx& q) { const float s = q.x + q.y + q.z; return s > -1e7f && s < 1e7f; }; int bad = 0; for (size_t k = 0; k + 2 < ix_.size(); k += 3) if (sound(vs_[ix_[k]]) && sound(vs_[ix_[k + 1]]) && sound(vs_[ix_[k + 2]])) ix.insert(ix.end(), ix_.begin() + k, ix_.begin() + k + 3); { Vtx good = {}; for (const Vtx& q : vs) if (sound(q)) { good = q; break; } for (Vtx& q : vs) if (!sound(q)) { q.x = good.x; q.y = good.y; q.z = good.z; bad++; } } if (bad) LOG("%s: %d points without a place, left out", name, bad);
         if (made.empty()) made.assign(models, models + nModels); Model m = {}; snprintf(m.name, sizeof m.name, "%s", name); m.vo = nv; m.vn = (u32)vs.size(); m.io = ni; m.in = (u32)ix.size(); for (int k = 0; k < 3; k++) { m.lo[k] = 1e9f; m.hi[k] = -1e9f; } for (const Vtx& q : vs) { const float p[3] = { q.x, q.y, q.z }; for (int k = 0; k < 3; k++) { m.lo[k] = tmin(m.lo[k], p[k]); m.hi[k] = tmax(m.hi[k], p[k]); } }
         for (int k = 0; k < 3; k++) m.c[k] = (m.lo[k] + m.hi[k]) / 2; for (const Vtx& q : vs) m.r = tmax(m.r, len(V(q.x - m.c[0], q.y - m.c[1], q.z - m.c[2]))); all.insert(all.end(), vs.begin(), vs.end()); allIdx.insert(allIdx.end(), ix.begin(), ix.end()); made.push_back(m); shell.push_back(0); models = made.data(); nModels = (u32)made.size(); v = all.data(); idx = allIdx.data(); nv = (u32)all.size(); ni = (u32)allIdx.size(); return (int)nModels - 1;
     }

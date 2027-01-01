@@ -11,7 +11,7 @@ void clearWild() { broken.clear(); fleaDay = wantedDay = -1; fleaGone = 0; fleaS
 // ------------------------------------------------------------------ the far places. how: see spot()
 bool farSpot(int how, int pl, vec3& out, float awayFrom) const {
     const auto& S = spots[pl]; if (S.empty()) return false; const Pt pd = pondOf(pl); for (int n = 0; n < 900; n++) {
-        vec3 p = S[rndi((int)S.size())]; if (awayFrom > 0 && dist2(p, pos) < awayFrom) continue; const float path = P->field(p.x, p.z, 0), sand = P->field(p.x, p.z, 1), soil = P->field(p.x, p.z, 2), pond = hypotf(p.x - pd.x, p.z - pd.z); bool ok = soil < 0 && (path < 0 || pl == P_CITY);
+        vec3 p = S[rndi((int)S.size())]; if (!unseenSpot(p, awayFrom, n)) continue; const float path = P->field(p.x, p.z, 0), sand = P->field(p.x, p.z, 1), soil = P->field(p.x, p.z, 2), pond = hypotf(p.x - pd.x, p.z - pd.z); bool ok = soil < 0 && (path < 0 || pl == P_CITY);
         if (how == 1) ok = sand > 0.15f && p.y < 0.22f && p.y > -0.2f; if (how == 2) ok = pond < pd.w + 2.6f; if (how == 6) { const Pt* w = P->ptOf("wreck", pl); const float d = w ? hypotf(p.x - w->x, p.z - w->z) : 0; ok = w && d > w->w - 2 && d < w->w + 5; } if (how == 7) ok = sand > 0.15f && path < 0 && p.y > -0.15f && (pl > P_ISLE || (p.y < 0.45f && pond > pd.w + 4));
         if (how == 3 && pl == P_SNOW) { bool by = false; for (int i = P->instOf[pl][0]; i < P->instOf[pl][1] && !by; i++) if (P->inst[i].kind == K_PINE) { const float d = hypotf(P->inst[i].x - p.x, P->inst[i].z - p.z); by = d > 0.9f && d < 2.6f; } ok = ok && by; }
         if (ok && freeSpot(p, 1.0f)) { out = p; return true; }

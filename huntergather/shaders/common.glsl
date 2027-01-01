@@ -1,10 +1,10 @@
 // The look of style 2F, ported from tools/wii.py: painted textures, one warm sun, blue sky light, a soft rim, a gentle shoulder.
 layout(set = 0, binding = 0) uniform U { mat4 vp, svp; vec4 cam, camR, camU, camF, sun, who, sh, dof, mood, spot,
     sunC, skyC, hazeC, skyA, skyB, seas, wx, misc, moon, lamp[16], trail[12]; /* where the player walked: x, z, seconds ago, how much */
-    vec4 rip[40], body[8], pool[4]; /* the water of the swamp, see swamp.glsl. rip: x, z, age, strength. body: x, z, radius, how fast */ } u;   // the hour, the weather, the season: sunC.w how much the lamps shine, skyC.w how bright it is, hazeC.w fog, skyA horizon and cloud cover, skyB zenith and stars, seas spring summer autumn winter, wx rain snow wet wind, misc.x low sun .z night, moon.w how much of it, lamp: place and strength, below zero green
+    vec4 rip[40], body[8], pool[4]; /* the water of the swamp, see swamp.glsl. rip: x, z, age, strength. body: x, z, radius, how fast */ mat4 svp2; /* the wide shadow map */ } u;  // the hour, the weather, the season: sunC.w how much the lamps shine, skyC.w how bright it is, hazeC.w fog, skyA horizon and cloud cover, skyB zenith and stars, seas spring summer autumn winter, wx rain snow wet wind, misc.x low sun .z night, moon.w how much of it, lamp: place and strength, below zero green
 // cam.w time, camR.w camU.w tan of the half angles, camF.w 1 = inside the museum, who: the player, sh.x shadow texel, sh.z how thick the air on the slides is, 0 elsewhere, sh.w how much glows below them
 layout(set = 0, binding = 1) uniform sampler2DArray tex;
-layout(set = 0, binding = 2) uniform sampler2DShadow shadowMap;
+layout(set = 0, binding = 2) uniform sampler2DShadow shadowMap; layout(set = 0, binding = 14) uniform sampler2DShadow shadowWide;
 layout(set = 0, binding = 3) uniform sampler2D skyTex;
 #include "fx.glsl"
 const int L_GRASS = 0, L_PATH = 1, L_SAND = 2, L_SOIL = 3, L_WATER = 4, L_CARD = 5;
@@ -16,8 +16,12 @@ float h21(vec2 p) { uvec2 q = uvec2(ivec2(p)) * uvec2(1597334677u, 3812015801u);
 float vn(vec2 p) { vec2 i = floor(p), f = fract(p); f = f * f * (3.0 - 2.0 * f); return mix(mix(h21(i), h21(i + vec2(1, 0)), f.x), mix(h21(i + vec2(0, 1)), h21(i + vec2(1, 1)), f.x), f.y); }
 float fb(vec2 p) { return vn(p) * 0.55 + vn(p * 2.1 + 7.0) * 0.28 + vn(p * 4.3 + 3.0) * 0.17; }
 float shadow(vec3 p, vec3 n) {
-    vec4 q = u.svp * vec4(p + n * 0.045, 1); vec3 c = q.xyz; vec2 uv = c.xy * 0.5 + 0.5; vec2 e = abs(c.xy); float edge = smoothstep(0.86, 0.98, max(e.x, e.y)); if (edge >= 1.0) return 1.0;
-    float s = 0.0; for (int y = -1; y <= 2; y++) for (int x = -1; x <= 2; x++) s += texture(shadowMap, vec3(uv + (vec2(x, y) - 0.5) * u.sh.x * 1.25, c.z - 0.0006)); return mix(s / 16.0, 1.0, edge);
+    // around the player the sharp map, which goes over into the wide one. Its edge lies where the haze is thick
+    vec3 c = (u.svp * vec4(p + n * 0.045, 1)).xyz; vec2 uv = c.xy * 0.5 + 0.5; vec2 e = abs(c.xy); float edge = smoothstep(0.66, 0.97, max(e.x, e.y)), s = 0.0, w = 0.0;
+    if (edge < 1.0) for (int y = -1; y <= 2; y++) for (int x = -1; x <= 2; x++) s += textureLod(shadowMap, vec3(uv + (vec2(x, y) - 0.5) * u.sh.x * 1.25, c.z - 0.0006), 0.0);
+    if (edge <= 0.0) return s / 16.0;
+    c = (u.svp2 * vec4(p + n * 0.13, 1)).xyz; uv = c.xy * 0.5 + 0.5; e = abs(c.xy); float end = smoothstep(0.86, 0.99, max(e.x, e.y)); if (end < 1.0) for (int y = 0; y <= 1; y++) for (int x = 0; x <= 1; x++) w += textureLod(shadowWide, vec3(uv + (vec2(x, y) - 0.5) * u.sh.x * 1.1, c.z - 0.0004), 0.0);
+    return mix(s / 16.0, mix(w / 4.0, 1.0, end), edge);
 }
 // misc.w: which place, see pack.h
 bool isAt(int place) { return u.camF.w < 0.5 && abs(u.misc.w - float(place)) < 0.5; }
