@@ -171,6 +171,7 @@ static void drawMenu(float time) {
 }
 
 #include "tests.h"
+#include "server.h"
 
 // The clock. In the archipelago the match never stops: not for menus, not while the window is dragged or minimized
 static LARGE_INTEGER g_freq, g_t0; static double g_acc, g_time; static Input g_in;
@@ -187,6 +188,7 @@ int WINAPI WinMain(HINSTANCE hi, HINSTANCE, LPSTR cmd, int) {
 #ifdef _MSC_VER
     _set_FMA3_enable(0);   // sinf and its friends give the same result on every processor, and so every PC makes the same map
 #endif
+    if (strstr(cmd, "--server")) { initTheme(); return runServer(cmd); }
     initFont(); initTheme();
     if (const char* g = strstr(cmd, "--guest")) return runGuest(atoi(g + 7)); if (strstr(cmd, "--test")) return runTests();
     { char p[MAX_PATH] = ""; GetModuleFileNameA(0, p, MAX_PATH); if (char* e = strrchr(p, '\\')) { e[1] = 0; g_devPath = std::string(p) + "moles_dev.txt"; devLoad(); g_netPath = std::string(p) + "moles_net.txt"; netSettings(false); } }

@@ -82,6 +82,15 @@ ARCHIPELAGO
   router for that (UPnP) and then shows the address to pass on; if the router says no, forward UDP 47620 by hand. People can
   come and go at any time, and bots make room for them. The host's pause menu also has the map, kills to win and the number of
   bots. Everybody needs the same exe. Your name and the last address are kept in moles_net.txt next to the exe.
+  A server that is always on (src\server.h): moles_prebuilt.exe --server hosts without playing, without a window, Vulkan or
+  sound, so all eight places are free. The two maps take turns. With nobody there it rests, and whoever comes first gets a
+  new match. What happens is written to moles_server.log.
+    Linux VPS      (Ubuntu or Debian, 64 bit Intel/AMD) copy server\install.sh there and run it as root: bash install.sh
+                   It installs Wine, downloads the exe from GitHub, and makes a service that starts again after a reboot.
+                   Run it again after every new version. Under Wine it has not been tried yet
+    Windows        server\start_server.bat
+    Settings       --map 1 or 2, --kills 20, --bots 3, --port 47620, --name Server, after either of the two
+  UDP port 47620 has to be open there. To join, type its address in the lobby (address:port if the port is another one).
   How it works (src\match.h): every PC works out its own centipede, so moving, digging and shooting never wait for the network.
   30 times a second the host sends everybody what everybody did. The ground is never sent, only the digging, and comes out the
   same everywhere. Whoever shoots decides whether it hit, the host counts health and kills. About 20 to 30 KB a second for each guest.
@@ -184,4 +193,5 @@ FILES
   src\match.h    archipelago: matches, host, guests src\net.h       UDP messages and the router
   src\bots.h     archipelago: the bots              src\isledraw.h  players, lake, HUD, score
   src\isletest.h archipelago: its self-test. It also starts a second moles.exe that joins over a bad connection
-  src\audio.h    synthesized sounds                src\vk.h     Vulkan presenter
+  src\server.h   archipelago: the server without a player, its settings; server\ has the scripts that start it
+  src\audio.h    synthesized sounds               src\vk.h     Vulkan presenter

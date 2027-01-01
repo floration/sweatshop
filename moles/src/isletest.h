@@ -21,17 +21,32 @@ static int runGuest(int bad) {
     }
     LOG("nobody said stop"); return 3;
 }
-static void netTest(int bad) {
-    DeleteFileA("obj/guest_stop"); DeleteFileA("obj/guest.bin"); g_still = false; if (!hostGame(true)) { expect(false, "can host"); return; } g_bots = 5; g_limit = 50; isleNew(bad ? 1 : 0); for (int i = 0; i < 600; i++) tickGame(botHands(g_pl[0]));   // some of it is dug up before they come
+// A real server: moles.exe --server in a process of its own. Joins it, plays, leaves, and joins again after it has gone to sleep
+static void serverTest() {
+    char exe[MAX_PATH]; GetModuleFileNameA(0, exe, MAX_PATH); std::string cmd = fmt("\"%s\" --server --local --bots 7 --name Test", exe); STARTUPINFOA si = { sizeof si }; PROCESS_INFORMATION pi = {}; if (!CreateProcessA(0, &cmd[0], 0, 0, FALSE, IDLE_PRIORITY_CLASS, 0, 0, &si, &pi)) { expect(false, "the server starts"); return; }
+    timeBeginPeriod(1); g_still = false; int in[2] = {}, others[2] = {}, moved[2] = {}; double cpu = 0;
+    for (int k = 0; k < 2; k++) {
+        Sleep(k ? 4000 : 3000); if (k) { FILETIME a, b, c, d, e; auto ms = [](FILETIME f) { return (((u64)f.dwHighDateTime << 32) | f.dwLowDateTime) / 1e4; }; GetProcessTimes(pi.hProcess, &a, &b, &c, &d); double was = ms(c) + ms(d); Sleep(2000); GetProcessTimes(pi.hProcess, &a, &b, &e, &d); cpu = (ms(e) + ms(d) - was) / 20; }
+        if (!joinGame("127.0.0.1:47627", true)) break; double next = netNow(), t0 = next; float lx[PLAYERS] = {};
+        while (netNow() - t0 < 12) { netPoll(); if (g_net == NET_OFF) { LOG("thrown out: %s", g_why); break; } if (!g_joined) { Sleep(5); next = netNow(); continue; } realTime(next); Pl& me = g_pl[g_self]; tickGame(me.in ? botHands(me) : Input()); in[k] += me.in; int n = 0; for (int i = 0; i < PLAYERS; i++) if (i != g_self && g_pl[i].in) { n++; moved[k] += fabsf(g_pl[i].m.x - lx[i]) > .5f; lx[i] = g_pl[i].m.x; } others[k] = tmax(others[k], n); }
+        leaveGame("");
+    }
+    DWORD code = 0; GetExitCodeProcess(pi.hProcess, &code); TerminateProcess(pi.hProcess, 0); WaitForSingleObject(pi.hProcess, 5000); CloseHandle(pi.hThread); CloseHandle(pi.hProcess); timeEndPeriod(1);
+    LOG("a server on its own: in the match for %d and %d ticks, with %d and %d others, who moved %d and %d times; asleep it uses %.1f%% of a core", in[0], in[1], others[0], others[1], moved[0], moved[1], cpu);
+    expect(code == STILL_ACTIVE && in[0] > 300 && in[1] > 300 && others[0] == 7 && others[1] == 7 && moved[0] > 500 && moved[1] > 500, "a server without a player can be joined, also after it was empty"); expect(cpu < 3, "an empty server rests");
+}
+static void netTest(int bad, bool alone = false) {   // alone: the host is a server and doesn't play
+    g_dedicated = alone;
+    DeleteFileA("obj/guest_stop"); DeleteFileA("obj/guest.bin"); g_still = false; if (!hostGame(true)) { expect(false, "can host"); return; } g_bots = 5; g_limit = 50; isleNew(bad ? 1 : 0); for (int i = 0; i < 600; i++) tickGame(alone ? Input() : botHands(g_pl[0]));   // some of it is dug up before they come
     char exe[MAX_PATH]; GetModuleFileNameA(0, exe, MAX_PATH); std::string cmd = fmt("\"%s\" --guest %d", exe, bad); STARTUPINFOA si = { sizeof si }; PROCESS_INFORMATION pi = {}; if (!CreateProcessA(0, &cmd[0], 0, 0, FALSE, IDLE_PRIORITY_CLASS, 0, 0, &si, &pi)) { expect(false, "a second copy starts"); return; }
     if (bad) { g_netLoss = 8; g_netLag = .05; } timeBeginPeriod(1); double next = netNow(), t0 = next; int with = 0, stop = 0; size_t sent = 0; int guest = -1, kills = 0, died = 0; while (netNow() - t0 < 100) {
-        netPoll(); realTime(next); for (int i = 1; i < PLAYERS; i++) if (g_pl[i].in && !g_pl[i].bot) guest = i; if (guest >= 0 && g_pl[guest].in) { if (!with) sent = g_netSent; with++; kills = g_pl[guest].frags; died = g_pl[guest].deaths; } tickGame(g_still ? Input() : botHands(g_pl[0]));
+        netPoll(); realTime(next); for (int i = !alone; i < PLAYERS; i++) if (g_pl[i].in && !g_pl[i].bot) guest = i; if (guest >= 0 && g_pl[guest].in) { if (!with) sent = g_netSent; with++; kills = g_pl[guest].frags; died = g_pl[guest].deaths; } tickGame(g_still || alone ? Input() : botHands(g_pl[0]));
         if (with == 1200) { LOG("sent to the guest: %.1f KB a second, biggest bundle %d bytes", (g_netSent - sent) / 1024. / 20, (int)g_bundleMax); if (FILE* f = fopen("obj/guest_stop", "wb")) fclose(f); g_still = true; stop = 1; }
         if (exists("obj/guest.bin") || WaitForSingleObject(pi.hProcess, 0) == WAIT_OBJECT_0) break; }
     g_netLoss = 0; g_netLag = 0; WaitForSingleObject(pi.hProcess, 5000); DWORD code = 99; GetExitCodeProcess(pi.hProcess, &code); CloseHandle(pi.hThread); CloseHandle(pi.hProcess); int diff = -1, scores = 0, dug = 0; for (int y = 0; y < LAKE; y++) for (int w = 1; w <= WW / 64; w++) dug += popc(g_orig.r[y][w] & ~g_solid.r[y][w]);
     if (FILE* f = fopen("obj/guest.bin", "rb")) { diff = 0; static u64 row[WWMAX / 64]; for (int y = 0; y < LAKE; y++) { if (fread(row, 8, WW / 64, f) != (size_t)WW / 64) break; for (int w = 1; w <= WW / 64; w++) diff += popc(row[w - 1] ^ g_solid.r[y][w]); } for (auto& p : g_pl) { int v[4]; if (fread(v, sizeof v, 1, f) == 1) scores += v[0] != (int)p.in || v[1] != p.frags || v[2] != p.deaths; } fclose(f); }
-    LOG("%s connection: guest ended with %d, was number %d for %.0f s, %d kills, %d deaths; the ground differs in %d pixels while %d are dug out, %d scores differ", bad ? "bad (8% of packets lost, 100 ms both ways)" : "good", (int)code, guest, with / 60.f, kills, died, diff, dug, scores);
-    expect(stop && !code && diff >= 0 && diff < 400 && !scores, "host and guest see the same match"); for (int i = 0; i < 30; i++) { netPoll(); tickGame(Input()); Sleep(10); } expect(guest > 0 && (!g_pl[guest].in || g_pl[guest].bot) && g_peers.empty(), "the guest has left, a bot may have the place"); leaveGame(""); g_bots = 0; g_still = false; timeEndPeriod(1);
+    if (alone) LOG("the host is a server:"); LOG("%s connection: guest ended with %d, was number %d for %.0f s, %d kills, %d deaths; the ground differs in %d pixels while %d are dug out, %d scores differ", bad ? "bad (8% of packets lost, 100 ms both ways)" : "good", (int)code, guest, with / 60.f, kills, died, diff, dug, scores);
+    expect(stop && !code && diff >= 0 && diff < 400 && !scores, "host and guest see the same match"); for (int i = 0; i < 30; i++) { netPoll(); tickGame(Input()); Sleep(10); } expect(guest >= !alone && (!g_pl[guest].in || g_pl[guest].bot) && g_peers.empty(), "the guest has left, a bot may have the place"); leaveGame(""); g_dedicated = false; g_bots = 0; g_still = false; timeEndPeriod(1);
 }
 
 static void islesTests() {
@@ -121,7 +136,7 @@ static void islesTests() {
         LOG("%s, 8 for %d s: %d kills (%d rockets, %d grenades), %d drowned, %d matches won, eating %d%% of the time at x%.1f, stood still in %d of %d spells of 3 s, %d ticks inside the ground, %d pieces at most; a tick takes %.2f ms, at worst %.1f", ISLEMAP[map].name, N / 60, kills, by[0], by[1], sank, matches, eat * 100 / tmax(1, alive), sum / tmax(1, alive) / EAT0, calm, spells, inside, most, all / N / 1000, worst / 1000);
         expect(kills > 20 && sank < kills && calm < spells / 8 && late < 6, "bots fight, rarely drown and don't get stuck"); }
     cam(); double t = nowUs(); for (int i = 0; i < 50; i++) { drawWorld(i * .1f); drawHud(); paintRest(0); } double a = (nowUs() - t) / 50000; g_camX = 1500; g_camY = (float)WH - H; t = nowUs(); for (int i = 0; i < 50; i++) { drawWorld(i * .1f); drawHud(); paintRest(0); } LOG("drawing a frame: %.2f ms, with the lake %.2f ms", a, (nowUs() - t) / 50000);
-    g_bots = 0; netTest(0); netTest(1);
+    g_bots = 0; netTest(0); netTest(1); netTest(1, true); serverTest();
     // menus: in, help, and out again
     { auto press = [](int x, int y) { g_curX = x; g_curY = y; g_lmbHit = true; drawMenu(0); g_lmbHit = false; }; auto save = [](const char* n) { if (g_mode != M_TITLE) drawWorld(1); drawMenu(1); drawCursor(g_curX, g_curY); paintRest(0); writePNG(n, 0, 0, W, H, 2); };
       g_isles = false; g_meP = &g_me0; g_bodyP = &g_body0; g_theme = 1; g_hero = 0; newGame(4); g_mode = M_TITLE; g_seed = 4; press(320, 186); expect(g_mode == M_LOBBY && !g_isles, "the main menu leads to the lobby"); g_setMap = 0; press(200, 112); expect(g_setMap == 1, "the lobby picks a map"); press(440, 140); for (char c : std::string("192.168.0.12")) typeChar(c); typeChar(8); expect(!strcmp(g_addr, "192.168.0.1"), "one can type an address"); save("test_results/a8_lobby.png"); g_addr[0] = 0; press(200, 164); expect(g_isles && g_hero == 1 && g_mode == M_PLAY && g_bots == 7 && g_isleMap == 1, "a bot match starts"); for (int i = 0; i < 200; i++) tickGame(Input()); int n = 0; for (auto& p : g_pl) n += p.in; expect(n == 8, "with seven bots");
