@@ -921,7 +921,7 @@ struct SiteGeo {
         for (int i = 0; i < high; i++) container(at + V(0, i * 2.62f, 0), (alongX ? PI / 2 : 0) + ((int)(hash2(i, 3, seed) % 5) - 2) * .02f, C[hash2(i, 1, seed) % 5], N[hash2(i, 2, seed) % 6]);
     }
     void cargo() { // the great crane, and what it never unloaded
-        beacon = { V(0, 0, 8), V(-50, 0, 30), V(50, 0, 30) };
+        beacon = { V(0, 0, 36), V(-50, 0, 30), V(50, 0, 30) }; // the first in front of the crane: what hangs and lies under it leaves no way in
         padAt(V(0, 0, 66));
         lay(S_boxcrane, V(0, 0, 8), true);
         shelter(V(-50, 0, 30)), shelter(V(50, 0, 30));

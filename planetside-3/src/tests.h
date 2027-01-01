@@ -83,8 +83,17 @@ static int testWar(int secs, u32 seed, int per, int map) {
         g.step(Ctl());
         double d = nowMs() - a;
         worst = tmax(worst, d), all += d, most = tmax(most, g.shot.size());
+        static int jams = 0;
+        for (const Machine& o : g.m)
+            if (o.alive && o.back > 1.575f && ++jams < 400 && jams % 40 == 1) {
+                int at = 0;
+                for (int i = 1; i < w.sites; i++) if (flat(o.p - w.site[i].p) < flat(o.p - w.site[at].p)) at = i;
+                int beside = 0;
+                for (const Machine& e : g.m) beside += e.alive && &e != &o && flat(e.p - o.p) < 9;
+                LOG("  jam %d (%d machines beside it): machine kind %d run %d to %s at %.0f %.0f, %.0f m from %s, ground %.2f, wall %d, shut %d", jams, beside, o.kind, o.run, o.dest >= 0 ? w.site[o.dest].name : "-", o.p.x, o.p.z, flat(o.p - w.site[at].p), w.site[at].name, w.normalAt(o.p.x, o.p.z).y, w.solidAt(o.p.x, o.p.z, 2.5f), w.closed(o.p));
+            }
         for (const Fighter& q : g.f)
-            if (q.stuck > 3.98f && q.ride < 0) { // where people get stuck, as the stronghold sees it
+            if (q.stuck > 3.98f && q.ride < 0 && secs < 300) { // where people get stuck, as the stronghold sees it
                 int at = 0;
                 for (int i = 1; i < w.sites; i++)
                     if (flat(q.p - w.site[i].p) < flat(q.p - w.site[at].p)) at = i;
@@ -455,7 +464,7 @@ static int testShots(int part) {
         }
         run(1, [&](int) { q.hp = 100, q.shield = 60; });
         const float p0 = a.pitch;
-        k.mb[0] = true, run(1, [&](int) { q.hp = 100, q.shield = 60; }), L.snap("hip");
+        k.next(), k.mb[0] = k.mbHit[0] = true, a.frame(DT, k, L.R.W, L.R.H), run(1, [&](int n) { q.hp = 100, q.shield = 60, k.mbHit[0] = k.mb[0] = n % 30 < 20; }), L.snap("hip");
         const float p1 = a.pitch;
         k.mb[0] = false, run(1, [&](int) { q.hp = 100, q.shield = 60; });
         LOG("recoil: one second of fire climbs %.1f degrees, %.1f are left a second later", (p1 - p0) * 180 / PI, (a.pitch - p0) * 180 / PI);

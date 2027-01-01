@@ -1,174 +1,146 @@
-LOW WATER
-=========
-A huge three-way territory war in first person, in the spirit of the big combined arms shooters. It is an original game: its own
-world, armies, vehicles, map, look and music. It is not PlanetSide and uses nothing from it.
+LAST ASCENT
+===========
+A huge three-way war in first person, in the spirit of the big combined arms shooters. It is an original game: its own world, armies,
+vehicles, maps, look and music. It is not PlanetSide and uses nothing from it. It was called LOW WATER before.
 
-The water is gone. Three armies want what was under it.
+You are one soldier, the rest are bots. There is no online play. ARMY SIZE on the first page goes from 100 to 100,000 in every army.
+10,000 runs on a fast PC; sizes over that are slow and have not been tried.
 
-9,000 fighters are in the basin at all times, 3,000 in every army. You are one of them and the rest are bots. There is no online
-play. ARMY SIZE on the first page goes from 100 to 100,000 in every army. 10,000 runs on a fast PC; far beyond
-that the war gets slow, and sizes over 10,000 have not been tried.
-
-Play: run lowwater_prebuilt.exe (Windows, a graphics card with Vulkan 1.3). Nothing to install.
+Play: run lastascent_prebuilt.exe (Windows, a graphics card with Vulkan 1.3). Nothing to install. Begin with the first mission, it takes
+about five minutes and shows the basics.
 
 
 THE WAR
-- Thirteen bases: three forts that cannot fall, and ten refineries, depots, relays and the Core to fight for.
-- Stand within 10 m of a control point to turn it. More of you than of them turns it faster.
-- Hold more than half of a base's points until the bar fills, and it is yours.
-- You can only take a base that is linked to one of yours. The lines on the map show the links.
-- 7 bases win the campaign. After 30 minutes the army with the most wins it; at a tie the one with more control points, then more kills. Then a new campaign begins.
-- The gold ring on the map is where your army is pushing.
-- Whoever holds the Core pays x0.5 for vehicles.
+Ten maps of 5 x 5 km. Each army has a home, six maps lie in a ring between them, and THE ASCENT is in the middle.
+  Homes    RED BASIN, GREENMOTHER, WHITE SHELF: 8 bases, won by taking the home fortress
+  Ring     CABLEFALL, RUSTLINE, MOSSGATE, COLDHARBOR, DEEPWOOD, ICEWORKS: 12 bases, won with 7 of them
+  Middle   THE ASCENT: 13 bases, won by holding the core for five minutes
+- The map you are on is fought out in full, the others are worked out from who holds what. A war lasts about four hours and is saved.
+- An army that loses its home goes on fighting, but gets no giants until it has the home back.
+- Stand within 10 m of a control point to turn it. More than half of them, until the bar fills, and the base is yours. Only bases that
+  are linked to one of yours can be taken.
+- Bases have a power room and a store of supply. Without power it is dark and nobody can deploy there. Trucks bring supply, and vehicles and
+  calls are paid out of the store.
+- A day is 24 minutes long, one minute for an hour. There are twelve kinds of weather, from fog and rain to dust storms, blizzards and ash.
 
-ARMIES
-  HALDEN CORPS   HC-7 Maul: slow, 27 damage a shot
-  VERDANT LINE   V9 Thresher: fast, 48 shots in a magazine
-  NORTH ACCORD   NA-4 Lancet: accurate, no bullet drop
+ARMIES (the factors count for everything they have)
+  HALDEN CORPS   red     health x1.15, speed x0.85
+  VERDANT LINE   green   health x0.85, speed x1.15
+  NORTH ACCORD   blue    health x1, speed x1, the most exact guns
 
-CLASSES (F is the ability; what each can carry is on the deploy screen, most of it needs a rank)
-  RECON      scoped rifles; cloak for 9 seconds
-  AIRBORNE   jump pack; a dash where you look
-  MEDIC      tool that heals and revives; heals everyone within 9 m by 55
-  ENGINEER   shotgun, tool that repairs vehicles; a sentry gun
-  HEAVY      machine gun and rocket launcher; plus 90 shield for 8 seconds
+CLASSES (F is the ability). Each has a gun of its own and a second, rarer one
+  RIFLEMAN        running x1.3 and reloading x1.5 for 6 seconds
+  RECON           nearly invisible for 9 seconds, until you shoot
+  AIRBORNE        a leap of 30 m; hold SPACE in the air to fly
+  MEDIC           plus 55 health for everybody within 9 m; carries a tool that heals and revives
+  ENGINEER        a sentry gun for 150 seconds; carries a tool that repairs
+  HEAVY           plus 90 shield for 8 seconds
+  SABOTEUR        looks like an enemy for 20 seconds, until you shoot or come within 6 m
+  SHIELD BEARER   a wall of light, 5 m wide, that stops 900 damage
+  CREWMAN         plus 45 health a second for a vehicle, for 8 seconds
+  MASON           builds x3 as fast for 10 seconds
+A mason builds a low wall, high wall, ramp, sandbag nest, watchtower, bunker or vehicle trap. Z chooses.
+Gadgets (G): frag grenades, smoke, rocket launcher, motion sensor, grappling hook.
 
-VEHICLES (bought with supply on the deploy screen; supply comes faster the more bases your army holds)
-  BADGER TANK     350   120 mm cannon, thick plates
-  DART BUGGY      100   twin guns, fast, thin skin
-  HERON GUNSHIP   300   flies, cannons and rockets
-  CARAVAN APC     250   parked, its ramp opens and your side can deploy at it
+VEHICLES, nine for each army, each with its own model. Five parts with five levels each for 80, 160, 300, 440 and 620 credits, and skins
+  quad, buggy, truck (troops, supply or flak), tank, air transport, carrier (your side deploys at it), gunship, rocket artillery, interceptor
+Every enemy vehicle can be stolen: hold E for 3 seconds beside an empty one. A saboteur can
+throw the driver out of a slow one in 5.
+GIANTS, three for each army, one in the field at a time. They come apart piece by piece, and the heart can only be hurt at the end
+  HALDEN    IRONCLAD, a land battleship; DOORKNOCKER, a siege ram; LONG ARM, a rail gun on tracks
+  VERDANT   TAPROOT, a drilling machine; STILT, a walker on six legs; HIVE, which sends out drones
+  ACCORD    SOLSTICE, a flying carrier; HALO, a fortress under a shield; LIGHTHOUSE, a tower ship with a beam
 
-HITTING THINGS
-Every shot of yours draws a line from the muzzle to where it ends. Whoever you hit lights up, and over them stands the damage you have
-done so far and a bar with what they have left. White is a hit, gold a head shot, red a kill.
+COMMAND. Hold Q for the wheel: follow me, go there, take the base, hold the base, get in, guard the trucks
+  from rank 5 a fireteam of 5, from 15 a platoon of 25, from 30 a company of 100, from 50 the whole army
 
-YOUR FIRETEAM
-Seven bots follow you, two of them medics. Q sends them where you look, Q again calls them back.
+CALLS (out of the store of your base): 6 artillery, 7 scan, 8 supply pod
 
-SUPPORT (paid with supply)
-  4  ARTILLERY    220   12 shells where you look (rank 3)
-  5  SCAN          80   shows enemies within 130 m for 20 seconds
-  6  SUPPLY POD   120   heals and gives grenades back for 40 seconds
 
-RANKS, ORDERS, CREDITS
-There are 50 ranks. Three orders are open at any time, and a new one comes for each that is done. You get 1 credit for every
-7 points, plus 25 for an order and plus 100 for a rank. Ranks 41, 43, 44 and 46 to 49 open no gun and pay 1,000 more.
-The record page keeps your totals and shows what opens next.
+RANKS, CREDITS, PRESTIGE
+There are 50 ranks. They open guns, classes, vehicles and giants. Points, orders, ranks and medals pay credits.
+What your own army makes is free once it is open. Another army's version of a gun costs 2,000 credits, of a class or vehicle 3,000, once.
+At rank 50 you can begin again, ten times. Every prestige brings a gold skin and one thing for good: a second gadget (B), a fireteam that
+deploys at your vehicle, a fireteam whose classes you choose, a tower strike once a battle (9), both class guns at once, a drop pod, a
+veteran platoon, a second giant, a second ability (four can be borrowed), and the gold armor of a general, for whom giants cost x0.5.
+RECORD shows your medals (bronze, silver, gold), your wars, and leads to the trophy hall, which you can walk through.
 
 ARMORY
-Guns: 27 kinds, 81 guns. A rank opens a kind. The version of the army you fight for is free then, the other two cost 2,000 each, once.
-  1 assault rifle, carbine, light pistol, rocket launcher   4 burst rifle   7 submachine gun   8 nail gun   10 shotgun   11 revolver
-  12 machine gun   14 grenade tube rifle   16 sniper rifle   17 marksman rifle   19 dart rifle   20 grenade launcher   21 machine pistol
-  22 breaching launcher   24 silenced rifle   26 rivet gun   28 hand cannon   29 flamethrower   33 anti-vehicle rifle   34 flak gun
-  36 twin pistols   38 crossbow   39 shock baton   42 guided launcher
-Parts: barrel, bolt, magazine, stock and ammo, five levels each for 60, 110, 190, 310 and 450 credits, so 5,600 for a whole gun. What each
-level adds to the gun as it was:
+81 guns: 27 kinds, each made by all three armies with its own model, name, numbers and sound. Barrel, bolt, magazine, stock and ammo have
+five levels each for 60, 110, 190, 310 and 450 credits. What each level adds to the gun as it was:
   DAMAGE +6%    FIRE RATE +4%    RECOIL -10%    SPREAD -10%    MAGAZINE +15%    RELOAD -8% time    HANDLING -10% (aiming, swapping)
-Scope, muzzles and piercing ammo are bought once for all guns they fit. SOLDIER GEAR has eight upgrades that help with any gun.
-Skins: 17 that fit every gun, bought gun by gun, 8 for 500 and 9 for 2,000. Every kind has two special ones for 10,000, with a paint of
-their own and a piece added to the gun. A click shows a skin on the gun before you pay. Skins change nothing but the looks, and only
-guns you arrive with wear them, never one from the ground.
-You carry these guns in the war; the bots and your fireteam still carry the ten old ones.
+Skins: 17 that fit every gun for 500 or 2,000, and two special ones of each kind for 10,000 with a piece added to the gun. Soldiers and
+vehicles have skins in the same way. The final skins cost 100,000. Skins change nothing but the looks, and a gun from the ground never wears yours.
 
 
 TESTING RANGE (on the first page)
-A flat place with targets at 10, 25, 50, 100 and 200 m, some of them walking, and an APC to shoot at. No war, nothing is earned or lost.
-  F1 to F7       seven presets: As it was, Snappy, Weighty, Punchy, Tactical, Smooth, and Standard (halfway between Snappy and Smooth,
-                 with a little spread while aiming that the SPREAD upgrade shrinks), which everyone starts with
-  Tab            the panel. While it is open, the buttons of the mouse still fire and aim beside it
-GUN RACK, its first page: 27 kinds of gun, each made by all three armies with its own model, name, numbers and sound. That is 81 guns,
-plus the ten old ones. Halden's hit hardest and are slow, Verdant's are quick with big magazines, Accord's are the most exact. Each has five parts
-with five levels (barrel, bolt, magazine, stock, ammo) that you can see on the gun, a red dot or scope, a muzzle and piercing ammo where
-they fit. Below them are five things to throw: frag, smoke, flash and anti-tank grenades, and mines. A gun rests on cover by itself
-when you aim over it. Every gun, part and skin is free to try here. Smoke, flash, anti-tank grenades and mines are only in the range so far.
-GUN FEEL, its second page: all 26 numbers, also to copy as text. They are saved by themselves and count for your own guns
-in the war too, never for the bots. The little line on each bar is the Standard. The targets can be made to shoot back. The presets and numbers are in src/feel.h. Four walls on the left are there to climb: 1 m, 1.6 m, a window, and 2.1 m.
+Targets from 10 to 200 m, and every gun, part and skin free to try. Nothing is earned or lost.
+  F1 to F7   seven presets of how guns feel; Standard is what everyone starts with
+  Tab        the panel: the gun rack, and all 26 numbers of the feel. They are saved and count for your guns in the war, never for the bots
 
-MOVING AND RELOADING (you only, bots do not do this yet)
-  Climb    jump at a wall up to 2.2 m high: over it if it is thin, through a window, or onto it. The gun is down meanwhile
-  Slide    crouch while running: about 8 m on flat ground, further downhill. You can shoot and aim; a jump ends it
-  Reload   with a shot left it takes x0.8 of the time. Changing weapons or hitting with the butt keeps what was done, and it goes on from
-           there. The shotgun takes its shells two at a time; pull the trigger to stop and fire
+MOVING AND RELOADING
+  Climb    jump at a wall up to 2.2 m high
+  Slide    crouch while running
+  Reload   with a shot left it takes x0.8 of the time. Changing weapons keeps what was done
 
 
 CONTROLS
-  Mouse         look
-  W A S D        move
-  Left button    fire
-  Right button   aim; rockets in the gunship
-  Space          jump; hold to fly as airborne; up in the gunship
-  Shift          run; boost in the buggy and the gunship
-  Ctrl or C      crouch; down in the gunship
-  R              reload
-  F              ability
-  G              grenade
-  V              hit with the rifle butt
-  E              climb into a vehicle or out of it; pick up the gun of a fallen soldier
-  X              fire the grenade tube under the barrel, on the rifle that has one (testing range)
-  B              next kind of grenade (testing range)
-  Q              send the fireteam, or call it back
-  1 2 3, wheel   weapons
-  4 5 6          support
-  M              map
-  Tab            scores
-  Enter          go, on the deploy screen; pressed early, you go as soon as you can
-  Esc            menu (the war waits)
-  F11            fullscreen
-  F12            screenshot, saved next to the exe
+  Mouse, W A S D   look, move
+  Left button      fire
+  Right button     aim; second weapon of a vehicle
+  Space            jump, fly up
+  Shift            run, boost
+  Ctrl             crouch, fly down
+  R                reload
+  1 2 3            class weapon, second weapon, pistol
+  4 5              class tool, rocket launcher
+  F                class ability
+  G B              gadget, second gadget
+  V                rifle butt
+  E                get in or out, take a gun, steal a vehicle
+  Q (hold)         orders
+  T                mark an enemy
+  6 7 8 9          artillery, scan, supply pod, tower strike
+  X                grenade tube under the barrel
+  Z                what to build, what to load
+  M, Tab           map, scores
+  Esc              menu (the war waits)
+  F11, F12         fullscreen, screenshot
 
-Every key from W to Tab, except C and the wheel, can be changed under SETTINGS, KEYS, also to the middle and side mouse buttons. Aiming, running and
-crouching can be held or pressed once, and the mouse has its own speed for aiming.
-
-A jump still counts up to 0.13 seconds before you land or 0.1 seconds after an edge, and a click while a weapon comes up fires once
-it is ready. Aimed shots are accurate once the sight is up.
-
-Settings, ranks, credits and upgrades are kept in lowwater.cfg next to the exe. RESET SAVE in the settings deletes rank, credits,
-upgrades, orders and record after a second click; settings and keys stay.
+The keys can be changed under SETTINGS, KEYS. Gore can be switched off in the settings.
+Everything is kept in lastascent.cfg next to the exe. RESET SAVE in the settings deletes your progress after a second click.
 
 
 BUILDING
 Run build.bat. It needs the Visual Studio Build Tools (or g++) and nothing else: Vulkan is loaded at runtime, its headers are in
 vkheaders, and the shaders are embedded as SPIR-V from src/spv. If glslc is installed, the shaders are compiled again.
-Success prints BUILD OK and copies the exe to lowwater_prebuilt.exe.
+Success prints BUILD OK and copies the exe to lastascent_prebuilt.exe.
 
-  src/main.cpp    window, input, settings file, loop
-  src/app.h       player control, camera, deploy screen, HUD, menus
-  src/keys.h      which key does what
-  src/game.h      the war: fighters, bots, vehicles, shots, control points, fireteam, orders, support
-  src/feel.h      how the guns feel: the numbers, the presets, and where the range's targets stand
-  src/guns.h      the 81 guns: names, numbers, what is special about each
-  src/gunsmith.h  builds their models and parts when the game starts, each under 3,000 triangles
-  src/addons.h    the piece each special skin adds
-  src/looks.h     ranks, prices, and the skins' names and colors; their patterns are in shaders/mesh.frag
-  src/gang.h      spreads the bots over the processor's cores
-  src/world.h     the basin, collision, walking maps
-  src/sites.h     the bases
-  src/mold.h      the tools the bases and props are made with
-  src/skins.h     their sixteen textures, made at startup
-  src/baked.h     opens assets/models.pak: soldiers, weapons, hands, vehicles, gear, with their textures
-  src/models.h    the list of models, the soldiers' bones, rocks, trees and wrecks
-  src/scene.h     posing everything for the picture
-  src/render.h    Vulkan, and the crowd on the graphics card
-  src/ui.h        letters and panels
-  src/audio.h     sounds and music, all made at startup
-  src/tests.h     checks without a window
+  src/main.cpp      window, input, settings file, loop
+  src/app.h         player control, camera, deploy screen, HUD, menus; with ground, campaign, tutor, hall, report and shop.inl
+  src/game.h        the war: fighters, bots, shots, control points, orders; with giants, supply, works and drive.inl
+  src/trades.h      classes, gadgets, vehicles, giants, prices, prestige rewards
+  src/medals.h      the medals
+  src/guns.h        the 81 guns; gunsmith.h and addons.h build their models, looks.h has ranks, prices and skins
+  src/feel.h        how the guns feel
+  src/keys.h        which key does what
+  src/day.h         the clock, the sky and the weather
+  src/world.h       the ten maps, collision, the ways; sites.h has the bases
+  src/scapes.h      opens assets/scapes.pak: land, trees, rocks and houses, grown by ggscapes
+  src/machines.h    vehicles, giants and built things made in code; mold.h and skins.h are its tools and textures
+  src/baked.h       opens assets/models.pak: sculpted soldiers, weapons and vehicles; models.h lists all models
+  src/scene.h       posing everything for the picture
+  src/render.h      Vulkan, and the crowd on the graphics card
+  src/ui.h, audio.h letters and panels; sounds and music, all made at startup
+  src/gang.h        spreads the bots over the processor's cores
+  src/tests.h       checks without a window
 
-Checks: write lines into test.req and run build.bat. Each line is one run: "war 600 1 3000" (seconds, seed,
-fighters in every army), "models", "rules", "shots 0" to "shots 7" (7 is the range),"sound", "window". Results are printed, pictures are in shots.
-"sound" also writes obj/firefight.wav: every gun in turn, then with the war around it. "shots 5" is a war of 10,000 a side.
-"perf" (or "perf 2560 1440") measures the speed, alone in the file. Everybody further off than 48 m is sorted out and drawn by the
-graphics card itself (shaders/cull.comp, crowd.vert); only the fighters close to you are posed bone by bone on the processor.
+Checks: write lines into test.req and run build.bat. Each line is one run: "war 600 1 3000 3" (seconds, seed, fighters in every army, map),
+"campaign 20" (that many whole wars), "models", "rules", "sound", "window", "perf" (alone in the file), and "shots 0" to "shots 9":
+0 menus and trophy hall, 1 on foot, 2 machines, 3 bases, 4 and 5 speed, 6 hits, 7 range, 8 the first mission, 9 every map in two weathers.
+Results are printed, pictures are in shots.
 
-MODELS
-assets/models.pak is finished and goes into the exe, so building needs no Blender. To make models again, Blender has to be installed:
-write lines into models.req and run build.bat. Each line is one item of tools/make.py ("soldier_h", "rifles", "tank"...), with " fast"
-behind it for a rough look; "pack" as the last line puts everything into the pak. With a file called models.only next to it, the game
-itself is not built. Every item is sculpted twice, a fine version and a light one, and the fine one's surface is written into the
-light one's texture. The uniforms are real cloth that falls over a body.
-  tools/kit.py       the workshop: sculpting, unwrapping, baking, paint and wear, preview pictures in obj
-  tools/soldiers.py  the three armies' soldiers      tools/guns.py      weapons and sights
-  tools/hands.py     gloved hands on the weapons     tools/vehicles.py  tank, buggy, gunship, carrier
-  tools/gear.py      packs, control point, sentry    tools/pack.py      makes the pak
+The sculpted models in assets/models.pak were made in Blender by the scripts in tools; building the game does not need it. Writing items
+of tools/make.py into models.req makes them again.
 
 Letters: Hardpoint and Tidepool, from ../fonts.

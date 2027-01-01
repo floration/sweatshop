@@ -332,11 +332,11 @@ struct World {
         }
         return false;
     }
-    bool lane(vec3 a, vec3 b) const { // can a body walk straight from a to b? Thin walls fall between the cells, so look every half meter
+    bool lane(vec3 a, vec3 b, float wide = .40f) const { // can a body walk straight from a to b? Thin walls fall between the cells, so look every half meter
         const int n = tmax(1, (int)ceilf(flat(b - a) / .5f));
         for (int i = 1; i <= n; i++) {
             vec3 m = mix(a, b, (float)i / n);
-            if (solidAt(m.x, m.z, .40f)) return false;
+            if (solidAt(m.x, m.z, wide)) return false;
         }
         return true;
     }
@@ -433,7 +433,7 @@ struct World {
         vec3 last = navMid(i, j);
         {   // where the next cell is hidden behind a corner, go to the middle of this one first
             u8 k = w[(size_t)j * NAV + i];
-            if (flat(last - p) > .8f && !lane(p, navMid(i + dx(k), j + dz(k)))) return last;
+            if (flat(last - p) > (ahead > 4 ? 3.0f : .8f) && !lane(p, navMid(i + dx(k), j + dz(k)))) return last;
         }
         for (int n = 0; n < ahead; n++) {
             u8 k = w[(size_t)j * NAV + i];
@@ -441,7 +441,7 @@ struct World {
             i += dx(k), j += dz(k);
             vec3 q = navMid(i, j);
             // never cut a corner: the straight line has to be open as well
-            if (n && (!openLine(p, q) || !lane(p, q))) break;
+            if (n >= (ahead > 4 ? 2 : 1) && (!openLine(p, q) || !lane(p, q, ahead > 4 ? 2.1f : .40f))) break; // what rolls cannot turn on the spot: never closer than two cells
             last = q;
         }
         return last;
@@ -837,6 +837,10 @@ struct World {
                     const int x = i + dx(k), z = j + dz(k);
                     if (x >= 0 && z >= 0 && x < NAV && z < NAV && shut[(size_t)z * NAV + x]) n += 3;
                 }
+                int near_ = 0; // a truck is wider than a man: a little way round every tree and rock
+                for (int z = tmax(0, j - 2); z <= tmin(NAV - 1, j + 2); z++)
+                    for (int x = tmax(0, i - 2); x <= tmin(NAV - 1, i + 2); x++) if (shut[(size_t)z * NAV + x]) near_ = tmax(near_, abs(x - i) < 2 && abs(z - j) < 2 ? 12 : 4);
+                n += near_;
                 tight[(size_t)j * NAV + i] = (u8)n;
             }
         });
@@ -845,21 +849,28 @@ struct World {
         for (int i = 0; i < sites; i++) target.push_back(site[i].dock);
         way.resize(target.size());
         gang().run((int)target.size(), 1, [&](int b) { flow(b); });
-        for (int i = 0; i < sites; i++) { // a dock that no way leads to moves to the nearest spot where trucks can get
-            const int b = dockWay(i), cx = navAt(site[i].dock.x), cz = navAt(site[i].dock.z);
-            if (way[b][(size_t)navAt(target[0].z) * NAV + navAt(target[0].x)] != 255) continue;
+        auto reached = [&](int b) { int n = 0; for (size_t k = 0; k < (size_t)NAV * NAV; k += 101) n += way[b][k] != 255; return n; };
+        int hub = 0, most = -1;
+        std::vector<int> wide(target.size());
+        for (size_t b = 0; b < target.size(); b++) if ((wide[b] = reached((int)b)) > most) most = wide[b], hub = (int)b;
+        for (int b = 0; b < (int)target.size(); b++) { // what lies in a wall or a closed corner: the way ends at the nearest spot one can get to, and a dock moves there
+            if (wide[b] * 2 > most) continue;
+            const vec3 was = target[b];
+            const int cx = navAt(was.x), cz = navAt(was.z), i = b - dockWay(0);
             float best = 1e9f;
-            vec3 to = site[i].dock;
+            vec3 to = was;
             for (int z = tmax(0, cz - 12); z <= tmin(NAV - 1, cz + 12); z++)
                 for (int x = tmax(0, cx - 12); x <= tmin(NAV - 1, cx + 12); x++) {
-                    if (way[0][(size_t)z * NAV + x] == 255) continue;
+                    if (way[hub][(size_t)z * NAV + x] == 255) continue;
                     const vec3 m = navMid(x, z);
-                    const float d = flat(m - site[i].dock) + (solidAt(m.x, m.z, 2.2f) ? 8.0f : 0);
+                    const float d = flat(m - was) + (i >= 0 && solidAt(m.x, m.z, 2.2f) ? 8.0f : 0);
                     if (d < best) best = d, to = m;
                 }
             to.y = heightAt(to.x, to.z);
-            LOG("dock of %s moved by %.0f m", site[i].name, flat(to - site[i].dock));
-            site[i].dock = target[b] = to, flow(b);
+            LOG("way %d (%s) had no end, now %.1f m beside it", b, i >= 0 ? site[i].name : b < (int)beacon.size() ? site[beaconSite[b]].name : "a power room", flat(to - was));
+            target[b] = to, flow(b);
+            if (i >= 0) site[i].dock = to;
+            else target[b] = was;
         }
         LOG("map %d %s: land %.0f ms, %d props and %d blocks %.0f ms, ways to %d points %.0f ms", map, MAPDEF[map].name, t1 - t0, (int)prop.size(), (int)box.size(), t2 - t1, (int)beacon.size(), clockMs() - t2);
     }

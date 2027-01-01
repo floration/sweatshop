@@ -125,6 +125,18 @@
         c.yaw = q.yaw + clampf(wrapAngle(face - q.yaw), -turn_, turn_), c.pitch = q.pitch + clampf(look_ - q.pitch, -turn_, turn_);
         c.fire = q.seen > .5f && fabsf(wrapAngle(face - o.gyaw)) < .08f && fabsf(look_ - o.gpitch) < .09f && dist < 210 && fmodf(tick * DT + i * .7f, 2.4f) < 1.6f;
     }
+    vec3 around(const Machine& o, vec3 mv, int i) const { // something solid right ahead: the nearest direction that is free, the same side first for the same driver
+        if (flat(mv) < .1f) return mv;
+        const float a0 = aimYaw(mv), rad = CRAFT[o.kind].rad * .82f;
+        for (int k = 0; k < 11; k++) {
+            const float a = a0 + ((k + 1) / 2) * .35f * ((k ^ i) & 1 ? 1 : -1);
+            const vec3 d = V(sinf(a), 0, cosf(a));
+            bool free = true;
+            for (float l : { rad + .9f, rad + 2.4f }) free = free && !w->solidAt(o.p.x + d.x * l, o.p.z + d.z * l, rad * .9f);
+            if (free) return d * flat(mv);
+        }
+        return mv;
+    }
     void trip(int i) { // thinks for its driver, changes only the two of them
         Fighter& q = f[i];
         Machine& o = m[q.ride];
@@ -167,13 +179,14 @@
         const int way_ = own_ || o.run == 2 ? w->dockWay(to_) : st.beacon0;
         const vec3 dock = st.dock;
         c.yaw = q.yaw;
-        if (o.run == 1 && o.leaveT > 0) return;
+        if (o.run == 3 || (o.run == 1 && o.leaveT > 0)) { o.stuck = o.back = o.wasT = 0, o.was = o.p; return; } // unloading, or waiting for people
         vec3 mv = V(0, 0, 0);
         const bool there = own_ || o.run == 2 ? flat(dock - o.p) < 9 : away < halt;
         if (!there && !(o.kind == C_ARTY && o.ammo > 0 && away < 560)) {
             if ((tick + i) % 5 == 0 || flat(o.beam - o.p) < 3) o.beam = own_ && flat(dock - o.p) < 16 ? dock : w->toward(o.p, way_, 7); // finding the way is the dear part
             const vec3 d = o.beam - o.p;
             if (flat(d) > .5f) mv = V(d.x, 0, d.z) * (1 / flat(d));
+            if (flat(dock - o.p) > 14) mv = around(o, mv, i);
             if (flat(o.v) < 1.2f) o.stuck += DT;
             else o.stuck = tmax(0.0f, o.stuck - DT);
             if ((o.wasT += DT) > 7) { // rocking to and fro on one spot is not getting anywhere either

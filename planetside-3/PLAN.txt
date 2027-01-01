@@ -1,6 +1,8 @@
-LOW WATER: THE PLAN
-===================
-Everything agreed on with usbTypeF so far. Nothing in here is built yet.
+LAST ASCENT (once LOW WATER): THE PLAN
+======================================
+Everything agreed on with usbTypeF so far. BUILT on 2027-01-01 in a first version: everything up to step 8, and medals, war reports, the first
+mission, the trophy hall, gore, weather and the day. NOT BUILT: multiplayer (step 9, "save 9 for later"), trenches and bridges. What is
+simpler than described here is listed in PROGRESS.txt. Notes below that say "NOT BUILT" or "no answer yet" are older than that.
 
 DECIDED: three armies. Commander is a role, not a class, and bots get it too, so that armies stop running in single file.
 DECIDED: 10 classes: a base class to start with (proposed name Rifleman), Recon, Airborne, Medic, Engineer, Heavy, Saboteur, Shield Bearer,

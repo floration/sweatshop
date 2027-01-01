@@ -1,20 +1,28 @@
-PROGRESS OF "THE BIG GO" (ordered 2027-01-01: everything through step 8, multiplayer NOT)
-Read this first and go on from there. Details and numbers are in PLAN.txt.
+STATE OF LAST ASCENT (the order of 2027-01-01: everything through step 8, multiplayer NOT)
+Built, all of it, in a first version. usbTypeF's verdict is pending. Details and numbers are in PLAN.txt.
 
-[x] renderer, shaders, day.h, world.h, sites.h, scapes.pak written (compiled: see the first line that is not ticked)
-[ ] port    game.h, scene.h, app.h, tests.h, main.cpp brought over to the new world; BUILD OK; pictures looked at
-[ ] bases   spawn rooms, power rooms, command points, supply store; renamed to LAST ASCENT
-[ ] classes ten, abilities, class weapons, gadgets, a soldier look per class and army
-[ ] prestige, gold and final skins
-[ ] vehicles nine per army, parts, skins, stealing, harder flying
-[ ] supply  trucks stock the bases
-[ ] command 5/25/100/all bots at levels 5/15/30/50
-[ ] war     campaign over 10 maps, homes can fall
-[ ] giants  three per army, piece by piece
-[ ] medals, war report, tutorial mission, trophy room, gore (off switch)
-[ ] pictures looked at, README.txt, ../README.md, PLAN.txt, memory
+[x] ten maps of 5 km with ggscapes' land, plants and skies; 24-minute day; twelve kinds of weather
+[x] spawn rooms, power rooms, supply; renamed to LAST ASCENT
+[x] ten classes, abilities, class weapons, gadgets, a soldier look per class and army; bots use the new guns
+[x] prestige, gold and final skins; nine vehicles per army with parts and skins; stealing; harder flying
+[x] command of 5/25/100/all bots at levels 5/15/30/50
+[x] the war over ten maps (about 4.3 hours on average with bots only, 20 wars: won 7/8/5)
+[x] giants, three per army, piece by piece
+[x] medals, war report, first mission, trophy hall, gore (can be switched off)
 
-HOW IT IS BEING BUILT (decided, do not think about it again)
+LIMITS, known and not hidden
+- a mason builds seven things; no trenches and no bridges
+- only four abilities can be borrowed at the ninth prestige
+- nobody has played or heard any of it by hand; only headless checks and pictures
+- not measured since the rebuild: frames a second ("perf")
+
+WHAT THE LAST ROUND FIXED (keep it that way)
+- the first mission could not be ended: its base became impossible to take. "shots 8" plays it from start to end
+- ways that ended inside a wall: World::make moves such an end to the nearest spot one can get to ("way N had no end" in the log)
+- bot drivers pushed against rocks: Game::around steers past them. "machine jams" of a war test should stay below about 25 in 6 minutes
+- "shots 9" takes two pictures of each map in different weather
+
+HOW IT IS BUILT
 - jobs: J_RIFLE J_RECON J_JUMP J_MEDIC J_ENGI J_HEAVY J_SABO J_SHIELD J_CREWMAN J_MASON, in the order of the first ten kinds of guns.h: class gun = job,
   second class gun = KD_TUBED + job. JOBLEVEL = KINDLEVEL[job].
 - slots: 0 class gun, 1 generic gun, 2 pistol, 3 tool (medic, engineer), 4 rocket launcher if that is the gadget. Keys 1-5. Calls are on 6 7 8.

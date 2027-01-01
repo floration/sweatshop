@@ -2528,6 +2528,11 @@ struct Game {
             const bool there = q.errand ? away < 6 : (away < 15 && !q.mate) || (away < sr + 8 && w->lane(q.p, goal + about));
             vec3 to = there ? goal + about : w->toward(q.p, goes);
             if (there && flat(to - q.p) > 1 && w->shut[(size_t)World::navAt(to.z) * World::NAV + World::navAt(to.x)]) q.wander = 0, to = w->toward(q.p, goes);
+            if (!there && !q.mate && !q.errand && away > 60) { // nobody marches in single file: everyone swings out to the sides in a rhythm of their own
+                const float a = aimYaw(to - q.p) + .75f * sinf(tick * DT * .13f + i * 2.4f), l_ = clampf(flat(to - q.p), 6, 14);
+                const vec3 at = q.p + V(sinf(a) * l_, 0, cosf(a) * l_);
+                if (w->way[goes][(size_t)World::navAt(at.z) * World::NAV + World::navAt(at.x)] != 255 && w->openLine(q.p, at) && w->lane(q.p, at)) to = at;
+            }
             q.mark = to, q.markAge = 5 + (i & 3);
             if (q.mate && me >= 0 && f[me].alive && f[me].ride < 0) { // your fireteam goes where you say
                 vec3 at = teamAt(i);
@@ -2676,7 +2681,7 @@ struct Game {
                 to = goal + V(sinf(a), 0, cosf(a)) * (96 + 12 * sinf(t * .4f + i));
             } else to = w->toward(o.p, q.goal, 7);
             vec3 d = to - o.p;
-            if (away > halt && flat(d) > 1) mv = V(d.x, 0, d.z) * (1 / flat(d));
+            if (away > halt && flat(d) > 1) mv = around(o, V(d.x, 0, d.z) * (1 / flat(d)), i);
             if (flat(mv) > .3f && flat(o.v) < 1.2f) o.stuck += DT;
             else o.stuck = tmax(0.0f, o.stuck - DT);
             if (o.stuck > 2.2f) o.back = 1.6f, o.stuck = 0, q.jammed = true;
@@ -2918,7 +2923,7 @@ struct Game {
             if (q.jammed) {
                 q.jammed = false, stat[3]++;
                 Machine* o = q.ride >= 0 && q.chair == 0 ? &m[q.ride] : 0;
-                if (o && !isAir(o->kind) && !isGiant(o->kind) && (me < 0 || flat(o->p - ear) > 90) && w->freed(o->p, o->run && o->dest >= 0 ? w->dockWay(o->dest) : q.goal >= 0 ? q.goal : 0)) o->old = o->p, o->v = V(0, 0, 0);
+                if (o && !isAir(o->kind) && !isGiant(o->kind) && (me < 0 || flat(o->p - ear) > 90) && w->freed(o->p, o->run && o->dest >= 0 ? w->dockWay(o->dest) : q.goal >= 0 ? q.goal : 0)) o->old = o->p, o->v = V(0, 0, 0), o->back = 0, o->was = V(0, 0, 0);
             }
             if (!q.wedged) continue;
             q.wedged = false, stat[2]++, q.markAge = 0;
