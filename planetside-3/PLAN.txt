@@ -17,6 +17,12 @@ DECIDED: the armies share the kinds of vehicles and how they work, but each army
 VEHICLES, proposed: quad bike; one truck with three backs (troops, supply, anti-air); dropship; rocket artillery; interceptor; one giant
 per army. With the four there are now that makes 13 for the game, 10 of them shared. Per army: the same hull, with its own turret, armor plates,
 wheels or tracks, lights and add-ons. Halden thick square plates, Verdant open frames and cages, Accord smooth sloped covers.
+DECIDED: the highest level is 50, with optional prestiges after it.
+PROPOSED, no answer yet: control by level: 5 bots at level 5, 25 at 15, 100 at 30, the army at 50. A prestige sets the level back to 1
+and the levels of control with it; guns, upgrades, medals and looks are kept. 10 prestiges. Every one gives a pick of one signature gun (a one-off version
+of a gun with its own model and way of firing, not stronger) and a veteran for your fireteam (a named bot with a better brain and own
+look, who stays with you from war to war, at most 4). Fixed ones on top: 1 prestige armor, 3 own vehicle look, 5 own banner on bases
+you take, 7 call in your army's giant once a war, 10 gold general's armor and your name on the giant. Never plain damage or health.
 CLASSES, proposed: one F ability and a choice of two gadgets each. Recon (drone / motion sensor), Airborne (slam / grappling hook),
 Medic (smoke / healing station), Engineer (cover wall / ammo station), Heavy (bipod / ammo belt), Saboteur (disguise; bomb / hacking),
 Shield Bearer (planted shield; charge / flash), maybe Crewman (vehicles). Halden stronger shields, Verdant faster abilities, Accord
