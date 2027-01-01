@@ -34,16 +34,26 @@ breaks what others built). Class weapon: nail gun, quick, short reach. Second we
 things, weak against people. Ability: 10 seconds of building x3 as fast. Outline: big frame pack with planks and plates, hard hat with a lamp.
 Opens early, about level 8. Counts with 10 classes: 16 kinds of gun = 48, with the second class weapons 26 kinds = 78; 30 soldiers;
 144 models in all.
+DECIDED: the Mason builds walls, buildings and bridges, repairs things other than vehicles, and digs trenches in dirt or rock, and more.
+PROPOSED, no answer yet, all of it: repairs walls, gates, towers, bridges and base buildings (vehicles and power stay with the Engineer).
+  Bridge (12 s, up to 20 m, carries tanks; longer ones by joining two). Trench (1.5 m deep; 2 s a meter in dirt, 5 s in rock; not under
+  buildings or roads), with a roof of planks as an extra. Fill a trench or crater again. And also: ladder, zip line, camouflage net
+  over a vehicle, landing pad, road block, field shelter (25 friends can spawn there, then it is used up), blasting a way through rock walls
+  at marked weak spots, tearing down enemy works quickly. Hard part: the ground today is made of 6 m squares, trenches need a much finer
+  ground near the player, and bots have to understand trenches as cover.
 PROPOSED, no answer yet: a build tool: pick a piece, see its outline, place it, hold to build. Pieces: low wall (3 s), high wall with a
 slit to shoot through (6 s), ramp (4 s), sandbag nest for a heavy gun (8 s), watchtower (15 s), bunker with a roof (20 s), vehicle trap (5 s).
 Friends' tools build along and add up. Paid from a pack of 100 building material (low wall 10, bunker 60) that refills at bases and supply
 trucks. At most 12 pieces per Mason, the oldest falls first; not in front of spawn room doors, on vehicle pads or in the
 power room. Everything can be shot down, explosives do it faster, and repaired. Bot Masons fortify bases they hold, and a sergeant can
 order it. Each army's pieces look its own way. The sentry gun stays with the Engineer. Hard part: bots have to find a way around new walls.
-PROPOSED, no answer yet: own name per army, and the army's touch on the ability: Halden's shields
-and walls take 15% more, Verdant's abilities come back 15% sooner, Accord's reach 15% further.
-PROPOSED, no answer yet: stats against the plain one of the type: Halden armor +15%, speed -10%. Verdant speed +15%, armor -10%. Accord
-turret turning and shot speed +15%, rate of fire -10%. Names, tank as the example: Halden HT-2 Anvil, Verdant V3 Badger, Accord NT-1 Meridian.
+DECIDED: the army stats: one army is the middle, one fast but weak, one strong but slow. For soldiers, guns, vehicles and abilities alike.
+PROPOSED, no answer yet: Accord is the middle (the plain numbers), Verdant fast but weak, Halden strong but slow.
+  Soldiers and vehicles: Verdant speed +15%, health and armor -15%. Halden health and armor +15%, speed -15%.
+  Guns: Verdant fire rate and reload speed +15%, damage -15%. Halden damage +15%, fire rate and reload speed -15%.
+  Abilities: Verdant's come back 15% sooner but last 15% shorter; Halden's the other way round.
+  Checked with many bot wars: each army should win about a third, the numbers are adjusted until it does.
+  Names, tank as the example: Halden HT-2 Anvil, Verdant V3 Badger, Accord NT-1 Meridian.
 DECIDED: vehicles and giants can be upgraded. The upgrades only count for the ones you spawn yourself.
 PROPOSED, no answer yet: same rules as for guns: bought with credits, never a downside, every one a part you see on the model, reset by a prestige.
 Vehicles have five parts: main gun, second gun, armor, engine, and one of its own (tank smoke launcher, gunship flares, troop carrier faster
@@ -59,7 +69,7 @@ which base comes first, a player can drive, guard or raid a truck (points for ea
 captured base keeps half its store. You see it: tanks and crates in the yard fill and empty, the map shows the store and the routes. A giant
 has to be paid at the home base, so a big convoy gives away that one is coming.
 DECIDED (usbTypeF: "probably"): about 3 kinds of giant per army, 9 in all, so 9 + 9 = 18 vehicles.
-PROPOSED, no answer yet: giants are not shared, every one is its own machine. Each army has one that breaks bases, one that carries troops
+DECIDED (usbTypeF: "good"): giants are not shared, every one is its own machine. Each army has one that breaks bases, one that carries troops
 and one that rules an area.
   Halden: land battleship (rows of cannons), siege ram (drives through gates and walls, troops behind it), rail gun on tracks (hits a base from
   far away, needs a minute to set up).
@@ -122,8 +132,12 @@ base, where credits buy the stands, walls and lights.
 DECIDED: the player picks which stat gets the +1% at every prestige. The points can be moved around between wars, never during one.
 PROPOSED, no answer yet: the list to pick from: fire rate, reload, aiming speed, recoil, running speed, shield, ability wait, vehicle armor,
 vehicle guns, supply. The same one can be picked again and adds up, so 10 prestiges are +10% on one stat or +1% on ten.
-Huge ones, proposed: 2 an own command vehicle your fireteam comes back at, 4 a second giant in the same war, 6 own look for the
-giants, 8 a veteran company of 25 with own armor, 10 a one-off gold general's armor and giants at half the price.
+PROPOSED, no answer yet (usbTypeF asked for suggestions): one big reward per prestige, on top of the gold skin, the +1% and the smarter bots:
+  1 second gadget slot. 2 command vehicle of your own, your fireteam spawns at it. 3 choose class, guns and look of your fireteam.
+  4 tower strike: once a battle a piece of the broken tower falls where you point, 10 s warning. 5 carry both class weapons at once.
+  6 drop pod: come down from the sky anywhere within 500 m of an own base. 7 veteran company: 25 elite bots with your colors.
+  8 your army may have two giants on the field. 9 a second ability, borrowed from any class you own. 10 gold general's armor, a gold
+  giant, and giants at half the supply price. All are kept for good.
 DECIDED: level 50 takes about 10 hours of play for a really good player, 15 for an average one, 20 for a bad one (20, 30 and 40 full wars).
 PROPOSED, no answer yet: the first war ends at about level 6, 5 or 4 for the three; after that about 2, 1.5 and 1 levels a war. So that
 a bad player gets half of a good one's points and not a tenth, about half of the points come from playing the war (orders, bases, reviving,
@@ -136,7 +150,7 @@ Shield Bearer (planted shield; charge / flash), maybe Crewman (vehicles). Halden
 longer range gadgets.
 DECIDED, replaces the gadgets per class above: a soldier carries the class weapon and the class ability, and picks 1 of 3 generic weapons, 1 of 3
 generic pistols and 1 of 5 generic gadgets. 9 class weapons + 3 + 3 = 15 kinds of gun.
-PROPOSED, no answer yet: class weapon and ability: Rifleman assault rifle, rush (faster running and reload for some seconds). Recon sniper rifle,
+DECIDED (usbTypeF: "good"): class weapon and ability: Rifleman assault rifle, rush (faster running and reload for some seconds). Recon sniper rifle,
 cloak. Airborne grenade launcher, jump pack. Medic burst rifle, healing wave. Engineer shotgun, sentry gun. Heavy machine gun, extra shield.
 Saboteur silenced rifle, disguise. Shield Bearer one-handed hand cannon, planted shield. Crewman flak gun against aircraft, repairs the
 vehicle while driving. Medic and Engineer keep their healing and repair tools. Generic weapons: carbine, submachine gun, marksman rifle. Pistols:
@@ -145,7 +159,7 @@ DECIDED: 15 guns per army, 45 in all. The three guns of a kind work the same way
 models.
 LIKELY (usbTypeF: "maybe"): every class has a second class weapon, more niche, that has to be unlocked. That makes 15 + 9 = 24 kinds, 72 guns
 instead of 45, 135 models in all with vehicles, giants and soldiers.
-PROPOSED, no answer yet: it takes the place of the first one, you carry one of the two. It opens about 10 levels after the class, your army's
+DECIDED (usbTypeF: "good"), the list and with it the second class weapons: it takes the place of the first one, you carry one of the two. It opens about 10 levels after the class, your army's
 version free, the others 2,000 once. Good at one thing, bad at the rest:
   Rifleman: rifle with a grenade tube, smaller magazine. Recon: heavy anti-vehicle rifle, one shot at a time, only steady when lying or resting.
   Airborne: twin machine pistols that can be fired while flying. Medic: dart rifle, heals friends at range, weak against enemies.
@@ -163,8 +177,7 @@ armies, so nobody switches and stands there without a gun.
 PROPOSED, no answer yet: the three of a kind share only what is inside (how it loads, where the hands go, where parts attach), the whole outside is made per army:
 Halden thick, square, riveted; Verdant open frames, curved magazines, wraps; Accord slim, smooth, closed covers. Upgrade parts are
 shaped per army too. Made one kind at a time, all three armies together, starting with the assault rifles that exist already.
-PROPOSED, no answer yet: the army's stats, the same rule for all 15, measured against the plain gun of the kind. Halden: damage +10%, fire rate -10%.
-Verdant: magazine +25%, spread +10%. Accord: spread -20%, magazine -15%. The skin is more than a color: Halden dark red paint worn to
+The army's stats for guns: see "the army stats" above. PROPOSED, no answer yet: the skin is more than a color: Halden dark red paint worn to
 bare steel, Verdant green with cloth wraps and tape, Accord clean blue and white with a small lit sight.
 DECIDED: guns of dead enemies can be picked up; they vanish after some time.
 PROPOSED, no answer yet: they lie for 30 seconds, the nearest 40 or so are shown. Picking one up swaps it for your class or generic weapon until you
@@ -209,7 +222,7 @@ PROPOSED, no answer yet: Armies go after the leader harder; truces between the t
 4. THE WORLD
 - Bigger, better terrain: about 6 km across instead of 3, with canyons, a dry harbor and a town.
 - DECIDED: nobody should ever have to walk across the map; that is what the troop vehicles are for.
-- TRYING (usbTypeF asked to see it): 19 bases. They make an even honeycomb: the Core, 6 around it at 1,250 m, 12 around those, forts at three of the
+- REPLACED by 8 / 12 / 13 bases (see THE THEME below), only the distance stays: 19 bases. They make an even honeycomb: the Core, 6 around it at 1,250 m, 12 around those, forts at three of the
   outer corners at 2,500 m. Every base is 1,250 m from its neighbors. The 13 of today plus 6 new ones, two beside every fort: proposed 2 in
   the town, 2 in the dry harbor, 2 in the canyons. 10 bases win instead of 7. Real places are nudged to fit the land.
 - DECIDED: bots never walk from one side of the map to the other. They pick a good place to spawn and take a transport, even if they have to wait.
@@ -259,7 +272,19 @@ PROPOSED, no answer yet: Armies go after the leader harder; truces between the t
 - DECIDED: THE THEME: the broken tower. A lift to space stood in the center map and snapped. Its stump is seen from all 10 maps; who holds it
   holds the way to orbit, so everybody fights for it.
   PROPOSED, no answer yet: the stump is about 3 km high. It hung on three cables, one fell toward each army, so the three copies of a map
-  stay alike. Every map is a middle and three sections of 6 bases that each fight differently:
+  stay alike. Every map is a middle and three sections that each fight differently.
+  DECIDED, replaces the 19 bases per map everywhere in this plan: home maps have 8 bases, ring maps 12, the center map 13 (2 for each of the
+  6 ring maps and one final center stage). In all 3 x 8 + 6 x 12 + 13 = 109 bases.
+  PLANNED (usbTypeF: "you can figure out the sections of each map"):
+    HOME, 8: fortress 1, factories 3, open pit mine 2, launch fields 2. The fortress can only be attacked once the other 7 are lost.
+    LEFT RING, 12: cable end 1, the cable 4, canyons 3, hill town 4. 7 bases win the map.
+    RIGHT RING, 12: cargo station 1, container yards 4, rail yards 3, plains 4. 7 bases win the map.
+    CENTER, 13: six lanes, one from each ring map, each an outer base and then an inner one; the Core in the middle touches all six inner
+    ones. Two lanes run through tower city, two through the debris field, two through the anchor pits. The Core opens to an army that holds
+    3 of the 6 inner bases; whoever takes it and holds it for 5 minutes wins the map.
+  PROPOSED, no answer yet: bases stay 1,250 m apart, so home maps are about 4 km across, ring and center maps about 5 km. An army that attacks
+  a map gets a landing camp at the edge it comes from; it cannot be taken and is not one of the bases.
+  What the sections are:
   HOME: middle the fortress. Factories (tight, indoors), open pit mine (high and low ground), launch fields (open, vehicles).
   LEFT RING, the cable: middle the broken cable end, a base inside it. The cable (on top, inside, along it), canyons it smashed open
   (ambushes), hill town under it (street fights).
@@ -300,10 +325,10 @@ PROPOSED, no answer yet: Armies go after the leader harder; truces between the t
 - DECIDED: an army can lose its home map.
 - PROPOSED, no answer yet: what that means: it fights on from the maps it still holds, but without its home it gets no giants and half
   the supply, until it takes the home back. An army without any map is out of the campaign, its last soldiers join nobody. The home is the
-  hardest map to take: both ring maps next to it have to be held first, and its fortress falls last, after the 18 other bases. This fortress
+  hardest map to take: both ring maps next to it have to be held first, and its fortress falls last, after the 7 other bases. This fortress
   is the one fort that can fall and lose power; the three forts on the other maps are only landing places and stay safe. If your
   own army is out, the campaign is lost and a new one starts; level, credits, unlocks and skins are never touched.
-- PROPOSED, no answer yet: 6 km and 19 bases each. The center is the basin of today, made bigger. You can only attack a
+- PROPOSED, no answer yet: the center is the basin of today, made bigger. You can only attack a
   map that touches one you hold. DECIDED: the campaign goes on until only one army is left. No surrender, no winning by points.
   PROPOSED, no answer yet, so that it does end: every map gives its holder supply and soldiers, so the stronger gets stronger; the two weaker
   armies go after the leader while all three live; once two are left every lost map costs for good: the loser's reserves do not grow
