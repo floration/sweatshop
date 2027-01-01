@@ -144,6 +144,7 @@ BUILDING
     sky      pictures of the sky                ice     the ice cavern
     pix      fingerprints of the maps' pictures, and how long every step of a frame takes
     hud      the six health bars, slots, pointers, pickups, dropping in, hotkeys, settings       music   the music
+    styles   eight ideas for other centipedes (src\styleideas.h), only pictures, not in the game
     gpu      pix, the crosshair and the mouse, and the real loop of the game for 3 seconds
   "join" and an address in it joins that server over the internet and plays there for 40 seconds.
 

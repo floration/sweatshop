@@ -51,6 +51,7 @@ static void basicTests() {
 #include "isletest.h"
 #include "edittest.h"
 #include "hudtest.h"
+#include "styleideas.h"
 
 // Fingerprints of the world from many places, and how long each step of a frame takes ("pix" in obj\autotest). Run it before and after work
 // on the way the ground is kept or drawn: the numbers have to stay the same
@@ -91,7 +92,7 @@ static int runTests() {
     // a word in obj\autotest runs only a part of it, which takes seconds instead of minutes
     char s[80] = {}; if (FILE* f = fopen("obj/autotest", "rb")) { fread(s, 1, sizeof s - 1, f); fclose(f); s[strcspn(s, "\r\n")] = 0; }
     auto is = [&](const char* w) { return !strncmp(s, w, strlen(w)); }; bool one = true;
-    if (is("join ")) joinTest(s + 5); else if (is("serve")) serverTest(); else if (is("pix")) pixTests(); else if (is("hud")) hudTests(); else if (is("music")) musicTests(); else if (is("gpu")) { pixTests(); gpuTests(); } else if (is("edit")) editTests(); else if (is("ice")) iceTests(); else if (is("sky")) skyTests(); else if (is("look")) { lookTests(); if (strstr(s, "fight")) fightTests(); if (strstr(s, "menu")) menuTests(); } else if (is("fight")) fightTests(); else if (is("menu")) menuTests(); else if (is("isles")) islesTests(); else one = false;
+    if (is("join ")) joinTest(s + 5); else if (is("serve")) serverTest(); else if (is("pix")) pixTests(); else if (is("hud")) hudTests(); else if (is("music")) musicTests(); else if (is("styles")) styleTests(); else if (is("gpu")) { pixTests(); gpuTests(); } else if (is("edit")) editTests(); else if (is("ice")) iceTests(); else if (is("sky")) skyTests(); else if (is("look")) { lookTests(); if (strstr(s, "fight")) fightTests(); if (strstr(s, "menu")) menuTests(); } else if (is("fight")) fightTests(); else if (is("menu")) menuTests(); else if (is("isles")) islesTests(); else one = false;
     if (!one) { basicTests(); skyTests(); hudTests(); lookTests(); fightTests(); menuTests(); islesTests(); editTests(); pixTests(); gpuTests(); }
     expect(!g_offB, "no color that isn't in the palettes"); LOG("%d failures%s", g_fails, one ? fmt(" (only a part was tested: %s)", s).c_str() : ""); return g_fails;
 }
