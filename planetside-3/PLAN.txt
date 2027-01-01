@@ -211,6 +211,15 @@ PROPOSED, no answer yet: Armies go after the leader harder; truces between the t
 - PROPOSED, no answer yet: protected means: every base has a spawn room enemies cannot enter or shoot into, with three exits on different
   sides. Nobody shoots out of it either. Leaving it gives 3 seconds without damage, ended by your first shot. The deploy screen shows how
   many enemies are near each exit. Parked troop carriers have no room, only the 3 seconds.
+- PLANNED, comes with the big update, not before (usbTypeF: "plan it"). In this order:
+  1. The 3 seconds: for player and bots alike, no damage from anything, a faint shimmer so enemies see it; over at the first shot, grenade or
+     ability. Bots do not aim at somebody who has it. 2. The spot: of all free spots the one with the fewest enemies in sight and none
+     within 25 m. 3. The spawn room: thick walls, a one-way field in each of the three doors, no shots through in either direction, room for 40;
+     bots leave it within 5 seconds so it does not fill up. Shells and giants cannot hurt anyone inside. 4. The power room: away from the
+     spawn room, 10 seconds to cut, 15 to repair (Engineer 5), an alarm and a mark on the map while it is being cut. Without power
+     the room still protects those inside. The base changing hands turns the room over; enemies left inside are put outside. 5. Forts never
+     lose power.
+  Done when a test war shows: fewer than 2 of 100 who spawn die within 5 seconds after their protection ends. Measure today's number first.
 - PROPOSED, no answer yet: a walk to the fight is never longer than about 1 minute (450 m sprinting).
   Trucks and dropships leave own bases for the front every minute, driven by bots, also with an empty store. Get in, or pick one on the
   deploy screen and start in its seat. One key calls the nearest bot with a free seat to pick you up. Parked troop carriers stay a place to deploy.
