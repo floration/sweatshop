@@ -1,5 +1,5 @@
 // models.h - which models there are, in meters, looking along +z (so +x is the figure's left). Soldiers, weapons, hands, vehicles and gear are sculpted
-// by tools/*.py and come out of baked.h; what stands about in the basin is made here.
+// by tools/*.py and come out of baked.h; nature, houses and machines come from ggscapes (scapes.h); the tower, the cable and small things are made here.
 #pragma once
 #include "world.h"
 #include "feel.h"
@@ -16,7 +16,7 @@ enum Mesh {
     M_HANDR, M_HANDL, M_HANDP, M_GRIPR, M_GRIPL, M_GRIPP, M_FIST,
     M_TANK, M_TANKTUR, M_TANKGUN, M_BUGGY, M_BUGGYGUN, M_SHIP, M_FAN, M_APC, M_RAMP, M_APCGUN, M_WHEELS, M_WHEELB,
     M_POINT, M_SENTRY, M_SENTRYGUN, M_NADE, M_ROCKET, M_POD, M_BAKED,
-    M_DEBRIS = M_BAKED, M_CASE, M_LASER, M_KIT0, M_PART0 = M_KIT0 + KINDS * 3, M_THROW0 = M_PART0 + GUNUPS * 3, M_DART = M_THROW0 + THROWS, M_AP, M_SPEC0, M_HURDLE0 = M_SPEC0 + KITS * SPECIALS, M_PROP0 = M_HURDLE0 + HURDLES, M_SITE0 = M_PROP0 + P_KINDS, M_COUNT = M_SITE0 + SITES
+    M_DEBRIS = M_BAKED, M_CASE, M_LASER, M_KIT0, M_PART0 = M_KIT0 + KINDS * 3, M_THROW0 = M_PART0 + GUNUPS * 3, M_DART = M_THROW0 + THROWS, M_AP, M_SPEC0, M_HURDLE0 = M_SPEC0 + KITS * SPECIALS, M_PROP0 = M_HURDLE0 + HURDLES, M_SITE0 = M_PROP0 + P_KINDS, M_SCAPE0 = M_SITE0 + K_KINDS, M_COUNT = M_SCAPE0 + SCAPES // from M_SCAPE0 on: what ggscapes grew, each in three finenesses
 };
 static const char* const BAKED[M_BAKED] = { "M_SOLDIER0", "M_SOLDIER1", "M_SOLDIER2",
     "M_PACK0", "M_PACK1", "M_PACK2", "M_PACK3", "M_PACK4",
@@ -99,105 +99,100 @@ struct Rest { // from the soldier as sculpted into each bone's own place
     }
 };
 
-// ---- what stands about in the basin
-static void branch(Forge& f, u32& r, vec3 p, vec3 d, float l, float rad, int depth) { // a tree that died standing
-    vec3 q = p + d * l;
-    const Xf old = f.m;
-    f.m = mul(f.m, Forge::along(p, q)); // the bark runs along
-    f.paint(mix(V(.30f, .27f, .23f), V(.17f, .14f, .115f), clampf(depth / 4.0f, 0, 1)), MT_BARK);
-    f.lathe({ { rad * 1.03f, -rad * .25f }, { rad * .95f, l * .35f }, { rad * .78f, l * .8f }, { rad * .70f, l } }, depth > 3 ? 11 : depth > 1 ? 7 : 5);
-    f.m = old;
-    if (!depth) return;
-    const int n = depth > 3 ? 3 : 2 + (rnd01(r) < .35f);
-    const float a0 = rnd01(r) * 2 * PI;
-    vec3 x = norm(cross(d, fabsf(d.y) > .9f ? V(1, 0, 0) : V(0, 1, 0))), y = cross(d, x);
-    for (int i = 0; i < n; i++) {
-        const float a = a0 + 2 * PI * i / n + (rnd01(r) - .5f), s = i ? .45f + .50f * rnd01(r) : .18f;
-        vec3 e = norm(d + (x * cosf(a) + y * sinf(a)) * s + V(0, .12f, 0));
-        branch(f, r, q - d * (rad * .3f), e, l * (.60f + .28f * rnd01(r)), rad * (i ? .55f : .72f), depth - 1);
+static void tower(Forge& f) { // six feet on a ring of 150 m lean together into a shaft, which breaks off 3 km up
+    const vec3 skin = V(.30f, .31f, .33f), dark = V(.10f, .105f, .115f);
+    for (int i = 0; i < 6; i++) f.at(V(0, 0, 0), i * PI / 3, [&] {
+        auto out = [](float y) { return y < 190 ? 150 - y * .367f : 80.3f - 46 * smooth(190, 620, y); }; // how far from the middle a foot is at this height
+        f.paint(V(.36f, .35f, .34f), MT_CONCRETE), f.taper(V(0, 1, 150), V(38, 22, 44), .8f, .8f, -2, .8f);
+        float was = -4;
+        static const float Y[] = { 24, 54, 84, 114, 144, 174, 214, 264, 324, 394, 474, 560, 650 };
+        int n = 0;
+        for (float y : Y) { // armored sections, each a little narrower, with a dark seam between
+            const float w0 = lerpf(26, 15, clampf(was / 300, 0, 1)) - was * .006f, w1 = lerpf(26, 15, clampf(y / 300, 0, 1)) - y * .006f;
+            const vec3 a = V(0, was, out(was)), b = V(0, y - 1.6f, out(y - 1.6f));
+            f.paint(dark, MT_STEEL), f.beam(a, V(0, y, out(y)), w0 * .74f, w0 * .8f, .5f);
+            const Xf old = f.m;
+            f.m = mul(f.m, Forge::along(a, b));
+            f.paint(n & 1 ? skin : skin * .86f, MT_HULL), f.taper(V(0, len(b - a) / 2, 0), V(w0, len(b - a), w0 * 1.1f), w1 / w0, w1 / w0, 0, 1.1f);
+            f.paint(dark * 1.3f, MT_ARMOR);
+            for (int s = -1; s <= 1; s += 2) f.box(V(s * w0 * .25f, len(b - a) / 2, 0), V(w0 * .10f, len(b - a) * .8f, w0 * 1.14f), .2f);
+            if (n < 7 && !(n & 1)) f.paint(V(1, .16f, .06f), MT_GLOW), f.both([&](float s) { f.ball(V(s * w0 * .5f, len(b - a) * .9f, w0 * .5f), V(.8f, .8f, .8f), 8, 6); });
+            f.m = old;
+            was = y, n++;
+        }
+        for (float y : { 92.0f, 180.0f, 290.0f, 430.0f }) { // braces to the next foot
+            const float o = out(y), c = cosf(PI / 3), s = sinf(PI / 3);
+            f.paint(dark * 1.5f, MT_STEEL), f.beam(V(0, y, o), V(s * o, y, c * o), 7, 9, .5f);
+            f.beam(V(0, y - 34, out(y - 34)), V(s * o, y, c * o), 3.2f, 3.2f, .3f);
+        }
+    });
+    u32 r = 31;
+    const int N = 24;
+    float R = 44;
+    for (int i = 0; i < 26; i++) { // the shaft
+        const float y0 = 560 + i * 92.0f, y1 = y0 + 92, r1 = R * .985f;
+        f.paint(dark, MT_STEEL), f.turned(V(0, y0, 0), V(0, y0 + 8, 0), { { R * .93f, 0 }, { R * .93f, 8 } }, N);
+        f.paint(i % 4 == 3 ? V(.42f, .20f, .09f) : i & 1 ? skin : skin * .88f, MT_HULL);
+        f.turned(V(0, y0 + 8, 0), V(0, y1, 0), { { R * .90f, 0 }, { R, 2 }, { r1, 82 }, { r1 * .90f, 84 } }, N);
+        for (int k = 0; k < 6; k++) { // rails for the cars that once went up
+            const float a = k * PI / 3;
+            f.paint(dark * 1.6f, MT_ARMOR), f.beam(V(sinf(a) * (R + 2), y0, cosf(a) * (R + 2)), V(sinf(a) * (r1 + 2), y1, cosf(a) * (r1 + 2)), 5, 5, .4f);
+        }
+        if (i % 3 == 1) {
+            f.paint(skin * .7f, MT_ARMOR), f.turned(V(0, y1 - 16, 0), V(0, y1 - 4, 0), { { R, 0 }, { R + 11, 4 }, { R + 11, 8 }, { R, 12 } }, N);
+            for (int k = 0; k < 6; k++) f.paint(V(1, .16f, .06f), MT_GLOW), f.ball(V(sinf(k * PI / 3 + .5f) * (R + 11.5f), y1 - 10, cosf(k * PI / 3 + .5f) * (R + 11.5f)), V(1.8f, 1.8f, 1.8f), 8, 6);
+        }
+        R = r1;
     }
+    for (int k = 0; k < 30; k++) { // torn open at the top
+        const float a = k * 2 * PI / 30 + rnd01(r) * .1f, up = 40 + 190 * rnd01(r) * rnd01(r), y = 560 + 26 * 92.0f;
+        const vec3 p = V(sinf(a) * R * .94f, y - 6, cosf(a) * R * .94f), q = p + V(sinf(a) * (rnd01(r) * 26 - 6), up, cosf(a) * (rnd01(r) * 26 - 6));
+        f.paint(k & 1 ? dark * 1.4f : V(.20f, .11f, .07f), MT_STEEL), f.hexaStrip(p, q, 6 + 6 * rnd01(r), 2.2f);
+    }
+    f.paint(V(.05f, .05f, .05f), MT_STEEL), f.turned(V(0, 560 + 26 * 92.0f - 20, 0), V(0, 560 + 26 * 92.0f - 18, 0), { { 0, 0 }, { R * .95f, 0 } }, N);
 }
-static void rock(Forge& f, vec3 c, vec3 size, u32 seed, vec3 col, int n = 22) { // a boulder: a ball cut by planes, then roughened
-    u32 r = seed;
-    vec3 cut[11];
-    float at[11];
-    for (int i = 0; i < 11; i++) cut[i] = norm(V(rnd01(r) * 2 - 1, rnd01(r) * 1.7f - .7f, rnd01(r) * 2 - 1)), at[i] = .60f + .28f * rnd01(r);
-    const float ph = rnd01(r) * 9;
-    auto P = [&](float a, float b) {
-        vec3 d = V(cosf(a) * cosf(b), sinf(b), sinf(a) * cosf(b));
-        float l = 1;
-        for (int i = 0; i < 11; i++) {
-            float k = dot(d, cut[i]);
-            if (k > .05f) l = tmin(l, at[i] / k);
-        }
-        l *= 1 + .035f * sinf(d.x * 11 + ph + 3 * sinf(d.y * 7)) + .03f * sinf(d.z * 13 + ph * 2 + 2 * sinf(d.x * 9));
-        return c + V(d.x * size.x, d.y * size.y, d.z * size.z) * l;
-    };
-    auto N = [&](float a, float b) {
-        const float e = .05f, bb = clampf(b, -1.45f, 1.45f);
-        vec3 q = cross(P(a + e, bb) - P(a - e, bb), P(a, bb + e) - P(a, bb - e)), o = P(a, bb) - c;
-        return norm(dot(q, o) < 0 ? -q : q);
-    };
-    f.paint(col, MT_ROCK);
-    const int m = n / 2;
-    for (int j = 0; j < m; j++)
-        for (int i = 0; i < n; i++) {
-            float a0 = 2 * PI * i / n, a1 = 2 * PI * (i + 1) / n, b0 = -.9f + (PI / 2 + .9f) * j / m, b1 = -.9f + (PI / 2 + .9f) * (j + 1) / m;
-            f.smoothQuad(P(a0, b0), N(a0, b0), P(a1, b0), N(a1, b0), P(a1, b1), N(a1, b1), P(a0, b1), N(a0, b1));
-        }
-}
+// ---- what ggscapes does not have: the cable, the broken tower it once held up, posts along the roads, and what earlier battles left
 static void prop(Forge& f, int k, const Pak& pak) {
     u32 r = 900 + k * 17;
-    const vec3 stone = V(.34f, .30f, .26f);
-    if (k == P_TREE) {
-        branch(f, r, V(0, -1, 0), norm(V(.05f, 1, .04f)), 4.2f, .46f, 6);
-        for (int i = 0; i < 5; i++) { // roots
-            float a = i * 1.26f + .4f;
-            f.paint(V(.17f, .14f, .115f), MT_BARK);
-            f.capsule(V(sinf(a) * .25f, .55f, cosf(a) * .25f), V(sinf(a) * 1.5f, -.35f, cosf(a) * 1.5f), .24f, .10f, 8);
-        }
-    }
-    if (k == P_MAST) { // a lattice mast with a dish
-        const float H = 13;
-        f.paint(V(.38f, .37f, .35f), MT_CONCRETE);
-        f.box(V(0, -.6f, 0), V(2.6f, 1.8f, 2.6f), .08f);
-        auto W = [&](float y) { return lerpf(.82f, .26f, y / H); };
-        f.paint(V(.40f, .38f, .36f), MT_STEEL);
-        for (int c = 0; c < 4; c++) {
-            const float sx = c & 1 ? 1.0f : -1.0f, sz = c & 2 ? 1.0f : -1.0f;
-            f.beam(V(sx * W(0), .2f, sz * W(0)), V(sx * W(H), H, sz * W(H)), .10f, .10f, .015f);
-        }
-        for (int i = 0; i < 9; i++) {
-            const float y0 = .5f + i * 1.38f, y1 = y0 + 1.38f, a = W(y0), b = W(y1);
-            for (int s = 0; s < 4; s++) f.at(V(0, 0, 0), s * PI / 2, [&] {
-                f.beam(V(-a, y0, a), V(a, y0, a), .05f, .05f, .008f);
-                f.beam(V(i & 1 ? -a : a, y0, a), V(i & 1 ? b : -b, y1, b), .045f, .045f, .008f);
-            });
-        }
-        f.paint(WHITEP, MT_HULL);
-        f.at(V(0, 9.6f, .55f), 0, [&] { f.m = mul(f.m, nose(V(0, 0, 0))); f.lathe({ { .10f, 0 }, { .62f, .14f }, { 1.08f, .50f }, { 1.05f, .52f }, { .60f, .20f }, { .10f, .10f } }, 22); }, .25f);
-        f.paint(GUNM, MT_GUN);
-        f.pipe(V(0, 9.7f, .6f), V(0, 9.95f, 1.35f), .03f, 6), f.box(V(.55f, 1.2f, .75f), V(.60f, 1.1f, .35f), .04f);
-        f.pipe(V(0, H, 0), V(0, H + 2.4f, 0), .03f, 6);
-        f.paint(V(1, .08f, .04f), MT_GLOW);
-        f.ball(V(0, H + 2.4f, 0), V(.07f, .09f, .07f), 10, 7);
-    }
-    if (k == P_BOULDER) rock(f, V(0, 1.0f, 0), V(2.7f, 2.6f, 2.5f), 31, stone, 28), rock(f, V(2.3f, .3f, 1.2f), V(1.0f, .9f, 1.1f), 77, stone * .92f, 16), rock(f, V(-1.7f, .1f, 1.9f), V(.8f, .7f, .7f), 78, stone * 1.05f, 14);
-    if (k == P_ROCK0) rock(f, V(0, .7f, 0), V(3.2f, 2.5f, 2.3f), 5, stone * 1.05f, 26), rock(f, V(1.9f, .3f, .7f), V(1.6f, 1.5f, 1.5f), 6, stone * .95f, 18), rock(f, V(-2.4f, 0, -.9f), V(1.1f, .9f, 1.0f), 7, stone, 14);
-    if (k == P_ROCK1) rock(f, V(0, 2.2f, 0), V(2.0f, 4.2f, 1.9f), 11, stone * .95f, 26), rock(f, V(.9f, .8f, .9f), V(1.4f, 2.4f, 1.3f), 12, stone * 1.05f, 18);
-    if (k == P_SCRUB) { // dry grass and thorn
-        for (int s = 0; s < 6; s++) {
-            const vec3 o = V((rnd01(r) - .5f) * 4, -.1f, (rnd01(r) - .5f) * 4);
-            const vec3 c = mix(V(.30f, .26f, .13f), V(.19f, .20f, .09f), rnd01(r));
-            for (int i = 0; i < 26; i++) {
-                const float a = rnd01(r) * 2 * PI, l = .45f + .75f * rnd01(r), q = .12f + .55f * rnd01(r);
-                const vec3 b = o + V(sinf(a), 0, cosf(a)) * (.25f * rnd01(r)), m = b + V(sinf(a) * q * .35f, l * .6f, cosf(a) * q * .35f), e = b + V(sinf(a) * q, l, cosf(a) * q), sd = V(cosf(a), 0, -sinf(a)) * (.022f + .02f * rnd01(r)), n = norm(V(-sinf(a) * .5f, 1, -cosf(a) * .5f));
-                f.paint(c * (.75f + .5f * rnd01(r)));
-                f.smoothQuad(b - sd, n, b + sd, n, m + sd * .7f, n, m - sd * .7f, n);
-                f.put(m - sd * .7f, n), f.put(m + sd * .7f, n), f.put(e, n);
+    if (k == P_CABLE) { // 42 m of it, lying along z: strands twisted round a core, under a skin that has burst in places
+        const float L = CABLE_L / 2 + .6f, R = CABLE_R;
+        f.paint(V(.085f, .088f, .095f), MT_RUBBER);
+        f.turned(V(0, 0, -L), V(0, 0, L), { { R * .84f, 0 }, { R * .84f, 2 * L } }, 36);
+        for (int i = 0; i < 18; i++) { // the strands
+            const float a = i * 2 * PI / 18;
+            vec3 was;
+            for (int s = 0; s <= 10; s++) {
+                const float t = s / 10.0f, q = a + t * 2 * PI * 3 / 18;
+                const vec3 p = V(cosf(q) * R * .87f, sinf(q) * R * .87f, lerpf(-L, L, t));
+                f.paint(i % 6 == 0 ? V(.30f, .13f, .06f) : V(.24f, .25f, .27f), MT_STEEL);
+                if (s) f.cyl(was, p, 1.55f, 1.55f, 9, 0);
+                was = p;
             }
         }
+        for (int i = -1; i <= 1; i++) { // bands that hold it together
+            f.paint(V(.36f, .35f, .33f), MT_ARMOR);
+            f.turned(V(0, 0, i * 15.0f - 1.3f), V(0, 0, i * 15.0f + 1.3f), { { R * .9f, 0 }, { R * 1.00f, 0 }, { R * 1.02f, .25f }, { R * 1.02f, 2.35f }, { R * 1.00f, 2.6f }, { R * .9f, 2.6f } }, 40);
+            f.paint(V(.9f, .62f, .10f), MT_HAZARD);
+            f.turned(V(0, 0, i * 15.0f - .5f), V(0, 0, i * 15.0f + .5f), { { R * 1.022f, 0 }, { R * 1.028f, .05f }, { R * 1.028f, .95f }, { R * 1.022f, 1 } }, 40);
+            for (int b = 0; b < 12; b++) {
+                const float a = (b + .5f) * PI / 6;
+                f.paint(V(.20f, .20f, .21f), MT_STEEL);
+                f.cyl(V(cosf(a) * R * 1.0f, sinf(a) * R * 1.0f, i * 15.0f + .95f), V(cosf(a) * R * 1.05f, sinf(a) * R * 1.05f, i * 15.0f + .95f), .30f, .26f, 6, .04f);
+            }
+        }
+        for (int i = 0; i < 7; i++) { // wires that came loose
+            const float a = .3f + i * .41f, z = -L + 4 + i * 5.6f;
+            const vec3 p = V(cosf(a) * R, sinf(a) * R, z), q = p + V(cosf(a) * 2.5f, 1.4f + rnd01(r), 1.5f), e = q + V(cosf(a) * 2.2f, -2.6f, 2.6f);
+            f.paint(V(.13f, .09f, .07f), MT_RUBBER), f.path({ p, q, e }, .11f, 6);
+        }
     }
+    if (k == P_POST) { // beside a road
+        f.paint(V(.10f, .10f, .11f), MT_RUBBER), f.cyl(V(0, -.3f, 0), V(0, .12f, 0), .14f, .12f, 10, .02f);
+        f.paint(V(.62f, .62f, .60f), MT_HULL), f.taper(V(0, .58f, 0), V(.13f, 1.0f, .07f), .85f, .85f, 0, .012f);
+        f.paint(V(.07f, .07f, .075f), MT_HULL), f.box(V(0, .90f, 0), V(.125f, .17f, .074f), .008f);
+        for (int s = -1; s <= 1; s += 2) f.paint(V(1, .50f, .10f), MT_GLOW), f.box(V(0, .90f, s * .038f), V(.06f, .10f, .008f), .002f);
+    }
+    if (k == P_TOWER) tower(f);
     if (k == P_WRECK) { // a burnt out tank, its turret knocked aside
         auto burn = [&](const char* name, const Xf& at) {
             for (Vtx v : pak.find(name).v[1]) {
@@ -240,7 +235,7 @@ static void prop(Forge& f, int k, const Pak& pak) {
 }
 #include "gunsmith.h"
 namespace models {
-static void all(Builder& b, const World& w) {
+static void all(Builder& b) {
     for (int m = M_G_RIFLE0; m <= M_G_SCATTER; m++) FIT[m].rail = m != M_G_LONG; // the ten guns that came first
     FIT[M_G_RIFLE0].tip = V(0, .062f, .575f), FIT[M_G_RIFLE1].tip = V(0, .060f, .500f), FIT[M_G_RIFLE2].tip = V(0, .062f, .600f), FIT[M_G_SMG].tip = V(0, .062f, .425f), FIT[M_G_DMR].tip = V(0, .062f, .720f);
     FIT[M_G_LONG].tip = V(0, .072f, .870f), FIT[M_G_HEAVY].tip = V(0, .064f, .700f), FIT[M_G_SCATTER].tip = V(0, .074f, .560f), FIT[M_G_PISTOL].tip = V(0, .057f, .195f), FIT[M_G_TUBE].tip = V(0, .105f, .60f);
@@ -278,7 +273,13 @@ static void all(Builder& b, const World& w) {
     }
     for (int m = M_G_RIFLE0; m <= M_G_TUBE; m++) LOG("  %s: %d triangles in your hands, %d and %d further away", BAKED[m] + 4, (int)b.range[m].count / 3, (int)b.low[0][m].count / 3, (int)b.low[1][m].count / 3);
     for (int k = 0; k < P_KINDS; k++) prop(f, k, pak), put(M_PROP0 + k);
-    for (int i = 0; i < SITES; i++) b.add(M_SITE0 + i, w.geo[i].f);
+    SiteGeo* geo = World::geos();
+    for (int i = 0; i < K_KINDS; i++) b.add(M_SITE0 + i, geo[i].f);
+    for (int i = 0; i < SCAPES; i++) {
+        b.range[M_SCAPE0 + i] = b.put(scapes().model[i][0]), b.low[0][M_SCAPE0 + i] = b.put(scapes().model[i][1]), b.low[1][M_SCAPE0 + i] = b.put(scapes().model[i][2]);
+        b.low[0][M_SCAPE0 + i].reach = b.low[1][M_SCAPE0 + i].reach = b.range[M_SCAPE0 + i].reach;
+        for (auto& v : scapes().model[i]) std::vector<Vtx>().swap(v);
+    }
     b.sheet = std::move(pak.sheet);
 }
 }

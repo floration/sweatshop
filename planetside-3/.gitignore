@@ -3,6 +3,7 @@
 *.req
 *.only
 __pycache__/
+lastascent.exe
 lowwater.exe
 obj/
 shots/

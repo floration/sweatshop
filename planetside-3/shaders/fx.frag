@@ -19,6 +19,14 @@ void main() {
         float ray = noise(vec3(normalize(U.xy + 1e-4) * 5., 2.));
         k = smoothstep(1., .2, r + (n - .5) * .5 + (ray - .5) * .45 * r) * smoothstep(1., .85, r);
     }
+    else if (s == 6) { // the field in a doorway: a fine net with waves running through it, brighter at its edge
+        vec2 q = U.xy * vec2(14., 9.);
+        q.x += mod(floor(q.y), 2.) * .5;
+        vec2 e = abs(fract(q) - .5);
+        float net = smoothstep(.36, .5, max(e.x * .9 + e.y * .5, e.y)), wave = .5 + .5 * sin(U.y * 9. - g.cam.w * 2.6 + 2. * noise(vec3(U.xy * 2., g.cam.w * .4)));
+        k = .16 + .55 * net * (.4 + .6 * wave) + .9 * smoothstep(.90, 1., max(abs(U.x), abs(U.y)));
+    } else if (s == 9) k = smoothstep(1., .6, r) * .8; // a flake
     if (k <= .002) discard;
     o = C * k;
+    if (C.a > 0. && s != 4 && s != 6) o.rgb *= clamp(dot(g.pal[9].rgb, vec3(.9)) + dot(g.sunCol.rgb, vec3(.13)) + g.wx[2].z * .5, .05, 1.); // smoke is no brighter than the day
 }

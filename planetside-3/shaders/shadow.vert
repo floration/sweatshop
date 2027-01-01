@@ -17,6 +17,9 @@ void main() {
     if (i.bones != 0) {
         uvec3 c = int(nrm.w * 127. + .5) == 100 ? uvec3(col.rgb * 255. + .5) : uvec3(2, 0, 255);
         p = mix(at(inst[i.bones - 1 + c.y], pos), at(inst[i.bones - 1 + c.x], pos), float(c.z) / 255.);
-    } else p = at(i, pos);
+    } else {
+        p = at(i, pos);
+        if (int(nrm.w * 127. + .5) == 90 && g.fwd.w < 2.5) p += sway(p, pos.y);
+    }
     gl_Position = g.sh[int(pc.which)] * vec4(p, 1);
 }

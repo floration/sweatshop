@@ -33,6 +33,7 @@ void main() {
         oP = at(i, pos);
         oN = i.x.xyz / dot(i.x.xyz, i.x.xyz) * n.x + i.y.xyz / dot(i.y.xyz, i.y.xyz) * n.y + i.z.xyz / dot(i.z.xyz, i.z.xyz) * n.z;
     }
+    if (mat == 90 && g.fwd.w < 2.5) oP += sway(oP, pos.y);
     oL = pos;
     oU = uv;
     oK = i.b;

@@ -1,5 +1,5 @@
 @echo off
-rem Builds lowwater.exe with whatever C++ compiler this PC has: Visual Studio or its Build Tools first, then g++.
+rem Builds lastascent.exe with whatever C++ compiler this PC has: Visual Studio or its Build Tools first, then g++.
 rem If the Vulkan SDK's glslc is installed the shaders are recompiled into src\spv first; otherwise the committed ones are used.
 setlocal
 cd /d "%~dp0"
@@ -59,18 +59,33 @@ if not defined VS goto gcc
 call "%VS%\VC\Auxiliary\Build\vcvars64.bat" >nul 2>nul
 where cl >nul 2>nul || goto gcc
 :msvc
+rem Land, trees and houses come from ggscapes next door, by way of tools\scapes.cpp, and are kept in assets\scapes.pak. Only when
+rem scapes.req exists (never committed) is that made again; its first line is "look" or "bake". With scapes.only nothing else is built.
+if exist scapes.req (
+  set /p SCAPE=<scapes.req
+  del /q scapes.req
+  if not exist obj\scapes mkdir obj\scapes
+  if not exist shots mkdir shots
+  cl /nologo /std:c++17 /O2 /bigobj /GR- /MT /EHsc /W3 /wd4244 /wd4305 /wd4267 /wd4996 /wd4838 /wd4505 /DNOMINMAX /D_CRT_SECURE_NO_WARNINGS /D_WIN32_WINNT=0x0A00 /Foobj\scapes\ /Feobj\scapes.exe tools\scapes.cpp /link user32.lib cabinet.lib || goto fail
+  call :scape
+)
+if exist scapes.only (del /q scapes.only & echo ONLY THE SCAPES & exit /b 0)
 echo Building with Visual C++
-call :unlock lowwater.exe
-rc /nologo /fo obj\lowwater.res src\lowwater.rc >nul || goto fail
-cl %CLF% /Foobj\ /Felowwater.exe src\main.cpp obj\lowwater.res /link /SUBSYSTEM:WINDOWS user32.lib gdi32.lib winmm.lib advapi32.lib ole32.lib windowscodecs.lib || goto fail
+call :unlock lastascent.exe
+rc /nologo /fo obj\lastascent.res src\lastascent.rc >nul || goto fail
+cl %CLF% /bigobj /Foobj\ /Felastascent.exe src\main.cpp obj\lastascent.res /link /SUBSYSTEM:WINDOWS /STACK:8388608 user32.lib gdi32.lib winmm.lib advapi32.lib ole32.lib windowscodecs.lib cabinet.lib || goto fail
 goto done
 :gcc
 where g++ >nul 2>nul || goto none
 echo Building with g++
-call :unlock lowwater.exe
-windres -o obj\lowwater.res.o src\lowwater.rc || goto fail
-g++ -std=c++17 -O2 -static -mwindows -DNOMINMAX -D_WIN32_WINNT=0x0A00 -Ivkheaders -Isrc -o lowwater.exe src/main.cpp obj/lowwater.res.o -lwinmm -lgdi32 -luser32 -ladvapi32 -lole32 -lwindowscodecs -luuid || goto fail
+call :unlock lastascent.exe
+windres -o obj\lastascent.res.o src\lastascent.rc || goto fail
+g++ -std=c++17 -O2 -static -mwindows -Wl,--stack,8388608 -DNOMINMAX -D_WIN32_WINNT=0x0A00 -Ivkheaders -Isrc -o lastascent.exe src/main.cpp obj/lastascent.res.o -lwinmm -lgdi32 -luser32 -ladvapi32 -lole32 -lwindowscodecs -luuid -lcabinet || goto fail
 goto done
+:scape
+obj\scapes.exe %SCAPE%
+if errorlevel 1 echo SCAPES FAILED
+exit /b 0
 :unlock
 rem A running game keeps its exe locked, but Windows still lets it be renamed: move it aside so the build can write a new one.
 if not exist "%~1" exit /b 0
@@ -87,17 +102,20 @@ exit /b 1
 echo BUILD FAILED
 exit /b 1
 :done
-call :unlock lowwater_prebuilt.exe
-copy /y lowwater.exe lowwater_prebuilt.exe >nul || (echo BUILD FAILED: could not copy lowwater_prebuilt.exe & exit /b 1)
+call :unlock lastascent_prebuilt.exe
+copy /y lastascent.exe lastascent_prebuilt.exe >nul || (echo BUILD FAILED: could not copy lastascent_prebuilt.exe & exit /b 1)
+rem the game was called LOW WATER until 2027: what that build left behind
+for %%f in (lowwater.exe lowwater_prebuilt.exe) do if exist %%f (call :unlock %%f & del /q %%f 2>nul)
+for %%f in (src\lowwater.rc shaders\water.frag src\spv\water.frag.inc) do if exist %%f del /q %%f
 rem Developer checks: only when test.req exists (never committed). Each line is one part, for example "war 600" or "shots".
 rem Everything runs without a window, sound or input, at idle priority on at most half the threads, because people use this PC.
 if exist test.req (
   if not exist shots mkdir shots
   del /q obj\test_*.log 2>nul
-  powershell -NoProfile -Command "$me = [Diagnostics.Process]::GetCurrentProcess(); $me.PriorityClass = 'Idle'; $half = [Math]::Max(1, [int]([Environment]::ProcessorCount / 2)); $me.ProcessorAffinity = [IntPtr][long]([Math]::Pow(2, $half) - 1); $run = @(); foreach ($n in (Get-Content test.req)) { $n = $n.Trim(); if ($n) { while (@($run | Where-Object { -not $_.HasExited }).Count -ge 4) { Start-Sleep -Milliseconds 200 }; $p = Start-Process -FilePath .\lowwater.exe -ArgumentList ('--' + $n) -PassThru; $null = $p.Handle; $run += $p } }; foreach ($p in $run) { if (-not $p.WaitForExit(400000)) { $p.Kill(); 'TEST HUNG' } elseif ($p.ExitCode -ne 0) { 'TEST exit code ' + $p.ExitCode } }"
+  powershell -NoProfile -Command "$me = [Diagnostics.Process]::GetCurrentProcess(); $me.PriorityClass = 'Idle'; $half = [Math]::Max(1, [int]([Environment]::ProcessorCount / 2)); $me.ProcessorAffinity = [IntPtr][long]([Math]::Pow(2, $half) - 1); $run = @(); foreach ($n in (Get-Content test.req)) { $n = $n.Trim(); if ($n) { while (@($run | Where-Object { -not $_.HasExited }).Count -ge 4) { Start-Sleep -Milliseconds 200 }; $p = Start-Process -FilePath .\lastascent.exe -ArgumentList ('--' + $n) -PassThru; $null = $p.Handle; $run += $p } }; foreach ($p in $run) { if (-not $p.WaitForExit(400000)) { $p.Kill(); 'TEST HUNG' } elseif ($p.ExitCode -ne 0) { 'TEST exit code ' + $p.ExitCode } }"
   type obj\test_*.log 2>nul
   del /q obj\test_*.log test.req 2>nul
 )
-for %%s in (lowwater_prebuilt.exe) do echo PREBUILT SIZE %%~zs bytes
+for %%s in (lastascent_prebuilt.exe) do echo PREBUILT SIZE %%~zs bytes
 echo BUILD OK
 exit /b 0

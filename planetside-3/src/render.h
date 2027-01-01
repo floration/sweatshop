@@ -1,5 +1,5 @@
 // render.h - raw Vulkan 1.3. vulkan-1.dll is opened at runtime, so nothing is linked and no SDK is needed to build.
-// One frame: two shadow maps (near and wide), the land in chunks, every model as instances, sky, pools, sparks, then tone, smoothing and the interface.
+// One frame: two shadow maps (near and wide), the land in chunks, every model as instances, sky, sparks, then tone, smoothing and the interface.
 #pragma once
 #define VK_NO_PROTOTYPES
 #define VK_USE_PLATFORM_WIN32_KHR
@@ -37,9 +37,6 @@ SPVFILE(land_vert)
     ;
 SPVFILE(land_frag)
 #include "spv/land.frag.inc"
-    ;
-SPVFILE(water_frag)
-#include "spv/water.frag.inc"
     ;
 SPVFILE(sky_vert)
 #include "spv/sky.vert.inc"
@@ -84,19 +81,37 @@ static inline u32 packTint(vec3 c) {
 static inline u32 packMisc(float flash, float cloak) { return (u32)(clampf(flash, 0, 1) * 65535) | (cloak > .5f ? 0xffff0000u : 0); }
 struct TV { // a corner of the land
     float p[3];
-    int8_t n[4];
-    u8 c[4]; // its color; a: how wet
+    int8_t n[4]; // w: how much this is a road
+    u8 c[4];     // its color; a: how much grows here
 };
-struct Chunk { // a square of the land, drawn only when it can be seen
-    u32 first, count;
+struct Chunk { // a square of the land, 33 by 33 corners and a skirt, drawn only when it can be seen, and coarser the further away it is
+    u32 first; // its first corner
     vec3 c;
-    float r;
+    float r, cell;
 };
 struct Land {
+    static const int N = 32, CORNERS = (N + 1) * (N + 1) + 4 * (N + 1), FINE = 5;
     std::vector<TV> v;
-    std::vector<u32> ix;
     std::vector<Chunk> chunk;
-    u32 waterFirst = 0, waterCount = 0; // the pools, at the end of ix
+    static u32 pattern(std::vector<u32>* ix, u32* first, u32* count) { // the same corners in steps of 1, 2, 4, 8 and 16; every square is cut the way World::heightAt cuts it
+        for (int l = 0; l < FINE; l++) {
+            const int s = 1 << l;
+            first[l] = (u32)ix->size();
+            auto at = [](int i, int j) { return (u32)(j * (N + 1) + i); };
+            for (int j = 0; j < N; j += s)
+                for (int i = 0; i < N; i += s)
+                    for (u32 k : { at(i, j), at(i + s, j), at(i + s, j + s), at(i, j), at(i + s, j + s), at(i, j + s) }) ix->push_back(k);
+            const u32 low = (N + 1) * (N + 1);
+            for (int e = 0; e < 4; e++)
+                for (int i = 0; i < N; i += s) {
+                    const u32 a = e == 0 ? at(i, 0) : e == 1 ? at(i, N) : e == 2 ? at(0, i) : at(N, i), b = e == 0 ? at(i + s, 0) : e == 1 ? at(i + s, N) : e == 2 ? at(0, i + s) : at(N, i + s);
+                    const u32 c = low + e * (N + 1) + i, d = c + s;
+                    for (u32 k : { a, b, d, a, d, c }) ix->push_back(k);
+                }
+            count[l] = (u32)ix->size() - first[l];
+        }
+        return (u32)ix->size();
+    }
 };
 struct FxV {
     vec3 p;
@@ -139,6 +154,7 @@ struct FrameDesc {
     int shape; // 0 the basin, 3 a studio for looking at models
     View view;
     vec3 sun, sunCol;
+    float pal[10][4], wx[4][4], disc = 1, moon = 0; // the sky and the weather, see day.h
     std::vector<UiV> ui;
     const u32* map; // a new picture for the map
     const std::vector<Man>* men; // the crowd; sent again when menKey changes
@@ -201,10 +217,10 @@ struct Renderer {
     };
     static const int NLIGHT = 16, MIPS = 6, SHADOW = 2048;
     struct ViewUbo {
-        float vp[16], sh[2][16], cam[4], right[4], up[4], fwd[4], sun[4], sunCol[4], lp[NLIGHT][4], lc[NLIGHT][4];
+        float vp[16], sh[2][16], cam[4], right[4], up[4], fwd[4], sun[4], sunCol[4], lp[NLIGHT][4], lc[NLIGHT][4], pal[10][4], wx[4][4];
     };
     std::vector<Chunk> chunk;
-    u32 waterFirst, waterCount;
+    u32 landFirst[Land::FINE], landCount[Land::FINE];
     bool headless, vsync, dirty, curVsync, haveWorld;
     HMODULE dll;
     VkInstance inst;
@@ -243,13 +259,13 @@ struct Renderer {
     VkDescriptorSet dsScene[FIF], dsPost, dsUi;
     VkPipelineLayout plScene, plPost, plUi;
     VkSampler samp, sampShadow, sampSky, sampSkin;
-    VkPipeline pSky, pLand, pWater, pMesh, pGhost, pFx, pPost, pSmooth, pUi, pShadow, pLandShadow;
+    VkPipeline pSky, pLand, pMesh, pGhost, pFx, pPost, pSmooth, pUi, pShadow, pLandShadow;
     MeshRange range[View::LODS][M_COUNT]; // counted in corners of the index
     u32 nIndex, nLand;
     VkDeviceSize uboStride;
     char shotPath[512];
     static const VkFormat CF = VK_FORMAT_R8G8B8A8_UNORM, SF = VK_FORMAT_R16G16B16A16_SFLOAT, DF = VK_FORMAT_D32_SFLOAT;
-    static const VkDeviceSize INST_BYTES = 100000 * sizeof(Inst), DYN_BYTES = 24 * 1024 * 1024;
+    static const VkDeviceSize INST_BYTES = 220000 * sizeof(Inst), DYN_BYTES = 24 * 1024 * 1024;
 
     // how long the card works on each part of a frame, for the speed test only
     enum { Q_SHADOW, Q_MODELS, Q_LAND, Q_SKY, Q_FX, Q_MIPS, Q_POST, Q_SMOOTH, Q_UI, Q_PARTS };
@@ -461,7 +477,7 @@ struct Renderer {
         if (vkEnumerateInstanceVersion) vkEnumerateInstanceVersion(&ver);
         if (ver < VK_API_VERSION_1_3) fatal("Vulkan 1.3 is needed, the installed runtime is %u.%u.\nUpdate the graphics driver.", VK_API_VERSION_MAJOR(ver), VK_API_VERSION_MINOR(ver));
         VkApplicationInfo ai = { VK_STRUCTURE_TYPE_APPLICATION_INFO };
-        ai.pApplicationName = "LOW WATER";
+        ai.pApplicationName = "LAST ASCENT";
         ai.apiVersion = VK_API_VERSION_1_3;
         const char* ext[3] = { VK_KHR_SURFACE_EXTENSION_NAME, VK_KHR_WIN32_SURFACE_EXTENSION_NAME, VK_EXT_DEBUG_UTILS_EXTENSION_NAME };
         const char* lay = "VK_LAYER_KHRONOS_validation";
@@ -648,7 +664,6 @@ struct Renderer {
         }
         pSky = makePipe(SPV(sky_vert), SPV(sky_frag), plScene, SF, true, false, 0, 0);
         pLand = makePipe(SPV(land_vert), SPV(land_frag), plScene, SF, true, true, 0, 4);
-        pWater = makePipe(SPV(land_vert), SPV(water_frag), plScene, SF, true, true, 1, 4);
         pMesh = makePipe(SPV(mesh_vert), SPV(mesh_frag), plScene, SF, true, true, 0, 1);
         pGhost = makePipe(SPV(mesh_vert), SPV(mesh_frag), plScene, SF, true, false, 1, 1);
         pFx = makePipe(SPV(fx_vert), SPV(fx_frag), plScene, SF, true, false, 1, 2);
@@ -896,7 +911,8 @@ struct Renderer {
         setSheets(mb.sheet);
         for (int m = 0; m < M_COUNT; m++) {
             const MeshRange& a = range[0][m];
-            if (m < M_BAKED) { range[1][m] = mb.low[0][m], range[2][m] = mb.low[1][m]; continue; }
+            if (m < M_BAKED || m >= M_SCAPE0) { range[1][m] = mb.low[0][m], range[2][m] = mb.low[1][m]; continue; }
+            if (m == M_PROP0 + P_TOWER) { range[1][m] = range[2][m] = a; continue; }
             const bool place = m >= M_SITE0; // a stronghold is only made coarser by what no longer fills a pixel where it is used
             coarse(mb.v, a, place ? a.reach / .35f : m >= M_KIT0 && m < M_PART0 ? 52.0f : 24.0f, v, range[1][m]);
             if (range[1][m].count < 60 || range[1][m].count > a.count * 3 / 4) range[1][m] = a;
@@ -938,9 +954,19 @@ struct Renderer {
     }
     void setLand(const Land& l) {
         upload(land, l.v.data(), l.v.size() * sizeof(TV), VK_BUFFER_USAGE_VERTEX_BUFFER_BIT);
-        upload(index, l.ix.data(), l.ix.size() * 4, VK_BUFFER_USAGE_INDEX_BUFFER_BIT);
-        chunk = l.chunk, waterFirst = l.waterFirst, waterCount = l.waterCount;
+        std::vector<u32> ix;
+        Land::pattern(&ix, landFirst, landCount);
+        if (!index.b) upload(index, ix.data(), ix.size() * 4, VK_BUFFER_USAGE_INDEX_BUFFER_BIT);
+        chunk = l.chunk;
         haveWorld = true;
+    }
+    static int landStep(const Chunk& k, vec3 cam) { // how coarse a square of the land may be from here
+        const float d = tmax(0.0f, len(k.c - cam) - k.r) / k.cell;
+        return d < 70 ? 0 : d < 150 ? 1 : d < 330 ? 2 : d < 800 ? 3 : 4;
+    }
+    void drawLand(VkCommandBuffer c, const Chunk& k, vec3 cam) {
+        const int l = landStep(k, cam);
+        vkCmdDrawIndexed(c, landCount[l], 1, landFirst[l], (int)k.first, 0);
     }
     void makeTargets() {
         freeImg(color), freeImg(depth), freeImg(ldr), freeImg(final_);
@@ -1056,8 +1082,8 @@ struct Renderer {
         set4(u.up, d.u, d.ty);
         set4(u.fwd, d.f, (float)f.shape);
         (void)vi;
-        set4(u.sun, f.sun, 0);
-        set4(u.sunCol, f.sunCol, 0);
+        set4(u.sun, f.sun, f.disc);
+        set4(u.sunCol, f.sunCol, f.shape == 3 ? 0 : f.moon);
         for (int q = 0; q < 2; q++) { // two shadow maps, a sharp one near you and a wide one: boxes in front of you, moved in whole texels so edges do not crawl
             const float S = f.shape == 3 ? (q ? 24.0f : 12.0f) : q ? 210.0f : 34.0f, D = f.shape == 3 ? 60.0f : 420.0f, tx = 2 * S / SHADOW;
             vec3 lf = -norm(f.sun), lr = norm(cross(lf, fabsf(lf.y) > .95f ? V(1, 0, 0) : V(0, 1, 0))), lu = cross(lr, lf), w = f.shape == 3 ? V(0, 0, 0) : d.cam + d.f * (S * .72f);
@@ -1069,6 +1095,7 @@ struct Renderer {
             o[12] = -ox / S, o[13] = -oy / S, o[14] = .5f - oz / (2 * D), o[15] = 1;
         }
         for (size_t i = 0; i < d.lights.size() && i < (size_t)NLIGHT; i++) set4(u.lp[i], d.lights[i].p, d.lights[i].radius), set4(u.lc[i], d.lights[i].col, 0);
+        memcpy(u.pal, f.pal, sizeof u.pal), memcpy(u.wx, f.wx, sizeof u.wx);
         memcpy(dst, &u, sizeof u);
     }
 
@@ -1242,7 +1269,7 @@ struct Renderer {
                 vkCmdBindVertexBuffers(c, 0, 1, &land.b, &zero);
                 vkCmdBindIndexBuffer(c, index.b, 0, VK_INDEX_TYPE_UINT32);
                 for (const Chunk& k : chunk)
-                    if (sunBox[v].has(k.c, k.r)) vkCmdDrawIndexed(c, k.count, 1, k.first, 0, 0);
+                    if (k.cell < 5 && sunBox[v].has(k.c, k.r)) drawLand(c, k, w.cam);
             }
         }
         vkCmdEndRendering(c);
@@ -1271,17 +1298,11 @@ struct Renderer {
                 vkCmdBindPipeline(c, VK_PIPELINE_BIND_POINT_GRAPHICS, pLand);
                 vkCmdBindVertexBuffers(c, 0, 1, &land.b, &zero);
                 vkCmdBindIndexBuffer(c, index.b, 0, VK_INDEX_TYPE_UINT32);
-                for (auto& k : near_) vkCmdDrawIndexed(c, chunk[k.second].count, 1, chunk[k.second].first, 0, 0);
+                for (auto& k : near_) drawLand(c, chunk[k.second], w.cam);
             }
             stamp(c, Q_SKY);
             vkCmdBindPipeline(c, VK_PIPELINE_BIND_POINT_GRAPHICS, pSky);
             vkCmdDraw(c, 3, 1, 0, 0);
-            if (world && waterCount) {
-                vkCmdBindPipeline(c, VK_PIPELINE_BIND_POINT_GRAPHICS, pWater);
-                vkCmdBindVertexBuffers(c, 0, 1, &land.b, &zero);
-                vkCmdBindIndexBuffer(c, index.b, 0, VK_INDEX_TYPE_UINT32);
-                vkCmdDrawIndexed(c, waterCount, 1, waterFirst, 0, 0);
-            }
             stamp(c, Q_FX);
             size_t nb = tmin(w.fx.size(), (size_t)(DYN_BYTES / 2 / sizeof(FxV)) / 3 * 3) * sizeof(FxV);
             if (nb) {

@@ -1,0 +1,27 @@
+PROGRESS OF "THE BIG GO" (ordered 2027-01-01: everything through step 8, multiplayer NOT)
+Read this first and go on from there. Details and numbers are in PLAN.txt.
+
+[x] renderer, shaders, day.h, world.h, sites.h, scapes.pak written (compiled: see the first line that is not ticked)
+[ ] port    game.h, scene.h, app.h, tests.h, main.cpp brought over to the new world; BUILD OK; pictures looked at
+[ ] bases   spawn rooms, power rooms, command points, supply store; renamed to LAST ASCENT
+[ ] classes ten, abilities, class weapons, gadgets, a soldier look per class and army
+[ ] prestige, gold and final skins
+[ ] vehicles nine per army, parts, skins, stealing, harder flying
+[ ] supply  trucks stock the bases
+[ ] command 5/25/100/all bots at levels 5/15/30/50
+[ ] war     campaign over 10 maps, homes can fall
+[ ] giants  three per army, piece by piece
+[ ] medals, war report, tutorial mission, trophy room, gore (off switch)
+[ ] pictures looked at, README.txt, ../README.md, PLAN.txt, memory
+
+HOW IT IS BEING BUILT (decided, do not think about it again)
+- jobs: J_RIFLE J_RECON J_JUMP J_MEDIC J_ENGI J_HEAVY J_SABO J_SHIELD J_CREWMAN J_MASON, in the order of the first ten kinds of guns.h: class gun = job,
+  second class gun = KD_TUBED + job. JOBLEVEL = KINDLEVEL[job].
+- slots: 0 class gun, 1 generic gun, 2 pistol, 3 tool (medic, engineer), 4 rocket launcher if that is the gadget. Keys 1-5. Calls are on 6 7 8.
+- gadgets (key G): frag, smoke, rocket launcher, motion sensor, grappling hook.
+- a machine has seats: Machine::seat[], Fighter::ride + chair (0 drives). The truck has three backs (Machine::back_: troops, supply, flak).
+- supply lies in Hold::store. Vehicles and calls are paid from the store of the base. Camps make their own. Supply trucks carry 500.
+- bots with a goal over 450 m away: a seat in a waiting truck, a parked carrier, or (nobody near to see it) they begin further along the way, later.
+- orders: group 0 = 5 mates, 1 = 25, 2 = 100, 3 = the army; f[me+1..] are yours. Wheel on Q.
+- campaign: owner of 10 maps plus numbers, worked out every 10 s; the map you are in is real.
+- built things (mason) are blocks added to the world with Box::made; bots walk through those of their own army.

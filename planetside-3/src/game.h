@@ -4,17 +4,19 @@
 #include "models.h"
 #include "gang.h"
 #include "feel.h"
+#include "day.h"
+#include "trades.h"
+#include "medals.h"
 
-static const float DT = 1 / 60.0f, TIDE = 30 * 60; // a tide ends when somebody holds WIN bases, or after TIDE seconds
+static const float DT = 1 / 60.0f, TIDE = 30 * 60; // a battle ends when somebody holds WIN bases, takes the fortress, keeps the core for COREHOLD seconds, or after TIDE
 static const int WIN = 7;
+static const float COREHOLD = 300;
 static const char* const CREW[CREWS] = { "HALDEN CORPS", "VERDANT LINE", "NORTH ACCORD" };
-static const char* const CREWTEXT[CREWS] = { "The company that drained the basin and means to keep it. Slow guns, damage x1.15.", "Farmers and dockers whose water it was. Fast guns, magazines x1.25.", "Peacekeepers who stopped keeping the peace. Exact guns, bullet drop x0.5." };
+static const char* JOBN(int j) { return TRADE[j].name; }
+static const char* const CREWTEXT[CREWS] = { "The company that built the tower and wants what is up there. Strong and slow: health and armor x1.15, running x0.85.", "The people whose land it was built on. Fast and light: running x1.15, health and armor x0.85.", "Sent to keep the peace, and stayed. Exact in everything, no weakness and no excess." };
 static const vec3 CREWCOL[CREWS] = { { 1.0f, .27f, .22f }, { .24f, .82f, .36f }, { .34f, .62f, 1.0f } };
-enum { J_RECON, J_JUMP, J_MEDIC, J_ENGI, J_HEAVY, JOBS };
-static const char* const JOB[JOBS] = { "RECON", "AIRBORNE", "MEDIC", "ENGINEER", "HEAVY" };
-
 enum { G_RIFLE0, G_RIFLE1, G_RIFLE2, G_LONG, G_HEAVY, G_SCATTER, G_PISTOL, G_TUBE, G_TOOL, G_TANK, G_BUGGY, G_SHIP, G_ROCKETS, G_APC, G_SENTRY, G_NADE, G_SMG, G_DMR, G_KNIFE, G_SHELLS, G_SMOKE, G_FLASH, G_ATNADE, G_MINE,
-    G_KIT0, GUNS = G_KIT0 + KINDS * 3 }; // then the armory of guns.h: every kind three times, Halden, Verdant, Accord
+    G_TOP, G_FLAKT, G_DOOR, G_ARTY, G_AIRGUN, G_BROAD, G_RAIL, G_BEAM, G_DRONE, G_TOWER, G_RAMMED, G_KIT0, GUNS = G_KIT0 + KINDS * 3 }; // then the armory of guns.h: every kind three times, Halden, Verdant, Accord
 struct Gun {
     const char* name;
     int mesh;
@@ -52,12 +54,24 @@ static const Gun OLDGUN[G_KIT0] = {
     { "FLASH", 0, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1, 1, false, 0, 0, 1, 0 },
     { "ANTI-TANK GRENADE", 0, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1, 1, false, 3.0f, 60, 1, 1 },
     { "MINE", 0, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1, 1, false, 3.5f, 150, 1, 1 },
+    { "TURNING GUN", 0, 22, 10, 1, 0, 480, 5, .6f, .6f, 0, 1.5f, 1, true, 0, 0, .7f, .20f },
+    { "TRUCK FLAK", 0, 16, 6, 1, 0, 360, 2, .5f, .5f, 0, 1.5f, 1, true, 2.6f, 26, 1, .6f },
+    { "DOOR GUN", 0, 20, 12, 1, 0, 460, 5, .8f, .8f, 0, 1.3f, 1, true, 0, 0, .7f, .18f },
+    { "ROCKET SALVO", 0, 120, 3, 1, 0, 95, 9.8f, 1.1f, 1.1f, 0, 1.2f, 1, true, 7.0f, 130, 1, .8f },
+    { "NOSE GUNS", 0, 30, 14, 1, 0, 620, 2, .3f, .3f, 0, 1.3f, 1, true, 0, 0, .8f, .55f },
+    { "GIANT'S CANNON", 0, 260, .6f, 1, 0, 190, 6, .7f, .7f, 0, 1.6f, 1, true, 7.0f, 140, 1, 1 },
+    { "RAIL GUN", 0, 2200, .03f, 1, 0, 1400, 0, 0, 0, 0, 3, 1, true, 16, 420, 1, 1 },
+    { "BEAM", 0, 170, 1, 1, 0, 1, 0, 0, 0, 0, 1.6f, 1, true, 0, 0, 1, 1 },
+    { "DRONE", 0, 30, 1.4f, 1, 0, 17, 0, 6, 6, 0, 1.4f, 1, true, 2.4f, 55, 1, .5f },
+    { "TOWER STRIKE", 0, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1, 1, false, 30, 900, 1, 1.5f },
+    { "RUN OVER", 0, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1, 1, false, 0, 0, 1, 0 },
 };
 static std::array<Gun, GUNS> makeGuns() {
     std::array<Gun, GUNS> o{};
     for (int i = 0; i < G_KIT0; i++) o[i] = OLDGUN[i];
     for (int i : { (int)G_RIFLE0, (int)G_RIFLE1, (int)G_RIFLE2, (int)G_SMG, (int)G_DMR, (int)G_HEAVY, (int)G_SCATTER }) o[i].trait = TR_PARTS;
     o[G_SCATTER].trait |= TR_PUMP, o[G_LONG].trait = TR_BOLT | TR_SCOPED, o[G_PISTOL].trait = TR_HANDY, o[G_TUBE].trait = TR_ROCKET | TR_NOCASE, o[G_ROCKETS].trait = TR_ROCKET;
+    o[G_FLAKT].trait = TR_FLAK | TR_LOB, o[G_ARTY].trait = TR_ROCKET, o[G_ARTY].life = 24, o[G_BROAD].trait = TR_LOB, o[G_BROAD].life = 6, o[G_DRONE].trait = TR_ROCKET, o[G_DRONE].life = 14, o[G_RAIL].life = 2;
     o[G_PISTOL].heft = .75f, o[G_SMG].heft = .8f, o[G_DMR].heft = 1.2f, o[G_LONG].heft = 1.4f, o[G_HEAVY].heft = 1.6f, o[G_TUBE].heft = 1.5f;
     for (int k = 0; k < KINDS; k++)
         for (int a = 0; a < 3; a++) {
@@ -74,28 +88,17 @@ static std::array<Gun, GUNS> makeGuns() {
 static const std::array<Gun, GUNS> GUN = makeGuns();
 static bool is(int gun, u32 trait) { return gun >= 0 && (GUN[gun].trait & trait) != 0; }
 static bool carried(int gun) { return gun >= G_KIT0 || (gun >= 0 && OLDGUN[gun].mesh && gun != G_TOOL); } // can be held by a person, and lost
-// which of the 27 kinds a trade can carry: in its first slot (0), its second (1), or not at all (-1). Until the ten new classes exist, the five share them out
-static int carries(int job, int kind) {
-    static const signed char ONLY[KINDS] = { -1, J_RECON, J_JUMP, J_MEDIC, J_ENGI, J_HEAVY, J_RECON, J_HEAVY, J_ENGI, J_ENGI, -1, -1, -1, -1, -1, -1, -1, J_RECON, J_JUMP, J_MEDIC, J_HEAVY, J_ENGI, J_RECON, J_HEAVY, J_HEAVY, J_HEAVY, J_HEAVY };
-    if (kind == KD_GUIDED || kind == KD_BREACH || kind == KD_ROCKET) return job == J_HEAVY ? 1 : -1;
-    if (kind == KD_LIGHT || kind == KD_REVOLVER || kind == KD_MPISTOL) return job == J_HEAVY ? -1 : 1;
-    return ONLY[kind] < 0 || ONLY[kind] == job ? 0 : -1;
+// five things to carry: the class's gun, one for everybody, a pistol, the tool of medics, engineers and masons, and the rocket launcher if that is the gadget
+enum { SL_CLASS, SL_GUN, SL_PISTOL, SL_TOOL, SL_TUBE, SLOTS };
+static int carries(int job, int kind) { // which slot of this class a kind of gun goes into, or -1
+    if (kind == job || kind == KD_TUBED + job) return SL_CLASS;
+    if (kind == KD_CARBINE || kind == KD_SMG || kind == KD_MARKSMAN) return SL_GUN;
+    if (kind == KD_LIGHT || kind == KD_REVOLVER || kind == KD_MPISTOL) return SL_PISTOL;
+    return kind == KD_ROCKET ? SL_TUBE : -1;
 }
-// what the bots carry in their first slot: still the ten old guns. G_RIFLE0 stands for the crew's own rifle
-static const int PRIM[JOBS][3] = { { G_LONG, G_RIFLE0, G_DMR }, { G_RIFLE0, G_SMG, G_SCATTER }, { G_RIFLE0, G_SMG, G_DMR }, { G_SCATTER, G_RIFLE0, G_SMG }, { G_HEAVY, G_RIFLE0, G_SCATTER } };
-enum { C_TANK, C_BUGGY, C_SHIP, C_APC, CRAFTS };
-struct Craft {
-    const char* name;
-    const char* text;
-    float hp, cost, speed, rad, mid; // rad and mid: a ball that stops shots, and how high its middle is
-    int gun;
-};
-static const Craft CRAFT[CRAFTS] = {
-    { "BADGER TANK", "A 120 mm cannon and thick plates. Climbs steep ground.", 1900, 350, 10.5f, 2.35f, 1.55f, G_TANK },
-    { "DART BUGGY", "Twin guns on four fast wheels. Thin skin. SHIFT boosts.", 560, 100, 27, 1.7f, 1.0f, G_BUGGY },
-    { "HERON GUNSHIP", "Flies. Cannons on one button, rockets on the other.", 720, 300, 46, 2.3f, 0, G_SHIP },
-    { "CARAVAN APC", "Parked, its ramp opens and your side can deploy at it.", 1700, 250, 12, 2.6f, 1.5f, G_APC },
-};
+static bool hasTool(int job) { return job == J_MEDIC || job == J_ENGI || job == J_MASON; }
+static const Craft CRAFT[MACHINES] = { CRAFT_LIST };
+static const char* craftName(int kind, int army) { return CRAFT[kind].name[kind >= C_GIANT ? giantArmy(kind) : army]; }
 enum { U_MAG, U_HANDS, U_SKIN, U_LEGS, U_FUEL, U_CHEAP, U_TOOL, U_POCKETS, UPS };
 struct Up {
     const char* name;
@@ -140,18 +143,20 @@ static const struct { const char* text; int lo, hi, step, xp; } ORDER[O_KINDS] =
 // support, called from the sky and paid with supply
 enum { B_SHELLS, B_SCAN, B_POD, CALLS };
 static const struct { const char* name; const char* text; int cost, rank; } CALL[CALLS] = { { "ARTILLERY", "12 shells where you look", 220, 3 }, { "SCAN", "Shows enemies within 130 m for 20 s", 80, 1 }, { "SUPPLY POD", "Heals, and gives grenades back, for 40 s", 120, 1 } };
-static const int MATES = 7; // in your fireteam
+static const int MATES = 5; // in your fireteam
 
 struct Ctl { // what somebody wants to do this moment, person or not
     float fwd = 0, side = 0, up = 0, yaw = 0, pitch = 0; // side: + is to the right
     bool fire = false, alt = false, aim = false, jump = false, sprint = false, reload = false, power = false, nade = false, use = false, crouch = false, knife = false, under = false; // under: the grenade tube below the barrel
+    bool nade2 = false, hold = false, spot = false; // the second gadget; the use key held down; mark what you look at
     int slot = -1;
 };
+static const int ENDLESS = -1000;
 struct Fighter {
     bool alive = false, person = false, ground = true;
     int crew = 0, job = 0, squad = 0, ride = -1, slot = 0, name = 0, killer = -1;
     vec3 p = { 0, 0, 0 }, v = { 0, 0, 0 }, old = { 0, 0, 0 };
-    float yaw = 0, pitch = 0, oldYaw = 0, hp = 0, shield = 0, calm = 0, cool = 0, reload = 0, ammo[3] = {}, bloom = 0, flash = 0, stride = 0, pace = 0, crouch = 0;
+    float yaw = 0, pitch = 0, oldYaw = 0, hp = 0, shield = 0, calm = 0, cool = 0, reload = 0, ammo[SLOTS] = {}, bloom = 0, flash = 0, stride = 0, pace = 0, crouch = 0;
     float power = 0, active = 0, fuel = 1, body = 0, wait = 0, revive = 0, loud = 0, nadeCool = 0, swap = 0;
     int nades = 2, primary = 0, kills = 0, deaths = 0;
     float score = 0;
@@ -171,6 +176,17 @@ struct Fighter {
     float mine = 0, knife = 0, lost = 0; // how much of its harm was your doing; time until the next stab; seconds a mate has been out of touch
     int salvo = 0, held = -1, clips = 0; // shots of a burst still to come; a gun from the ground instead of your own, and the magazines left for it
     float stun = 0, tube = 0, rest = 0;  // cannot move or shoot; until the next grenade from under the barrel; lies on cover
+    int chair = 0;                       // which seat of the machine, 0 drives
+    float safe = 0, shown = 0;           // cannot be hurt yet; your side sees where it is
+    int marked = -1;                     // who pointed it out
+    int gad = GD_FRAG, gad2 = -1, nades2 = 0; // what hangs on the belt
+    float back = 0, back2 = 0;           // until one more of it is there
+    int second = 0;                      // a bot: 1 with the second gun of its class
+    int errand = 0;                      // a bot: 1 is after the power switch of the base it goes to
+    float wall = 0;                      // seconds of building that are still in its hands (bots)
+    int gone_ = 0;                       // limbs lost, for the picture: bits of the bones
+    vec3 push = { 0, 0, 0 };             // which way the last hit shoved it
+    int hits = 0, shots = 0;             // for the war report
 };
 struct Machine {
     bool alive = false, parked = false;
@@ -178,7 +194,36 @@ struct Machine {
     vec3 p = { 0, 0, 0 }, v = { 0, 0, 0 }, old = { 0, 0, 0 };
     float yaw = 0, pitch = 0, roll = 0, oldYaw = 0, tyaw = 0, tpitch = 0, hp = 0, cool = 0, cool2 = 0, walk = 0, empty = 0, flash = 0, age = 0, boost = 1, stuck = 0, back = 0;
     float steer = 0, lean = 0, ramp = 0, trod = 0; // front wheels; nose up when it pulls away; how far an APC's ramp is down
+    int make = 0, owner = -1;              // whose model it is, whatever side drives it now; who called it
+    int seat[SEATS];                       // everybody but the driver (seat[0] is not used)
+    int back_ = BK_TROOPS;                 // the truck: what it carries
+    float load = 0, leaveT = 0;            // supply on board; a bot's transport leaves when this is over
+    int from = -1, dest = -1, run = 0;     // the bases of its trip. run: 0 a free machine, 1 on its way, 2 coming home
+    float gyaw = 0, gpitch = 0, gcool = 0; // the second gun
+    float power = 0, shown = 0, heat = 0;  // the engine of an aircraft; your side sees it; flares or smoke ready again
+    float part[GPARTS] = {};               // a giant's pieces
+    u8 lvl[VPARTS] = {}, skin = 0;
+    vec3 aim = { 0, 0, 0 };                // what artillery and giants shoot at
+    float act = 0, ammo = 0, phase = 0;    // giants: the time of what they do; rockets left in the launcher; steps, drill, beam
+    Machine() { for (int& k : seat) k = -1; }
+    int riders() const { int n = driver >= 0; for (int k : seat) n += k >= 0; return n; }
 };
+struct Screen { // a shield bearer's wall of light
+    vec3 p;
+    float yaw, hp, t;
+    int crew, by;
+    float flash;
+};
+struct Sensor { vec3 p; int by, crew; float t; };
+struct Made { // something a mason builds or has built
+    int kind, crew, by;
+    vec3 p;
+    float yaw, hp, done;
+    std::vector<int> box;
+    float flash;
+};
+struct Stain { vec3 p, n; float r, t; }; // blood on the ground
+struct Chunk_ { vec3 p, v; float yaw, spin, t; int what, crew; }; // a piece of somebody, for a while
 struct Sentry {
     bool alive = false;
     int crew = 0, owner = -1, foe = -1;
@@ -193,6 +238,7 @@ struct Shot {
     float k = 1; // times the gun's damage
     int lock = -1;      // the machine it follows
     bool sharp = false; // a piercing round
+    int prey = -1;      // the person a drone is after
 };
 struct Drop { // a gun whose owner fell
     vec3 p;
@@ -235,6 +281,9 @@ struct Hold { // a base
     float timer[CREWS] = {};
     int count[CREWS] = {};
     float hot = 0; // how much fighting there is
+    float cut = 0, work = 0; // work: 0..1, how far somebody is with the power switch; cut: 1 the power is off, nobody can deploy here
+    float store = 2000, truck = 0; // supply in the base; seconds until the next truck is asked for
+    int alarm = 0; // who is at the switch right now, plus one
 };
 struct Puff {
     vec3 p, v;
@@ -269,7 +318,7 @@ enum { S_R0, S_R1, S_R2, S_SMG, S_DMR, S_LONG, S_HEAVY, S_SCATTER, S_PISTOL, S_S
 
 struct Game {
     const World* w = 0;
-    static const int HASH = 256, SQUADS = 24, HUNTERS = 6; // no more than HUNTERS bots aim at a person at once
+    static const int HASH = 432, SQUADS = 24, HUNTERS = 6; // no more than HUNTERS bots aim at a person at once
     static constexpr float HC = 12.0f, FLIGHT = 260.0f;
     std::vector<Fighter> f;
     std::vector<Machine> m;
@@ -291,6 +340,11 @@ struct Game {
     int lockOn = -1;                       // the vehicle your launcher looks at, and for how long
     float lockT = 0, blind = 0;            // blind: a flash, 1 is all white
     Hold hold[SITES];
+    int coreBy = -1; // who keeps the core of the tower, and for how long
+    float coreT = 0;
+    Sky sky;          // the weather and the hour over this map, made anew ten times a second
+    double dayClock = 9 * 60; // the war's clock: a day of 24 hours is 1440 of its seconds
+    int weather = -1; // for the pictures of the tests: always this one
     int me = -1, myRow = 0;
     // what you bring along and what you have done; the app keeps it from war to war
     int xp = 0, sight = 0, barrel = 0, streak = 0, bestStreak = 0, chain = 0, tally[8] = {}; // tally: kills, deaths, heads, points, bases, revives, vehicles, wins, for the card at the end
@@ -307,7 +361,41 @@ struct Game {
     bool ups[UPS] = {}, quiet = false;
     u8 lvl[GUNS][TUNES] = {};              // how far your guns are upgraded
     u8 skinOf[GUNS] = {};                  // the skin each of them wears, see looks.h
-    int kit[2] = { -1, -1 };               // the guns you chose to arrive with
+    int kit[SLOTS] = { -1, -1, -1, -1, -1 }; // the guns you chose to arrive with
+    int gad[2] = { GD_FRAG, -1 };          // your gadgets; the second from the first prestige on
+    u8 vlvl[MACHINES][VPARTS] = {}, vskin[3][MACHINES] = {}, jobSkin[JOBS] = {}; // your vehicles' parts and skins, your armor's skin
+    bool final_[FINALS] = {};              // what of your army's final skin you wear
+    int prestige = 0, perk[PICKS] = {}, command_ = 0; // command_: how many groups listen to you, see GROUPS
+    int second = -1;                       // the ability you borrowed (ninth prestige)
+    float power2 = 0, active2 = 0;
+    bool gore = true;
+    int count[COUNTS] = {};                // everything counted about you, see medals.h
+    int medalNew = -1, medalNewStep = 0;   // for the picture: what you just got, and for how long it is shown
+    float medalT = 0;
+    int mateJob[MATES] = { J_MEDIC, J_HEAVY, J_ENGI, J_JUMP, J_RIFLE };
+    bool struck = false;                   // the tower strike was used in this battle
+    std::vector<std::array<char, 40>> tags; // the commanders whose tags you took, and since when you have them
+    std::vector<int> wrecks;               // giants you helped to bring down
+    int gunKills[GUNS] = {};               // in this battle
+    char turning[96] = {};                 // the moment that turned the battle
+    float turnT = 0;
+    // orders
+    struct Cmd { int kind = -1, site = -1; vec3 at = { 0, 0, 0 }; float t = 0, held = 0; } cmd[GROUPS];
+    // what is put up, thrown down and lies about
+    std::vector<Screen> screen;
+    std::vector<Sensor> sensor;
+    std::vector<Made> made;
+    std::vector<Stain> stain;
+    std::vector<Chunk_> bits;
+    int work = W_LOW;                      // what your mason builds next
+    float workYaw = 0, stuff = 100;
+    vec3 workAt = { 0, 0, 0 };
+    bool workOk = false;
+    float hookT = 0;                       // you hang on the hook
+    vec3 hookAt = { 0, 0, 0 };
+    float stealT = 0;                      // how far you are with somebody else's vehicle, and which one
+    int stealAt = -1;
+    int giantUsed[CREWS] = {};             // giants this battle
     float leapT = 0, airT = 9, eyeT = 0;   // a jump asked for just before you land, or just after an edge, still counts. eyeT: how far the sight is up, 1 is ready
     bool leapt = false, lostHead = false;
     int lostGun = -1; // what got you the last time, and from how far
@@ -339,8 +427,8 @@ struct Game {
     float climbT = 0, climbAll = 1, slideT = 0, slideWait = 0;
     vec3 climbFrom = { 0, 0, 0 }, climbTo = { 0, 0, 0 }, climbGo = { 0, 0, 0 }, lastAt = { 0, 0, 0 };
     bool slid = false, jetWait = false, loadEmpty = false;
-    int kept[3] = {}; // for every weapon: 0 nothing begun, 1 the magazine is out, 2 the new one is in and only the bolt is missing
-    void calmDown() { climbT = slideT = slideWait = 0, slid = jetWait = false, kept[0] = kept[1] = kept[2] = 0; }
+    int kept[SLOTS] = {}; // for every weapon: 0 nothing begun, 1 the magazine is out, 2 the new one is in and only the bolt is missing
+    void calmDown() { climbT = slideT = slideWait = 0, hookT = 0, slid = jetWait = false; for (int& k : kept) k = 0; }
     Game() { for (int i = 0; i < FEELS; i++) feel[i] = KNOB[i].set[FP_WAS]; }
     std::mutex pen; // sounds and sparks may come from several helpers
     int stat[8] = {}, per = 0, wars = 0;
@@ -404,6 +492,31 @@ struct Game {
             earn(me, x, "ORDER DONE"), credits += 25, tell(S_BUY, .7f);
         }
     }
+    const char* opened(int k) const { // what this level brings, with your prestiges
+        static char s[64];
+        for (int i = 0; i < JOBS; i++) if (opensAt(jobLevel(i), prestige) == k) return TRADE[i].name;
+        for (int i = 0; i < KINDS; i++) if (opensAt(KINDLEVEL[i], prestige) == k && k > 1) return KIND[i].name;
+        for (int i = 0; i < MACHINES; i++) if (opensAt(CRAFT[i].level, prestige) == k && (i < CRAFTS || me < 0 || giantArmy(i) == f[me].crew)) return craftName(i, me >= 0 ? f[me].crew : 0);
+        for (int i = 0; i < GADGETS; i++) if (opensAt(GADGET[i].level, prestige) == k && k > 1) return GADGET[i].name;
+        for (int i = 0; i < GROUPS; i++) if (GROUPLEVEL[i] == k && command_ <= i) { snprintf(s, sizeof s, "COMMAND OF YOUR %s", GROUPNAME[i]); return s; }
+        return k == CALL[B_SHELLS].rank ? "ARTILLERY" : 0;
+    }
+    void tally_(int n, int by = 1) { // one more of something: it may be enough for a medal
+        if (range || tutor >= 0) return;
+        int was[MEDALS];
+        for (int i = 0; i < MEDALS; i++) was[i] = medalStep(i, count);
+        if (n == N_STREAK) count[n] = tmax(count[n], by);
+        else count[n] += by;
+        for (int i = 0; i < MEDALS; i++) {
+            const int s = medalStep(i, count);
+            if (s <= was[i]) continue;
+            static const char* const M[3] = { "BRONZE", "SILVER", "GOLD" };
+            medalNew = i, medalNewStep = s, medalT = 6, credits += MEDALPAY[s - 1], got[i] = (u8)s, tell(S_TAKEN, .7f, 1.4f);
+            if (me >= 0) announce(f[me].crew, "%s MEDAL: %s  +%d CREDITS", M[s - 1], MEDAL[i].name, MEDALPAY[s - 1]);
+        }
+    }
+    u8 got[MEDALS] = {}; // medals of this battle, for the report
+    int tutor = -1;      // the step of the first mission, -1 none
     void earn(int i, float n, const char* why) {
         if (i == me && alert >= 0 && flat(f[i].p - w->site[alert].p) < 150) n *= 2;
         f[i].score += n;
@@ -412,9 +525,9 @@ struct Game {
         xp += (int)n;
         for (int k = was + 1; k <= rankOf(xp); k++) { // and what it opens
             const int pay = paysLevel(k) ? 1100 : 100;
-            const char* open = k == CALL[B_SHELLS].rank ? "ARTILLERY" : 0;
-            for (int i = 0; i < KINDS; i++)
-                if (KINDLEVEL[i] == k) open = KIND[i].name;
+            const char* open = opened(k);
+            for (int g = 0; g < GROUPS; g++)
+                if (k >= GROUPLEVEL[g]) command_ = tmax(command_, g + 1);
             announce(f[me].crew, open ? "RANK %d: %s OPENS  +%d CREDITS" : "RANK %d: %s  +%d CREDITS", k, open ? open : rankName(k), pay);
             credits += pay, tell(S_TAKEN, .6f, 1.25f);
         }
@@ -437,27 +550,71 @@ struct Game {
     // ---- the lay of the war
     bool reach(int crew, int site) const { // may this crew take it? Only next to ground it already holds
         if (w->site[site].home >= 0) return false;
+        if (w->site[site].kind == K_HOME) { // the fortress: only when everything around it is lost
+            for (int i = 1; i < w->bases; i++)
+                if (hold[i].owner == w->map && crew != w->map) return false;
+        }
+        if (w->site[site].kind == K_PLUG) { // the core opens for whoever holds three of the six around it
+            int n = 0;
+            for (int i = 1; i <= 6; i++) n += hold[i].owner == crew;
+            return n >= 3;
+        }
         for (int k : w->site[site].link)
             if (hold[k].owner == crew) return true;
         return false;
     }
     int owned(int crew) const {
         int n = 0;
-        for (int i = 0; i < SITES; i++) n += w->site[i].home < 0 && hold[i].owner == crew;
+        for (int i = 0; i < w->bases; i++) n += hold[i].owner == crew;
         return n;
     }
-    float costOf(int kind, int crew, bool mine) const { return CRAFT[kind].cost * (hold[0].owner == crew ? .5f : 1) * (mine && ups[U_CHEAP] ? .75f : 1); }
-    void deal() { // a fresh map: everyone holds a front and the bases beside it, the middle belongs to nobody
+    int camp(int crew) const { return w->bases + crew; } // where an army comes in
+    float costOf(int kind, int crew, bool mine) const { // a refinery makes everything on wheels and wings cheaper
+        bool oil = false;
+        for (int i = 0; i < w->bases; i++) oil = oil || (hold[i].owner == crew && w->site[i].kind == K_PUMP);
+        return CRAFT[kind].cost * (oil && kind < CRAFTS ? .75f : 1) * (mine && ups[U_CHEAP] ? .75f : 1) * (mine ? 1 - .01f * perk[PK_SUPPLY] : 1) * (mine && kind >= C_GIANT && prestige >= 10 ? .5f : 1);
+    }
+    signed char given[SITES] = {}; // who holds what when the battle begins, if `dealt`; else everybody what lies next to its camp
+    bool dealt = false;
+    void deal() {
         for (int i = 0; i < SITES; i++) hold[i] = Hold();
-        for (int k = 0; k < 3; k++) hold[10 + k].owner = k, hold[4 + k].owner = k, hold[7 + k].owner = k;
+        for (int k = 0; k < 3; k++) hold[camp(k)].owner = k;
+        if (dealt) for (int i = 0; i < w->bases; i++) hold[i].owner = given[i];
+        else if (MAPDEF[w->map].design == D_HOME) for (int i = 0; i < w->bases; i++) hold[i].owner = w->map;
+        else for (int n = 0; n < 3; n++) // three each in turns, the nearest first, the rest belongs to nobody
+            for (int k = 0; k < 3; k++) {
+                int best = -1;
+                for (int i = 0; i < w->bases; i++)
+                    if (hold[i].owner < 0 && w->site[i].kind != K_PLUG && (best < 0 || flat(w->site[i].p - w->site[camp(k)].p) < flat(w->site[best].p - w->site[camp(k)].p))) best = i;
+                hold[best].owner = k;
+            }
+        for (int i = 0; i < w->bases; i++) hold[i].store = 2000;
+        coreBy = -1, coreT = 0;
         for (size_t b = 0; b < post.size(); b++) post[b] = Post(), post[b].owner = hold[w->beaconSite[b]].owner, post[b].hold = post[b].owner >= 0 ? 1.0f : 0;
         for (int c = 0; c < CREWS; c++) aimAge[c] = 1e9f;
         clock = 0, over = 0, winner = -1;
     }
     int many() const { return tmin(8, 1 + per / 750); } // machines and sentries grow slower than the crews, and not for ever: everybody looks through all of them
+    World* land() const { return const_cast<World*>(w); } // for what changes the world: trees that fall, walls that go up. Never while many helpers look at it
+    int levelled() const {
+        int n = 0;
+        while (n < GROUPS && rankOf(xp) >= GROUPLEVEL[n]) n++;
+        return n;
+    }
+    int hpMax(const Fighter& q) const { return (int)(100 * ARMY[q.crew].hp + .5f); }
+    float pk(int k) const { return 1 + .01f * perk[k]; } // what your prestiges gave you, one in a hundred each
+#include "giants.inl"
+#include "supply.inl"
+#include "works.inl"
     void start(const World& world, u32 seed, int per_, int crew) { // crew: yours, or -1 to only watch
         w = &world, r = seed | 1, per = per_, wars++;
         for (Crowd& c : crowd) c.first.clear(), c.b.clear(); // they point at people of the last war
+        for (Made& q : made) for (int b : q.box) land()->fell(b);
+        made.clear(), screen.clear(), sensor.clear(), stain.clear(), bits.clear(), stuff = 100, struck = false, turnT = 0, turning[0] = 0, stealAt = -1, stealT = 0, power2 = active2 = 0;
+        for (Cmd& q : cmd) q = Cmd();
+        for (int& n : giantUsed) n = 0;
+        for (int& n : gunKills) n = 0;
+        memset(got, 0, sizeof got), rideAt.clear(), truckT[0] = 5, truckT[1] = 8, truckT[2] = 11;
         f.assign((size_t)per * CREWS, Fighter()), m.assign(48 * many(), Machine()), s.assign(64 * many(), Sentry());
         shot.clear(), puff.clear(), cue.clear(), feed.clear(), news.clear(), pop.clear(), trail.clear(), mark.clear(), nade.clear(), sup.clear(), drop.clear(), cloud.clear(), trap.clear();
         lockOn = -1, lockT = blind = 0, toss = range ? toss : 0, pierce = false;
@@ -477,9 +634,12 @@ struct Game {
         }
         if (crew >= 0) {
             me = crew * per, f[me].person = true, f[me].wait = 0;
-            for (int k = 1; k <= MATES; k++) f[me + k].mate = true, f[me + k].skill = .8f, f[me + k].squad = 0;
+            for (int k = 1; k <= MATES && k < per; k++) f[me + k].skill = .8f, f[me + k].squad = 0;
+            for (int k = MATES + 1; k <= 25 && k < per; k++) f[me + k].skill = prestige >= 7 ? .95f : tmax(f[me + k].skill, .45f + .05f * prestige); // smarter with every prestige
+            command_ = tmax(command_, levelled());
         }
-        supply = 300, respawn = 0, ready = 0;
+        respawn = 0, ready = 0;
+        sky = day::at(dayClock, w->map, w->site[0].p.y, 0, weather);
         if (range) { // only the targets
             findRange();
             for (float& t : shellT) t = 1e9f;
@@ -496,8 +656,8 @@ struct Game {
             Roll own(q.dice);
             if (R() > .7f || q.mate) return;
             vec3 p = q.p;
-            int n = (int)R(5, 85);
-            for (int k = 0; k < n && flat(p - world.beacon[q.goal]) > 55; k++) p = world.toward(p, q.goal, 2);
+            int n = (int)R(5, 300);
+            for (int k = 0; k < n && flat(p - world.beacon[q.goal]) > 70; k++) p = world.toward(p, q.goal, 3);
             p += V(R(-1.4f, 1.4f), 0, R(-1.4f, 1.4f));
             p.y = world.heightAt(p.x, p.z);
             q.p = q.old = p;
@@ -516,19 +676,18 @@ struct Game {
         float best = 1e9f;
         vec3 at = V(0, w->heightAt(0, 0), 0);
         float yaw = 0;
-        for (float x = -1160; x <= 1160; x += 40)
-            for (float z = -1160; z <= 1160; z += 40) {
+        for (float x = -2240; x <= 2240; x += 56)
+            for (float z = -2240; z <= 2240; z += 56) {
                 const float y = w->heightAt(x, z);
-                bool no = y < World::WATER + 1.5f || w->solidAt(x, z, 4);
-                for (int i = 0; i < SITES && !no; i++) no = flat(V(x, 0, z) - w->site[i].p) < 190;
+                bool no = w->solidAt(x, z, 4);
+                for (int i = 0; i < w->sites && !no; i++) no = flat(V(x, 0, z) - w->site[i].p) < 190;
                 if (no) continue;
                 for (int k = 0; k < 12; k++) {
                     rangeAt = V(x, y, z), rangeYaw = k * PI / 6;
                     float off = 0;
                     for (float d = -5; d <= 215 && off < best; d += 10)
                         for (float s = -14; s <= 14; s += 14) {
-                            const float h = rangeSpot(d, s).y;
-                            off = tmax(off, h < World::WATER + .5f ? 1e9f : fabsf(h - y));
+                            off = tmax(off, fabsf(rangeSpot(d, s).y - y));
                         }
                     if (off >= best) continue;
                     const vec3 e = rangeAt + V(0, 1.5f, 0);
@@ -600,19 +759,22 @@ struct Game {
     int gunOf(const Fighter& q, int slot) const {
         if (slot == 0 && q.held >= 0) return q.held;
         if (slot == 0 && range && q.person && rangeGun >= 0) return rangeGun;
-        if (q.person && !range && slot < 2 && kit[slot] >= 0) return kit[slot];
+        if (q.person && !range && slot != SL_TOOL && kit[slot] >= 0 && (slot || GUN[kit[0]].kind % KD_TUBED == q.job)) return kit[slot];
         if (slot == 0 && range && !q.person) { // the targets hold something else each, to be picked up
             static const int HAS[8] = { KD_ASSAULT, KD_BURST, KD_SMG, KD_CARBINE, KD_MACHINE, KD_MARKSMAN, KD_SHOTGUN, KD_SILENT };
             return G_KIT0 + HAS[(&q - f.data()) % 8] * 3 + q.crew;
         }
-        if (slot == 0) {
-            const int g = PRIM[q.job][q.primary];
-            return g == G_RIFLE0 ? G_RIFLE0 + q.crew : g;
-        }
-        if (slot == 1) return q.job == J_HEAVY ? G_TUBE : G_PISTOL;
-        return q.job == J_MEDIC || q.job == J_ENGI ? G_TOOL : G_PISTOL;
+        static const int OWN[3] = { KD_CARBINE, KD_SMG, KD_MARKSMAN };
+        const int kind = slot == SL_CLASS ? q.second && !q.person ? KD_TUBED + q.job : q.job : slot == SL_GUN ? OWN[q.primary % 3] : slot == SL_PISTOL ? KD_LIGHT : slot == SL_TUBE ? KD_ROCKET : -1;
+        return kind < 0 ? G_TOOL : G_KIT0 + kind * 3 + q.crew;
     }
-    int slots(const Fighter& q) const { return q.job == J_MEDIC || q.job == J_ENGI ? 3 : 2; }
+    bool has(const Fighter& q, int slot) const { // is there anything in this slot?
+        if (slot == SL_TOOL) return hasTool(q.job);
+        if (slot == SL_TUBE) return q.gad == GD_ROCKET || q.gad2 == GD_ROCKET;
+        if (range && q.person && slot == SL_GUN) return false;
+        return slot >= 0 && slot < SLOTS;
+    }
+    int& beltOf(Fighter& q, int what) const { return q.gad == what ? q.nades : q.nades2; }
     float magOf(const Fighter& q, int slot) const {
         const int gun = gunOf(q, slot);
         return q.person ? myMag(gun, q.held == gun ? 0 : lvl[gun][T_MAG]) : GUN[gun].mag;
@@ -622,7 +784,7 @@ struct Game {
         return n > 1 ? ceilf(n * (ups[U_MAG] ? 1.25f : 1) * tuned(T_MAG, level) - .01f) : n;
     }
     float tune(const Fighter& q, int gun, int t) const { return q.person && q.held != gun ? tuned(t, lvl[gun][t]) : 1; } // a gun from the ground is as its owner had it
-    float reloadOf(const Fighter& q, int gun) const { return GUN[gun].reload * (q.person && ups[U_HANDS] ? .75f : 1) * tune(q, gun, T_RELOAD) * own(q, F_RELOAD); }
+    float reloadOf(const Fighter& q, int gun) const { return GUN[gun].reload * (q.person && ups[U_HANDS] ? .75f : 1) / (q.person ? pk(PK_RELOAD) : 1) / (q.job == J_RIFLE && q.active > 0 ? 1.5f : 1) * tune(q, gun, T_RELOAD) * own(q, F_RELOAD); }
     float own(const Fighter& q, int k) const { return q.person ? feel[k] : 1; } // for what the feel multiplies
     float spreadOf(const Fighter& q, int gun, bool aims) const { // degrees
         const Gun& g = GUN[gun];
@@ -633,27 +795,67 @@ struct Game {
     }
     static bool takesParts(int gun) { return is(gun, TR_PARTS); }
     bool glass(const Fighter& q) const { return is(gunOf(q, q.slot), TR_SCOPED) || scoped(q); } // you look through a scope, not over the gun
-    bool scoped(const Fighter& q) const { return q.person ? sight == 1 && q.slot == 0 && takesParts(gunOf(q, 0)) : gunOf(q, q.slot) == G_DMR; }
-    int barrelOf(const Fighter& q) const { return q.person && q.slot == 0 && (takesParts(gunOf(q, 0)) || is(gunOf(q, 0), TR_SCOPED)) ? barrel : 0; } // 0, or 1 + which part
+    bool scoped(const Fighter& q) const { return q.person && sight == 1 && q.slot <= SL_GUN && takesParts(gunOf(q, q.slot)); }
+    int barrelOf(const Fighter& q) const { return q.person && q.slot <= SL_GUN && (takesParts(gunOf(q, q.slot)) || is(gunOf(q, q.slot), TR_SCOPED)) ? barrel : 0; } // 0, or 1 + which part
     float zoomOf(const Fighter& q) const { return scoped(q) ? 2.5f : GUN[gunOf(q, q.slot)].zoom; }
-    float maxShield(const Fighter& q) const { return 60 + (q.person && ups[U_SKIN] ? 20.0f : 0); }
-    void point() { // Q: your fireteam goes where you look, or comes back to you
-        if (order) order = 0, announce(f[me].crew, "FIRETEAM: ON ME");
-        else order = 1, orderAt = pointed(220), announce(f[me].crew, "FIRETEAM: GO THERE");
-        tell(S_TICK, .8f);
-        for (int k = 1; k <= MATES; k++) f[me + k].markAge = 0, f[me + k].lost = 0;
+    float maxShield(const Fighter& q) const { return 60 * (q.person ? pk(PK_SHIELD) : 1) + (q.person && ups[U_SKIN] ? 20.0f : 0); }
+    int groupOf(int i) const { // which of your groups somebody belongs to: 0 your fireteam .. 3 the rest of your army, -1 none that listens
+        if (me < 0 || command_ <= 0 || i <= me || i >= (f[me].crew + 1) * per) return -1;
+        for (int g = 0; g < command_; g++)
+            if (i - me <= GROUPSIZE[g]) return g;
+        return -1;
+    }
+    void give(int g, int kind) { // an order of yours, about what you look at
+        if (g >= command_) { tell(S_NO, .5f), announce(f[me].crew, "%s: FROM RANK %d ON", GROUPNAME[g], GROUPLEVEL[g]); return; }
+        const int crew = f[me].crew;
+        Cmd& q = cmd[g];
+        q = Cmd(), q.kind = kind, q.at = pointed(900);
+        if (kind == OR_TAKE || kind == OR_HOLD) { // the base you look at most nearly, that can be taken or is yours
+            const vec3 d = aimDir(f[me].yaw, 0);
+            float best = -1e9f;
+            for (int i = 0; i < w->bases; i++) {
+                if ((kind == OR_HOLD) != (hold[i].owner == crew) || (kind == OR_TAKE && !reach(crew, i))) continue;
+                const vec3 to = w->site[i].p - f[me].p;
+                const float v = flat(to) < 130 ? 3 : dot(norm(V(to.x, 0, to.z)), d) - flat(to) / 4000;
+                if (v > best) best = v, q.site = i;
+            }
+            if (q.site < 0) { q.kind = -1, tell(S_NO, .5f), announce(crew, "NO BASE THERE FOR THAT"); return; }
+            if (g == 3) aim_[crew][kind == OR_TAKE ? 0 : 2] = q.site, aimAge[crew] = 0;
+        }
+        if (kind == OR_FOLLOW) q.kind = -1;
+        order = g == 0 ? (kind == OR_FOLLOW || kind == OR_RIDE ? 0 : 1) : order;
+        if (g == 0) orderAt = q.site >= 0 ? w->site[q.site].p : q.at;
+        if (kind == OR_RIDE) callRide();
+        tell(S_TICK, .8f), tell(S_BEACON, .25f, 1.6f);
+        if (q.site >= 0) announce(crew, "%s: %s %s", GROUPNAME[g], kind == OR_TAKE ? "TAKE" : "HOLD", w->site[q.site].name);
+        else announce(crew, "%s: %s", GROUPNAME[g], ORDERNAME[kind]);
+        for (int k = 1; k < tmin(per, tmin(GROUPSIZE[g], 2000) + 1) && me + k < (crew + 1) * per; k++)
+            if (groupOf(me + k) == g) f[me + k].markAge = 0, f[me + k].lost = 0, f[me + k].goal = -1;
+    }
+    void order_(int g) { // the short key: your fireteam goes where you look, or comes back to you
+        give(g, order && g == 0 ? OR_FOLLOW : OR_GO);
+    }
+    void workedOut(int g) {
+        if (me < 0) return;
+        earn(me, (float)GROUPPAY[g], "ORDER WORKED OUT"), tally_(N_ORDER), cmd[g] = Cmd();
+        if (g == 0) order = 0;
     }
     void rise(int i, vec3 p, float yaw, int job) {
         Fighter& q = f[i];
-        q.alive = true, q.p = q.old = p, q.v = V(0, 0, 0), q.yaw = q.oldYaw = yaw, q.pitch = 0, q.job = job, q.hp = 100, q.shield = maxShield(q), q.ride = -1, q.slot = 0;
+        q.alive = true, q.p = q.old = p, q.v = V(0, 0, 0), q.yaw = q.oldYaw = yaw, q.pitch = 0, q.job = job, q.hp = (float)hpMax(q), q.shield = maxShield(q), q.ride = -1, q.slot = 0, q.chair = 0, q.errand = 0, q.gone_ = 0, q.shown = 0, q.push = V(0, 0, 0);
+        q.safe = range || !war() ? 0 : 3.0f;
         q.calm = 9, q.cool = .4f, q.reload = 0, q.power = 0, q.active = 0, q.fuel = 1, q.body = 0, q.revive = 0, q.bloom = 0, q.flash = 0, q.foe = q.foeCraft = q.friend_ = -1, q.stuck = 0, q.goal = -1, q.markAge = 0, q.fall = 0, q.wedged = q.bail = q.jammed = false, q.killer = -1, q.swap = .3f, q.mine = q.knife = q.lost = 0, q.salvo = 0, q.held = -1, q.stun = q.tube = q.rest = 0;
-        q.nades = q.person && ups[U_POCKETS] ? 4 : 2;
-        for (int k = 0; k < 3; k++) q.ammo[k] = magOf(q, k);
+        if (q.person && !range) q.gad = gad[0], q.gad2 = prestige >= 1 ? gad[1] : -1;
+        else if (!q.person) q.gad = job == J_HEAVY || job == J_CREWMAN || (q.name & 7) == 0 ? GD_ROCKET : GD_FRAG, q.gad2 = -1;
+        q.nades = GADGET[q.gad].many + (q.person && ups[U_POCKETS] && q.gad <= GD_ROCKET ? 2 : 0), q.nades2 = q.gad2 >= 0 ? GADGET[q.gad2].many : 0, q.back = q.back2 = 0;
+        if (range && q.person) q.nades = 2;
+        for (int k = 0; k < SLOTS; k++) q.ammo[k] = k == SL_TOOL ? 0 : magOf(q, k);
+        if (!q.person && (job == J_JUMP || job == J_CREWMAN)) q.slot = SL_GUN;
         if (i == me) {
             calmDown(), lastAt = p;
             tell(S_SPAWN), hurt = 0, since = 0, load = false, leapT = eyeT = press = 0, airT = 9, leapt = false,streak = chain = 0, order = 0;
-            for (int k = 1; k <= MATES; k++) // a fresh start together
-                if (f[me + k].alive && f[me + k].ride < 0 && flat(f[me + k].p - p) > 30) f[me + k].alive = false, f[me + k].body = 0, f[me + k].wait = 0;
+            for (int k = 1; k <= MATES && k < per && command_ > 0; k++) // a fresh start together
+                if (f[me + k].mate = !range, f[me + k].alive && f[me + k].ride < 0 && flat(f[me + k].p - p) > 30) f[me + k].alive = false, f[me + k].body = 0, f[me + k].wait = 0;
                 else if (!f[me + k].alive) f[me + k].wait = 0;
         }
     }
@@ -683,7 +885,9 @@ struct Game {
         if (best > 1e8f) return -1;
         Machine& o = m[slot];
         o = Machine();
-        o.alive = true, o.kind = kind, o.crew = crew, o.hp = CRAFT[kind].hp, o.p = at + V(0, kind == C_SHIP ? 1.6f : .1f, 0), o.old = o.p;
+        o.alive = true, o.kind = kind, o.crew = o.make = crew, o.p = at + V(0, isAir(kind) ? CRAFT[kind].half.y + .4f : .1f, 0), o.old = o.p;
+        if (yours) o.owner = me, memcpy(o.lvl, vlvl[kind], sizeof o.lvl), o.skin = vskin[crew][kind];
+        o.hp = hpOf(o), o.from = site, o.ammo = 12;
         o.yaw = o.oldYaw = o.tyaw = aimYaw(at - st.p);
         return slot;
     }
@@ -693,10 +897,33 @@ struct Game {
         return n;
     }
     void board(int i, int k) {
-        f[i].ride = k, m[k].driver = i, m[k].empty = 0;
+        f[i].ride = k, f[i].chair = 0, m[k].driver = i, m[k].empty = 0;
         f[i].yaw = m[k].tyaw = m[k].yaw;
         f[i].v = V(0, 0, 0);
     }
+    int freeSeat(const Machine& o) const { // 0 the wheel, then the others; -1 none
+        if (o.driver < 0) return 0;
+        for (int c = 1; c < seatsOf(o); c++) if (o.seat[c] < 0) return c;
+        return -1;
+    }
+    bool sit(int i, int k, int chair) { // not at the wheel
+        if (chair <= 0) { board(i, k); return true; }
+        if (chair >= SEATS || m[k].seat[chair] >= 0) return false;
+        f[i].ride = k, f[i].chair = chair, m[k].seat[chair] = i, f[i].v = V(0, 0, 0), m[k].empty = 0;
+        f[i].yaw = m[k].yaw;
+        return true;
+    }
+    void unseat(int i) {
+        Fighter& q = f[i];
+        if (q.ride < 0) return;
+        Machine& o = m[q.ride];
+        if (o.driver == i) o.driver = -1;
+        for (int& s_ : o.seat) if (s_ == i) s_ = -1;
+        q.ride = -1, q.chair = 0;
+    }
+    int seatsOf(const Machine& o) const { return o.kind == C_TRUCK && o.back_ == BK_SUPPLY ? 2 : o.kind == C_TRUCK && o.back_ == BK_FLAK ? 3 : CRAFT[o.kind].seats; }
+    float upg(const Machine& o, int part) const { return 1 + VPART[part].step * o.lvl[part]; }
+    float hpOf(const Machine& o) const { return CRAFT[o.kind].hp * (o.kind < CRAFTS ? ARMY[o.make].hp : 1) * upg(o, V_ARMOR) * (o.owner == me && me >= 0 ? pk(PK_ARMOR) : 1); }
     void leave(int i) {
         Fighter& q = f[i];
         if (q.ride < 0) return;
@@ -705,49 +932,73 @@ struct Game {
         for (int k = 0; k < 8; k++) { // left, right, then whichever way is open
             static const float TURN[8] = { 0, PI, PI / 2, -PI / 2, PI / 4, -PI / 4, PI * .75f, -PI * .75f };
             const float a = o.yaw - PI / 2 + TURN[k];
-            vec3 p = o.p + V(sinf(a), 0, cosf(a)) * (CRAFT[o.kind].rad + .9f);
-            p.y = tmax(o.kind == C_SHIP ? o.p.y - 1 : o.p.y, w->heightAt(p.x, p.z));
+            vec3 p = o.p + V(sinf(a), 0, cosf(a)) * (CRAFT[o.kind].rad + .9f + (q.chair & 3) * .8f);
+            p.y = tmax(isAir(o.kind) ? o.p.y - 1 : o.p.y, w->heightAt(p.x, p.z));
             vec3 was = p;
             if (!w->clear(o.p + V(0, 1.6f, 0), p + V(0, 1.6f, 0)) || w->shove(was, .36f, 1.8f)) continue;
             q.p = p;
             break;
         }
-        q.old = q.p, q.v = o.v, q.ground = false;
-        if (o.driver == i) o.driver = -1;
-        q.ride = -1;
+        q.old = q.p, q.v = isAir(o.kind) ? o.v * .5f : o.v, q.ground = false;
+        unseat(i);
     }
-    int nearestSpawn(int crew, vec3 to, vec3& p, float& yaw) { // the closest own ground: a base, or a parked nautilus
+    static bool opensRamp(int kind) { return kind == C_APC || kind == C_GIANT + 1 || kind == C_GIANT + 3 || kind == C_GIANT + 6; } // people can deploy at these
+    bool spawnsAt(int crew, int site) const { return hold[site].owner == crew && hold[site].cut < 1; }
+    int nearestSpawn(int crew, vec3 to, vec3& p, float& yaw) { // the closest own ground: a base with its lights on, or something parked that lets people out
         float best = 1e9f;
-        int at = 10 + crew;
-        for (int i = 0; i < SITES; i++)
-            if (hold[i].owner == crew && flat(w->site[i].p - to) < best) best = flat(w->site[i].p - to), at = i;
-        const std::vector<vec3>& sp = w->site[at].spawn;
-        p = sp[(size_t)(R() * sp.size()) % sp.size()];
+        int at = camp(crew);
+        for (int i = 0; i < w->sites; i++)
+            if (spawnsAt(crew, i) && flat(w->site[i].p - to) < best) best = flat(w->site[i].p - to), at = i;
+        p = spawnSpot(at, crew);
         yaw = aimYaw(w->site[at].p - p);
         for (const Machine& o : m)
-            if (o.alive && o.crew == crew && o.kind == C_APC && o.parked && flat(o.p - to) + 25 < best) {
+            if (o.alive && o.crew == crew && opensRamp(o.kind) && o.parked && flat(o.p - to) + 25 < best) {
                 vec3 s;
                 if (!beside(o, s)) continue;
                 best = flat(o.p - to), p = s, yaw = aimYaw(to - p), at = -1;
             }
         return at;
     }
+    vec3 spawnSpot(int site, int crew) { // of its places the one with the fewest enemies near
+        const std::vector<vec3>& sp = w->site[site].spawn;
+        vec3 best = sp[(size_t)(R() * sp.size()) % sp.size()];
+        float b = 1e9f;
+        for (int k = 0; k < 4; k++) {
+            const vec3 p = sp[(size_t)(R() * sp.size()) % sp.size()];
+            float v = R() * .5f;
+            for (int c = 0; c < CREWS && !crowd[0].first.empty(); c++)
+                if (c != crew) eachOf(c, p, 25, [&](const Body& e) { v += f[e.k].alive && len(e.p - p) < 25 ? 1 : 0; });
+            if (v < b) b = v, best = p;
+        }
+        return best;
+    }
     bool beside(const Machine& o, vec3& p) { // a free spot to appear at next to a parked carrier, never in a wall or down a cliff
         const float from = R() * 2 * PI;
         for (int k = 0; k < 12; k++) {
             const float a = from + k * 2.4f;
-            vec3 t = o.p + V(sinf(a) * 5, 0, cosf(a) * 5);
+            const float out = isGiant(o.kind) ? CRAFT[o.kind].rad + 3 : 5;
+            vec3 t = o.p + V(sinf(a) * out, 0, cosf(a) * out);
             t.y = w->floorAt(t + V(0, 1, 0), .4f);
             vec3 was = t;
-            if (fabsf(t.y - o.p.y) > 2.5f || w->shove(was, .5f, 1.8f) || !w->clear(o.p + V(0, 2.2f, 0), t + V(0, 1.4f, 0))) continue;
+            if (isAir(o.kind) && fabsf(w->normalAt(t.x, t.z).y) > .8f && !w->shove(was, .5f, 1.8f)) { p = t; return true; }
+            if (fabsf(t.y - o.p.y) > (isGiant(o.kind) ? 5 : 2.5f) || w->shove(was, .5f, 1.8f) || !w->clear(o.p + V(0, 2.2f, 0), t + V(0, 1.4f, 0))) continue;
             p = t;
             return true;
         }
         return false;
     }
-    int goalFor(const Fighter& q) {
+    int goalFor(Fighter& q) {
         int site = front[q.crew][q.squad];
+        const int g = groupOf((int)(&q - f.data()));
+        if (g >= 0 && g < 3) { // you have said where
+            const Cmd& o = cmd[g];
+            if ((o.kind == OR_TAKE || o.kind == OR_HOLD) && o.site >= 0) site = o.site;
+            if (o.kind == OR_GUARD) { for (int i = 0; i < w->bases; i++) if (hold[i].owner == q.crew && (hold[site].owner != q.crew || hold[i].store < hold[site].store)) site = i; }
+            if (o.kind == OR_GO) { for (int i = 0; i < w->bases; i++) if (flat(w->site[i].p - o.at) < flat(w->site[site].p - o.at)) site = i; }
+        }
+        q.errand = !q.mate && w->site[site].lit && hold[site].owner >= 0 && ((hold[site].owner != q.crew && hold[site].cut < 1 && R() < (q.job == J_SABO ? .5f : .10f)) || (hold[site].owner == q.crew && (hold[site].cut > 0 || hold[site].work > 0) && R() < (q.job == J_ENGI ? .6f : .12f))) ? 1 : 0;
         const Site& st = w->site[site];
+        if (!st.beacons) return 0;
         int b = st.beacon0 + (int)(R() * st.beacons) % st.beacons;
         for (int k = 0; k < 2; k++) // rather one that is not theirs yet
             if (post[b].owner == q.crew && post[b].hold >= 1) b = st.beacon0 + (int)(R() * st.beacons) % st.beacons;
@@ -755,7 +1006,7 @@ struct Game {
     }
     // your fireteam: where each belongs, and a quiet way to bring somebody there who is dead or far behind
     vec3 teamAt(int i) const {
-        static const P2 PLACE[MATES] = { { -3.4f, -2.4f }, { 3.4f, -2.4f }, { -6.4f, -4.6f }, { 6.4f, -4.6f }, { -1.6f, -6.0f }, { 2.0f, -7.0f }, { 0, -9.5f } };
+        static const P2 PLACE[MATES] = { { -3.4f, -2.4f }, { 3.4f, -2.4f }, { -6.4f, -4.6f }, { 6.4f, -4.6f }, { .2f, -6.4f } };
         const P2 o = PLACE[(i - me - 1) % MATES];
         if (order == 1) return orderAt + V(o.x * 1.1f, 0, o.y + 4.5f);
         const vec3 fw = aimDir(f[me].yaw, 0), rt = V(-fw.z, 0, fw.x);
@@ -774,18 +1025,22 @@ struct Game {
         return false;
     }
     void spawnMate(int i) {
-        static const int TRADE[MATES] = { J_MEDIC, J_HEAVY, J_ENGI, J_JUMP, J_MEDIC, J_HEAVY, J_RECON };
+        static const int USUAL[MATES] = { J_MEDIC, J_HEAVY, J_ENGI, J_JUMP, J_RIFLE };
         Fighter& q = f[i];
         const Fighter& a = f[me];
         vec3 p;
         q.wait = .7f;
+        if (a.alive && a.ride >= 0 && a.chair == 0 && prestige >= 2 && m[a.ride].riders() < seatsOf(m[a.ride])) { // your command vehicle: they start in its seats
+            rise(i, m[a.ride].p, a.yaw, prestige >= 3 ? mateJob[(i - me - 1) % MATES] : USUAL[(i - me - 1) % MATES]), q.goal = goalFor(q), sit(i, a.ride, freeSeat(m[a.ride]));
+            return;
+        }
         if (!a.alive || a.ride >= 0 || !a.ground) return; // they wait for you
         if (since < 3) { // you just arrived, and they with you
             p = a.p + V(R(-8, 8), 0, R(-8, 8)), p.y = w->floorAt(p + V(0, .5f, 0), .36f);
             if (flat(p - a.p) < 2.6f || dot(p - a.p, aimDir(a.yaw, 0)) > .5f || fabsf(p.y - a.p.y) > .7f || w->solidAt(p.x, p.z, .5f) || !w->lane(a.p, p)) { q.wait = .1f; return; }
         } else if (!behindYou(p)) return;
-        const int job = TRADE[(i - me - 1) % MATES];
-        q.primary = job == J_ENGI ? 1 : 0;
+        const int job = prestige >= 3 ? mateJob[(i - me - 1) % MATES] : USUAL[(i - me - 1) % MATES];
+        q.primary = job == J_ENGI ? 1 : 0, q.second = 0;
         rise(i, p, a.yaw, job);
         q.goal = goalFor(q);
     }
@@ -793,14 +1048,18 @@ struct Game {
     void spawnBot(int i) {
         Fighter& q = f[i];
         if (range) { spawnTarget(i); return; }
+        q.mate = me >= 0 && command_ > 0 && i > me && i <= me + MATES;
         if (q.mate) { spawnMate(i); return; }
         int b = goalFor(q);
         vec3 p, to = w->beacon[b];
         float yaw, x = R();
         int site = nearestSpawn(q.crew, to, p, yaw);
-        int job = x < .13f ? J_RECON : x < .34f ? J_JUMP : x < .56f ? J_MEDIC : x < .72f ? J_ENGI : J_HEAVY;
+        static const float SHARE[JOBS] = { .24f, .07f, .10f, .14f, .09f, .12f, .05f, .07f, .05f, .07f };
+        int job = 0;
+        while (job < JOBS - 1 && (x -= SHARE[job]) > 0) job++;
         const float pr = R();
-        q.primary = pr < .6f ? 0 : pr < .86f ? 1 : 2;
+        q.primary = pr < .5f ? 0 : pr < .8f ? 1 : 2;
+        q.second = R() < .12f && job != J_RECON && job != J_MEDIC && job != J_SHIELD && job != J_CREWMAN && job != J_MASON && job != J_SABO;
         for (int k = 0; k < 4; k++) { // nobody appears inside somebody else
             vec3 t = p + V(R(-3, 3), 0, R(-3, 3));
             t.y = w->floorAt(t + V(0, .3f, 0), .36f);
@@ -810,14 +1069,7 @@ struct Game {
         }
         rise(i, p, yaw, job);
         q.goal = b;
-        if (site >= 0 && R() < .22f) {
-            static const int CAP[CRAFTS] = { 4, 4, 3, 2 };
-            int k = (int)(R() * CRAFTS) % CRAFTS;
-            if (countCraft(q.crew, k) < CAP[k] * many()) {
-                int o = buildAt(k, q.crew, site, p);
-                if (o >= 0) board(i, o);
-            }
-        }
+        if (site >= 0) transport(i, site, p);
     }
     void command(float dt) { // each crew's own mind: where to push, where to hold
         for (int c = 0; c < CREWS; c++) {
@@ -827,13 +1079,17 @@ struct Game {
             aimAge[c] = 0;
             float best[2] = { -1e9f, -1e9f };
             int at[2] = { -1, -1 };
-            for (int i = 0; i < SITES; i++) {
+            for (int i = 0; i < w->bases; i++) {
                 if (hold[i].owner == c || !reach(c, i)) continue;
-                float v = R() * 1.6f + hold[i].timer[c] * 2 + (hold[i].owner < 0 ? .5f : 0) + (i == 0 ? .5f : 0) + (hold[i].owner >= 0 ? .16f * (owned(hold[i].owner) - 3) : 0) + (i == aim_[c][0] ? -.5f : 0);
+                float v = R() * 1.6f + hold[i].timer[c] * 2 + (hold[i].owner < 0 ? .5f : 0) + (w->site[i].kind == K_PLUG || w->site[i].kind == K_HOME ? 3.0f : 0) + (me >= 0 && f[me].crew == c && command_ >= GROUPS && cmd[3].kind == OR_TAKE && cmd[3].site == i ? 100.0f : 0) + (hold[i].owner >= 0 ? .16f * (owned(hold[i].owner) - 3) : 0) + (i == aim_[c][0] ? -.5f : 0);
                 if (v > best[0]) best[1] = best[0], at[1] = at[0], best[0] = v, at[0] = i;
                 else if (v > best[1]) best[1] = v, at[1] = i;
             }
-            if (at[0] < 0) at[0] = 10 + c;
+            if (at[0] < 0) { // nothing to take: whatever of its own lies nearest to the others
+                at[0] = camp(c);
+                for (int i = 0; i < w->bases; i++)
+                    if (hold[i].owner == c && (at[0] >= w->bases || R() < .3f)) at[0] = i;
+            }
             if (at[1] < 0) at[1] = at[0];
             aim_[c][0] = at[0], aim_[c][1] = at[1];
             if (me >= 0 && f[me].crew == c && hold[at[0]].owner != c) announce(c, "ORDERS: TAKE %s", w->site[at[0]].name);
@@ -841,7 +1097,8 @@ struct Game {
         for (int c = 0; c < CREWS; c++) {
             float best = 0;
             int at = aim_[c][0];
-            for (int i = 0; i < SITES; i++) {
+            if (me >= 0 && f[me].crew == c && command_ >= GROUPS && cmd[3].kind == OR_HOLD && cmd[3].site >= 0) best = 40, at = cmd[3].site;
+            for (int i = 0; i < w->bases; i++) {
                 if (hold[i].owner != c) continue;
                 float v = 0;
                 for (int e = 0; e < CREWS; e++)
@@ -851,8 +1108,8 @@ struct Game {
             aim_[c][2] = at;
             // a third push where the orders say, some take the second choice, some hold; the rest keep every other front alive
             int more[SITES], n = 0;
-            for (int i = 0; i < SITES; i++) {
-                if (w->site[i].home >= 0 || i == aim_[c][0]) continue;
+            for (int i = 0; i < w->bases; i++) {
+                if (i == aim_[c][0]) continue;
                 bool edge = hold[i].owner != c && reach(c, i);
                 if (hold[i].owner == c)
                     for (int e = 0; e < CREWS; e++) edge = edge || (e != c && reach(e, i));
@@ -904,14 +1161,10 @@ struct Game {
     void die(int i, int by, int gun, bool head_) {
         Fighter& q = f[i];
         if (!q.alive) return;
-        if (q.ride >= 0) {
-            Machine& o = m[q.ride];
-            q.p = o.p;
-            if (o.driver == i) o.driver = -1;
-            q.ride = -1, q.ground = false;
-        }
+        if (q.ride >= 0) q.p = m[q.ride].p, unseat(i), q.ground = false;
         letFall(q);
-        q.alive = false, q.body = 14, q.wait = range ? 1.6f : R(5, 10),q.deaths++, q.killer = by, q.active = 0, q.revive = 0, q.flash = 0;
+        torn(i, by, gun, head_);
+        q.alive = false, q.body = gore ? 24.0f : 14.0f, q.wait = range ? 1.6f : R(5, 10), q.deaths++, q.killer = by, q.active = 0, q.revive = 0, q.flash = 0;
         sound(S_DOWN, q.p + V(0, 1, 0), .7f, R(.9f, 1.1f));
         spark(q.p + V(0, 1.1f, 0), V(0, .6f, 0), .7f, .2f, 1.1f, CREWCOL[q.crew], .5f, 3, 0, 3);
         stat[0]++;
@@ -928,16 +1181,27 @@ struct Game {
                     snprintf(s, sizeof s, "%d WITHOUT DYING", streak);
                     earn(me, 20.0f * tmin(streak, 25), s);
                 }
-                if (f[me].ride < 0 && gun >= 0 && (gun < G_TUBE || gun == G_DMR || gun >= G_KIT0) && len(q.p - f[me].p) > 100) earn(me, 50, "LONG SHOT");
+                if (gun >= 0) gunKills[gun]++;
+                tally_(N_KILL), tally_(N_STREAK, streak);
+                if (f[me].ride < 0 && gun >= G_KIT0 && len(q.p - f[me].p) > 100) earn(me, 50, "LONG SHOT"), tally_(N_FAR);
                 if (gun == G_KNIFE) earn(me, 50, "UP CLOSE");
+                if (gun == G_KNIFE || is(gun, TR_BATON)) tally_(N_KNIFE);
+                if (q.shown > 0) tally_(N_SPOT);
+                if (officer(i) && !range) { // the tags of a commander, for the wall at home
+                    std::array<char, 40> t{};
+                    snprintf(t.data(), 40, "%d%s", q.crew, nameOf(i));
+                    tags.push_back(t), tally_(N_TAGS), earn(me, 200, officer(i) > 1 ? "GENERAL DOWN" : "COMMANDER DOWN");
+                    if (officer(i) > 1) turn("%s TOOK OUT THE GENERAL OF THE %s", "YOU", CREW[q.crew]);
+                }
                 did(O_KILL);
-                if (head_) did(O_HEAD), tally[2]++;
-                if (gun == G_NADE) did(O_NADE);
+                if (head_) did(O_HEAD), tally[2]++, tally_(N_HEAD);
+                if (gun == G_NADE) did(O_NADE), tally_(N_NADE);
                 if (f[me].ride >= 0) did(O_CRAFT);
-            } else if (me >= 0 && q.mine >= 30 && f[by].crew == f[me].crew) earn(me, 50, "ASSIST"), did(O_ASSIST);
+            } else if (me >= 0 && q.mine >= 30 && f[by].crew == f[me].crew) earn(me, 50, "ASSIST"), did(O_ASSIST), tally_(N_ASSIST);
+            else if (me >= 0 && q.marked == me && q.shown > 0 && f[by].crew == f[me].crew) earn(me, 20, "SPOTTED"), tally_(N_SPOT);
         }
         q.mine = 0;
-        if (i == me) tally[1]++;
+        if (i == me) tally[1]++, tally_(N_DEATH);
         if (feed.size() > 5) feed.erase(feed.begin());
         if ((me >= 0 && (by == me || i == me)) || (by >= 0 && !quiet && flat(q.p - ear) < 140)) feed.push_back({ by, i, gun, 0, head_ });
         if (i == me) respawn = 5, lostGun = gun, lostHead = head_, lostFar = by >= 0 ? len(f[by].p - q.p) : 0, shake = .6f, tell(S_LOST, .5f);
@@ -954,13 +1218,15 @@ struct Game {
     }
     void wound(int i, float dmg, int by, int gun, vec3 from, bool head_ = false) {
         Fighter& q = f[i];
-        if (!q.alive || q.ride >= 0) return;
+        if (!q.alive || q.ride >= 0 || q.safe > 0) return;
         if (by >= 0 && by != i && f[by].crew == q.crew) return;
+        q.push = norm(q.p + V(0, 1, 0) - from) * tmin(6.0f, dmg * .05f);
         if (q.person && by >= 0 && !f[by].person) dmg *= .52f; // you are one of thousands, but it is your evening
         q.calm = 0, q.flash = tmax(q.flash, by == me && me >= 0 && i != me ? .24f : .12f); // over .12 it lights up: that was you
-        if (q.job == J_RECON && q.active > 0) q.active = tmin(q.active, .3f);
+        if ((q.job == J_RECON || q.job == J_SABO) && q.active > 0) q.active = tmin(q.active, .3f);
         float a = tmin(q.shield, dmg);
         q.shield -= a, q.hp -= dmg - a;
+        if (dmg - a > 4) bleed(q, from, dmg - a);
         const bool mine_ = me >= 0 && by == me && i != me; // behind the title there is no you, and a fall is nobody's doing: both are -1
         if (mine_ && feel[F_STAGGER] > 0) { // pushed the way the shot went
             const vec3 d = V(q.p.x - f[me].p.x, 0, q.p.z - f[me].p.z);
@@ -977,19 +1243,29 @@ struct Game {
         o.alive = false;
         int d = o.driver;
         vec3 c = o.p + V(0, CRAFT[o.kind].mid, 0);
-        boom(c, 2.2f);
-        if (d >= 0) o.driver = -1, f[d].ride = -1, f[d].ground = false, f[d].p = o.p, f[d].hp = 0, die(d, by, gun, false);
+        boom(c, isGiant(o.kind) ? 6.0f : o.kind == C_QUAD ? 1.5f : 2.2f);
+        if (isGiant(o.kind)) fallen(k, by);
+        for (int s_ : o.seat) { // those in the back may still get out, not so much from the sky
+            if (s_ < 0) continue;
+            leave(s_);
+            f[s_].safe = 0;
+            if (isAir(o.kind) ? R() < .75f : R() < .3f) f[s_].hp = 0, die(s_, by, gun, false);
+            else f[s_].hp = tmax(8.0f, f[s_].hp - 45);
+        }
+        if (d >= 0) unseat(d), f[d].ground = false, f[d].p = o.p, f[d].hp = 0, die(d, by, gun, false);
         for (int i = 0; i < 10; i++) spark(c, V(R(-9, 9), R(5, 16), R(-9, 9)), R(1, 2.2f), .35f, .2f, V(.12f, .10f, .09f), 1, 7, 0, .2f, -14);
         for (Fighter& q : f)
             if (q.alive && q.ride < 0 && len(q.p - o.p) < 5) wound((int)(&q - f.data()), 70, by, gun, c);
         if (by >= 0 && f[by].crew != o.crew) {
-            earn(by, 250, "VEHICLE DESTROYED");
-            if (by == me) did(O_WRECK), tally[6]++;
+            earn(by, isGiant(o.kind) ? 2000.0f : 250.0f, isGiant(o.kind) ? "GIANT DESTROYED" : "VEHICLE DESTROYED");
+            if (by == me) did(O_WRECK), tally[6]++, tally_(N_WRECK);
+            if (by == me && isAir(o.kind)) tally_(N_AIR);
         }
     }
     void dent(int k, float dmg, int by, int gun, vec3 at) {
         Machine& o = m[k];
         if (!o.alive || (by >= 0 && f[by].crew == o.crew)) return;
+        if (isGiant(o.kind)) { hurtGiant(k, dmg, by, gun, at); return; }
         o.hp -= dmg, o.flash = .10f;
         if (by == me && me >= 0 && dmg >= .5f) landed(1, k, o.p, dmg, false, o.hp <= 0);
         if (o.driver == me && me >= 0) hurt = tmin(.6f, hurt + dmg * .0012f), hurtFrom = at;
@@ -1021,8 +1297,13 @@ struct Game {
             wound(i, dmg * k * (i == by ? .5f : 1), by, gun, p);
             q.v += norm(c - p) * (4 * k);
         });
+        for (Made& q : made) // what a mason built comes down
+            if (q.crew != crew && q.done >= 1 && len(q.p - p) < rad + 3) q.hp -= dmg * (is(gun, TR_BREACH) ? 3 : 1) * .8f * (1 - clampf((len(q.p - p) - 3) / rad, 0, .85f)), q.flash = .15f;
+        for (Screen& q : screen)
+            if (q.crew != crew && len(q.p - p) < rad + 1.5f) q.hp -= dmg * .7f, q.flash = .2f;
         for (size_t i = 0; i < m.size(); i++)
             if (m[i].alive && m[i].crew != crew) {
+                if (isGiant(m[i].kind)) { if (len(m[i].p - p) < CRAFT[m[i].kind].half.z + rad + 12) dent((int)i, dmg * .5f, by, gun, p); continue; }
                 float d = len(m[i].p + V(0, CRAFT[m[i].kind].mid, 0) - p) - CRAFT[m[i].kind].rad;
                 if (d < rad && (d < .5f || w->clear(p + V(0, .15f, 0), m[i].p + V(0, CRAFT[m[i].kind].mid + .4f, 0)))) dent((int)i, dmg * .6f * (1 - clampf(d / rad, 0, 1)), by, gun, p);
             }
@@ -1124,8 +1405,9 @@ struct Game {
         }
         const bool air = (g.trait & TR_AIR) != 0, hush = (g.trait & TR_HUSH) != 0;
         if (by >= 0 && !hush) f[by].loud = 2.5f;
+        if (by >= 0) f[by].shots++;
         if (g.trait & TR_FLAME && tick % 12 > 2) return; // one long roar, not twenty small ones
-        const int id = g.kind >= 0 ? S_KIT0 + gun - G_KIT0 : gun <= G_RIFLE2 ? S_R0 + gun : gun == G_SMG ? S_SMG : gun == G_LONG ? S_LONG : gun == G_DMR ? S_DMR : gun == G_HEAVY ? S_HEAVY : gun == G_SCATTER ? S_SCATTER : gun == G_TANK ? S_CANNON : gun == G_TUBE || gun == G_ROCKETS ? S_TUBE : gun == G_PISTOL ? S_PISTOL : S_AUTO;
+        const int id = g.kind >= 0 ? S_KIT0 + gun - G_KIT0 : gun <= G_RIFLE2 ? S_R0 + gun : gun == G_SMG ? S_SMG : gun == G_LONG ? S_LONG : gun == G_DMR ? S_DMR : gun == G_HEAVY ? S_HEAVY : gun == G_SCATTER ? S_SCATTER : gun == G_TANK || gun == G_BROAD || gun == G_RAIL ? S_CANNON : gun == G_TUBE || gun == G_ROCKETS || gun == G_ARTY || gun == G_DRONE ? S_TUBE : gun == G_PISTOL ? S_PISTOL : S_AUTO;
         const float rate = gun == G_SENTRY ? 1.35f : gun == G_BUGGY ? 1.1f : 1;
         if (by == me && me >= 0 && gun != G_SENTRY) { // your own: right at your ear, with its echo from the hills
             const bool supp = craft < 0 && barrelOf(f[me]) == 1 + A_SUPP && !air && !hush, hushed = supp || air || hush;
@@ -1149,6 +1431,7 @@ struct Game {
         float t;
         int who, mach, sen;
         float wall;
+        int scr; // a wall of light
     };
     std::vector<Way> ways;
     void trace(int i) { // looks at everything and changes only the shot, so many can be done at once
@@ -1157,6 +1440,18 @@ struct Game {
         q.v.y -= g.fall * DT;
         vec3 d = q.v * DT, n = V(0, 1, 0);
         float t = w->cast(q.p, d, &n);
+        for (int k = 0; k < w->sites; k++) { // nothing is shot into a spawn room, nor out of one
+            const Box& r_ = w->site[k].room;
+            if (fabsf(r_.c.x - q.p.x) > 90 || fabsf(r_.c.z - q.p.z) > 90) continue;
+            if (World::inside(r_, q.p)) t = 0;
+            else World::hitBox(r_, q.p, d, t, n);
+        }
+        int scr = -1;
+        for (size_t k = 0; k < screen.size(); k++) {
+            if (screen[k].crew == q.crew || len(screen[k].p - q.p) > 30) continue;
+            const Screen& e = screen[k];
+            if (World::hitBox({ e.p + V(0, 1.3f, 0), V(2.5f, 1.35f, .10f), e.yaw, cosf(e.yaw), sinf(e.yaw), false }, q.p, d, t, n)) scr = (int)k;
+        }
         const float wall = t;
         int who = -1, mach = -1, sen = -1;
         const float dd = dot(d, d), half = sqrtf(dd) * .5f + 1;
@@ -1167,7 +1462,7 @@ struct Game {
             if (crew == q.crew && !heals) continue;
             eachOf(crew, mid, half, [&](const Body& b) {
                 const Fighter& e = f[b.k];
-                if (!e.alive || e.ride >= 0 || (crew == q.crew && (b.k == q.owner || e.hp >= 100))) return;
+                if (!e.alive || e.ride >= 0 || (crew == q.crew && (b.k == q.owner || e.hp >= hpMax(e)))) return;
                 float a = clampf(dot(e.p + V(0, 1, 0) - q.p, d) / dd, 0, 1); // nearest to the upright axis
                 vec3 h = q.p + d * a;
                 float dy = clampf(h.y, e.p.y + .15f, e.p.y + 1.72f - e.crouch * .5f) - h.y;
@@ -1178,15 +1473,14 @@ struct Game {
         }
         for (size_t k = 0; k < m.size(); k++) {
             const Machine& e = m[k];
-            if (!e.alive || (int)k == q.craft || (e.crew == q.crew && !(mends && e.hp < CRAFT[e.kind].hp)) || fabsf(e.p.x - mid.x) > 26 || fabsf(e.p.z - mid.z) > 26) continue;
-            vec3 c = e.p + V(0, CRAFT[e.kind].mid, 0) - q.p;
-            float R2 = CRAFT[e.kind].rad, a = clampf(dot(c, d) / dd, 0, 1);
-            vec3 o = c - d * a;
-            if (dot(o, o) < R2 * R2) {
-                float back = sqrtf(R2 * R2 - dot(o, o)) / sqrtf(dd);
-                a = tmax(0.0f, a - back);
-                if (a < t) t = a, mach = (int)k, who = -1;
-            }
+            if (!e.alive || (int)k == q.craft || (e.crew == q.crew && !(mends && e.hp < hpOf(e)))) continue;
+            const Craft& K = CRAFT[e.kind];
+            const float far2 = K.half.z + 26;
+            if (fabsf(e.p.x - mid.x) > far2 || fabsf(e.p.z - mid.z) > far2) continue;
+            vec3 no = n;
+            float a = t;
+            if (isGiant(e.kind) ? giantHit(e, q.p, d, a, no) : World::hitBox({ e.p + V(0, K.mid, 0), K.half, e.yaw, cosf(e.yaw), sinf(e.yaw), false }, q.p, d, a, no))
+                if (a < t) t = a, mach = (int)k, who = -1, scr = -1;
         }
         for (size_t k = 0; k < s.size(); k++)
             if (s[k].alive && (s[k].crew != q.crew || (mends && s[k].hp < 260)) && fabsf(s[k].p.x - mid.x) < half && fabsf(s[k].p.z - mid.z) < half) {
@@ -1194,7 +1488,7 @@ struct Game {
                 float a = clampf(dot(c, d) / dd, 0, 1);
                 if (len(c - d * a) < .5f && a < t) t = a, sen = (int)k, mach = who = -1;
             }
-        ways[i] = { n, t, who, mach, sen, wall };
+        ways[i] = { n, t, who, mach, sen, wall, who >= 0 || mach >= 0 || sen >= 0 ? -1 : scr };
     }
     static constexpr float LINE_ = 90; // so many meters of its way your shot leaves behind as a line
     static float lineOf(int gun) { return is(gun, TR_AIR) ? 4 : LINE_; } // what flies slowly leaves only a short one
@@ -1214,10 +1508,16 @@ struct Game {
                 const float off = acosf(clampf(dot(d, to), -1, 1));
                 q.v = norm(mix(d, to, tmin(1.0f, 2.2f * DT / tmax(off, .001f)))) * len(q.v);
             }
+            if (q.gun == G_DRONE && q.prey >= 0) { // a drone: not fast, but it does not give up
+                if (!f[q.prey].alive || f[q.prey].ride >= 0) { q.prey = -1; continue; }
+                const vec3 to = f[q.prey].p + V(0, 1.2f, 0) - q.p;
+                const float l = len(to);
+                q.v = norm(mix(norm(q.v), norm(to + V(0, l > 14 ? 6.0f : 0, 0)), tmin(1.0f, 3.0f * DT))) * GUN[G_DRONE].speed;
+            }
             if (is(q.gun, TR_FLAK))
                 for (size_t k = 0; k < m.size(); k++) {
                     const Machine& o = m[k];
-                    if (!o.alive || o.kind != C_SHIP || o.crew == q.crew || len(o.p - q.p) > CRAFT[C_SHIP].rad + 3) continue;
+                    if (!o.alive || !isAir(o.kind) || o.crew == q.crew || len(o.p - q.p) > CRAFT[o.kind].rad + 3) continue;
                     boom(q.p, .6f), dent((int)k, 45 * q.k * GUN[q.gun].dmg / KIND[KD_FLAK].dmg, q.owner, q.gun, q.p), q.life = -1;
                     break;
                 }
@@ -1244,28 +1544,33 @@ struct Game {
             if (t < 1 && own && !quiet) strike(at, who >= 0 ? -norm(d) : mach >= 0 || sen >= 0 ? -norm(d) : n, who >= 0 && f[who].crew != q.crew, mach >= 0 || sen >= 0);
             if (t < 1) {
                 if (who >= 0 && f[who].crew == q.crew) { // a healing dart
-                    f[who].hp = tmin(100.0f, f[who].hp + 35 * q.k), earn(q.owner, 10, "MENDED"), sound(S_MEND, at, .7f, 1.2f);
+                    f[who].hp = tmin((float)hpMax(f[who]), f[who].hp + 35 * q.k), mended(q.owner, 10), sound(S_MEND, at, .7f, 1.2f);
                     for (int k = 0; k < 8; k++) spark(f[who].p + V(R(-.4f, .4f), R(.3f, 1.6f), R(-.4f, .4f)), V(0, R(.5f, 1.3f), 0), R(.4f, .8f), .07f, .02f, V(.4f, 1, .7f), 1, 0, 2);
                 } else if ((mach >= 0 && m[mach].crew == q.crew) || (sen >= 0 && s[sen].crew == q.crew)) { // a rivet where it belongs
                     float& hp = mach >= 0 ? m[mach].hp : s[sen].hp;
-                    hp = tmin(mach >= 0 ? CRAFT[m[mach].kind].hp : 260.0f, hp + 60 * q.k), earn(q.owner, 5, "REPAIRED"), sound(S_CLANG, at, .6f, 1.5f);
+                    hp = tmin(mach >= 0 ? hpOf(m[mach]) : 260.0f, hp + 60 * q.k), earn(q.owner, 5, "REPAIRED"), sound(S_CLANG, at, .6f, 1.5f);
                     for (int k = 0; k < 8; k++) spark(at, norm(d) * -R(1, 4) + V(R(-2, 2), R(0, 3), R(-2, 2)), R(.2f, .5f), .05f, .01f, V(1, .8f, .4f), 1, 0, 3, 1, -9);
                 } else if (who >= 0) {
                     bool hd = at.y > f[who].p.y + 1.48f - f[who].crouch * .5f && whole && !flame;
                     wound(who, g.dmg * q.k * (whole ? 1 : .4f) * (g.trait & TR_LOCK ? .1f : g.trait & TR_BREACH ? .35f : 1) * (q.sharp ? .85f : 1) * far_ * (hd ? q.owner == me && me >= 0 && q.craft < 0 ? feel[F_HEAD] : 1.75f : 1), q.owner, q.gun, at - d, hd);
                     spark(at, -norm(d) * 2, .22f, .10f, .28f, mix(V(1, 1, 1), CREWCOL[f[who].crew], .6f), .9f, 0, 1.6f);
                     if (q.owner == me)
-                        for (int k = 0; k < 4; k++) spark(at, norm(d) * -R(1, 3) + V(R(-1.6f, 1.6f), R(0, 2), R(-1.6f, 1.6f)), R(.2f, .4f), .05f, R(.12f, .3f), V(.45f, .12f, .09f), .7f, 3, 0, 3, -4);
+                        for (int k = 0; k < 4; k++) spark(at, norm(d) * -R(1, 3) * 1.0f + V(R(-1.6f, 1.6f), R(0, 2), R(-1.6f, 1.6f)), R(.2f, .4f), .05f, R(.12f, .3f), V(.45f, .12f, .09f), .7f, 3, 0, 3, -4);
                 } else if (mach >= 0) {
                     dent(mach, g.dmg * g.armor * q.k * (q.sharp ? 3 : 1) * far_, q.owner, q.gun, at);
                     if (!flame) hitDust(at, -norm(d), false);
                 } else if (sen >= 0) {
                     chip(s[sen], g.dmg * q.k * (g.trait & TR_BREACH ? 3 : 1) * far_, q.owner);
                     if (!flame) hitDust(at, -norm(d), false);
+                } else if (ways[i].scr >= 0 && ways[i].scr < (int)screen.size()) {
+                    Screen& e = screen[ways[i].scr];
+                    e.hp -= g.dmg * q.k, e.flash = .2f, sound(S_ZAP, at, .25f, 1.6f);
+                    for (int k = 0; k < 5; k++) spark(at, n * R(1, 4) + V(R(-2, 2), R(-2, 2), R(-2, 2)), R(.1f, .3f), .05f, .01f, CREWCOL[e.crew], 1, 0, 4, 2);
                 } else if (flame) {
                     if (R() < .5f) spark(at + n * .15f, n * .6f + V(0, 1.2f, 0), R(.4f, .9f), .35f, .10f, V(1, R(.4f, .6f), .12f), .9f, 3, 1.8f, 1);
                 } else {
                     hitDust(at + n * .03f, n, at.y < w->heightAt(at.x, at.z) + .1f);
+                    if (!made.empty() && !g.splash) chipMade(at, q.crew, g.dmg * q.k * (g.armor > .5f ? 1 : .12f));
                     if (!g.splash && R() < .25f) sound(S_DIRT, at, .4f, R(.8f, 1.2f));
                 }
                 if (g.splash > 0) {
@@ -1359,12 +1664,12 @@ struct Game {
         const bool sprint = sprints(q);
         float sp = sprint ? 7.7f * (person && ups[U_LEGS] ? 1.1f : 1) : c.aim ? 3.1f : 5.2f;
         sp *= 1 - .5f * q.crouch;
-        if (q.job == J_HEAVY) sp *= .94f;
-        if (q.p.y < World::WATER - .7f) sp *= .55f;
+        const float legs = ARMY[q.crew].speed * (q.job == J_HEAVY || q.job == J_SHIELD ? .94f : 1) * (q.job == J_RIFLE && q.active > 0 ? 1.3f : 1) * (person ? pk(PK_RUN) : 1);
+        sp *= legs;
         want = want * (sp * own(q, F_WALK));
         float grip = q.ground ? person ? feel[F_GRIP] : 13.0f : 2.6f;
         if (person) { // crouch while you run: down on one leg, fast at first
-            const float full = 7.7f * (ups[U_LEGS] ? 1.1f : 1) * (q.job == J_HEAVY ? .94f : 1) * feel[F_WALK], now = flat(q.v);
+            const float full = 7.7f * (ups[U_LEGS] ? 1.1f : 1) * legs * feel[F_WALK], now = flat(q.v);
             if (!c.crouch) slid = false;
             if (c.crouch && !slid && q.ground) {
                 slid = true;
@@ -1404,6 +1709,11 @@ struct Game {
         if (q.ground) q.fuel = tmin(1.0f, q.fuel + DT * .55f);
         q.was = c.jump;
         q.v.y -= 16 * DT;
+        if (i == me && hookT > 0) { // the rope pulls
+            const vec3 to = hookAt - (q.p + V(0, 1.2f, 0));
+            hookT -= DT, q.v = mix(q.v, norm(to) * 21, .16f), q.ground = false, airT = 9, leapt = true;
+            if (len(to) < 1.7f) hookT = 0, q.v = norm(to) * 4 + V(0, 5.5f, 0);
+        }
         vec3 n = w->normalAt(q.p.x, q.p.z);
         vec3 p = q.p + q.v * DT;
         if (!person) { // bodies keep out of each other; people are not pushed about, bots make room for them
@@ -1426,7 +1736,19 @@ struct Game {
             float l = flat(out);
             if (l > .01f) p += out * (tmin(l * 5, 3.0f) / l * DT);
         }
-        w->shove(p, .36f, 1.8f);
+        if (person || made.empty() || !throughOwn(q, p)) w->shove(p, .36f, 1.8f); // bots step through what their own side has built
+        if (q.at >= 0 && hold[q.at].owner != q.crew && w->site[q.at].home != q.crew) { // the doors of a spawn room know who you are
+            const Box& r_ = w->site[q.at].room;
+            if (World::inside(r_, p + V(0, 1, 0), .35f)) {
+                if (!World::inside(r_, q.p + V(0, 1, 0), .35f)) p.x = q.p.x, p.z = q.p.z, q.v.x = q.v.z = 0;
+                else { // it changed hands while somebody was in it: out of the nearest door
+                    vec3 out = r_.c;
+                    for (const auto& d : w->site[q.at].field) if (flat(d.c - p) < flat(out - p) || flat(out - r_.c) < .1f) out = d.c;
+                    const vec3 o = norm(V(out.x - r_.c.x, 0, out.z - r_.c.z));
+                    p.x = out.x + o.x * 1.2f, p.z = out.z + o.z * 1.2f;
+                }
+            }
+        }
         if (q.v.y > 0) {
             float top = w->ceilAt(q.p, 1.8f);
             if (p.y + 1.8f > top) p.y = tmin(p.y, tmax(q.p.y, top - 1.8f)), q.v.y = 0;
@@ -1460,7 +1782,9 @@ struct Game {
         Fighter& q = f[i];
         const Ctl& c = q.c;
         int gun = gunOf(q, q.slot);
-        if (c.slot >= 0 && c.slot < slots(q) && c.slot != q.slot) {
+        if (q.safe > 0 && (c.fire || c.nade || c.power || c.knife)) q.safe = 0;
+        if (i == me && hookT > 0 && c.jump && !q.was) hookT = 0;
+        if (c.slot >= 0 && has(q, c.slot) && c.slot != q.slot) {
             q.slot = c.slot, gun = gunOf(q, q.slot), q.swap = .34f * weight(gun) * tune(q, gun, T_HANDLE), q.reload = 0, q.fired = true;
             if (i == me) press = 0, load = kept[q.slot] > 0, tell(S_SWAP, .5f); // what was begun goes on
         }
@@ -1498,6 +1822,7 @@ struct Game {
             if (q.reload <= 0) {
                 have = full;
                 if (q.held >= 0 && q.slot == 0) q.clips--;
+                if (q.slot == SL_TUBE) beltOf(q, GD_ROCKET)--;
                 if (i == me) kept[q.slot] = 0;
             }
         }
@@ -1505,7 +1830,7 @@ struct Game {
             press -= DT, sinceShot += DT;
             ready = sprint ? feel[F_READY] * weight(gun) : tmax(0.0f, ready - DT);
             if (c.fire && !q.fired) press = .16f + clampf(tmax(ready, tmax(q.cool, q.swap)), 0, 1.0f); // longer while the gun is on its way up or between two shots
-            eyeT = c.aim && q.reload <= 0 && q.swap <= 0 ? tmin(1.0f, eyeT + DT / (feel[F_AIM] * weight(gun) * tune(q, gun, T_HANDLE))) : 0;
+            eyeT = c.aim && q.reload <= 0 && q.swap <= 0 ? tmin(1.0f, eyeT + DT * pk(PK_AIM) / (feel[F_AIM] * weight(gun) * tune(q, gun, T_HANDLE))) : 0;
             if (sinceShot > .30f) burst = 0;
         }
         if (gun == G_TOOL) {
@@ -1515,9 +1840,10 @@ struct Game {
         } else {
             const bool last = q.held >= 0 && q.slot == 0 && q.clips <= 0; // a gun from the ground, and nothing left to put in
             if (last && q.ammo[0] <= 0) shed(q);
-            const bool room = q.ammo[q.slot] < magOf(q, q.slot) && !last;
+            const bool dry = q.slot == SL_TUBE && beltOf(q, GD_ROCKET) <= 0; // rockets come back with time
+            const bool room = q.ammo[q.slot] < magOf(q, q.slot) && !last && !dry;
             if (i == me) load = (load || c.reload) && room && q.reload <= 0;
-            if (((i == me ? load : c.reload) && room) || q.ammo[q.slot] <= 0)
+            if (((i == me ? load : c.reload) && room) || (q.ammo[q.slot] <= 0 && !dry))
                 if (q.reload <= 0 && q.cool <= 0 && (i != me || (q.swap <= 0 && q.knife <= .35f && !climbs))) {
                     q.reload = reloadOf(q, gun);
                     if (i == me) { // goes on where it was left; a shotgun only takes as many shells as are missing
@@ -1528,7 +1854,7 @@ struct Game {
                 }
             const bool pull = q.salvo > 0 || (i == me ? (g.hold ? c.fire : press > 0) : c.fire && (g.hold || !q.fired));
             if (pull && q.cool <= 0 && q.reload <= 0 && q.swap <= 0 && !sprint && (i != me || ready <= 0) && q.ammo[q.slot] > 0) {
-                float pause = 1 / (g.rate * tune(q, gun, T_RATE) * own(q, F_RATE));
+                float pause = 1 / (g.rate * tune(q, gun, T_RATE) * own(q, F_RATE) * (person ? pk(PK_RATE) : 1));
                 if (g.trait & TR_BURST) q.salvo = q.salvo > 0 ? q.salvo - 1 : 2, pause *= 7.3f * (q.salvo > 0 ? 1 / 15.0f : .28f); // three at once, then a breath
                 q.cool += pause, q.ammo[q.slot] -= 1;
                 if (q.ammo[q.slot] <= 0) q.salvo = 0;
@@ -1536,14 +1862,14 @@ struct Game {
                 const int part = barrelOf(q);
                 fire(gun, from, d, i, q.crew, -1, spreadOf(q, gun, i == me ? eyeT >= 1 : c.aim), (part == 1 + A_SUPP ? .9f : 1) * tune(q, gun, T_DMG) * own(q, F_DMG), (part == 1 + A_LONG ? 1.3f : 1) * own(q, F_SPEED));
                 q.bloom = tmin(q.bloom + .28f, 2.0f);
-                if (q.job == J_RECON && q.active > 0) q.active = tmin(q.active, .2f);
+                if ((q.job == J_RECON || q.job == J_SABO) && q.active > 0) q.active = tmin(q.active, .2f);
                 if (!quiet && !(g.trait & TR_NOCASE) && len(q.p - ear) < 25) { // the empty case, out to the right
                     const vec3 rt = V(-cosf(q.yaw), 0, sinf(q.yaw)), up = V(0, 1, 0);
                     spark(from + d * .26f + rt * (i == me && c.aim ? .045f : .19f) - up * (i == me && c.aim ? .075f : .13f), rt * R(1.8f, 2.8f) + up * R(1.6f, 2.6f) + q.v + d * R(-.5f, .3f), 1.0f, pump || g.splash > 0 ? 1.4f : g.heft > 1.15f ? 1.0f : g.heft < .84f ? .5f : .7f, 1, V(1, 1, 1), 1, 8, 0, .3f, -13);
                 }
                 if (i == me) {
                     // it climbs, less with the first shot, and wanders to the sides on a path that is always the same for a gun
-                    const float k = g.kick * (c.aim ? .8f : 1) * (part == 1 + A_COMP ? .55f : 1) * tune(q, gun, T_KICK) * (1 - .2f * q.crouch) * (q.rest > 0 ? .5f : 1);
+                    const float k = g.kick * (c.aim ? .8f : 1) * (part == 1 + A_COMP ? .55f : 1) * tune(q, gun, T_KICK) / pk(PK_RECOIL) * (1 - .2f * q.crouch) * (q.rest > 0 ? .5f : 1);
                     kickP += k * feel[F_CLIMB] * .0125f * (burst ? tmin(1.15f, .85f + burst * .05f) : .8f) * R(.92f, 1.08f), kickY += k * feel[F_SIDE] * .0062f * (sinf(burst * .62f + gun * 1.7f) + R(-.35f, .35f));
                     burst++, sinceShot = 0, press = 0, shake = tmax(shake, tmin(.34f, .10f + g.kick * .07f) * sqrtf(feel[F_SHAKE])); // what is seen goes with its square
                     if (!(g.trait & TR_NOCASE)) tell(S_CASE, .16f, R(.9f, 1.15f), R(.45f, .6f));
@@ -1561,8 +1887,12 @@ struct Game {
         }
         q.knife -= DT;
         if (c.knife && q.knife <= 0) stab(i);
-        // grenades
-        if (c.nade && q.nades > 0 && q.nadeCool <= 0) {
+        // what hangs on the belt: it comes back with time, at a base of your own x3 as fast
+        const float refill = DT * (q.at >= 0 && hold[q.at].owner == q.crew ? 3 : 1);
+        if (!range && q.nades < GADGET[q.gad].many + (person && ups[U_POCKETS] && q.gad <= GD_ROCKET ? 2 : 0) && (q.back += refill) > GADGET[q.gad].back) q.back = 0, q.nades++;
+        if (q.gad2 >= 0 && q.nades2 < GADGET[q.gad2].many && (q.back2 += refill) > GADGET[q.gad2].back) q.back2 = 0, q.nades2++;
+        if ((c.nade || c.nade2) && !range && q.nadeCool <= 0) gadget(i, c.nade2 ? 1 : 0);
+        if (c.nade && range && q.nades > 0 && q.nadeCool <= 0) {
             static const float FUSE[THROWS] = { 2.2f, 1.3f, 1.4f, 4, 8 };
             const int kind = i == me ? toss : TH_FRAG;
             q.nades--, q.nadeCool = 1.2f;
@@ -1570,22 +1900,29 @@ struct Game {
             nade.push_back({ ahead(q, d, .6f), d * (kind == TH_MINE ? 6.0f : 19.0f) + q.v * .6f, i, q.crew, FUSE[kind], kind });
             sound(S_JUMP, q.p, .4f, 1.5f);
         }
-        // the ability of each trade
-        q.power = tmax(0.0f, q.power - DT * (person && ups[U_FUEL] ? 1.33f : 1));
+        // the ability of each class
+        const Army& A = ARMY[q.crew];
+        q.power = tmax(0.0f, q.power - DT * (person && ups[U_FUEL] ? 1.33f : 1) * (person ? pk(PK_WAIT) : 1));
         if (q.active > 0) q.active -= DT;
         if (c.power && q.power <= 0) {
-            if (q.job == J_RECON) q.active = 9, q.power = 22, sound(S_FADE, q.p, .6f);
-            if (q.job == J_JUMP) q.v = aimDir(q.yaw, tmax(.12f, q.pitch)) * 15 + V(0, 2, 0), q.ground = false, q.p.y += .1f, q.power = 9, sound(S_BURN, q.p, 1, .7f);
-            if (q.job == J_HEAVY) q.shield = maxShield(q) + 90, q.active = 8, q.power = 26, sound(S_SKIN, q.p, .7f);
+            const float last = TRADE[q.job].last * A.last, wait = TRADE[q.job].wait * A.wait;
+            if (q.job == J_RIFLE) q.active = last, q.power = wait, sound(S_SKIN, q.p, .5f, 1.3f);
+            if (q.job == J_RECON) q.active = last, q.power = wait, sound(S_FADE, q.p, .6f);
+            if (q.job == J_JUMP) q.v = aimDir(q.yaw, tmax(.12f, q.pitch)) * 15 + V(0, 2, 0), q.ground = false, q.p.y += .1f, q.power = wait, sound(S_BURN, q.p, 1, .7f);
+            if (q.job == J_HEAVY) q.shield = maxShield(q) + 90, q.active = last, q.power = wait, sound(S_SKIN, q.p, .7f);
+            if (q.job == J_SABO) q.active = last, q.power = wait, sound(S_FADE, q.p, .4f, .7f);
+            if (q.job == J_SHIELD && plant(i, last)) q.power = wait;
+            if (q.job == J_CREWMAN) q.active = last, q.power = wait, sound(S_MEND, q.p, .7f, .7f);
+            if (q.job == J_MASON) q.active = last, q.power = wait, sound(S_CLANG, q.p, .6f, 1.3f);
             if (q.job == J_MEDIC) {
-                q.power = 20, sound(S_MEND, q.p, .9f, .8f);
+                q.power = wait, sound(S_MEND, q.p, .9f, .8f);
                 spark(q.p + V(0, .3f, 0), V(0, 0, 0), .6f, 1, 9, V(.35f, 1, .8f), .7f, 1, 1.4f);
                 eachOf(q.crew, q.p, 9, [&](const Body& b) {
                     const int k = b.k;
                     Fighter& e = f[k];
                     if (e.crew != q.crew || len(e.p - q.p) > 9 || !e.alive || (k != i && !w->clear(eye(q), e.p + V(0, 1, 0)))) return;
-                    if (e.hp < 70 && k != i) earn(i, 15, "MENDED");
-                    e.hp = tmin(100.0f, e.hp + 55);
+                    if (e.hp < 70 && k != i) mended(i, 15);
+                    e.hp = tmin((float)hpMax(e), e.hp + 55);
                 });
             }
             if (q.job == J_ENGI) {
@@ -1600,11 +1937,22 @@ struct Game {
                         if (!s[j].alive) k = (int)j;
                     for (size_t j = 0; j < s.size() && k < 0 && i == me; j++)
                         if (s[j].crew == q.crew) k = (int)j; // never turned away because bots have put up too many
-                    if (k >= 0) s[k] = Sentry(), s[k].alive = true, s[k].crew = q.crew, s[k].owner = i, s[k].p = at, s[k].yaw = q.yaw, s[k].hp = 260, q.power = 30, built = true, sound(S_SKIN, at, .7f, 1.4f);
+                    if (k >= 0) s[k] = Sentry(), s[k].alive = true, s[k].crew = q.crew, s[k].owner = i, s[k].p = at, s[k].yaw = q.yaw, s[k].hp = 260, q.power = wait, built = true, sound(S_SKIN, at, .7f, 1.4f);
                 }
                 if (!built && i == me) tell(S_NO, .5f), announce(q.crew, "NO ROOM FOR A SENTRY HERE");
             }
         }
+        if (i == me) borrowed(c);
+        works_(i);
+    }
+    bool plant(int i, float last) { // a shield bearer's wall of light
+        const Fighter& q = f[i];
+        vec3 at = q.p + aimDir(q.yaw, 0) * 1.7f;
+        at.y = w->floorAt(at + V(0, .8f, 0), .3f);
+        if (fabsf(at.y - q.p.y) > 1.3f) return false;
+        for (size_t k = 0; k < screen.size(); k++) if (screen[k].by == i) screen[k] = screen.back(), screen.pop_back(), k--;
+        screen.push_back({ at, q.yaw, 900, last, q.crew, i, 0 }), sound(S_SKIN, at, .8f, .8f);
+        return true;
     }
     struct Nade {
         vec3 p, v;
@@ -1677,7 +2025,7 @@ struct Game {
                 for (int c = 0; c < CREWS && !go; c++)
                     if (c != q.crew) eachOf(c, q.p, 2, [&](const Body& b) { go = go || (f[b.k].alive && f[b.k].ride < 0 && len(f[b.k].p - q.p) < 1.3f); });
                 for (size_t k = 0; k < m.size() && craft < 0; k++)
-                    if (m[k].alive && m[k].crew != q.crew && m[k].kind != C_SHIP && flat(m[k].p - q.p) < 2.6f && fabsf(m[k].p.y - q.p.y) < 2) craft = (int)k, go = true;
+                    if (m[k].alive && m[k].crew != q.crew && !isAir(m[k].kind) && flat(m[k].p - q.p) < 2.6f + (isGiant(m[k].kind) ? 8 : 0) && fabsf(m[k].p.y - q.p.y) < 2) craft = (int)k, go = true;
             }
             if (!go && q.t < 120) continue;
             trap[i] = trap.back(), trap.pop_back(), i--;
@@ -1719,16 +2067,22 @@ struct Game {
     // ---- support from the sky
     vec3 pointed(float most) const { // the ground you look at
         const Fighter& q = f[me];
-        const vec3 e = q.ride >= 0 ? m[q.ride].p + V(0, 4, 0) : eye(q), d = aimDir(q.yaw, q.pitch) * most;
+        const vec3 e = q.ride >= 0 ? m[q.ride].p + V(0, CRAFT[m[q.ride].kind].half.y * 2 + 2, 0) : eye(q), d = aimDir(q.yaw, q.pitch) * most;
         vec3 p = e + d * (w->cast(e, d) * .995f);
         p.y = w->floorAt(p + V(0, .3f, 0), .3f);
         return p;
     }
-    bool called(int k) const { return supply >= CALL[k].cost && callWait <= 0 && rankOf(xp) >= CALL[k].rank; }
+    int storeNear(vec3 p, int crew) const { // the own base that pays for what you call
+        int b = camp(crew);
+        for (int i = 0; i < w->bases; i++) if (hold[i].owner == crew && flat(w->site[i].p - p) < flat(w->site[b].p - p)) b = i;
+        return b;
+    }
+    bool called(int k) const { return hold[storeNear(f[me].p, f[me].crew)].store >= CALL[k].cost && callWait <= 0 && rankOf(xp) >= CALL[k].rank; }
     void call(int k) {
         if (!called(k)) { tell(S_NO, .5f); return; }
         const int crew = f[me].crew;
-        supply -= CALL[k].cost, callWait = 6, tell(S_SKIN, .5f, 1.3f), did(O_SUPPORT);
+        static const float WAIT[CALLS] = { 75, 45, 60 };
+        hold[storeNear(f[me].p, crew)].store -= CALL[k].cost, callWait = WAIT[k], tell(S_SKIN, .5f, 1.3f), did(O_SUPPORT);
         if (k == B_SCAN) { scan = 20, announce(crew, "SCAN RUNNING"); return; }
         if (k == B_SHELLS) sup.push_back({ k, me, crew, 12, pointed(260), 2.6f }), announce(crew, "SHELLS ON THE WAY");
         if (k == B_POD) sup.push_back({ k, me, crew, 0, pointed(40), -2.2f }), announce(crew, "SUPPLY POD COMING DOWN");
@@ -1770,10 +2124,9 @@ struct Game {
                 eachOf(q.crew, q.p, 7, [&](const Body& b) {
                     Fighter& e = f[b.k];
                     if (!e.alive || flat(e.p - q.p) > 7) return;
-                    e.hp = tmin(100.0f, e.hp + 22 * DT), e.shield = tmin(maxShield(e), e.shield + 14 * DT);
+                    e.hp = tmin((float)hpMax(e), e.hp + 22 * DT), e.shield = tmin(maxShield(e), e.shield + 14 * DT);
                     if (beat && b.k == me) {
-                        const int full = ups[U_POCKETS] ? 4 : 2;
-                        if (e.nades < full) e.nades++, tell(S_MAGIN, .5f);
+                        if (e.nades < GADGET[e.gad].many) e.nades++, tell(S_MAGIN, .5f);
                     }
                     if (beat && q.by == me && b.k != me && e.hp < 95) earn(me, 5, "SUPPLIED");
                 });
@@ -1793,7 +2146,7 @@ struct Game {
             eachOf(q.crew, q.p, 8, [&](const Body& z) {
                 const int j = z.k;
                 const Fighter& o = f[j];
-                if (j == i || o.crew != q.crew || o.ride >= 0 || (o.alive ? o.hp >= 100 : o.body < 1)) return;
+                if (j == i || o.crew != q.crew || o.ride >= 0 || (o.alive ? o.hp >= hpMax(o) : o.body < 1)) return;
                 vec3 to = o.p + V(0, o.alive ? 1.0f : .3f, 0) - e;
                 float l = len(to), a = dot(to, d) / tmax(l, .1f) + (o.alive ? 0 : .1f) + (l < 2.5f ? .1f : 0);
                 if (l < 7 && a > b && w->clear(e, o.p + V(0, o.alive ? 1.0f : .6f, 0))) b = a, best = j;
@@ -1803,8 +2156,8 @@ struct Game {
                 at = o.p + V(0, o.alive ? 1.0f : .3f, 0), did = true;
                 if (o.alive) {
                     float was = o.hp;
-                    o.hp = tmin(100.0f, o.hp + 34 * k);
-                    if (floorf(was / 34) != floorf(o.hp / 34)) earn(i, 10, "MENDED");
+                    o.hp = tmin((float)hpMax(o), o.hp + 34 * k);
+                    if (floorf(was / 34) != floorf(o.hp / 34)) mended(i, 10);
                 } else {
                     o.revive += k * .75f;
                     if (o.revive >= 1) {
@@ -1812,25 +2165,27 @@ struct Game {
                         int job = o.job, pr = o.primary;
                         rise(best, p, o.yaw, job);
                         o.primary = pr, o.hp = 70, o.shield = 0;
-                        if (i == me) this->did(O_REVIVE), tally[5]++;
+                        if (i == me) this->did(O_REVIVE), tally[5]++, tally_(N_REVIVE);
                         earn(i, 75, "REVIVED"), sound(S_MEND, p, .8f, 1.3f), stat[1]++;
                     }
                 }
-            } else if (q.hp < 100) q.hp = tmin(100.0f, q.hp + 12 * k), did = true, at = e + d * .7f - V(0, .3f, 0);
-        } else {
+            } else if (q.hp < hpMax(q)) q.hp = tmin((float)hpMax(q), q.hp + 12 * k), did = true, at = e + d * .7f - V(0, .3f, 0);
+        } else if (q.job == J_MASON) did = raise_(i, k, at);
+        if (q.job == J_ENGI || (q.job == J_MASON && !did && !q.person)) {
             int best = -1;
             float b = 6.5f;
             for (size_t j = 0; j < m.size(); j++) {
                 const Machine& o = m[j];
-                if (!o.alive || o.crew != q.crew || o.hp >= CRAFT[o.kind].hp) continue;
+                if (!o.alive || o.crew != q.crew || o.hp >= hpOf(o)) continue;
                 float l = len(o.p + V(0, CRAFT[o.kind].mid, 0) - e) - CRAFT[o.kind].rad;
                 if (l < b && l < 4) b = l, best = (int)j;
             }
             if (best >= 0) {
                 Machine& o = m[best];
                 float was = o.hp;
-                o.hp = tmin(CRAFT[o.kind].hp, o.hp + 75 * k), did = true, at = mix(e, o.p + V(0, CRAFT[o.kind].mid, 0), .6f);
-                if (floorf(was / 150) != floorf(o.hp / 150)) earn(i, 10, "REPAIRED");
+                o.hp = tmin(hpOf(o), o.hp + 75 * k), did = true, at = mix(e, o.p + V(0, CRAFT[o.kind].mid, 0), .6f);
+                if (isGiant(o.kind)) mendGiant(o, 75 * k);
+                if (floorf(was / 150) != floorf(o.hp / 150)) { earn(i, 10, "REPAIRED"); if (i == me) tally_(N_REPAIR); }
             }
             for (Sentry& o : s)
                 if (!did && o.alive && o.crew == q.crew && len(o.p - q.p) < 4 && o.hp < 260) o.hp = tmin(260.0f, o.hp + 60 * k), did = true, at = o.p + V(0, .6f, 0);
@@ -1847,6 +2202,16 @@ struct Game {
             q.t -= DT, q.v.y -= 16 * DT;
             vec3 d = q.v * DT, n;
             float t = w->cast(q.p, d, &n);
+            for (int k = 0; k < w->sites; k++) { // no throwing into a spawn room either
+                const Box& r_ = w->site[k].room;
+                if (fabsf(r_.c.x - q.p.x) < 30 && fabsf(r_.c.z - q.p.z) < 30 && !World::inside(r_, q.p)) World::hitBox(r_, q.p, d, t, n);
+            }
+            if (t < 1 && q.kind == TH_SENSOR) { // it sticks where it lands
+                for (size_t k = 0; k < sensor.size(); k++) if (sensor[k].by == q.by) sensor[k] = sensor.back(), sensor.pop_back(), k--;
+                sensor.push_back({ q.p + d * t + n * .05f, q.by, q.crew, 60 }), sound(S_BOLT, q.p, .7f, 1.5f);
+                nade[i] = nade.back(), nade.pop_back(), i--;
+                continue;
+            }
             if (t < 1) {
                 q.p = q.p + d * tmax(0.0f, t - .05f) + n * .03f;
                 float a = dot(q.v, n);
@@ -1883,11 +2248,18 @@ struct Game {
         const Xf x = aimXf(o.p, o.yaw, o.pitch, o.roll);
         const float side = ((tick / 5) & 1) == (other ? 1 : 0) ? 1.0f : -1.0f;
         if (o.kind == C_SHIP) return mul(x, other ? V(side * 1.48f, -.16f, 1.2f) : V(side * .98f, -.16f, 2.1f));
+        if (o.kind == C_INTER) return mul(x, V(side * .62f, -.22f, 3.6f));
+        if (o.kind == C_ARTY) return mul(mul(x, aimXf(V(0, 2.3f, -1.4f), o.tyaw - o.yaw, o.tpitch)), V((float)(tick % 3 - 1) * .55f, .35f, 2.2f));
         float p;
         const Xf u = onHull(o, p);
         if (o.kind == C_TANK) return mul(mul(u, aimXf(V(0, .42f, 1.15f), 0, p)), V(0, 0, 4.3f));
         return mul(mul(u, aimXf(V(0, 0, 0), 0, p)), o.kind == C_BUGGY ? V(side * .085f, .02f, 1.3f) : V(0, .04f, 1.5f));
     }
+    static vec3 mount2(const Machine& o) { // where the gun of the second seat turns, as the hull sees it
+        const float s = wrapAngle(o.gyaw - o.yaw) > 0 ? 1.0f : -1.0f; // the door on that side
+        return o.kind == C_TANK ? V(-.62f, 2.62f, -.35f) : o.kind == C_SHIP ? V(0, -.95f, 2.0f) : o.kind == C_DROP ? V(s * 2.05f, -.15f, 1.6f) : V(0, 2.75f, -1.7f);
+    }
+    vec3 muzzle2(const Machine& o) const { return mul(aimXf(o.p, o.yaw, o.pitch, o.roll), mount2(o)) + aimDir(o.gyaw, o.gpitch) * (o.kind == C_TRUCK ? 2.1f : 1.25f); }
     vec3 outside(const Machine& o, vec3 at) const { // a barrel poked through a wall does not shoot behind it
         const vec3 root = V(o.p.x, at.y, o.p.z);
         return w->clear(root, at) ? at : root;
@@ -1898,84 +2270,79 @@ struct Game {
         pitch = asinf(clampf(l.y, -1, 1));
         return mul(x, aimXf(o.kind == C_TANK ? V(0, 1.62f, 0) : o.kind == C_BUGGY ? V(0, 2.22f, -.5f) : V(0, 2.86f, -.1f), aimYaw(l)));
     }
+    float power(const Machine& o, int part) const { return upg(o, part) * (o.owner == me && me >= 0 ? pk(PK_VGUN) : 1); } // times a gun's damage
+#include "drive.inl"
     void drive(int k) {
         Machine& o = m[k];
         const Craft& K = CRAFT[o.kind];
-        o.age += DT, o.cool -= DT, o.cool2 -= DT, o.boost = tmin(1.0f, o.boost + DT * .2f);
+        o.age += DT, o.cool -= DT, o.cool2 -= DT, o.gcool -= DT, o.shown -= DT, o.heat = tmax(0.0f, o.heat - DT * upg(o, V_OWN)), o.boost = tmin(1.0f, o.boost + DT * .2f * upg(o, V_OWN));
         Ctl c;
         if (o.driver >= 0) c = f[o.driver].c, o.empty = 0;
         else {
             c.yaw = o.tyaw, c.pitch = o.tpitch;
-            if ((o.empty += DT) > 75) { o.alive = false; return; }
+            if (o.riders()) o.empty = 0;
+            if ((o.empty += DT) > (isGiant(o.kind) ? 1e9f : 75.0f)) { o.alive = false; return; }
         }
-        const float turn = o.kind == C_TANK ? 1.7f : 4.0f;
+        seats_(k);
+        if (!o.alive) return;
+        if (isGiant(o.kind)) { driveGiant(k, c); return; }
+        if (isAir(o.kind)) { fly(k, c); return; }
+        const float turn = o.kind == C_TANK ? 1.7f : o.kind == C_ARTY ? .9f : 4.0f, motor = upg(o, V_ENGINE) * ARMY[o.make].speed;
         o.tyaw += clampf(wrapAngle(c.yaw - o.tyaw), -turn * DT, turn * DT);
-        o.tpitch = clampf(approach(o.tpitch, c.pitch, turn * DT), o.kind == C_SHIP ? -1.3f : -.35f, o.kind == C_SHIP ? 1.2f : .9f);
+        o.tpitch = clampf(approach(o.tpitch, c.pitch, turn * DT), -.35f, o.kind == C_ARTY ? 1.35f : .9f);
         vec3 fw = aimDir(c.yaw, 0), rt = V(-fw.z, 0, fw.x), g = w->normalAt(o.p.x, o.p.z);
-        if (o.kind == C_SHIP) {
-            o.yaw += clampf(wrapAngle(c.yaw - o.yaw), -2.2f * DT, 2.2f * DT);
-            o.pitch = approach(o.pitch, clampf(c.pitch, -1.2f, 1.1f), 1.8f * DT);
-            vec3 d = aimDir(o.yaw, o.pitch * (c.fwd > .1f ? 1 : .2f)), want = d * (c.fwd * (c.fwd > 0 ? K.speed * (c.sprint ? 1.35f : 1) : 16)) + rt * (c.side * 17) + V(0, c.up * 14, 0);
-            if (o.driver < 0) want = V(0, -5, 0);
-            o.v += (want - o.v) * tmin(1.0f, 1.5f * DT);
-            float bank = clampf(wrapAngle(c.yaw - o.yaw) * 1.4f, -.7f, .7f) * -1 + c.side * .30f;
-            o.roll += (bank - o.roll) * tmin(1.0f, 4 * DT);
-            vec3 p = o.p + o.v * DT;
-            float hit_ = len(o.v);
-            if (w->shove(p, 1.9f, 1.4f, -1.0f) && hit_ > 14) dent(k, hit_ * 6, -1, -1, p), o.v = o.v * .3f;
-            float land = w->heightAt(p.x, p.z) + 1.35f;
-            if (p.y < land) {
-                if (o.v.y < -16) dent(k, -o.v.y * 14, -1, -1, p);
-                p.y = land, o.v.y = tmax(0.0f, o.v.y);
-            }
-            if (p.y > FLIGHT) p.y = FLIGHT, o.v.y = tmin(0.0f, o.v.y);
-            o.p = p, o.walk += DT * (1.6f + len(o.v) * .05f);
-        } else {
+        {
             vec3 want = fw * c.fwd + rt * c.side;
             float l = len(want);
             if (l > 1) want = want * (1 / l);
             // the hull turns to where you want to go: tracks on the spot, wheels only while they roll. Away from the nose means reverse
             const vec3 hd0 = aimDir(o.yaw, 0);
-            const float go = dot(o.v, hd0), top = K.speed * (o.kind == C_BUGGY ? (c.sprint && o.boost > .05f ? 1.4f : 1) : c.sprint ? 1.25f : 1) * (o.p.y < World::WATER - .3f ? .5f : 1);
+            const float go = dot(o.v, hd0), top = K.speed * motor * (o.kind == C_BUGGY ? (c.sprint && o.boost > .05f ? 1.4f : 1) : c.sprint ? 1.25f : 1) * (w->bareAt(o.p.x, o.p.z) == 2 && o.kind != C_TANK ? 1.15f : 1); // roads are quicker
+            const bool light = o.kind == C_BUGGY || o.kind == C_QUAD;
             float gas = 0;
             o.steer = approach(o.steer, 0, DT * 3);
             if (l > .1f) {
                 float e = wrapAngle(atan2f(want.x, want.z) - o.yaw);
                 const bool back = fabsf(e) > (o.kind == C_TANK ? PI / 2 : 2.2f) && go < 6;
                 if (back) e = wrapAngle(e + PI);
-                const float turns = o.kind == C_TANK ? 1.3f : (o.kind == C_BUGGY ? 2.6f : 1.5f) * clampf(fabsf(go) / 5, .12f, 1) / (1 + tmax(0.0f, fabsf(go) - 12) * .02f);
+                const float turns = o.kind == C_TANK ? 1.3f : (light ? 2.6f : 1.5f) * clampf(fabsf(go) / 5, .12f, 1) / (1 + tmax(0.0f, fabsf(go) - 12) * .02f);
                 const float by = clampf(e, -turns * DT, turns * DT);
                 o.yaw += by, o.steer = approach(o.steer, clampf(e * (back ? -1.4f : 1.4f), -.55f, .55f), DT * 6);
                 gas = (back ? -.5f : tmax(o.kind == C_TANK ? 0.0f : .35f, cosf(e))) * tmin(1.0f, l);
                 if (o.kind == C_BUGGY && c.sprint && !back) o.boost = tmax(0.0f, o.boost - DT * .5f);
             }
             const vec3 hd1 = aimDir(o.yaw, 0), hr1 = V(-hd1.z, 0, hd1.x);
-            const float side_ = dot(o.v, hr1), along = dot(o.v, hd1), pull = o.kind == C_BUGGY ? 1.5f : 1.9f;
-            const float a1 = along + (gas * top - along) * tmin(1.0f, (fabsf(gas) < .05f ? 2.6f : pull) * DT), s1 = side_ * (1 - tmin(1.0f, (o.kind == C_BUGGY ? 5.0f : 11.0f) * DT)); // a buggy slides a little
+            const float side_ = dot(o.v, hr1), along = dot(o.v, hd1), pull = light ? 1.5f : 1.9f;
+            const float a1 = along + (gas * top - along) * tmin(1.0f, (fabsf(gas) < .05f ? 2.6f : pull) * DT), s1 = side_ * (1 - tmin(1.0f, (light ? 5.0f : 11.0f) * DT)); // a buggy slides a little
             want = hd1 * a1 + hr1 * s1;
             o.v.x = want.x, o.v.z = want.z;
             o.lean = lerpf(o.lean, clampf((a1 - along) / DT * .006f, -.06f, .06f), .08f);
             const float steep = o.kind == C_TANK ? .58f : .66f;
             vec3 p = o.p + V(o.v.x, 0, o.v.z) * DT;
+            if ((o.kind == C_TANK || o.kind == C_APC || o.kind == C_ARTY) && flat(o.v) > 2) {
+                int what = -1;
+                if (land()->crush(p, K.rad * 1.1f, &what)) sound(what < 0 ? S_CLANG : S_DIRT, p, 1, .5f), o.v.x *= .85f, o.v.z *= .85f;
+            }
             if (w->shove(p, K.rad * .82f, 3, o.kind == C_TANK ? .9f : .7f)) o.v.x *= .96f, o.v.z *= .96f;
+            runOver(k, 9);
             for (size_t j = 0; j < m.size(); j++)
-                if ((int)j != k && m[j].alive && m[j].kind != C_SHIP) {
+                if ((int)j != k && m[j].alive && !isAir(m[j].kind)) {
                     vec3 d = p - m[j].p;
                     float a = (K.rad + CRAFT[m[j].kind].rad) * .85f, q = flat(d);
                     if (q < a && q > .01f && fabsf(d.y) < 3) p.x += d.x / q * (a - q) * .5f, p.z += d.z / q * (a - q) * .5f;
                 }
             vec3 n = w->normalAt(p.x, p.z);
-            float land = w->floorAt(V(p.x, o.p.y, p.z), .3f, o.kind == C_TANK ? .9f : .7f);
-            if (n.y < steep && land > o.p.y) p.x = o.p.x, p.z = o.p.z, o.v.x *= .5f, o.v.z *= .5f, land = tmin(land, o.p.y);
+            float land_ = w->floorAt(V(p.x, o.p.y, p.z), .3f, o.kind == C_TANK ? .9f : .7f);
+            if (n.y < steep && land_ > o.p.y) p.x = o.p.x, p.z = o.p.z, o.v.x *= .5f, o.v.z *= .5f, land_ = tmin(land_, o.p.y);
             o.v.y -= 16 * DT;
             p.y = o.p.y + o.v.y * DT;
-            const bool air = p.y > land + .5f;
-            if (p.y < land) p.y = lerpf(p.y, land, .5f), o.v.y = clampf((land - o.p.y) / DT, 0, 5.0f) * (flat(o.v) > 14 ? 1 : 0); // fast over a crest it leaves the ground
-            else if (!air && o.v.y <= 0 && flat(o.v) < 14) p.y = lerpf(p.y, land, .3f), o.v.y = 0;
+            const bool air = p.y > land_ + .5f;
+            if (p.y < land_) p.y = lerpf(p.y, land_, .5f), o.v.y = clampf((land_ - o.p.y) / DT, 0, 5.0f) * (flat(o.v) > 14 ? 1 : 0); // fast over a crest it leaves the ground
+            else if (!air && o.v.y <= 0 && flat(o.v) < 14) p.y = lerpf(p.y, land_, .3f), o.v.y = 0;
             o.walk += dot(p - o.p, hd1);
-            if (!quiet && flat(o.v) > 4 && !air && (tick + k) % (o.kind == C_BUGGY ? 5 : 7) == 0) { // dust, or spray
-                const bool wet = p.y < World::WATER + .1f;
-                for (int s = -1; s <= 1; s += 2) spark(p - hd1 * (K.rad * 1.05f) + hr1 * (s * 1.0f) + V(0, .25f, 0), V(R(-.8f, .8f), R(.5f, 1.4f), R(-.8f, .8f)) + o.v * .15f, R(.9f, 1.7f), .4f, 1.5f + flat(o.v) * .05f, wet ? V(.55f, .62f, .64f) : V(.40f, .345f, .27f), .34f, 3, 0, 1.6f, .3f);
+            if (!quiet && flat(o.v) > 4 && !air && (tick + k) % (light ? 5 : 7) == 0) { // dust, snow, mud, whatever lies here
+                const vec3 dust = V(sky.pal[0][3], sky.pal[1][3], sky.pal[2][3]);
+                for (int s = -1; s <= 1; s += 2) spark(p - hd1 * (K.rad * 1.05f) + hr1 * (s * 1.0f) + V(0, .25f, 0), V(R(-.8f, .8f), R(.5f, 1.4f), R(-.8f, .8f)) + o.v * .15f, R(.9f, 1.7f), .4f, 1.5f + flat(o.v) * .05f, dust, .34f * (1 - .8f * sky.wx[1][2]), 3, 0, 1.6f, .3f);
             }
             o.p = p;
             vec3 hd = aimDir(o.yaw, 0);
@@ -1984,29 +2351,36 @@ struct Game {
             o.roll = lerpf(o.roll, atan2f(dot(g, V(hd.z, 0, -hd.x)), g.y) * -1, ease);
         }
         if (o.kind == C_APC) {
-            bool now = flat(o.v) < .8f && o.age > 4;
+            bool now = flat(o.v) < .8f && o.age > 4 / upg(o, V_OWN);
             if (now && !o.parked && o.driver == me && me >= 0) announce(o.crew, "RAMP DOWN: YOUR SIDE CAN DEPLOY HERE");
             o.parked = now, o.ramp = approach(o.ramp, now ? 1.0f : 0.0f, DT * 1.2f);
         }
         if (o.driver >= 0) {
             Fighter& q = f[o.driver];
-            q.p = q.old = o.p, q.yaw = c.yaw, q.pitch = c.pitch, q.v = o.v;
+            if (c.power && o.kind == C_TANK && o.heat <= 0) { // smoke, all round
+                o.heat = 25, sound(S_FIZZ, o.p, 1.2f, .8f);
+                for (int j = 0; j < 4; j++) { const float a = o.yaw + PI / 4 + j * PI / 2; cloud.push_back({ o.p + V(sinf(a) * 5, .2f, cosf(a) * 5), 0 }); }
+            }
             if (o.kind == C_TANK && fabsf(o.walk - o.trod) > 1.1f) o.trod = o.walk, sound(S_WALK, o.p, .38f, R(1.3f, 1.6f));
-            if (tick % 20 == k % 20) sound(o.kind == C_SHIP ? S_FLY : S_HUM, o.p, o.kind == C_TANK ? .7f : .55f, (o.kind == C_TANK ? .45f : o.kind == C_APC ? .6f : .8f) + len(o.v) * .012f);
-            if (c.fire && o.cool <= 0) {
+            if (tick % 20 == k % 20) sound(S_HUM, o.p, o.kind == C_TANK ? .7f : .55f, (o.kind == C_TANK ? .45f : o.kind == C_APC ? .6f : .8f) + len(o.v) * .012f);
+            if (o.kind == C_ARTY) salvo(k, c);
+            else if (c.fire && o.cool <= 0 && K.gun >= 0) {
                 const Gun& G = GUN[K.gun];
                 o.cool = 1 / G.rate;
-                vec3 d = o.kind == C_SHIP ? aimDir(lerpf(o.yaw, o.yaw + wrapAngle(o.tyaw - o.yaw), 1), o.tpitch) : aimDir(o.tyaw, o.tpitch);
-                fire(K.gun, outside(o, muzzle(o)), d, o.driver, o.crew, k, G.aim);
+                fire(K.gun, outside(o, muzzle(o)), aimDir(o.tyaw, o.tpitch), o.driver, o.crew, k, G.aim, power(o, V_GUN));
                 if (o.kind == C_TANK) {
                     o.v -= aimDir(o.tyaw, 0) * 1.6f, o.pitch += .03f * cosf(wrapAngle(o.tyaw - o.yaw));
                     if (o.driver == me) shake = tmax(shake, .35f);
                 }
             }
-            if (c.alt && o.kind == C_SHIP && o.cool2 <= 0) o.cool2 = 1 / GUN[G_ROCKETS].rate, fire(G_ROCKETS, outside(o, muzzle(o, true)), aimDir(o.tyaw, o.tpitch), o.driver, o.crew, k, .4f);
         }
+        ends(k);
+    }
+    void ends(int k) { // what every machine does last: it smokes when it is nearly done for
+        Machine& o = m[k];
+        const Craft& K = CRAFT[o.kind];
         if (o.flash > 0) o.flash -= DT;
-        if (o.hp < K.hp * .35f && tick % 7 == 0) spark(o.p + V(R(-.6f, .6f), K.mid + .6f, R(-.6f, .6f)), V(R(-.5f, .5f), 2, R(-.5f, .5f)), 1.6f, .3f, 1.5f, V(.10f, .09f, .09f), .5f, 3, 0, 1, .5f);
+        if (o.hp < hpOf(o) * .35f && tick % 7 == 0) spark(o.p + V(R(-.6f, .6f), K.mid + .6f, R(-.6f, .6f)), V(R(-.5f, .5f), 2, R(-.5f, .5f)), 1.6f, .3f, 1.5f, V(.10f, .09f, .09f), .5f, 3, 0, 1, .5f);
     }
     void sentries() {
         for (Sentry& q : s) {

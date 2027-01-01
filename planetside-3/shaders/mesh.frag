@@ -133,7 +133,7 @@ void main() {
             if (dot(n, v) < .02) n = normalize(n + v * (.02 - dot(n, v)));
             if (!studio()) {
                 float d = .20 * smoothstep(.55, .98, n.y) * (.4 + .9 * noise(L * 2.3 + 3.));
-                c = mix(c, vec3(.36, .30, .23), d), rough = mix(rough, .95, d), metal *= 1. - d;
+                c = mix(c, vec3(g.pal[0].w, g.pal[1].w, g.pal[2].w), d), rough = mix(rough, .95, d), metal *= 1. - d;
             }
             if (rough < .12) mat = 80, c *= .7;
         } else if (mat < 16) {
@@ -164,14 +164,22 @@ void main() {
             c *= .80 + .38 * dirt;
             if (!studio()) { // dust settles on what lies flat
                 float d = .34 * smoothstep(.45, .95, n.y) * (.4 + .9 * dirt) + .07;
-                c = mix(c, vec3(.36, .30, .23), d), rough = mix(rough, .95, d), metal *= 1. - d;
+                c = mix(c, vec3(g.pal[0].w, g.pal[1].w, g.pal[2].w), d), rough = mix(rough, .95, d), metal *= 1. - d;
             }
+        } else if (mat == 90) { // leaves, needles and blades of grass
+            rough = .78;
+            c *= .78 + .44 * noise(P * 1.3);
         }
+        if (!studio() && (mat < 16 || mat == 90)) {
+            float sn = settled(normalize(iN).y, P.xz) * (mat == 90 ? .8 : .9);
+            c = mix(c, vec3(.62, .66, .74), sn), rough = mix(rough, .9, sn), metal *= 1. - sn;
+        }
+        if (!studio()) c *= 1. - .25 * g.wx[1].z * (1. - metal), rough *= 1. - .35 * g.wx[1].z;
         float sk, nv = max(dot(n, v), 0.);
         vec3 l = lightAt(P, n, .9, sk), rf = reflect(-v, n), h = normalize(g.sun.xyz + v);
-        vec3 sharp = rf.y > 0. ? skyBase(rf) : mix(skyBase(vec3(rf.x, .02, rf.z)), vec3(.24, .20, .16), smoothstep(0., .35, -rf.y));
+        vec3 sharp = rf.y > 0. ? skyBase(rf) : mix(skyBase(vec3(rf.x, .02, rf.z)), ambient(0.) * .7, smoothstep(0., .35, -rf.y));
         if (studio()) sharp = mix(vec3(.12), vec3(.75), smoothstep(-.3, .8, rf.y));
-        vec3 soft = mix(vec3(.24, .20, .17), vec3(.42, .52, .60), .5 + .5 * rf.y), env = mix(sharp, soft, smoothstep(.1, .75, rough));
+        vec3 soft = studio() ? mix(vec3(.24, .20, .17), vec3(.42, .52, .60), .5 + .5 * rf.y) : mix(ambient(0.) * .8, ambient(1.) * 1.1, .5 + .5 * rf.y), env = mix(sharp, soft, smoothstep(.1, .75, rough));
         float a2 = rough * rough;
         a2 *= a2;
         float nh = max(dot(n, h), 0.), d = nh * nh * (a2 - 1.) + 1., gl = min(a2 / (3.14 * d * d) * .25, 9.) * max(dot(n, g.sun.xyz), 0.) * sk;
@@ -182,8 +190,18 @@ void main() {
             vec3 F0 = mix(vec3(.04), c, metal), F = F0 + (1. - F0) * pow(1. - nv, 5.) * (1. - rough) * .8;
             r = c * (1. - metal * .85) * l + env * F + g.sunCol.rgb * F0 * gl * 3.;
             r += lamp * vec3(1.6, 1.1, .5) + shine * c * 1.6;
+            if (mat == 90) { // the sun shines through
+                float back = max(dot(-n, g.sun.xyz), 0.);
+                if (back > 0.) r += c * vec3(1.05, 1.1, .6) * g.sunCol.rgb * (back * .7 * shadowAt(P, -n) * clouded(P));
+            }
         }
     }
     r = mix(r, vec3(2.2, 2.0, 1.8), M.x * .5);
-    o = vec4(haze(r, P), 1);
+    r = haze(r, P);
+    if (!studio() && max(P.y, g.cam.y) > g.wx[3].y && abs(P.y - g.cam.y) > 20.) { // the tower stands through the clouds, and ships fly above them
+        vec3 w = P - g.cam.xyz;
+        vec4 k = overcast(normalize(w), length(w));
+        r = mix(r, k.rgb, k.a);
+    }
+    o = vec4(r, 1);
 }
