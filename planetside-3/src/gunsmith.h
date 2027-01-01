@@ -11,12 +11,12 @@ struct Smith {
     Smith(int army) : a(army) {}
     float P(float h, float v, float c) const { return a == 0 ? h : a == 1 ? v : c; }
     // ---- what it is made of
-    void skin() { a == 0 ? f.paint(V(.165f, .034f, .026f), MT_ARMOR) : a == 1 ? f.paint(V(.120f, .165f, .075f), MT_ARMOR) : f.paint(V(.52f, .54f, .56f), MT_ARMOR); }
-    void other() { a == 0 ? f.paint(V(.075f, .074f, .076f), MT_GUN) : a == 1 ? f.paint(V(.070f, .074f, .056f), MT_GUN) : f.paint(V(.060f, .125f, .260f), MT_ARMOR); }
+    void skin() { a == 0 ? f.paint(V(.165f, .034f, .026f), MT_ARMOR) : a == 1 ? f.paint(V(.120f, .165f, .075f), MT_ARMOR) : f.paint(V(.52f, .54f, .56f), MT_ARMOR), f.zone = 1; } // zone: what a bought skin paints over
+    void other() { a == 0 ? f.paint(V(.075f, .074f, .076f), MT_GUN) : a == 1 ? f.paint(V(.070f, .074f, .056f), MT_GUN) : f.paint(V(.060f, .125f, .260f), MT_ARMOR), f.zone = 2; }
     void dark() { f.paint(GUNM, MT_GUN); }
     void steel() { f.paint(V(.24f, .245f, .25f), MT_STEEL); }
     void rubber() { f.paint(V(.045f, .045f, .048f), MT_RUBBER); }
-    void cloth() { a == 1 ? f.paint(V(.235f, .195f, .125f), MT_BURLAP) : f.paint(V(.06f, .06f, .065f), MT_RUBBER); }
+    void cloth() { a == 1 ? f.paint(V(.235f, .195f, .125f), MT_BURLAP) : f.paint(V(.06f, .06f, .065f), MT_RUBBER), f.zone = a == 1 ? 3 : 0; }
     void tape() { f.paint(V(.30f, .27f, .20f), MT_CLOTH); }
     void hole() { f.paint(V(.003f, .003f, .003f), MT_PLAIN); }
     void lamp() { f.paint(a == 0 ? V(1, .30f, .06f) : a == 1 ? V(.35f, 1, .25f) : V(.30f, .62f, 1), MT_GLOW); }
@@ -83,6 +83,7 @@ struct Smith {
         }
     }
     void hand(float z0, float z1, float top = .0905f) { // what the left hand holds: 42 mm wide and its bottom at 11 mm on every gun
+        t.front = z1;
         if (a == 0) {
             skin(), bx(z0, z1, .0110f, top, .0220f, .0040f);
             const int n = tmax(2, (int)((z1 - z0 - .03f) / .042f));
@@ -596,8 +597,9 @@ static void thrown(Forge& f, int k) { // what flies through the air or lies on t
         f.paint(V(1, .15f, .05f), MT_GLOW), f.ball(V(0, .032f, 0), V(.010f, .006f, .010f), 8, 4);
     }
 }
+#include "addons.h"
 static void smithy(Builder& b) { // all of it
-    int most = 0, worst = 0;
+    int most = 0, worst = 0, top = 0;
     for (int k = 0; k < KINDS; k++) {
         int n[3];
         for (int a = 0; a < 3; a++) {
@@ -605,12 +607,19 @@ static void smithy(Builder& b) { // all of it
             s.build(k);
             b.add(M_KIT0 + k * 3 + a, s.f), FIT[M_KIT0 + k * 3 + a] = s.t;
             n[a] = (int)s.f.v.size() / 3;
+            for (int i = 0; i < SPECIALS; i++) { // what its special skins add
+                Smith o(a);
+                o.t = s.t;
+                Extra e(o);
+                e.build(k, i), b.add(M_SPEC0 + (k * 3 + a) * SPECIALS + i, o.f), top = tmax(top, (int)o.f.v.size() / 3);
+            }
             if (n[a] > most) most = n[a], worst = k * 3 + a;
             if (n[a] > 3000) LOG("TOO MANY triangles: %s has %d", KIND[k].gun[a], n[a]);
         }
         LOG("  %-20s %5d %5d %5d triangles", KIND[k].name, n[0], n[1], n[2]);
     }
     LOG("81 guns, at most %d triangles (%s)", most, KIND[worst / 3].gun[worst % 3]);
+    LOG("%d add-ons for special skins, at most %d triangles", KITS * SPECIALS, top);
     for (int a = 0; a < 3; a++)
         for (int p = 0; p < GUNUPS; p++) {
             Smith s(a);

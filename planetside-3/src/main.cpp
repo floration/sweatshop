@@ -38,15 +38,14 @@ template <class F> static void fields(F f) {
     Cfg& c = P.cfg;
     f("volume", c.volume, 0, 100), f("music", c.music, 0, 100), f("sens", c.sens, 10, 300), f("fov", c.fov, 65, 115), f("invert", c.invert, 0, 1), f("fullscreen", c.fullscreen, 0, 1), f("vsync", c.vsync, 0, 1);
     f("army", c.army, ARMY_LO, ARMY_HI), f("crew", c.crew, 0, CREWS - 1), f("marks", c.credits, 0, 9999999), f("upgrades", c.ups, 0, (1 << UPS) - 1); // "marks" is what credits were called at first
-    f("xp", c.xp, 0, 99999999), f("parts", c.parts, 0, (1 << PARTS) - 1), f("sight", c.sight, 0, 1), f("barrel", c.barrel, 0, PARTS), f("streak", c.best, 0, 999999), f("minutes", c.minutes, 0, 99999999), f("lessons", c.taught, 0, 5);
+    f("xp", c.xp, 0, 99999999), f("parts", c.parts, 0, (1 << (PARTS + 1)) - 1), f("piercing", c.pierce, 0, 1), f("sight", c.sight, 0, 1), f("barrel", c.barrel, 0, PARTS), f("streak", c.best, 0, 999999), f("minutes", c.minutes, 0, 99999999), f("lessons", c.taught, 0, 5);
     f("aimsens", c.aimSens, 10, 300), f("holdaim", c.holdAim, 0, 1), f("holdrun", c.holdRun, 0, 1), f("holdcrouch", c.holdCrouch, 0, 1), f("fps", c.fps, 0, 1);
     char n[16];
     for (int i = 0; i < KB_COUNT; i++) snprintf(n, sizeof n, "key%d", i), f(n, c.key[i], 4, 254);
     for (int i = 0; i < 8; i++) snprintf(n, sizeof n, "total%d", i), f(n, c.all[i], 0, 99999999);
     for (int i = 0; i < 3; i++) snprintf(n, sizeof n, "order%d", i), f(n, c.todo[i], 0, 999999);
-    for (int i = 0; i < JOBS; i++) snprintf(n, sizeof n, "weapon%d", i), f(n, c.prim[i], 0, 2);
-    for (int i = 0; i < MINE; i++)
-        for (int t = 0; t < TUNES; t++) snprintf(n, sizeof n, "gun%d.%d", i, t), f(n, c.tune[i][t], 0, TUNEMAX);
+    for (int i = 0; i < JOBS; i++) snprintf(n, sizeof n, "first%d", i), f(n, c.with[i][0], 0, KINDS - 1), snprintf(n, sizeof n, "second%d", i), f(n, c.with[i][1], 0, KINDS - 1);
+    for (int i = 0; i < KITS; i++) snprintf(n, sizeof n, "arms%d", i), f(n, c.arms[i], 0, 7775), snprintf(n, sizeof n, "looks%d", i), f(n, c.looks[i], 0, (1 << 26) - 1);
     // how the guns feel, in thousandths. "feel." was before STANDARD existed: a new name, so everyone begins with it once
     for (int i = 0; i < FEELS; i++) {
         int v = (int)floorf(c.feel[i] * 1000 + .5f);

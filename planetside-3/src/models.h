@@ -4,6 +4,7 @@
 #include "world.h"
 #include "feel.h"
 #include "guns.h"
+#include "looks.h"
 #include <array>
 #include "baked.h"
 
@@ -15,7 +16,7 @@ enum Mesh {
     M_HANDR, M_HANDL, M_HANDP, M_GRIPR, M_GRIPL, M_GRIPP, M_FIST,
     M_TANK, M_TANKTUR, M_TANKGUN, M_BUGGY, M_BUGGYGUN, M_SHIP, M_FAN, M_APC, M_RAMP, M_APCGUN, M_WHEELS, M_WHEELB,
     M_POINT, M_SENTRY, M_SENTRYGUN, M_NADE, M_ROCKET, M_POD, M_BAKED,
-    M_DEBRIS = M_BAKED, M_CASE, M_LASER, M_KIT0, M_PART0 = M_KIT0 + KINDS * 3, M_THROW0 = M_PART0 + GUNUPS * 3, M_DART = M_THROW0 + THROWS, M_AP, M_HURDLE0,M_PROP0 = M_HURDLE0 + HURDLES, M_SITE0 = M_PROP0 + P_KINDS, M_COUNT = M_SITE0 + SITES
+    M_DEBRIS = M_BAKED, M_CASE, M_LASER, M_KIT0, M_PART0 = M_KIT0 + KINDS * 3, M_THROW0 = M_PART0 + GUNUPS * 3, M_DART = M_THROW0 + THROWS, M_AP, M_SPEC0, M_HURDLE0 = M_SPEC0 + KITS * SPECIALS, M_PROP0 = M_HURDLE0 + HURDLES, M_SITE0 = M_PROP0 + P_KINDS, M_COUNT = M_SITE0 + SITES
 };
 static const char* const BAKED[M_BAKED] = { "M_SOLDIER0", "M_SOLDIER1", "M_SOLDIER2",
     "M_PACK0", "M_PACK1", "M_PACK2", "M_PACK3", "M_PACK4",
@@ -37,7 +38,7 @@ struct Fit { // what has to be known about a gun's shape to hold it, aim it and 
     bool rail = false, handy = false, tube = false, made = false; // takes a sight; a pistol; on the shoulder; from gunsmith.h
     vec3 laser = { .034f, .072f, .31f };
     vec3 mag = { 0, -.13f, .11f }, butt = { 0, .033f, -.24f }; // the foot of the magazine, the end of the stock
-    float tilt = 0, deep = .06f, wide = .0125f, side = .019f, bore = .016f;
+    float tilt = 0, deep = .06f, wide = .0125f, side = .019f, bore = .016f, front = .09f; // front: where the left hand's part ends
 };
 static Fit FIT[M_COUNT];
 

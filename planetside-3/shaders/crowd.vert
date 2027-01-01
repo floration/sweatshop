@@ -14,6 +14,7 @@ layout(location = 3) out vec3 oM;
 layout(location = 4) out vec3 oL;
 layout(location = 3) in vec2 uv;
 layout(location = 5) out vec2 oU;
+layout(location = 6) flat out uint oK;
 void main() {
     Shown w = shown[ids[gl_InstanceIndex]];
     float c = w.p.w, s = w.s;
@@ -21,6 +22,7 @@ void main() {
     oN = vec3(c * nrm.x + s * nrm.z, nrm.y, c * nrm.z - s * nrm.x);
     oL = pos;
     oU = uv;
+    oK = 0;
     bool baked = int(nrm.w * 127. + .5) == 100;
     vec3 tint = unpackUnorm4x8(w.tint).rgb;
     oC = vec4(baked ? tint : col.a > .5 ? col.rgb : col.rgb * tint, nrm.w);

@@ -20,7 +20,8 @@ struct Stage {
     vec3 muzzleOff = { 0, 0, 0 };            // from your eye to your own muzzle: your tracers start there
     static Inst inst(const Xf& m, float s, vec3 t, float flash = 0, float cloak = 0) { return { { m.x.x * s, m.x.y * s, m.x.z * s, m.t.x, m.y.x * s, m.y.y * s, m.y.z * s, m.t.y, m.z.x * s, m.z.y * s, m.z.z * s, m.t.z }, packTint(t), packMisc(flash, cloak), {} }; }
     std::vector<Inst>* list = 0; // near, far or hands
-    void put(int mesh, const Xf& m, vec3 tint, float s = 1, float flash = 0, float cloak = 0) { list[mesh].push_back(inst(m, s, tint, flash, cloak)); }
+    u32 skin = 0; // what is put down now wears this, see lookBits()
+    void put(int mesh, const Xf& m, vec3 tint, float s = 1, float flash = 0, float cloak = 0) { list[mesh].push_back(inst(m, s, tint, flash, cloak)), list[mesh].back().spare[1] = skin; }
     static float glare(const Fighter& q) { return q.flash > .12f ? .7f : q.flash > 0 ? .2f : 0; } // somebody you hit lights up more than the others
     std::vector<Inst>* bones = 0; // where fighters leave their bones: the view's own list, unless told otherwise
     void fighter(const Fighter& q, vec3 p, float yaw, int gunMesh, float dead) { // dead: 0 standing .. 1 on its back
@@ -461,11 +462,15 @@ struct Hold1 {
         if (ap) on(M_AP, F.mag, F.tilt, V(F.wide, 1, F.deep));
     }
     static Xf mul3(const Xf& a, const Xf& b) { return { a.x * b.x.x + a.y * b.x.y + a.z * b.x.z, a.x * b.y.x + a.y * b.y.y + a.z * b.y.z, a.x * b.z.x + a.y * b.z.y + a.z * b.z.z, mul(a, b.t) }; } // also for what is stretched
-    static void gear(Stage& st, const Xf& x, int gun, bool scope, int part, bool laser, vec3 t, float cl, const u8* lv = 0, bool ap = false) { // a gun with everything that is screwed on it
+    static void gear(Stage& st, const Xf& x, int gun, bool scope, int part, bool laser, vec3 t, float cl, const u8* lv = 0, bool ap = false, int look = 0) { // a gun with everything that is screwed on it, in the skin it wears
         const int mesh = GUN[gun].mesh;
         const vec3 end = tipOf(mesh);
+        if (!FIT[mesh].made) look = 0;
+        st.skin = look ? lookBits(GUN[gun].kind, look) : 0;
         st.put(mesh, x, t, 1, 0, cl);
         if (FIT[mesh].made && lv) better(st, x, mesh, lv, ap, t, cl);
+        if (look >= LOOKS) st.put(M_SPEC0 + (mesh - M_KIT0) * SPECIALS + look - LOOKS, x, t, 1, 0, cl); // the special ones bring a piece with them
+        st.skin = 0;
         if (railed(mesh)) st.put(scope ? M_A_SCOPE : M_A_DOT, mul(x, aimXf(V(0, RAIL, .040f), 0)), t, 1, 0, cl);
         else if (FIT[mesh].made && FIT[mesh].tube) st.put(M_A_DOT, mul(x, aimXf(V(.067f, FIT[mesh].sight - OPTIC, .040f), 0)), t, 1, 0, cl); // beside a launcher's tube
         if (part == 1 + A_SUPP) st.put(M_A_SUPP, mul(x, aimXf(end - V(0, 0, .02f), 0)), t, 1, 0, cl);
@@ -543,6 +548,7 @@ struct Hold1 {
         const bool glass = g.glass(q) && aim > .75f, laser = gun != G_TOOL && !F.made && g.lvl[gun][T_SPREAD] >= 3; // through a scope there is only the picture in it
         static const u8 PLAIN[TUNES] = {};
         const u8* lv = q.held == gun && q.slot == 0 ? PLAIN : g.lvl[gun];
+        const int look = q.held == gun && q.slot == 0 ? 0 : g.skinOf[gun]; // only what you arrived with is painted
         const vec3 paint = F.made ? paintCol(GUN[gun].army) : t;
         Xf second = x;
         if (twin) { // the left one, a mirror of the right
@@ -552,9 +558,9 @@ struct Hold1 {
         }
         off = mul(twin && fires < .5f ? second : x, end) - v.cam;
         if (!glass) {
-            gear(st, x, gun, g.scoped(q), part, laser, paint, cl, lv, g.pierce), st.put(M_HANDR, x, models::CLOTHES[q.crew], 1, 0, cl);
+            gear(st, x, gun, g.scoped(q), part, laser, paint, cl, lv, g.pierce, look), st.put(M_HANDR, x, models::CLOTHES[q.crew], 1, 0, cl);
             if (twin) {
-                gear(st, second, gun, false, 0, false, paint, cl, lv, g.pierce);
+                gear(st, second, gun, false, 0, false, paint, cl, lv, g.pierce, look);
                 Xf m = second;
                 m.x = -m.x, st.put(M_HANDR, m, models::CLOTHES[q.crew], 1, 0, cl);
             } else if (pis && !baton) { // the baton needs only one hand

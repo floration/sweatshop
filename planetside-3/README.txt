@@ -26,8 +26,8 @@ ARMIES
   VERDANT LINE   V9 Thresher: fast, 48 shots in a magazine
   NORTH ACCORD   NA-4 Lancet: accurate, no bullet drop
 
-CLASSES (F is the ability; each has three main weapons to choose from, some need a rank)
-  RECON      long scoped rifle; cloak for 9 seconds
+CLASSES (F is the ability; what each can carry is on the deploy screen, most of it needs a rank)
+  RECON      scoped rifles; cloak for 9 seconds
   AIRBORNE   jump pack; a dash where you look
   MEDIC      tool that heals and revives; heals everyone within 9 m by 55
   ENGINEER   shotgun, tool that repairs vehicles; a sentry gun
@@ -53,13 +53,23 @@ SUPPORT (paid with supply)
 
 RANKS, ORDERS, CREDITS
 There are 50 ranks. Three orders are open at any time, and a new one comes for each that is done. You get 1 credit for every
-10 points, plus 25 for an order and plus 100 for a rank. The record page keeps your totals.
+7 points, plus 25 for an order and plus 100 for a rank. Ranks 41, 43, 44 and 46 to 49 open no gun and pay 1,000 more.
+The record page keeps your totals and shows what opens next.
 
 ARMORY
-Every gun has its own upgrades, five levels each, for 40, 80, 140, 220 and 320 credits. What each level adds to the gun as it was:
+Guns: 27 kinds, 81 guns. A rank opens a kind. The version of the army you fight for is free then, the other two cost 2,000 each, once.
+  1 assault rifle, carbine, light pistol, rocket launcher   4 burst rifle   7 submachine gun   8 nail gun   10 shotgun   11 revolver
+  12 machine gun   14 grenade tube rifle   16 sniper rifle   17 marksman rifle   19 dart rifle   20 grenade launcher   21 machine pistol
+  22 breaching launcher   24 silenced rifle   26 rivet gun   28 hand cannon   29 flamethrower   33 anti-vehicle rifle   34 flak gun
+  36 twin pistols   38 crossbow   39 shock baton   42 guided launcher
+Parts: barrel, bolt, magazine, stock and ammo, five levels each for 60, 110, 190, 310 and 450 credits, so 5,600 for a whole gun. What each
+level adds to the gun as it was:
   DAMAGE +6%    FIRE RATE +4%    RECOIL -10%    SPREAD -10%    MAGAZINE +15%    RELOAD -8% time    HANDLING -10% (aiming, swapping)
-From the third level of SPREAD on the gun carries a laser. The launcher has no fire rate, spread or magazine to upgrade. Four parts
-go on the guns they fit: scope, suppressor, compensator, long barrel. SOLDIER GEAR has eight upgrades that help with any gun.
+Scope, muzzles and piercing ammo are bought once for all guns they fit. SOLDIER GEAR has eight upgrades that help with any gun.
+Skins: 17 that fit every gun, bought gun by gun, 8 for 500 and 9 for 2,000. Every kind has two special ones for 10,000, with a paint of
+their own and a piece added to the gun. A click shows a skin on the gun before you pay. Skins change nothing but the looks, and only
+guns you arrive with wear them, never one from the ground.
+You carry these guns in the war; the bots and your fireteam still carry the ten old ones.
 
 
 TESTING RANGE (on the first page)
@@ -71,7 +81,7 @@ GUN RACK, its first page: 27 kinds of gun, each made by all three armies with it
 plus the ten old ones. Halden's hit hardest and are slow, Verdant's are quick with big magazines, Accord's are the most exact. Each has five parts
 with five levels (barrel, bolt, magazine, stock, ammo) that you can see on the gun, a red dot or scope, a muzzle and piercing ammo where
 they fit. Below them are five things to throw: frag, smoke, flash and anti-tank grenades, and mines. A gun rests on cover by itself
-when you aim over it. The new guns are only in the range so far; the war still uses the ten old ones.
+when you aim over it. Every gun, part and skin is free to try here. Smoke, flash, anti-tank grenades and mines are only in the range so far.
 GUN FEEL, its second page: all 26 numbers, also to copy as text. They are saved by themselves and count for your own guns
 in the war too, never for the bots. The little line on each bar is the Standard. The targets can be made to shoot back. The presets and numbers are in src/feel.h. Four walls on the left are there to climb: 1 m, 1.6 m, a window, and 2.1 m.
 
@@ -129,7 +139,9 @@ Success prints BUILD OK and copies the exe to lowwater_prebuilt.exe.
   src/feel.h      how the guns feel: the numbers, the presets, and where the range's targets stand
   src/guns.h      the 81 guns: names, numbers, what is special about each
   src/gunsmith.h  builds their models and parts when the game starts, each under 3,000 triangles
-  src/gang.h    spreads the bots over the processor's cores
+  src/addons.h    the piece each special skin adds
+  src/looks.h     ranks, prices, and the skins' names and colors; their patterns are in shaders/mesh.frag
+  src/gang.h      spreads the bots over the processor's cores
   src/world.h     the basin, collision, walking maps
   src/sites.h     the bases
   src/mold.h      the tools the bases and props are made with

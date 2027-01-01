@@ -16,6 +16,7 @@ layout(location = 2) out vec4 oC; // w: material
 layout(location = 3) out vec3 oM;
 layout(location = 4) out vec3 oL;
 layout(location = 5) out vec2 oU;
+layout(location = 6) flat out uint oK; // a gun's skin
 vec3 at(Inst i, vec3 p) { return i.x.xyz * p.x + i.y.xyz * p.y + i.z.xyz * p.z + vec3(i.x.w, i.y.w, i.z.w); }
 void main() {
     Inst i = inst[gl_InstanceIndex];
@@ -34,6 +35,7 @@ void main() {
     }
     oL = pos;
     oU = uv;
+    oK = i.b;
     oC = vec4(mat == 100 ? tint.rgb : col.a > .5 ? col.rgb : col.rgb * tint.rgb, nrm.w);
     oM = vec3(unpackUnorm2x16(i.misc), mat == 100 ? col.a * 255. : abs(col.a - .5) < .35 ? 1. : 0.);
     gl_Position = g.vp * vec4(oP, 1);

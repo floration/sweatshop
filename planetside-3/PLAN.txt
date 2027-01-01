@@ -224,8 +224,15 @@ PLANNED, no answer yet on the details. Not started: waits for usbTypeF's go.
   BUILT, in the testing range only, waits for their word: 27 kinds x 3 armies = 81 guns (src/guns.h, src/gunsmith.h), each with its own
   model, name, numbers and sound, at most 2984 triangles; five visible parts with five levels, scope, muzzles, piercing ammo; smoke, flash,
   anti-tank grenades, mines; resting on cover. Picking up fallen guns works in the range and in the war.
-  NOT BUILT: the new guns in the war (it still uses the old ten, and bots have those), levels, unlocks and prices, skins, WAR score,
-  motion sensor, grappling hook. These hang on the class and progress steps.
+  APPROVED by usbTypeF: "they all feel good".
+  ORDERED by usbTypeF: unlocks, prices, "10-20 skins that neatly apply to the weapons but are unlocked individually for each, and 2-3 special
+  skins for each weapon specifically that adds some new model piece as an addon", only on guns you spawn with, no new gun models.
+  BUILT, waits for their word (src/looks.h has every number, src/addons.h the pieces): a rank opens a kind, own army's version free, the other
+  two 2,000 each; parts 60, 110, 190, 310, 450 a level (5,600 a gun); 17 common skins per gun, 8 at 500 and 9 at 2,000; two special ones per
+  kind at 10,000, 54 in all, the piece built in each army's own way; 1 credit for 7 points; levels 41, 43, 44, 46 to 49 pay 1,000 more.
+  The player carries the new guns in the war. Guns are under 3,000 triangles; a few come to about 3,500 with a special skin's piece.
+  NOT BUILT: bots with the new guns, the ten new classes (until then the class weapons are shared among the five old ones), smoke, flash and
+  mines in the war, prestige, gold and final skins, vehicle skins, WAR score, motion sensor, grappling hook.
 - A full set of guns for each army, pistol and launcher included. Halden slow and heavy, Verdant fast with big magazines, Accord precise.
 - Upgrades are real parts: barrel, bolt, magazine, stock, ammo. Always better, never a downside.
 - Every upgrade and every swap changes the model of the gun.

@@ -150,7 +150,8 @@ static int testModels() {
     for (int k = M_KIT0; k < M_PROP0; k++) {
         const int n = (int)L.b.range[k].count / 3;
         if (k < M_PART0 && n > 3000) LOG("TOO MANY triangles: %s has %d", GUN[G_KIT0 + k - M_KIT0].name, n);
-        if (k >= M_PART0 && k < M_HURDLE0) LOG("piece %d: %d triangles", k - M_PART0, n);
+        if (k >= M_SPEC0 && k < M_HURDLE0 && n + (int)L.b.range[M_KIT0 + (k - M_SPEC0) / 2].count / 3 > 3000) LOG("big add-on: %s %s, army %d, %d triangles", KIND[(k - M_SPEC0) / 6].name, SPECIAL[(k - M_SPEC0) / 6][(k - M_SPEC0) % 2].name, (k - M_SPEC0) % 6 / 2, n);
+        if (k >= M_PART0 && k < M_SPEC0) LOG("piece %d: %d triangles", k - M_PART0, n);
     }
     for (int ar = 0; ar < 3; ar++) {
         std::string s;
@@ -168,6 +169,22 @@ static int testModels() {
                         const int kind = page * 9 + i, gun = G_KIT0 + kind * 3 + ar;
                         const u8 up[TUNES] = { 5, 5, 5, 5, 5, 5, 5 };
                         Hold1::gear(s, aimXf(V(0, .50f - (i / 3) * .50f, (i % 3 - 1) * 1.02f * (v ? -1 : 1)), 0), gun, kind == KD_MARKSMAN, 0, false, paintCol(ar), 0, v ? up : 0, v != 0);
+                    }
+                });
+            }
+    for (int page = 0; page < 2; page++) // every skin on one rifle
+        studio(page ? "skins1" : "skins0", V(0, -.03f, .15f), 3.0f, -PI / 2 + .25f, -.10f, [&](Stage& s) {
+            for (int i = 0; i < 9; i++) Hold1::gear(s, aimXf(V(0, .46f - (i / 3) * .44f, (i % 3 - 1) * .95f), 0), G_KIT0 + (page ? KD_MACHINE : KD_ASSAULT) * 3 + i % 3, false, 0, false, paintCol(i % 3), 0, 0, false, page * 9 + i);
+        });
+    for (int n_ = 0; n_ < SPECIALS; n_++) // and every special one, from both sides
+        for (int page = 0; page < 5; page++)
+            for (int v = 0; v < 2; v++) {
+                char n[32];
+                snprintf(n, sizeof n, "spec%d_%d%s", n_, page, v ? "b" : "");
+                studio(n, V(0, 0, .15f), 2.15f, v ? PI / 2 - .25f : -PI / 2 + .25f, -.10f, [&](Stage& s) {
+                    for (int i = 0; i < 6 && page * 6 + i < KINDS; i++) {
+                        const int kind = page * 6 + i, ar = (kind + n_) % 3;
+                        Hold1::gear(s, aimXf(V(0, .36f - (i / 2) * .36f, (i % 2 - .5f) * .98f * (v ? -1 : 1)), 0), G_KIT0 + kind * 3 + ar, false, 0, false, paintCol(ar), 0, 0, false, LOOKS + n_);
                     }
                 });
             }
@@ -244,31 +261,37 @@ static int testShots(int part) {
         }
         a.cfg.credits = 1240, a.cfg.xp = 5200, a.cfg.parts = 1 << A_SCOPE | 1 << A_COMP;
         a.from = PG_TITLE, a.page = PG_UPGRADES;
-        a.cfg.tune[1][T_DMG] = 2, a.cfg.tune[1][T_SPREAD] = 3, a.cfg.tune[1][T_MAG] = 5;
-        for (int i = 0; i <= MINE; i++) {
-            char n[32];
-            a.bench = i, a.cfg.sight = i & 1, a.cfg.barrel = i == 1 ? 1 + A_COMP : 0;
-            run(.1f, nop), snprintf(n, sizeof n, "armory%d", i), L.snap(n);
+        auto click = [&](float x, float y) { k.cx = x * a.u.s, k.cy = y * a.u.s, k.next(), k.mbHit[0] = true, a.frame(DT, k, L.R.W, L.R.H), k.next(), k.cx = k.cy = 0, run(.05f, nop); };
+        { // rank 6, fights for the Verdant Line: the burst rifle is open and free, the submachine gun is not
+            const int id = KD_ASSAULT * 3 + 1;
+            a.cfg.xp = 10200, a.cfg.arms[id] = 3 + 6 * 2 + 36 * 5;
+            a.lay(KD_ASSAULT, 1), run(.1f, nop), L.snap("armory_parts");
+            LOG("rank %d: burst rifle %d %d %d, submachine gun %d (0 1 0, 0 is right)", rankOf(a.cfg.xp), a.owns(KD_BURST * 3), a.owns(KD_BURST * 3 + 1), a.owns(KD_BURST * 3 + 2), a.owns(KD_SMG * 3 + 1));
+            a.lay(KD_SMG, 1), run(.1f, nop), L.snap("armory_locked");
+            a.lay(KD_BURST, 2), a.cfg.credits = 30, run(.1f, nop), click(a.u.W / 2 - 85, 677), LOG("too poor: %d credits left, %d missing", a.cfg.credits, a.poor), L.snap("armory_poor");
+            a.cfg.credits = 30000, a.poorT = 0, click(a.u.W / 2 - 85, 677), LOG("bought the Accord's: %d, %d credits left (28000 is right)", a.owns(KD_BURST * 3 + 2), a.cfg.credits);
+            a.lay(KD_ASSAULT, 1), run(.1f, nop), click(a.u.W - 50 - 84, 116 + 58 + 128 + 40), LOG("bought a bolt: level %d, %d credits left (3, 27810), the war has %d", a.levelOf(id, UP_BOLT), a.cfg.credits, a.g.lvl[G_KIT0 + id][T_RATE]);
+            click(a.u.W - 50 - 120, 138), click(a.u.W - 50 - 400, 116 + 58 + 2 * 74 + 30), LOG("looking at skin %d, wears %d, paid nothing: %d", a.trying, a.worn(id), a.cfg.credits), L.snap("armory_skins");
+            click(a.u.W / 2 - 85, 677), LOG("bought it: wears %d, %d credits left, the war shows %d", a.worn(id), a.cfg.credits, a.g.skinOf[G_KIT0 + id]);
+            click(a.u.W - 50 - 250, 116 + 552 + 30), L.snap("armory_special0"), click(a.u.W / 2 - 85, 677), LOG("the special one: wears %d, %d credits left", a.worn(id), a.cfg.credits);
+            a.trying = LOOKS + 1, run(.1f, nop), L.snap("armory_special1");
+            a.lay(KINDS, 1), run(.1f, nop), L.snap("armory_gear"), a.lay(0, 1), a.benchPage = 0;
         }
-        { // buying: the price goes, the level comes and the war knows it
-            a.bench = 0;
-            const int had = a.cfg.credits;
-            k.cx = (a.u.W - 50 - 24 - 60) * a.u.s, k.cy = (116 + 50) * a.u.s;
-            k.next(), k.mbHit[0] = true, a.frame(DT, k, L.R.W, L.R.H), k.next(), k.cx = k.cy = 0;
-            LOG("bought: damage level %d, %d credits spent, the war has %d", a.cfg.tune[0][T_DMG], had - a.cfg.credits, a.g.lvl[G_RIFLE0][T_DMG]);
-        }
-        a.bench = 1, a.cfg.credits = 30; // too poor: it says so
-        k.cx = (a.u.W - 50 - 24 - 60) * a.u.s, k.cy = (116 + 232 + 40) * a.u.s, k.next(), k.mbHit[0] = true, a.frame(DT, k, L.R.W, L.R.H), k.next(), k.cx = k.cy = 0;
-        LOG("too poor: %d credits left, %d missing", a.cfg.credits, a.poor), run(.1f, nop), L.snap("armory_poor"), a.cfg.credits = 1200;
         a.page = PG_SETTINGS, run(.1f, nop), L.snap("settings");
         a.keys_ = true, a.asking = KB_RELOAD, run(.1f, nop), L.snap("keys");
         k.next(), k.hit['G'] = true, a.frame(DT, k, L.R.W, L.R.H);
         LOG("keys: reload on %s, grenade on %s (G and R are right)", a.key(KB_RELOAD), a.key(KB_NADE));
         for (int i = 0; i < KB_COUNT; i++) a.cfg.key[i] = BIND[i].key;
         a.keys_ = false;
-        a.cfg.xp = 5200, a.page = PG_RECORD, run(.1f, nop), L.snap("record");
+        a.page = PG_RECORD, run(.1f, nop), L.snap("record");
         a.play(1), run(1.5f, nop), L.snap("deploy");
         a.deploy(), run(4, nop);
+        LOG("in the war you hold %s and %s, skin %d", GUN[a.g.gunOf(a.g.f[a.g.me], 0)].name, GUN[a.g.gunOf(a.g.f[a.g.me], 1)].name, a.g.skinOf[a.g.gunOf(a.g.f[a.g.me], 0)]), L.snap("war_skin");
+        { // two ranks at once, one of them opens a gun
+            const int had = a.cfg.credits;
+            a.g.earn(a.g.me, (float)(xpFor(8) - a.g.xp), "TEST"), run(.1f, nop), L.snap("rankup");
+            LOG("rank %d: submachine gun %d, %d credits more, %s", rankOf(a.cfg.xp), a.owns(KD_SMG * 3 + 1), a.cfg.credits - had, a.g.news.size() ? a.g.news[0].s : "NO NEWS");
+        }
         a.g.winner = 1, a.g.over = 14, run(.1f, nop), L.snap("end"), a.g.winner = -1;
         a.paused = true, run(.1f, nop), L.snap("pause"), a.paused = false;
         a.mapOpen = true, run(.1f, nop), L.snap("map"), a.mapOpen = false;
@@ -293,7 +316,7 @@ static int testShots(int part) {
             a.play(1), run(1, nop), a.deploy(), run(1, nop);
             int left = a.cfg.credits + a.cfg.xp + a.cfg.ups + a.cfg.parts + a.cfg.best + a.cfg.minutes + a.cfg.sight + a.cfg.barrel + a.g.xp;
             for (int v : a.cfg.all) left += v;
-            for (auto& t : a.cfg.tune) for (int v : t) left += v;
+            for (int i = 0; i < KITS; i++) left += a.cfg.arms[i] + a.cfg.looks[i];
             LOG("reset, two clicks and a new war: %d left over (0 is right), volume %d, reload on %s (33 and T are right)", left, a.cfg.volume, a.key(KB_RELOAD));
         }
     } else if (part == 1) { // on foot: each trade, standing where the fighting is
@@ -458,8 +481,9 @@ static int testShots(int part) {
                 char n[32];
                 a.g.calmDown(), q.p = q.old = a.g.lastAt = a.g.rangeSpot(0, 0), q.v = V(0, 0, 0), a.grabGun(id), a.yaw = a.g.rangeYaw + .29f, a.pitch = 0;
                 if (j % 2 && j != KD_BATON) for (int t = 0; t < TUNES; t++) a.g.lvl[id][t] = 5;
-                run(1, nop), snprintf(n, sizeof n, "k%02d_hip", j), L.snap(n);
-                k.mb[1] = true, run(.9f, nop), snprintf(n, sizeof n, "k%02d_aim", j), L.snap(n);
+                a.g.skinOf[id] = LOOKS; // with each of its special pieces: they may not hide the sight or run through a hand
+                run(1, nop), snprintf(n, sizeof n, "k%02d_hip", j), L.snap(n), a.g.skinOf[id]++, run(.1f, nop), snprintf(n, sizeof n, "k%02d_hipb", j), L.snap(n);
+                k.mb[1] = true, run(.9f, nop), snprintf(n, sizeof n, "k%02d_aimb", j), L.snap(n), a.g.skinOf[id]--, run(.1f, nop), snprintf(n, sizeof n, "k%02d_aim", j), L.snap(n);
                 const float had = q.ammo[0];
                 float most = 0;
                 k.mb[0] = k.mbHit[0] = true, run(.6f, [&](int) { for (const Mark& e : a.g.mark) most = tmax(most, e.n); }), snprintf(n, sizeof n, "k%02d_fire", j), L.snap(n);

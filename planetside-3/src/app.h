@@ -11,11 +11,14 @@ struct Cfg {
     Cfg() {
         for (int i = 0; i < KB_COUNT; i++) key[i] = BIND[i].key;
         for (int i = 0; i < FEELS; i++) feel[i] = KNOB[i].set[FP_STANDARD];
+        for (int i = 0; i < JOBS; i++) with[i][0] = KD_ASSAULT, with[i][1] = i == J_HEAVY ? KD_ROCKET : KD_LIGHT;
     }
     int volume = 80, music = 50, sens = 100, fov = 90, invert = 0, fullscreen = 0, vsync = 1, crew = 1, credits = 0, ups = 0, army = 3000; // army: fighters on each side
-    int tune[MINE][TUNES] = {}; // how far each upgrade of each gun is
+    // of each of the 81 guns: how far its five parts are, as a number to the base 6; and its skins: bits 0 to 19 which are yours, from 20 the one it wears, 25 the gun itself
+    int arms[KITS] = {}, looks[KITS] = {}, pierce = 0;
+    int with[JOBS][2];          // the kinds of gun each class takes along
     int xp = 0, parts = 0, sight = 0, barrel = 0, best = 0, minutes = 0, taught = 0; // parts: which are bought. taught: how far the first lessons got
-    int all[8] = {}, todo[3] = {}, prim[JOBS] = {};                                  // all: as Game::tally, but for ever. todo: kind, need and have in one number
+    int all[8] = {}, todo[3] = {};                                                   // all: as Game::tally, but for ever. todo: kind, need and have in one number
 };
 enum { PG_TITLE, PG_PLAY, PG_SETTINGS, PG_UPGRADES, PG_RECORD };
 static const int ARMY_LO = 100, ARMY_HI = 100000; // fighters on each side: from a skirmish to a slideshow
@@ -255,8 +258,8 @@ struct App {
         }
         y += 48;
         const Rgba hue = rackArmy < 3 ? rgba(CREWCOL[rackArmy]) : GOLD;
-        for (int i = 0; i < (rackArmy < 3 ? (int)KINDS : (int)MINE); i++) {
-            const int id = rackArmy < 3 ? G_KIT0 + i * 3 + rackArmy : MYGUN[i];
+        for (int i = 0; i < (rackArmy < 3 ? (int)KINDS : (int)OLDONES); i++) {
+            const int id = rackArmy < 3 ? G_KIT0 + i * 3 + rackArmy : OLDGUNS[i];
             const float bw = (iw - 12) / 3;
             if (cell(in_ + i % 3 * (bw + 6), y + i / 3 * 34, bw, 30, rackArmy < 3 ? KIND[i].name : GUN[id].name, gun == id, hue)) { grabGun(id); return; }
         }
@@ -264,7 +267,7 @@ struct App {
         u.fit(T_HEAD, in_, y, G.name, hue, 0, 300);
         if (G.kind >= 0) u.fit(T_SMALL, in_ + iw, y + 9, KIND[G.kind].who, DIM, 1, 200);
         y += 40;
-        u.fit(T_SMALL, in_, y, G.kind >= 0 ? KIND[G.kind].text : "One of the ten guns the war still uses.", INK, 0, iw);
+        u.fit(T_SMALL, in_, y, G.kind >= 0 ? KIND[G.kind].text : "One of the ten guns the bots still use.", INK, 0, iw);
         y += 26;
         const float dmg = G.dmg * g.tune(q, gun, T_DMG) * cfg.feel[F_DMG], rate = G.rate * g.tune(q, gun, T_RATE) * cfg.feel[F_RATE], mag = g.magOf(q, 0);
         int n = 0;
@@ -275,10 +278,9 @@ struct App {
         u.fit(T_SMALL, in_, y, b, GOLD, 0, iw);
         y += 34;
         // the five parts, each from 0 to 5
-        static const int OF[GUNUPS][2] = { { T_SPREAD, T_SPREAD }, { T_RATE, T_RATE }, { T_MAG, T_RELOAD }, { T_KICK, T_HANDLE }, { T_DMG, T_DMG } };
         for (int i = 0; i < GUNUPS; i++, y += 36) {
-            const bool can = (tunes(gun, OF[i][0]) || tunes(gun, OF[i][1])) && !is(gun, TR_BATON);
-            const int lv = g.lvl[gun][OF[i][0]];
+            const bool can = takesUp(gun, i);
+            const int lv = g.lvl[gun][PARTOF[i][1]];
             u.fit(T_SMALL, in_, y + 4, GUNUP[i].name, can ? INK : DIM * .5f, 0, 110);
             u.fit(T_SMALL, in_ + 116, y + 4, can ? GUNUP[i].text : "Does not fit", can ? DIM : DIM * .5f, 0, 180);
             if (!can) continue;
@@ -286,7 +288,7 @@ struct App {
                 snprintf(b, sizeof b, "%d", k);
                 if (!cell(in_ + iw - (TUNEMAX + 1 - k) * 44, y, 40, 30, b, lv >= k, FOAM)) continue;
                 const int to = lv == k ? k - 1 : k; // the highest one again takes it off
-                for (int t : OF[i]) g.lvl[gun][t] = (u8)to;
+                for (int t : PARTOF[i]) g.lvl[gun][t] = (u8)to;
                 q.ammo[0] = g.magOf(q, 0);
             }
         }
@@ -297,6 +299,13 @@ struct App {
         if (fits && cell(in_, y, bw, 34, g.sight ? "SCOPE" : "RED DOT", g.sight != 0, GOLD)) g.sight = !g.sight;
         if (tube && cell(in_ + bw + 8, y, bw, 34, BAR[g.barrel], g.barrel != 0, GOLD)) g.barrel = g.barrel == 0 ? 2 : g.barrel >= PARTS ? 0 : g.barrel + 1;
         if (cell(in_ + 2 * (bw + 8), y, bw, 34, g.pierce ? "PIERCING AMMO" : "NORMAL AMMO", g.pierce, GOLD)) g.pierce = !g.pierce;
+        y += 42;
+        if (G.kind >= 0) { // every skin, to try on
+            u8& now = g.skinOf[gun];
+            if (cell(in_, y, bw, 34, "< SKIN", false)) now = (u8)((now + ALLLOOKS - 1) % ALLLOOKS);
+            if (cell(in_ + bw + 8, y, bw, 34, lookAt(G.kind, now).name, now != 0, now >= LOOKS ? GOLD : FOAM)) now = 0;
+            if (cell(in_ + 2 * (bw + 8), y, bw, 34, "SKIN >", false)) now = (u8)((now + 1) % ALLLOOKS);
+        }
         y += 42;
         for (int i = 0; i < THROWS; i++) {
             const float tw = (iw - 24) / 5;
@@ -370,7 +379,7 @@ struct App {
         if (blocks) w->cut(blocks);
         cfg.crew = crew, save = true;
         g.start(*w, (u32)(time * 1000) * 2654435761u + 17, cfg.army, crew);
-        arm(), g.credits = 0, g.xp = cfg.xp;
+        grant(crew), arm(), g.credits = 0, g.xp = cfg.xp, g.kit[0] = g.kit[1] = -1, benchArmy = -1;
         for (int i = 0; i < 3; i++) {
             const int t = cfg.todo[i];
             g.todo[i] = { t / 10000 % O_KINDS, t / 100 % 100, t % 100 };
@@ -389,6 +398,7 @@ struct App {
         if (g.range) return;
         int n = (int)g.credits;
         if (n > 0) cfg.credits += n, g.credits -= n;
+        if (rankOf(g.xp) > rankOf(cfg.xp)) cfg.xp = g.xp, grant(cfg.crew), save = true;
         cfg.xp = g.xp, cfg.best = tmax(cfg.best, g.bestStreak);
         for (int i = 0; i < 8; i++) cfg.all[i] += tmax(0, g.tally[i] - seen[i]), seen[i] = g.tally[i];
         for (int i = 0; i < 3; i++) cfg.todo[i] = g.todo[i].kind * 10000 + g.todo[i].need * 100 + g.todo[i].have;
@@ -482,8 +492,8 @@ struct App {
             if (o < 0) { g.announce(q.crew, "ALL PADS ARE FULL HERE"), g.tell(S_NO, .6f); return; }
             g.supply -= c;
         }
-        q.primary = rankOf(g.xp) >= PRIMRANK[job][cfg.prim[job]] ? cfg.prim[job] : 0;
-        g.sight = cfg.sight, g.barrel = cfg.barrel;
+        arm();
+        for (int i = 0; i < 2; i++) g.kit[i] = G_KIT0 + chosen(job, i) * 3 + q.crew;
         g.rise(g.me, p, y, job);
         yaw = y, pitch = 0, camD = 0;
         if (o >= 0) g.board(g.me, o), yaw = g.m[o].yaw;
@@ -666,33 +676,44 @@ struct App {
             if (cell(bx, yy, bw, 64, i == job, true)) job = i;
             u.fit(T_TEXT, bx + bw / 2, yy + 18, JOB[i], i == job ? dark : INK, .5f, bw - 20, i != job);
         }
-        static const char* const WHAT[JOBS] = { "Sniper. %s: cloak for 9 seconds. It drops when you fire.", "Jump pack: hold %s in the air to fly. %s: a dash where you look.", "The tool on %s heals and revives. %s: heals everyone within 9 m by 55.", "The tool on %s repairs vehicles. %s: puts down a sentry gun.", "Machine gun, and a rocket launcher on %s. %s: plus 90 shield for 8 seconds." };
+        static const char* const WHAT[JOBS] = { "%s: cloak for 9 seconds. It drops when you fire. The only class with sniper rifles.", "Jump pack: hold %s in the air to fly. %s: a dash where you look.", "The tool on %s heals and revives. %s: heals everyone within 9 m by 55.", "The tool on %s repairs vehicles. %s: puts down a sentry gun.", "A launcher on %s. %s: plus 90 shield for 8 seconds. The only class with machine guns." };
         snprintf(b, sizeof b, WHAT[job], job == J_RECON ? key(KB_POWER) : job == J_JUMP ? key(KB_JUMP) : key(job == J_HEAVY ? KB_GUN2 : KB_GUN3), key(KB_POWER));
         yy += 74, u.wrap(T_TEXT, rx, yy, rw, b, DIM), yy += 72;
-        Fighter t = q;
-        t.job = job, t.slot = 0;
-        const int rank = rankOf(g.xp);
         arm();
-        u.text(T_TEXT, rx, yy + 6, "WEAPON", GOLD);
-        if (u.button(rx + rw - 230, yy - 6, 230, 42, "UPGRADES")) {
-            t.primary = cfg.prim[job], from = page, page = PG_UPGRADES;
-            for (int i = 0; i < MINE; i++)
-                if (MYGUN[i] == g.gunOf(t, 0)) bench = i;
+        int info = chosen(job, 0);
+        u.text(T_TEXT, rx, yy + 6, "WEAPONS", GOLD);
+        if (u.button(rx + rw - 200, yy - 6, 200, 42, "ARMORY")) from = page, page = PG_UPGRADES, lay(chosen(job, 0), q.crew);
+        yy += 42;
+        for (int slot = 0; slot < 2; slot++) { // first weapons three in a row, then the second ones
+            int n = 0;
+            const float cw = (rw - 16) / 3;
+            for (int i = 0; i < KINDS; i++) {
+                const int kind = byRank(i), id = kind * 3 + q.crew;
+                if (carries(job, kind) != slot) continue;
+                const float bx = rx + n % 3 * (cw + 8), by = yy + n / 3 * 42;
+                const bool open = opened(kind), may = open && owns(id), on = chosen(job, slot) == kind;
+                if (u.in(bx, by, cw, 38)) info = kind;
+                n++;
+                if (cell(bx, by, cw, 38, on, open)) {
+                    if (may) cfg.with[job][slot] = kind, save = true;
+                    else from = page, page = PG_UPGRADES, lay(kind, q.crew); // open, but this army's own has to be bought
+                }
+                const Rgba ink = on ? dark : may ? INK : DIM * (open ? .9f : .55f);
+                if (!open) snprintf(b, sizeof b, cw > 240 ? "RANK %d" : "%d", KINDLEVEL[kind]);
+                else snprintf(b, sizeof b, "%s", num(UNLOCK));
+                u.fit(T_SMALL, bx + 12, by + 8, KIND[kind].name, ink, 0, cw - (may ? 24 : cw > 240 ? 128 : 64), !on);
+                if (!may) u.text(T_SMALL, bx + cw - 12, by + 8, b, open ? GOLD : ink, 1);
+            }
+            yy += (n + 2) / 3 * 42 + 8;
         }
-        yy += 44;
-        for (int i = 0; i < 3; i++) {
-            t.primary = i;
-            const int gun = g.gunOf(t, 0);
-            const Gun& G = GUN[gun];
-            const bool may = rank >= PRIMRANK[job][i], on = may && cfg.prim[job] == i;
-            if (cell(rx, yy, rw, 60, on, may)) cfg.prim[job] = i, save = true;
-            const Rgba ink = on ? dark : may ? INK : DIM * .55f;
-            u.fit(T_HEAD, rx + 20, yy + 12, G.name, ink, 0, rw * .42f, !on);
-            if (may) snprintf(b, sizeof b, G.pellets > 1 ? "%.0f x9 damage   %.1f a second   %d shots" : "%.0f damage   %.1f a second   %d shots", G.dmg * tuned(T_DMG, g.lvl[gun][T_DMG]), G.rate * tuned(T_RATE, g.lvl[gun][T_RATE]), (int)g.myMag(gun, g.lvl[gun][T_MAG]));
-            else snprintf(b, sizeof b, "from rank %d", PRIMRANK[job][i]);
-            u.fit(T_TEXT, rx + rw - 20, yy + 16, b, ink, 1, rw * .52f, !on), yy += 68;
+        {
+            const int gun = G_KIT0 + info * 3 + q.crew;
+            const size_t n = snprintf(b, sizeof b, "%s: ", GUN[gun].name);
+            if (!opened(info)) snprintf(b + n, sizeof b - n, "opens at rank %d", KINDLEVEL[info]);
+            else if (!owns(info * 3 + q.crew)) snprintf(b + n, sizeof b - n, "%s credits in the armory", num(UNLOCK));
+            else about_(b + n, sizeof b - n, gun);
+            u.fit(T_SMALL, rx, yy, b, GOLD, 0, rw), yy += 34;
         }
-        yy += 14;
         snprintf(b, sizeof b, "You have %d supply", (int)g.supply);
         u.text(T_TEXT, rx, yy, "ARRIVE BY", GOLD), u.text(T_TEXT, rx + rw, yy, b, INK, 1), yy += 34;
         int about = ride;
@@ -1181,7 +1202,52 @@ struct App {
     }
     // ---- the menus. A strip on top with four tabs is the same everywhere; under it one page at a time
     static constexpr float TOP = 84, EDGE = 50;
-    int bench = 0, grab = 0; // the gun on the bench, MINE for your own gear; the slider that is being dragged
+    int bench = 0, grab = 0;                     // the kind of gun on the bench, KINDS for your own gear; the slider that is being dragged
+    int benchArmy = -1, benchPage = 0, trying = -1; // whose version; its parts or its skins; the skin you look at but do not wear
+    void lay(int kind, int army) { bench = kind, benchArmy = army, trying = -1; }
+    // ---- what is yours. id: kind times 3 plus army
+    bool opened(int kind) const { return rankOf(cfg.xp) >= KINDLEVEL[kind]; }
+    bool owns(int id) const { return KINDLEVEL[id / 3] <= 1 || (cfg.looks[id] >> 25 & 1); } // what is there from the start, everybody has in all three armies
+    void grant(int crew) { // your army's version of what your rank has opened is free, unless one of the three is yours already
+        for (int k = 0; k < KINDS; k++)
+            if (opened(k) && !owns(k * 3) && !owns(k * 3 + 1) && !owns(k * 3 + 2)) cfg.looks[k * 3 + crew] |= 1 << 25, save = true;
+    }
+    int levelOf(int id, int part) const {
+        int v = cfg.arms[id];
+        while (part--) v /= TUNEMAX + 1;
+        return v % (TUNEMAX + 1);
+    }
+    void raise(int id, int part) {
+        int one = 1;
+        while (part--) one *= TUNEMAX + 1;
+        cfg.arms[id] += one;
+    }
+    bool hasLook(int id, int k) const { return !k || (cfg.looks[id] >> k & 1); }
+    int worn(int id) const { const int k = cfg.looks[id] >> 20 & 31; return k < ALLLOOKS && hasLook(id, k) ? k : 0; }
+    void wear(int id, int k) { cfg.looks[id] = (cfg.looks[id] & ~(31 << 20)) | k << 20, save = true; }
+    int chosen(int job_, int slot) const { // the kind this class takes along: what you picked, if your army's is yours
+        const int k = cfg.with[job_][slot];
+        return carries(job_, k) == slot && opened(k) && owns(k * 3 + cfg.crew) ? k : slot == 0 ? KD_ASSAULT : job_ == J_HEAVY ? KD_ROCKET : KD_LIGHT;
+    }
+    static int byRank(int i) { // the kinds in the order they open
+        static int o[KINDS];
+        static const bool made = [] {
+            for (int k = 0; k < KINDS; k++) o[k] = k;
+            std::stable_sort(o, o + KINDS, [](int a, int b) { return KINDLEVEL[a] < KINDLEVEL[b]; });
+            return true;
+        }();
+        (void)made;
+        return o[i];
+    }
+    void about_(char* b, size_t n, int gun) const { // its numbers as it is upgraded now
+        const Gun& G = GUN[gun];
+        const u8* l = g.lvl[gun];
+        const float dmg = G.dmg * tuned(T_DMG, l[T_DMG]), rate = G.rate * tuned(T_RATE, l[T_RATE]), again = G.reload * (g.ups[U_HANDS] ? .75f : 1) * tuned(T_RELOAD, l[T_RELOAD]);
+        if (is(gun, TR_BATON)) snprintf(b, n, "%.0f damage, %.1f blows a second", dmg, rate);
+        else if (G.pellets > 1) snprintf(b, n, "%.1f x%d damage, %.1f a second, %d shots, %.1f s reload", dmg, G.pellets, rate, (int)g.myMag(gun, l[T_MAG]), again);
+        else if (G.mag > 1) snprintf(b, n, "%.0f damage, %.1f a second, %d shots, %.1f s reload", dmg, rate, (int)g.myMag(gun, l[T_MAG]), again);
+        else snprintf(b, n, "%.0f damage, one shot, %.1f s reload", dmg, again);
+    }
     static const char* num(int v) { // 100,000
         static char s[4][24];
         static int k = 0;
@@ -1332,9 +1398,13 @@ struct App {
     float sureT = 0;
     void arm() { // everything bought and chosen, given to the war
         for (int i = 0; i < UPS; i++) g.ups[i] = cfg.ups >> i & 1;
-        for (int i = 0; i < MINE; i++)
-            for (int t = 0; t < TUNES; t++) g.lvl[MYGUN[i]][t] = (u8)cfg.tune[i][t];
+        for (int i = 0; i < KITS; i++) {
+            for (int k = 0; k < GUNUPS; k++)
+                for (int t : PARTOF[k]) g.lvl[G_KIT0 + i][t] = (u8)levelOf(i, k);
+            g.skinOf[G_KIT0 + i] = (u8)worn(i);
+        }
         g.sight = cfg.sight, g.barrel = cfg.barrel;
+        if (!g.range) g.pierce = cfg.pierce && cfg.parts >> PARTS & 1;
         if (g.range) { // the plain gun, so that the numbers mean the same for everybody
             g.sight = g.barrel = 0, memset(g.lvl, 0, sizeof g.lvl);
             for (bool& b : g.ups) b = false;
@@ -1361,36 +1431,45 @@ struct App {
     void tuneText(char* b, size_t n, int gun, int t, int level) const { // what it really comes to
         const Gun& G = GUN[gun];
         const float k = tuned(t, level);
-        if (t == T_DMG) snprintf(b, n, G.pellets > 1 ? "%.1f x%d" : "%.1f", G.dmg * k, G.pellets);
+        if (t == T_DMG) snprintf(b, n, G.pellets > 1 ? "%.1f x%d damage" : "%.1f damage", G.dmg * k, G.pellets);
         else if (t == T_RATE) snprintf(b, n, "%.1f a second", G.rate * k);
         else if (t == T_MAG) snprintf(b, n, "%d shots", (int)g.myMag(gun, level));
-        else if (t == T_RELOAD) snprintf(b, n, "%.2f s", G.reload * (g.ups[U_HANDS] ? .75f : 1) * k);
+        else if (t == T_RELOAD) snprintf(b, n, "%.2f s reload", G.reload * (g.ups[U_HANDS] ? .75f : 1) * k);
         else if (t == T_HANDLE) snprintf(b, n, "%.2f s to swap", .34f * weight(gun) * k);
-        else snprintf(b, n, "x%.1f", k);
+        else snprintf(b, n, "x%.2f", k);
     }
     void armory() {
         const float W = u.W, lw = 330, rw = 500, rx = W - EDGE - rw, mx = EDGE + lw + 30, mw = rx - 30 - mx, y = 116;
-        const bool gear = bench >= MINE;
-        const Rgba hue = rgba(CREWCOL[cfg.crew]);
-        char b[96];
-        arm();
+        const bool gear = bench >= KINDS;
+        if (benchArmy < 0) benchArmy = cfg.crew;
+        const Rgba hue = rgba(CREWCOL[benchArmy]);
+        char b[128];
+        grant(cfg.crew), arm();
         if (gear) veil(.86f);
-        // left: what there is
-        for (int i = 0; i <= MINE; i++) {
-            const float yy = y + i * 66 + (i == MINE ? 22 : 0);
-            const bool on = bench == i, hot = u.in(EDGE, yy, lw, 58);
-            u.panel(EDGE, yy, lw, 58, on ? hue * .9f : hot ? Rgba{ .16f, .26f, .28f, .95f } : SEA);
-            const Rgba ink = on ? Rgba{ .04f, .06f, .07f, 1 } : INK;
+        // left: whose guns, and the 27 kinds in the order they open
+        static const char* const WHOSE[3] = { "HALDEN", "VERDANT", "ACCORD" };
+        for (int a = 0; a < 3; a++)
+            if (cell(EDGE + a * (lw + 6) / 3, y, (lw - 12) / 3, 36, WHOSE[a], !gear && benchArmy == a, rgba(CREWCOL[a]))) lay(gear ? 0 : bench, a);
+        for (int i = 0; i <= KINDS; i++) {
+            const int kind = i < KINDS ? byRank(i) : (int)KINDS, id = kind * 3 + benchArmy;
+            const float yy = y + 44 + i * 30 + (i == KINDS ? 8 : 0);
+            const bool on = bench == kind, hot = u.in(EDGE, yy, lw, 28), open = i == KINDS || opened(kind), own = i == KINDS || owns(id);
+            u.rect(EDGE, yy, lw, 28, on ? hue * .9f : hot ? Rgba{ .16f, .26f, .28f, .95f } : SEA);
+            const Rgba ink = on ? Rgba{ .04f, .06f, .07f, 1 } : own && open ? INK : DIM * .75f;
+            u.fit(T_SMALL, EDGE + 12, yy + 3, i < KINDS ? KIND[kind].name : "SOLDIER GEAR", ink, 0, lw - 128, !on);
+            b[0] = 0;
             int sum = 0;
-            if (i < MINE)
-                for (int t = 0; t < TUNES; t++) sum += cfg.tune[i][t];
-            u.fit(T_TEXT, EDGE + 20, yy + 15, i < MINE ? GUN[MYGUN[i]].name : "SOLDIER GEAR", ink, 0, lw - 90, !on);
-            if (sum) snprintf(b, sizeof b, "+%d", sum), u.text(T_TEXT, EDGE + lw - 20, yy + 15, b, on ? ink : GOLD, 1, !on);
+            if (i < KINDS)
+                for (int k = 0; k < GUNUPS; k++) sum += levelOf(id, k);
+            if (!open) snprintf(b, sizeof b, "RANK %d", KINDLEVEL[kind]);
+            else if (!own) snprintf(b, sizeof b, "%s", num(UNLOCK));
+            else if (sum) snprintf(b, sizeof b, "+%d", sum);
+            u.text(T_SMALL, EDGE + lw - 12, yy + 3, b, on ? ink : !open ? DIM * .75f : own ? FOAM : GOLD, 1, !on);
             u.over = u.over || (hot && !on);
-            if (hot && u.click) bench = i, u.click = false, u.heard = true;
+            if (hot && u.click) lay(kind, benchArmy), u.click = false, u.heard = true;
         }
-        if (poorT > 0) snprintf(b, sizeof b, "%s credits short of that.", num(poor)), u.text(T_TEXT, EDGE, u.H - 64, b, BAD);
-        else u.text(T_SMALL, EDGE, u.H - 62, "1 credit for every 10 points, plus 25 for an order and 100 for a rank. What you buy stays yours.", INK);
+        if (poorT > 0) snprintf(b, sizeof b, "%s credits short of that.", num(poor)), u.text(T_TEXT, EDGE, u.H - 56, b, BAD);
+        else u.text(T_SMALL, EDGE, u.H - 52, "1 credit for every 7 points, plus 25 for an order and 100 for a rank. What you buy stays yours.", INK);
         if (gear) { // what helps you with any gun
             const float cw = (W - EDGE - mx - 24) / 2;
             for (int i = 0; i < UPS; i++) {
@@ -1403,77 +1482,126 @@ struct App {
             }
             return;
         }
-        // right: its upgrades
-        const int gun = MYGUN[bench];
-        int row = 0;
-        for (int t = 0; t < TUNES; t++) {
-            if (!tunes(gun, t)) continue;
-            int& lv = cfg.tune[bench][t];
-            const float yy = y + row++ * 116;
-            char now[32], next[32];
-            tuneText(now, sizeof now, gun, t, lv), tuneText(next, sizeof next, gun, t, tmin(TUNEMAX, lv + 1));
-            u.panel(rx, yy, rw, 106, SEA);
-            const float nw = u.text(T_HEAD, rx + 24, yy + 12, TUNE[t].name, INK);
-            if (t == T_KICK || t == T_SPREAD) u.text(T_SMALL, rx + 24 + nw + 14, yy + 21, "less is better", DIM);
-            if (char* c = lv < TUNEMAX && (t == T_RATE || t == T_MAG || t == T_HANDLE) ? strchr(now, ' ') : 0) *c = 0; // the unit once is enough
-            float tx = rx + 24 + u.text(T_TEXT, rx + 24, yy + 50, now, lv ? FOAM : DIM);
-            if (lv < TUNEMAX) u.tri(tx + 12, yy + 56, tx + 12, yy + 70, tx + 22, yy + 63, GOLD), u.text(T_TEXT, tx + 32, yy + 50, next, GOLD);
-            for (int i = 0; i < TUNEMAX; i++) u.rect(rx + 24 + i * 62, yy + 84, 56, 8, i < lv ? FOAM : Rgba{ .20f, .26f, .28f, 1 });
-            if (lv >= TUNEMAX) { u.text(T_HEAD, rx + rw - 24, yy + 30, "MAX", FOAM, 1); continue; }
-            if (price(rx + rw - 24 - 120, yy + 18, 120, 52, TUNECOST[lv])) lv++, arm();
-        }
-        // the middle: the gun itself is drawn by onBench(), its name above it and what can be screwed on it below
+        const int id = bench * 3 + benchArmy, gun = G_KIT0 + id;
+        const bool open = opened(bench), own = open && owns(id);
+        for (int i = 0; i < 2; i++)
+            if (u.button(rx + i * (rw + 8) / 2, y, (rw - 8) / 2, 44, i ? "SKINS" : "PARTS", true, GOLD, benchPage == i)) benchPage = i, trying = -1;
+        // the middle: the gun itself is drawn by onBench(), its name above it, what there is to do with it below
         u.fit(T_TITLE, mx + mw / 2, y, GUN[gun].name, INK, .5f, mw);
         static const char* const WHO[JOBS] = { "Recon", "Airborne", "Medic", "Engineer", "Heavy" };
-        b[0] = 0;
+        int n = 0, last = 0;
         for (int j = 0; j < JOBS; j++)
-            for (int i = 0; i < 3; i++)
-                if (PRIM[j][i] == gun || (PRIM[j][i] == G_RIFLE0 && gun <= G_RIFLE2)) {
-                    const size_t n = strlen(b);
-                    if (gun > G_RIFLE2) snprintf(b + n, sizeof b - n, PRIMRANK[j][i] > 1 ? "%s%s from rank %d" : "%s%s", n ? ", " : "", WHO[j], PRIMRANK[j][i]);
-                }
-        if (gun <= G_RIFLE2) snprintf(b, sizeof b, "The rifle of the %s, for every class", CREW[gun]);
-        else if (gun == G_PISTOL) snprintf(b, sizeof b, "The second weapon of every class but the Heavy");
-        else if (gun == G_TUBE) snprintf(b, sizeof b, "The second weapon of the Heavy");
-        u.fit(T_TEXT, mx + mw / 2, y + 66, b, DIM, .5f, mw);
-        const bool fits = Game::takesParts(gun), tubes_ = fits || gun == G_LONG;
+            if (carries(j, bench) >= 0) n++, last = j;
+        snprintf(b, sizeof b, "%s, for %s", KIND[bench].name, n == 1 ? WHO[last] : n == JOBS ? "every class" : "every class but Heavy");
+        u.fit(T_TEXT, mx + mw / 2, y + 64, b, DIM, .5f, mw), u.fit(T_TEXT, mx + mw / 2, y + 94, KIND[bench].text, DIM, .5f, mw);
+        about_(b, sizeof b, gun), u.fit(T_TEXT, mx + mw / 2, y + 126, b, GOLD, .5f, mw);
+        const float bw = tmin(460.0f, mw);
         float yy = 640;
-        if (!tubes_) { u.text(T_TEXT, mx + mw / 2, yy + 60, "No sights or barrels fit this one.", DIM, .5f); return; }
-        const char* tip = "Sight and barrel go on every gun they fit.";
+        auto buy = [&](const char* what, int cost) { // one big button under the gun
+            snprintf(b, sizeof b, "%s FOR %s CREDITS", what, num(cost));
+            const bool can = cfg.credits >= cost;
+            if (u.button(mx + mw / 2 - bw / 2, yy, bw, 74, b, can, GOLD)) return pay(cost);
+            if (!can && u.in(mx + mw / 2 - bw / 2, yy, bw, 74) && u.click) u.click = false, pay(cost);
+            return false;
+        };
+        if (!own) {
+            if (!open) snprintf(b, sizeof b, "OPENS AT RANK %d", KINDLEVEL[bench]), u.text(T_HEAD, mx + mw / 2, yy + 20, b, GOLD, .5f), u.fit(T_TEXT, mx + mw / 2, yy + 92, "The version of the army you fight for then is free.", DIM, .5f, mw);
+            else {
+                if (buy("BUY THIS GUN", UNLOCK)) cfg.looks[id] |= 1 << 25, arm();
+                snprintf(b, sizeof b, "Yours for good. You carry it when you fight for the %s.", CREW[benchArmy]), u.fit(T_TEXT, mx + mw / 2, yy + 92, b, DIM, .5f, mw);
+            }
+        }
+        if (benchPage) { // right: its skins. A click only shows one, nothing is paid before the button under the gun
+            const int now = trying >= 0 ? trying : worn(id);
+            auto swatch = [&](int k, float x, float yy, float w_, float h) {
+                const Look& L = lookAt(bench, k);
+                const bool on = now == k, hot = u.in(x, yy, w_, h), have = hasLook(id, k);
+                u.panel(x, yy, w_, h, on ? hue * .9f : hot ? Rgba{ .24f, .36f, .38f, .97f } : SEA);
+                auto show = [](vec3 c) { return Rgba{ sqrtf(c.x), sqrtf(c.y), sqrtf(c.z), 1 }; };
+                u.rect(x + 9, yy + 9, 34, h - 18, { .02f, .03f, .03f, 1 }), u.rect(x + 11, yy + 11, 30, (h - 22) * .62f, show(k ? L.a : paintCol(benchArmy))), u.rect(x + 11, yy + 11 + (h - 22) * .62f, 30, (h - 22) * .38f, show(k ? L.b : V(.06f, .06f, .065f)));
+                const Rgba ink = on ? Rgba{ .04f, .06f, .07f, 1 } : INK;
+                u.fit(T_SMALL, x + 52, yy + h / 2 - 25, L.name, ink, 0, w_ - 60, !on);
+                u.fit(T_SMALL, x + 52, yy + h / 2, worn(id) == k ? "WORN" : have ? "YOURS" : num(lookCost(k)), on ? ink : have ? FOAM : cfg.credits >= lookCost(k) ? GOLD : DIM * .8f, 0, w_ - 60, !on);
+                u.over = u.over || (hot && !on);
+                if (hot && u.click) trying = k, u.click = false, u.heard = true;
+            };
+            const float cw = (rw - 16) / 3;
+            for (int k = 0; k < LOOKS; k++) swatch(k, rx + k % 3 * (cw + 8), y + 58 + k / 3 * 74, cw, 66);
+            u.text(T_TEXT, rx, y + 514, "ONLY FOR THIS GUN", GOLD);
+            for (int k = LOOKS; k < ALLLOOKS; k++) swatch(k, rx, y + 552 + (k - LOOKS) * 84, rw, 76);
+            u.wrap(T_SMALL, rx, y + 728, rw, "Paint of its own and a piece added to the gun. Skins change nothing but the looks, and only guns you arrive with wear them.", DIM);
+            if (!own) return;
+            if (now == worn(id)) u.fit(T_HEAD, mx + mw / 2, yy + 20, "WORN NOW", FOAM, .5f, mw);
+            else if (hasLook(id, now)) { if (u.button(mx + mw / 2 - bw / 2, yy, bw, 74, "WEAR IT", true, GOLD)) wear(id, now), arm(); }
+            else if (buy("BUY", lookCost(now))) cfg.looks[id] |= 1 << now, wear(id, now), arm();
+            u.fit(T_TEXT, mx + mw / 2, yy + 92, lookAt(bench, now).name, INK, .5f, mw);
+            return;
+        }
+        // right: its five parts
+        for (int i = 0; i < GUNUPS; i++) {
+            const int lv = levelOf(id, i);
+            const float py = y + 58 + i * 128;
+            const bool can = takesUp(gun, i);
+            u.panel(rx, py, rw, 118, SEA);
+            u.text(T_HEAD, rx + 24, py + 10, GUNUP[i].name, can ? INK : DIM * .6f);
+            if (!can) { u.text(T_TEXT, rx + 24, py + 50, "Does not fit this one.", DIM * .7f); continue; }
+            float ty = py + 47;
+            for (int j = 0; j < 2; j++) {
+                const int t = PARTOF[i][j];
+                if (!tunes(gun, t) || (j && t == PARTOF[i][0])) continue;
+                char now[48], next[32];
+                const int k = t == T_KICK ? snprintf(now, sizeof now, "Recoil ") : t == T_SPREAD ? snprintf(now, sizeof now, "Spread ") : 0;
+                tuneText(now + k, sizeof now - k, gun, t, lv), tuneText(next, sizeof next, gun, t, tmin(TUNEMAX, lv + 1));
+                if (char* c = lv < TUNEMAX ? strchr(now + k, ' ') : 0) *c = 0; // the unit once is enough
+                const float tx = rx + 24 + u.text(T_SMALL, rx + 24, ty, now, lv ? FOAM : DIM);
+                if (lv < TUNEMAX) u.tri(tx + 10, ty + 7, tx + 10, ty + 19, tx + 19, ty + 13, GOLD), u.text(T_SMALL, tx + 28, ty, next, GOLD);
+                ty += 24;
+            }
+            for (int k = 0; k < TUNEMAX; k++) u.rect(rx + 24 + k * 62, py + 101, 56, 7, k < lv ? FOAM : Rgba{ .20f, .26f, .28f, 1 });
+            if (lv >= TUNEMAX) { u.text(T_HEAD, rx + rw - 24, py + 30, "MAX", FOAM, 1); continue; }
+            if (!own) u.text(T_HEAD, rx + rw - 24, py + 30, num(PARTCOST[lv]), DIM * .7f, 1);
+            else if (price(rx + rw - 24 - 120, py + 22, 120, 52, PARTCOST[lv])) raise(id, i), arm();
+        }
+        if (!own) return;
+        const bool fits = Game::takesParts(gun), tubes_ = fits || is(gun, TR_SCOPED);
+        const char* tip = "These three are bought once and go on every gun they fit.";
         auto part = [&](float bx, float w_, const char* n, int k, bool on, bool can, auto set) { // k: which part it takes, -1 for none
-            const bool have = k < 0 || (cfg.parts >> k & 1), lit = on && can;
-            if (u.button(bx, yy, w_, 74, "", can, hue, lit) && (have || pay(PART[k].cost))) {
+            const Up& P = k == PARTS ? PIERCING : PART[tmax(0, k)];
+            const bool have = k < 0 || (cfg.parts >> k & 1), lit = on && can && have;
+            if (u.button(bx, yy, w_, 70, "", can, hue, lit) && (have || pay(P.cost))) {
                 if (k >= 0) cfg.parts |= 1 << k;
                 set(), save = true, arm();
             }
             const Rgba ink = lit ? Rgba{ .05f, .07f, .08f, 1 } : can ? INK : DIM * .5f;
-            u.fit(T_TEXT, bx + w_ / 2, yy + (have ? 23 : 9), n, ink, .5f, w_ - 24, !lit);
-            if (!have) snprintf(b, sizeof b, "%d credits", PART[k].cost),u.text(T_TEXT, bx + w_ / 2, yy + 38, b, cfg.credits >= PART[k].cost ? GOLD : DIM, .5f);
-            if (u.in(bx, yy, w_, 74)) tip = k < 0 ? (n[0] == 'R' ? "A red dot. Zoom 1.35x or less" : "Nothing on the muzzle") : PART[k].text;
+            u.fit(T_TEXT, bx + w_ / 2, yy + (have ? 21 : 7), n, ink, .5f, w_ - 24, !lit);
+            if (!have) snprintf(b, sizeof b, "%d credits", P.cost), u.fit(T_TEXT, bx + w_ / 2, yy + 36, b, cfg.credits >= P.cost ? GOLD : DIM, .5f, w_ - 24);
+            if (u.in(bx, yy, w_, 70)) tip = k < 0 ? (n[0] == 'R' ? "A red dot. Zoom 1.35x or less" : "Nothing on the muzzle") : P.text;
         };
-        const float half = (mw - 10) / 2;
-        u.text(T_TEXT, mx, yy, "SIGHT", GOLD), yy += 34;
-        part(mx, half, "RED DOT", -1, cfg.sight == 0, fits, [&] { cfg.sight = 0; }), part(mx + half + 10, half, "SCOPE", A_SCOPE, cfg.sight == 1, fits, [&] { cfg.sight = 1; });
-        yy += 92, u.text(T_TEXT, mx, yy, "BARREL", GOLD), yy += 34;
+        const float half = (mw - 10) / 2, third = (mw - 20) / 3;
+        u.text(T_TEXT, mx, yy, "SIGHT", GOLD), u.text(T_TEXT, mx + 2 * (third + 10), yy, "AMMO", GOLD), yy += 34;
+        part(mx, third, "RED DOT", -1, cfg.sight == 0, fits, [&] { cfg.sight = 0; }), part(mx + third + 10, third, "SCOPE", A_SCOPE, cfg.sight == 1, fits, [&] { cfg.sight = 1; });
+        part(mx + 2 * (third + 10), third, "PIERCING", PARTS, cfg.pierce != 0, !is(gun, TR_BATON), [&] { cfg.pierce ^= 1; });
+        yy += 82, u.text(T_TEXT, mx, yy, "MUZZLE", GOLD), yy += 34;
         static const char* const BAR[4] = { "STANDARD", "SUPPRESSOR", "COMPENSATOR", "LONG BARREL" };
         for (int i = 0; i < 4; i++) {
-            part(mx + (i & 1) * (half + 10), half, BAR[i], i - 1 + (i > 0), cfg.barrel == (i ? i + 1 : 0), true, [&] { cfg.barrel = i ? i + 1 : 0; });
-            if (i == 1) yy += 82;
+            part(mx + (i & 1) * (half + 10), half, BAR[i], i - 1 + (i > 0), cfg.barrel == (i ? i + 1 : 0), tubes_, [&] { cfg.barrel = i ? i + 1 : 0; });
+            if (i == 1) yy += 78;
         }
-        u.fit(T_TEXT, mx + mw / 2, yy + 84, tip, INK, .5f, mw);
+        u.fit(T_TEXT, mx + mw / 2, yy + 80, tip, INK, .5f, mw);
     }
     void onBench(Stage& st) { // the gun in front of the camera, in the middle of its page
         View& v = f.view;
-        const int gun = MYGUN[bench];
-        const float tip = tipOf(GUN[gun].mesh).z, back = gun == G_PISTOL ? .05f : gun == G_TUBE ? .45f : .30f, size = tip + back + (gun == G_PISTOL ? .32f : .16f);
-        const float x0 = EDGE + 330 + 30, x1 = u.W - EDGE - 500 - 30, cx = (x0 + x1) / u.W - 1, cy = 2 * 410 / u.H - 1;
+        const int id = bench * 3 + tmax(0, benchArmy < 0 ? cfg.crew : benchArmy), gun = G_KIT0 + id;
+        const Fit& F = FIT[GUN[gun].mesh];
+        const float tip = F.tip.z, back = F.handy ? .05f : F.tube ? .45f : .30f, size = tip + back + (F.handy ? .32f : .22f);
+        const float x0 = EDGE + 330 + 30, x1 = u.W - EDGE - 500 - 30, cx = (x0 + x1) / u.W - 1, cy = 2 * 418 / u.H - 1;
         v.tx = .36f, v.ty = v.tx * v.h / v.w, v.zn = .02f, v.zf = 100;
-        const float D = tmax(size * u.W / (x1 - x0), size * .55f) / (2 * v.tx) * .90f;
+        const float D = tmax(size * u.W / (x1 - x0), size * .55f) / (2 * v.tx) * 1.02f;
         v.f = aimDir(-PI / 2 + .55f * sinf(time * .45f), -.10f + .07f * sinf(time * .31f)), v.r = norm(cross(v.f, V(0, 1, 0))), v.u = cross(v.r, v.f);
         v.cam = V(0, .03f, (tip - back) / 2) - v.f * D - v.r * (cx * v.tx * D) + v.u * (cy * v.ty * D);
         f.shape = 3, f.sun = norm(v.r * -.35f + V(0, .75f, 0) - v.f * .6f), f.sunCol = V(1.35f, 1.25f, 1.12f);
         st.list = v.hands;
-        Hold1::gear(st, aimXf(V(0, 0, 0), 0), gun, cfg.sight == 1 && Game::takesParts(gun), Game::takesParts(gun) || gun == G_LONG ? cfg.barrel : 0, cfg.tune[bench][T_SPREAD] >= 3, paintCol(gun <= G_RIFLE2 ? gun : cfg.crew), 0);
+        Hold1::gear(st, aimXf(V(0, 0, 0), 0), gun, cfg.sight == 1 && Game::takesParts(gun), Game::takesParts(gun) || is(gun, TR_SCOPED) ? cfg.barrel : 0, false, paintCol(GUN[gun].army), 0, g.lvl[gun], g.pierce && !is(gun, TR_BATON), trying >= 0 ? trying : worn(id));
     }
     void record() { // everything you ever did
         veil(.80f);
@@ -1490,26 +1618,21 @@ struct App {
         u.text(T_TEXT, x + 28, 628, "Most kills without dying", INK), u.text(T_TEXT, x + 572, 628, b, GOLD, 1);
         snprintf(b, sizeof b, "%d h %02d min", cfg.minutes / 60, cfg.minutes % 60);
         u.text(T_TEXT, x + 28, 672, "Time in the basin", INK), u.text(T_TEXT, x + 572, 672, b, GOLD, 1);
-        u.text(T_HEAD, x + 648, 272, "WHAT RANKS OPEN", GOLD);
+        u.text(T_HEAD, x + 648, 272, "WHAT OPENS NEXT", GOLD);
         float y = 334;
-        const int r = rankOf(cfg.xp);
         auto line = [&](const char* n, int want) {
-            const bool have = r >= want;
             char s[24];
             snprintf(s, sizeof s, "RANK %d", want);
-            u.fit(T_TEXT, x + 648, y, n, have ? INK : DIM * .8f, 0, 420), u.text(T_TEXT, x + 1192, y, have ? "OPEN" : s, have ? FOAM : DIM, 1), y += 48;
+            if (y < 700) u.fit(T_TEXT, x + 648, y, n, INK, 0, 420), u.text(T_TEXT, x + 1192, y, s, GOLD, 1), y += 48;
         };
-        for (int want = 2; want <= 8; want++) {
-            for (int j = 0; j < JOBS; j++)
-                for (int i = 0; i < 3; i++)
-                    if (PRIMRANK[j][i] == want) {
-                        const int gun = PRIM[j][i];
-                        snprintf(b, sizeof b, "%s for %s", GUN[gun].name, JOB[j]);
-                        line(b, want);
-                    }
+        for (int want = rankOf(cfg.xp) + 1; want <= RANKS; want++) {
+            for (int k = 0; k < KINDS; k++)
+                if (KINDLEVEL[k] == want) line(KIND[k].name, want);
             for (int k = 0; k < CALLS; k++)
                 if (CALL[k].rank == want) line(CALL[k].name, want);
+            if (paysLevel(want)) line("1,000 credits", want);
         }
+        if (y < 335) u.text(T_TEXT, x + 648, y, "Everything is open.", INK);
     }
     void pauseScreen() {
         veil(.66f);
@@ -1614,7 +1737,7 @@ struct App {
         Stage st;
         st.v = &f.view, st.time = time;
         const bool first = playing && alive() && g.f[g.me].ride < 0;
-        const bool shown = page == PG_UPGRADES && bench < MINE; // the armory has its own picture
+        const bool shown = page == PG_UPGRADES && bench < KINDS; // the armory has its own picture
         if (shown) onBench(st);
         else {
             st.muzzleOff = held.off;

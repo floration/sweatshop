@@ -17,6 +17,76 @@ const float TILE[16] = float[16](1.2, .5, 2.6, .30, 1.1, .36, .5, 4., 2.4, .9, 1
 const float ROUGH[16] = float[16](.7, .48, .50, .95, .95, .80, .34, .92, .62, .46, .55, .50, 1., 1., .92, .52);
 const float METAL[16] = float[16](0., .10, .10, 0., 0., 0., .95, 0., .25, .75, 0., .35, 0., 0., 0., .4);
 const float WEARS[16] = float[16](.0, .8, .8, 0., 0., 0., 0., 0., .8, .6, 0., .8, 0., 0., 0., .4);
+layout(location = 6) flat in uint K; // a gun's skin, as lookBits() in looks.h packs it
+vec3 four(uint q) { vec3 v = vec3(q >> 8 & 15u, q >> 4 & 15u, q & 15u) / 15.; return v * v; }
+vec2 shards(vec2 p, out float edge) { // the nearest of scattered points; edge: how far it is to the border of its cell
+    vec2 i = floor(p), best = vec2(0);
+    float a = 9., b = 9.;
+    for (int y = -1; y < 2; y++)
+        for (int x = -1; x < 2; x++) {
+            vec2 c = i + vec2(x, y), q = c + vec2(hash(vec3(c, 1.)), hash(vec3(c, 2.))) - p;
+            float d = dot(q, q);
+            if (d < a) b = a, a = d, best = c;
+            else if (d < b) b = d;
+        }
+    edge = sqrt(b) - sqrt(a);
+    return best;
+}
+// the skins. p is the place on the gun in meters, one and the same for the whole gun, so a pattern runs on from piece to piece
+vec3 skinned(int zone, vec3 p, inout float rough, inout float metal, inout float wear, out float shine) {
+    int pat = int(K & 15u), fin = int(K >> 4 & 3u);
+    vec3 A = four(K >> 8 & 4095u), B = four(K >> 20);
+    shine = 0.;
+    if ((K >> 6 & 1u) == 0u) A = mix(vec3(dot(A, vec3(.3, .6, .1))), A, .74) * .84, B = mix(vec3(dot(B, vec3(.3, .6, .1))), B, .74) * .84; // paint that has been outside for a while
+    if (zone == 3) return mix(A, B, .45) * .75; // cloth is dyed, and stays cloth
+    rough = fin == 0 ? .78 : fin == 1 ? .46 : fin == 2 ? .20 : .32, metal = fin == 3 ? .95 : 0., wear *= fin == 3 ? 0. : .55;
+    bool line = pat >= 9 && pat != 13 && pat != 14; // where b is only an accent
+    if (zone == 2) return line || pat == 6 ? A * .45 + .006 : B;
+    vec2 s = vec2(p.z, p.y + abs(p.x) * .8);
+    float f = 0., k = 1., e = 1.;
+    if (pat == 2) {
+        float m = noise(p * vec3(34, 34, 24)) * .74 + noise(p * 95.) * .26;
+        f = smoothstep(.52, .535, m);
+        if (noise(p * vec3(30, 30, 20) + 9.) * .78 + noise(p * 80. + 5.) * .22 > .63) f = 0., k = .30;
+    } else if (pat == 3) {
+        float h = hash(vec3(shards(s * vec2(26, 34), e), 5.));
+        f = h > .62 ? 1. : 0., k = h < .25 ? .55 : 1.;
+    } else if (pat == 4) {
+        float w = sin(s.x * 95. + s.y * 38. + 7. * noise(p * 24.));
+        f = smoothstep(.0, .12, w - .10 - .9 * (noise(p * 30. + 3.) - .35));
+    } else if (pat == 5) {
+        vec2 q = floor(s * 210.);
+        float m = noise(vec3(q / 6.5, 2.)) * .8 + hash(vec3(q, 1.)) * .2;
+        f = m > .55 ? 1. : 0., k = m < .36 ? 1.55 : 1.;
+    } else if (pat == 6) f = fract(s.x * 4.3 + .15) < .36 ? smoothstep(-.06, .06, abs(fract((s.x + s.y) * 24.) - .5) - .25) : 0.;
+    else if (pat == 7) k = .72 + .5 * noise(vec3(p.z * 9., p.y * 900., p.x * 900.)), f = .0;
+    else if (pat == 8) f = smoothstep(.46, .62, noise(p * 21.) * .62 + noise(p * 75.) * .38), metal *= 1. - f, rough = mix(rough, .9, f), k = .8 + .4 * noise(p * 50.);
+    else if (pat == 9) {
+        vec2 q = s * 230.;
+        float t = mod(floor(q.x) + floor(q.y), 4.) < 2. ? fract(q.x) : fract(q.y);
+        k = (mod(floor(q.x) + floor(q.y), 4.) < 2. ? .55 : 1.25) * (.75 + .5 * sin(t * 3.14)), f = 1. - smoothstep(.0025, .0035, abs(p.y - .046 - p.z * .03));
+    } else if (pat == 10) f = 3. - smoothstep(.0058, .0065, abs(s.y - .083)) - smoothstep(.0016, .0022, abs(s.y - .0965)) - smoothstep(.0020, .0026, abs(s.y - .0705));
+    else if (pat == 11) {
+        float h = (noise(p * vec3(18, 18, 13)) * .8 + noise(p * 40.) * .2) * 11.;
+        f = 1. - smoothstep(.07, .15, abs(fract(h) - .5));
+    } else if (pat == 12) {
+        shards(s * 30. + noise(p * 60.) * .5, e);
+        f = 1. - smoothstep(.025, .085, e), k = .8 + .4 * hash(vec3(shards(s * 30., e), 3.));
+    } else if (pat == 13) {
+        vec2 q = s * vec2(95, 120);
+        q.x += mod(floor(q.y), 2.) * .5;
+        vec2 c = vec2(fract(q.x) - .5, fract(q.y));
+        f = smoothstep(.38, .62, length(c * vec2(1, .8))), k = 1.25 - .6 * c.y;
+    } else if (pat == 14) f = smoothstep(-.06, .42, p.z + (noise(p * 70.) - .5) * .10 + (hash(floor(p * 900.)) - .5) * .05);
+    else if (pat == 15) {
+        vec2 q = s * 74. + (noise(p * 130.) - .5) * .35, c = floor(q);
+        float h = hash(vec3(c, 4.)), e1 = length(fract(q) - .5 - .3 * (vec2(hash(vec3(c, 5.)), hash(vec3(c, 6.))) - .5)) - .30 * hash(vec3(c, 7.)) - .05;
+        f = (1. - smoothstep(-.03, .05, e1)) * step(.40, h);
+    }
+    f = clamp(f, 0., 1.);
+    if ((K >> 6 & 1u) != 0u) shine = f;
+    return mix(A * k, B, f);
+}
 void main() {
     vec3 n = normalize(iN), v = normalize(g.cam.xyz - P), px = dFdx(P), py = dFdy(P), ng = cross(px, py);
     if (dot(ng, v) < 0.) ng = -ng;
@@ -33,7 +103,7 @@ void main() {
     if (mat > 100) {
         r = c * 2.3;
     } else {
-        float rough = .06, metal = 0., wear = 0., lamp = 0.;
+        float rough = .06, metal = 0., wear = 0., lamp = 0., shine = 0.;
         if (mat == 100) {
             float k = floor(M.z + .5);
             vec2 dx = dFdx(U), dy = dFdy(U);
@@ -88,6 +158,8 @@ void main() {
             else if (mat == 15) lamp = smoothstep(.75, .95, t.w), wear = 0.;
             float near_ = 1. - smoothstep(10., 60., length(P - g.cam.xyz)), dirt = noise(L * 1.7 + 3.);
             if (M.z > .5 && WEARS[mat] > 0.) wear = max(wear, smoothstep(.42, .62, noise(L * 34.) * .55 + noise(L * 7.) * .45) * .75 * near_);
+            int zone = K != 0u ? int(U.x * 65535. + .5) : 0;
+            if (zone > 0) c = skinned(zone, L, rough, metal, wear, shine) * mix(1., t.z * 2., .7), lamp = 0.;
             c = mix(c, vec3(.33, .32, .31), wear), metal = mix(metal, .9, wear), rough = mix(rough, .38, wear);
             c *= .80 + .38 * dirt;
             if (!studio()) { // dust settles on what lies flat
@@ -109,7 +181,7 @@ void main() {
         } else {
             vec3 F0 = mix(vec3(.04), c, metal), F = F0 + (1. - F0) * pow(1. - nv, 5.) * (1. - rough) * .8;
             r = c * (1. - metal * .85) * l + env * F + g.sunCol.rgb * F0 * gl * 3.;
-            r += lamp * vec3(1.6, 1.1, .5);
+            r += lamp * vec3(1.6, 1.1, .5) + shine * c * 1.6;
         }
     }
     r = mix(r, vec3(2.2, 2.0, 1.8), M.x * .5);

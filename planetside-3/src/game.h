@@ -8,11 +8,10 @@
 static const float DT = 1 / 60.0f, TIDE = 30 * 60; // a tide ends when somebody holds WIN bases, or after TIDE seconds
 static const int WIN = 7;
 static const char* const CREW[CREWS] = { "HALDEN CORPS", "VERDANT LINE", "NORTH ACCORD" };
-static const char* const CREWTEXT[CREWS] = { "The company that drained the basin and means to keep it. Slow rifles, 27 damage a shot.", "Farmers and dockers whose water it was. Fast rifles, 48 shots in a magazine.", "Peacekeepers who stopped keeping the peace. Accurate rifles, no bullet drop." };
+static const char* const CREWTEXT[CREWS] = { "The company that drained the basin and means to keep it. Slow guns, damage x1.15.", "Farmers and dockers whose water it was. Fast guns, magazines x1.25.", "Peacekeepers who stopped keeping the peace. Exact guns, bullet drop x0.5." };
 static const vec3 CREWCOL[CREWS] = { { 1.0f, .27f, .22f }, { .24f, .82f, .36f }, { .34f, .62f, 1.0f } };
 enum { J_RECON, J_JUMP, J_MEDIC, J_ENGI, J_HEAVY, JOBS };
 static const char* const JOB[JOBS] = { "RECON", "AIRBORNE", "MEDIC", "ENGINEER", "HEAVY" };
-static const char* const JOBTEXT[JOBS] = { "Sniper. F: cloak for 9 seconds. It drops when you fire.", "Jump pack: hold SPACE in the air to fly. F: a dash where you look.", "The tool on 3 heals and revives. F: heals everyone within 9 m by 55.", "The tool on 3 repairs vehicles. F: puts down a sentry gun.", "Machine gun, and a rocket launcher on 2. F: plus 90 shield for 8 seconds." };
 
 enum { G_RIFLE0, G_RIFLE1, G_RIFLE2, G_LONG, G_HEAVY, G_SCATTER, G_PISTOL, G_TUBE, G_TOOL, G_TANK, G_BUGGY, G_SHIP, G_ROCKETS, G_APC, G_SENTRY, G_NADE, G_SMG, G_DMR, G_KNIFE, G_SHELLS, G_SMOKE, G_FLASH, G_ATNADE, G_MINE,
     G_KIT0, GUNS = G_KIT0 + KINDS * 3 }; // then the armory of guns.h: every kind three times, Halden, Verdant, Accord
@@ -75,9 +74,15 @@ static std::array<Gun, GUNS> makeGuns() {
 static const std::array<Gun, GUNS> GUN = makeGuns();
 static bool is(int gun, u32 trait) { return gun >= 0 && (GUN[gun].trait & trait) != 0; }
 static bool carried(int gun) { return gun >= G_KIT0 || (gun >= 0 && OLDGUN[gun].mesh && gun != G_TOOL); } // can be held by a person, and lost
-// what each trade may carry in its first slot, and the rank that takes. G_RIFLE0 stands for the crew's own rifle
+// which of the 27 kinds a trade can carry: in its first slot (0), its second (1), or not at all (-1). Until the ten new classes exist, the five share them out
+static int carries(int job, int kind) {
+    static const signed char ONLY[KINDS] = { -1, J_RECON, J_JUMP, J_MEDIC, J_ENGI, J_HEAVY, J_RECON, J_HEAVY, J_ENGI, J_ENGI, -1, -1, -1, -1, -1, -1, -1, J_RECON, J_JUMP, J_MEDIC, J_HEAVY, J_ENGI, J_RECON, J_HEAVY, J_HEAVY, J_HEAVY, J_HEAVY };
+    if (kind == KD_GUIDED || kind == KD_BREACH || kind == KD_ROCKET) return job == J_HEAVY ? 1 : -1;
+    if (kind == KD_LIGHT || kind == KD_REVOLVER || kind == KD_MPISTOL) return job == J_HEAVY ? -1 : 1;
+    return ONLY[kind] < 0 || ONLY[kind] == job ? 0 : -1;
+}
+// what the bots carry in their first slot: still the ten old guns. G_RIFLE0 stands for the crew's own rifle
 static const int PRIM[JOBS][3] = { { G_LONG, G_RIFLE0, G_DMR }, { G_RIFLE0, G_SMG, G_SCATTER }, { G_RIFLE0, G_SMG, G_DMR }, { G_SCATTER, G_RIFLE0, G_SMG }, { G_HEAVY, G_RIFLE0, G_SCATTER } };
-static const int PRIMRANK[JOBS][3] = { { 1, 1, 4 }, { 1, 2, 6 }, { 1, 3, 8 }, { 1, 1, 5 }, { 1, 1, 7 } };
 enum { C_TANK, C_BUGGY, C_SHIP, C_APC, CRAFTS };
 struct Craft {
     const char* name;
@@ -101,13 +106,16 @@ static const Up UP[UPS] = { { "EXTENDED MAGAZINES", "Shots in a magazine x1.25",
 // parts for whatever you carry in the first slot: one sight and one barrel at a time
 enum { A_SCOPE, A_SUPP, A_COMP, A_LONG, PARTS };
 static const Up PART[PARTS] = { { "SCOPE", "Zoom 2.5x instead of a red dot", 150 }, { "SUPPRESSOR", "They notice you from x0.6 the distance. Damage x0.9", 200 }, { "COMPENSATOR", "Recoil x0.55", 200 }, { "LONG BARREL", "Bullet speed x1.3, spread x0.7", 250 } };
+static const Up PIERCING = { "PIERCING AMMO", "Damage to vehicles x3, to people x0.85", 300 }; // bought like the parts: bit PARTS of Cfg::parts
 // upgrades of one gun: five levels of each, bought gun by gun. Every level adds `step` to a factor that begins at 1
 enum { T_DMG, T_RATE, T_KICK, T_SPREAD, T_MAG, T_RELOAD, T_HANDLE, TUNES };
-static const int TUNEMAX = 5, TUNECOST[TUNEMAX] = { 40, 80, 140, 220, 320 };
+static const int TUNEMAX = 5; // prices are in looks.h, they are paid by the part
+static const int PARTOF[GUNUPS][2] = { { T_SPREAD, T_SPREAD }, { T_RATE, T_RATE }, { T_MAG, T_RELOAD }, { T_KICK, T_HANDLE }, { T_DMG, T_DMG } }; // what each of a gun's five parts makes better
 static const struct { const char* name; float step; } TUNE[TUNES] = { { "DAMAGE", .06f }, { "FIRE RATE", .04f }, { "RECOIL", -.10f }, { "SPREAD", -.10f }, { "MAGAZINE", .15f }, { "RELOAD", -.08f }, { "HANDLING", -.10f } };
-static const int MINE = 10, MYGUN[MINE] = { G_RIFLE0, G_RIFLE1, G_RIFLE2, G_SMG, G_DMR, G_LONG, G_HEAVY, G_SCATTER, G_PISTOL, G_TUBE }; // the ones a person can carry and upgrade
+static const int OLDONES = 10, OLDGUNS[OLDONES] = { G_RIFLE0, G_RIFLE1, G_RIFLE2, G_SMG, G_DMR, G_LONG, G_HEAVY, G_SCATTER, G_PISTOL, G_TUBE }; // what the bots carry
 static float tuned(int t, int level) { return 1 + TUNE[t].step * level; }
 static bool tunes(int gun, int t) { return GUN[gun].mag > 1 || (t != T_RATE && t != T_MAG && t != T_SPREAD); } // what holds one shot has no rate and no magazine
+static bool takesUp(int gun, int part) { return !is(gun, TR_BATON) && (tunes(gun, PARTOF[part][0]) || tunes(gun, PARTOF[part][1])); }
 static float weight(int gun) { // seconds until it is up, roughly: to the eye, or out of the bag
     return GUN[gun].heft;
 }
@@ -298,6 +306,8 @@ struct Game {
     int winner = -1, wins[CREWS] = {};
     bool ups[UPS] = {}, quiet = false;
     u8 lvl[GUNS][TUNES] = {};              // how far your guns are upgraded
+    u8 skinOf[GUNS] = {};                  // the skin each of them wears, see looks.h
+    int kit[2] = { -1, -1 };               // the guns you chose to arrive with
     float leapT = 0, airT = 9, eyeT = 0;   // a jump asked for just before you land, or just after an edge, still counts. eyeT: how far the sight is up, 1 is ready
     bool leapt = false, lostHead = false;
     int lostGun = -1; // what got you the last time, and from how far
@@ -400,11 +410,15 @@ struct Game {
         if (i != me || range) return; // practice earns nothing
         const int was = rankOf(xp);
         xp += (int)n;
-        if (rankOf(xp) > was) {
-            announce(f[me].crew, "RANK %d: %s  +100 CREDITS", rankOf(xp), rankName(rankOf(xp)));
-            credits += 100, tell(S_TAKEN, .6f, 1.25f);
+        for (int k = was + 1; k <= rankOf(xp); k++) { // and what it opens
+            const int pay = paysLevel(k) ? 1100 : 100;
+            const char* open = k == CALL[B_SHELLS].rank ? "ARTILLERY" : 0;
+            for (int i = 0; i < KINDS; i++)
+                if (KINDLEVEL[i] == k) open = KIND[i].name;
+            announce(f[me].crew, open ? "RANK %d: %s OPENS  +%d CREDITS" : "RANK %d: %s  +%d CREDITS", k, open ? open : rankName(k), pay);
+            credits += pay, tell(S_TAKEN, .6f, 1.25f);
         }
-        credits += n * .1f;
+        credits += n / 7;
         Pop p;
         snprintf(p.s, sizeof p.s, "%s", why);
         p.t = 0, p.n = (int)n;
@@ -586,6 +600,7 @@ struct Game {
     int gunOf(const Fighter& q, int slot) const {
         if (slot == 0 && q.held >= 0) return q.held;
         if (slot == 0 && range && q.person && rangeGun >= 0) return rangeGun;
+        if (q.person && !range && slot < 2 && kit[slot] >= 0) return kit[slot];
         if (slot == 0 && range && !q.person) { // the targets hold something else each, to be picked up
             static const int HAS[8] = { KD_ASSAULT, KD_BURST, KD_SMG, KD_CARBINE, KD_MACHINE, KD_MARKSMAN, KD_SHOTGUN, KD_SILENT };
             return G_KIT0 + HAS[(&q - f.data()) % 8] * 3 + q.crew;

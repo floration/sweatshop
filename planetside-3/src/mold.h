@@ -26,9 +26,10 @@ struct Forge {
     vec3 col = { 1, 1, 1 };
     bool team = false, edge = false;
     int mat = 0;
+    u16 zone = 0; // on guns: which part of the paint a skin changes, 1 the main color, 2 the second, 3 cloth
 
     Forge& paint(vec3 c, int mt = MT_PLAIN) {
-        col = c, mat = mt, team = false;
+        col = c, mat = mt, team = false, zone = 0;
         return *this;
     }
     Forge& own(int mt = MT_ARMOR, float shade = 1) {
@@ -39,7 +40,7 @@ struct Forge {
         p = mul(m, p);
         n = norm(rot(m, n));
         auto q = [](float x) { return (u8)(clampf(x, 0, 1) * 255 + .5f); };
-        Vtx t = { { p.x, p.y, p.z }, { (int8_t)(n.x * 127), (int8_t)(n.y * 127), (int8_t)(n.z * 127), (int8_t)mat }, { q(col.x), q(col.y), q(col.z), (u8)(team ? (edge ? 64 : 0) : (edge ? 191 : 255)) }, { 0, 0 } };
+        Vtx t = { { p.x, p.y, p.z }, { (int8_t)(n.x * 127), (int8_t)(n.y * 127), (int8_t)(n.z * 127), (int8_t)mat }, { q(col.x), q(col.y), q(col.z), (u8)(team ? (edge ? 64 : 0) : (edge ? 191 : 255)) }, { zone, 0 } };
         v.push_back(t);
     }
     void tri(vec3 a, vec3 b, vec3 c, vec3 out) {
