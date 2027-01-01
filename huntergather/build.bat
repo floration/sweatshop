@@ -67,6 +67,7 @@ where cl >nul 2>nul || goto gcc
 echo Building with Visual C++
 call :unlock huntergather.exe
 rc /nologo /fo obj\assets.res src\assets.rc || (echo BUILD FAILED: resources & exit /b 1)
+if exist film.req goto film
 if exist concept.req goto concept
 rem /Os /Gw: small code, the exe has to stay below 20 MB
 cl /nologo /std:c++17 /O2 /Os /Gw /GR- /MT /EHsc /W3 /wd4244 /wd4305 /wd4267 /wd4996 /D_CRT_SECURE_NO_WARNINGS /Ivkheaders /Foobj\ /Fehuntergather.exe src\main.cpp obj\assets.res /link /SUBSYSTEM:WINDOWS user32.lib gdi32.lib winmm.lib ole32.lib windowscodecs.lib
@@ -80,6 +81,17 @@ start "" /wait /belownormal huntergather_concept.exe --test
 del huntergather_concept.exe
 type test_results\log.txt
 echo CONCEPT BUILD OK
+exit /b 0
+rem Films the desert, src\film.h, into test_results\desert.mp4. The game's exe stays as it is.
+:film
+del film.req
+cl /nologo /std:c++17 /O2 /MT /EHsc /W3 /wd4244 /wd4305 /wd4267 /wd4996 /wd4505 /DCONCEPT /DFILM /D_CRT_SECURE_NO_WARNINGS /Ivkheaders /Foobj\film.obj /Fehuntergather_film.exe src\main.cpp obj\assets.res /link /SUBSYSTEM:WINDOWS user32.lib gdi32.lib winmm.lib ole32.lib windowscodecs.lib mfuuid.lib
+if errorlevel 1 (echo BUILD FAILED: film & exit /b 1)
+if not exist test_results mkdir test_results
+start "" /wait /belownormal huntergather_film.exe --test
+del huntergather_film.exe
+type test_results\log.txt
+echo FILM BUILD OK
 exit /b 0
 :gcc
 where g++ >nul 2>nul || goto none

@@ -1,6 +1,8 @@
 // huntergather - you run an empty museum. Raw C++17 + Vulkan + Win32, no libraries.
 #include "tests.h"
-#ifdef CONCEPT
+#ifdef FILM
+#include "film.h"
+#elif defined CONCEPT
 #include "concept.h"
 #endif
 #include <xinput.h>
@@ -59,7 +61,9 @@ int WINAPI WinMain(HINSTANCE hi, HINSTANCE, LPSTR cmd, int) {
     WNDCLASSA wc = {}; wc.lpfnWndProc = wndProc; wc.hInstance = hi; wc.hCursor = LoadCursor(0, IDC_ARROW); wc.lpszClassName = NAME; wc.hIcon = LoadIcon(0, IDI_APPLICATION); RegisterClassA(&wc); RECT rc = { 0, 0, 1280, 720 }; AdjustWindowRect(&rc, WS_OVERLAPPEDWINDOW, FALSE);
     g_wnd = CreateWindowExA(test ? WS_EX_NOACTIVATE | WS_EX_TOOLWINDOW : 0, NAME, NAME, WS_OVERLAPPEDWINDOW, test ? 60 : CW_USEDEFAULT, test ? 60 : CW_USEDEFAULT, rc.right - rc.left, rc.bottom - rc.top, 0, 0, hi, 0); ShowWindow(g_wnd, test ? SW_SHOWNOACTIVATE : SW_SHOW); if (test) SetWindowPos(g_wnd, HWND_BOTTOM, 0, 0, 0, 0, SWP_NOMOVE | SWP_NOSIZE | SWP_NOACTIVATE);
     LARGE_INTEGER fq, t0, t1; QueryPerformanceFrequency(&fq); QueryPerformanceCounter(&t0); R.init(g_wnd, hi, P); giveSkins(R, G); QueryPerformanceCounter(&t1); LOG("renderer ready in %.0f ms", (t1.QuadPart - t0.QuadPart) * 1000.0 / fq.QuadPart);
-#ifdef CONCEPT
+#ifdef FILM
+    film::run_(R, G, A); R.shutdown(); LOG("film done"); return 0;
+#elif defined CONCEPT
     cpt::shots(R, G); R.shutdown(); LOG("concept done"); return 0;
 #endif
     if (test) { shots(R, G, g_dir); R.shutdown(); LOG(g_bad ? "%d CHECKS FAILED" : "all checks passed", g_bad); if (g_log) fclose(g_log); return 0; }
