@@ -758,8 +758,8 @@ struct Game {
     }
     const char* nameOf(int i) const { return i < 0 ? "" : i == me ? "You" : nameFrom(f[i].name); }
     static const char* nameFrom(int n) {
-        static const char* const A[64] = { "Bram", "Odile", "Tuck", "Ferro", "Maud", "Pike", "Sorrel", "Hob", "Ines", "Garrick", "Wren", "Dov", "Lotte", "Crane", "Mirek", "Tansy", "Oskar", "Nell", "Quill", "Bastian", "Ruth", "Fenn", "Ilka", "Moss", "Teodor", "Greer", "Anselm", "Pim", "Vesna", "Corwin", "Dilly", "Ash", "Juno", "Harl", "Sabine", "Rook", "Etta", "Lorne", "Zeb", "Marguerite", "Finch", "Ode", "Kasper", "Bea", "Tomas", "Lark", "Iver", "Queenie", "Silas", "Petra", "Gant", "Noor", "Emeric", "Dot", "Voss", "Hilde", "Clem", "Rasmus", "Thea", "Burr", "Olwen", "Jory", "Saffi", "Knut" };
-        static const char* const B[64] = { "Saltmarsh", "Pail", "Underhill", "Crank", "Oyster", "Dredge", "Holloway", "Net", "Barnacle", "Coil", "Fathom", "Grubb", "Lantern", "Spindle", "Mudlark", "Tarr", "Weir", "Cinder", "Shoal", "Buckle", "Eel", "Harrow", "Kettle", "Lowe", "Mizzen", "Nettle", "Plank", "Quay", "Rudder", "Silt", "Tallow", "Urchin", "Vane", "Wick", "Bellows", "Cork", "Drift", "Ember", "Flint", "Gull", "Hatch", "Inkwell", "Jetty", "Keel", "Limpet", "Marl", "Nail", "Oar", "Pitch", "Rivet", "Sluice", "Thole", "Vetch", "Whelk", "Yarrow", "Anvil", "Brine", "Clay", "Dune", "Fennel", "Gasket", "Hemp", "Iron", "Joist" };
+        static const char* const A[64] = { "Bram", "Odile", "Marcus", "Dario", "Maud", "Owen", "Elena", "Victor", "Ines", "Garrick", "Nadia", "Dov", "Lotte", "Felix", "Mirek", "Carla", "Oskar", "Nell", "Hugo", "Bastian", "Ruth", "Simon", "Ilka", "Anton", "Teodor", "Greer", "Anselm", "Paul", "Vesna", "Corwin", "Diane", "Adam", "Juno", "Karl", "Sabine", "Roman", "Etta", "Lorne", "Isaac", "Marguerite", "Leon", "Irina", "Kasper", "Bea", "Tomas", "Laura", "Iver", "Helen", "Silas", "Petra", "Grant", "Noor", "Emeric", "Dora", "Stefan", "Hilde", "Clement", "Rasmus", "Thea", "Conrad", "Olwen", "Jory", "Amira", "Knut" };
+        static const char* const B[64] = { "Salter", "Palmer", "Underhill", "Kranz", "Orlov", "Draper", "Holloway", "Novak", "Barnes", "Cole", "Farrow", "Grubb", "Lang", "Spindler", "Mercer", "Tarr", "Weir", "Sanders", "Shaw", "Buckley", "Ellis", "Harrow", "Keller", "Lowe", "Meyer", "Nettles", "Planck", "Quinn", "Rudd", "Silva", "Talbot", "Ursin", "Vane", "Wick", "Bellamy", "Corbin", "Drake", "Emmerich", "Flint", "Gallo", "Hatcher", "Ingram", "Jensen", "Keane", "Lindqvist", "Marlow", "Nagel", "Okafor", "Pritchard", "Rivera", "Sloane", "Thorne", "Vetter", "Whelan", "Yates", "Amari", "Brandt", "Clay", "Dunn", "Fenwick", "Gaskell", "Hempel", "Ironside", "Joyce" };
         static char s[4][40];
         static int k = 0;
         k = (k + 1) & 3;
@@ -912,6 +912,7 @@ struct Game {
     }
     void board(int i, int k) {
         f[i].ride = k, f[i].chair = 0, m[k].driver = i, m[k].empty = 0;
+        if (i == me) m[k].run = 0, m[k].leaveT = 0; // at your wheel it has no errand of its own any more
         f[i].yaw = m[k].tyaw = m[k].yaw;
         f[i].v = V(0, 0, 0);
     }
@@ -2876,9 +2877,7 @@ struct Game {
             if (f[me].alive) f[me].nades = tmax(f[me].nades, 2);
         } else if (tick % 60 == 0) command(1);
         if (tick % 6 == 0) {
-            const float was = sky.flash;
             sky = range ? day::at(peace ? 17.2 * 60 : 11 * 60, w->map, w->site[0].p.y, 0, W_PUFFS) : day::at(dayClock, w->map, w->site[0].p.y, tick * DT, weather);
-            if (sky.flash > .5f && was <= .1f && me >= 0) tell(S_FARBOOM, .8f, R(.45f, .6f), R(.6f, 3)); // thunder
         }
         if (!range) dayClock += DT;
         for (size_t i = 0; i < f.size(); i++) {

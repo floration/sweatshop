@@ -14,6 +14,7 @@
     int target = MAP_1;        // the map that is picked on the page of the war
     bool counted = false, hall = false;
     int warEnd = 0, warPay = 0;           // for the report: 1 this battle won the war, 2 lost it
+    int warNote = 0;                      // the same for the title, when the war was decided on the other maps and you left
     int baseOf(int m, int i) const { return (cfg.warHold[m] >> i * 2 & 3) - 1; }
     void setBase(int m, int i, int c) { cfg.warHold[m] = (cfg.warHold[m] & ~(3 << i * 2)) | (c + 1) << i * 2; }
     int ownerOf(int m) const { return (cfg.warHold[m] >> 26 & 3) - 1; }
@@ -141,29 +142,35 @@
             for (int k = 0; k < 2; k++) known = known || (cfg.warFell >> k * 2 & 3) == c + 1;
             if (known) continue;
             cfg.warFell |= (c + 1) << (cfg.warFell & 3 ? 2 : 0);
-            if (playing) g.announce(c, "%s HAS NO MAP LEFT", CREW[c]);
+            if (playing && c == cfg.crew) g.announce(c, "YOUR ARMY HAS NO OTHER MAP. WIN HERE, OR THE WAR IS LOST"), g.tell(S_LOST, .8f);
+            else if (playing) g.announce(c, "%s HAS NO MAP LEFT", CREW[c]);
         }
     }
     void endWar() { // somebody is left alone, or your own army has nothing left
         const bool lost = outOf(cfg.crew), won = !lost && armies() == 1;
         if (!lost && !won) return;
         warEnd = won ? 1 : 2, warPay = won ? 10000 : 3000, cfg.credits += warPay;
-        if (won) cfg.counts[N_WAR]++, g.count[N_WAR]++;
+        if (won) { // through the medals, so that this one pays as well
+            memcpy(g.count, cfg.counts, sizeof g.count), g.tally_(N_WAR), memcpy(cfg.counts, g.count, sizeof cfg.counts);
+            const int n = (int)g.credits;
+            cfg.credits += n, g.credits -= n;
+        }
         for (int i = 47; i >= 4; i--) cfg.warLog[i] = cfg.warLog[i - 4];
         cfg.warLog[0] = (int)won | cfg.crew << 1 | cfg.warFell << 3 | tmin(9999, cfg.score) << 8, cfg.warLog[1] = cfg.warMinutes << 10 | tmin(1023, cfg.warBattles), cfg.warLog[2] = cfg.warKills, cfg.warLog[3] = cfg.warDeaths;
         cfg.warLogN = tmin(12, cfg.warLogN + 1), cfg.warNo++;
         newWar();
     }
-    void shape() { // gives the battle the map as it stands
-        const int m = w->map, keep = cfg.warHold[m];
+    void shape(bool real) { // gives the battle the map as it stands. Not real: only looked at behind the menus, and nothing of it is kept
+        const int m = w->map;
         if (!cfg.started) newWar();
+        const int keep = cfg.warHold[m];
         sketch(m);
         if (!fought(m)) openUp(m);
         g.dealt = true;
         for (int i = 0; i < w->bases; i++) g.given[i] = (signed char)baseOf(m, i);
         for (int c = 0; c < CREWS; c++) g.noHome[c] = ownerOf(c) != c, g.out[c] = outOf(c);
         g.dayClock = cfg.warClock, counted = false, warEnd = 0;
-        if (page != PG_PLAY && !playing && cfg.started) cfg.warHold[m] = keep ? keep : cfg.warHold[m]; // only looked at
+        if (!real) cfg.warHold[m] = keep;
     }
     float warScoreOf() const { // how many average bots of your class and army you were worth in this battle
         const Fighter& q = g.f[g.me];

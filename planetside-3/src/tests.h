@@ -78,11 +78,14 @@ static int testWar(int secs, u32 seed, int per, int map) {
     double worst = 0, all = 0;
     size_t most = 0;
     long long tick_ = -1;
+    double jetT = 0, jetWay = 0;
     for (int s = 0; s < secs * 60; s++) {
         double a = nowMs();
         g.step(Ctl());
         double d = nowMs() - a;
         worst = tmax(worst, d), all += d, most = tmax(most, g.shot.size());
+        for (const Machine& o : g.m)
+            if (o.alive && o.kind == C_INTER && o.driver >= 0 && o.age > 8) jetT += DT, jetWay += flat(o.v) * DT;
         static int jams = 0;
         for (const Machine& o : g.m)
             if (o.alive && o.back > 1.575f && ++jams < 400 && jams % 40 == 1) {
@@ -141,6 +144,10 @@ static int testWar(int secs, u32 seed, int per, int map) {
             if (q.crew == c) k += q.kills, d += q.deaths;
         LOG("%s: kills %d deaths %d", CREW[c], k, d);
     }
+    int jets = 0, flown = 0; // a slot counts how often it was used
+    for (const Machine& o : g.m) jets += o.alive && o.kind == C_INTER;
+    for (const Fighter& q : g.f) flown += q.alive && q.ride >= 0 && g.m[q.ride].kind == C_INTER;
+    LOG("interceptors: %.0f s in the air, %.0f m/s on average, %d there at the end, %d with a pilot", jetT, jetWay / tmax(1.0, jetT), jets, flown);
     LOG("step %.2f ms on average, %.2f worst, %d shots at most", all / (secs * 60), worst, (int)most);
     return 0;
 }
@@ -317,14 +324,29 @@ static int testShots(int part) {
     if (part == 0) { // menus
         run(2, nop), L.snap("title");
         { // the slider has to reach both ends and the middle
-            const float x0 = (a.u.W / 2 - 684 + 32) * a.u.s, x1 = (a.u.W / 2 + 684 - 32) * a.u.s;
+            const float rx = App::EDGE + tmin(940.0f, a.u.H - App::TOP - 100) + 40, x0 = (rx + 28) * a.u.s, x1 = (a.u.W - App::EDGE - 28) * a.u.s;
             for (int i = 0; i < 4; i++) {
-                k.cx = x0 + (x1 - x0) * i / 3, k.cy = (660 + 60) * a.u.s;
+                k.cx = x0 + (x1 - x0) * i / 3, k.cy = (App::TOP + 26 + 190 + 148 + 210 + 98 + 10 + 60) * a.u.s;
                 k.next(), k.mb[0] = k.mbHit[0] = true, a.frame(DT, k, L.R.W, L.R.H), k.next(), a.frame(DT, k, L.R.W, L.R.H);
                 LOG("slider at %d thirds: %d", i, a.cfg.army);
                 k.mb[0] = false, k.next(), a.frame(DT, k, L.R.W, L.R.H);
             }
             L.snap("title_full"), a.cfg.army = 3000, k.cx = k.cy = 0;
+        }
+        { // a quiet map you attack stays a battle when you leave, with the bases as they were; and a war that is over while you were away ends
+            const Cfg keep = a.cfg;
+            const int m = a.w->map;
+            for (const auto& l : MAPLINK) for (int e = 0; e < 2; e++) if (l[e] == m && l[1 - e] > 2) a.settle(l[1 - e], 1); // the Verdant Line comes from next door
+            a.settle(m, 0), a.play(1);
+            const int n0 = a.g.owned(1);
+            a.bank(), a.title();
+            const bool on = a.fought(m);
+            a.play(1);
+            LOG("attack, leave, come back: fought over %d (1 is right), your bases %d then %d (the same is right)", on, n0, a.g.owned(1));
+            a.bank();
+            for (int i = 0; i < MAPS; i++) a.settle(i, 0);
+            a.title(), run(.1f, nop), LOG("no map left and leaving: note %d (2 is right), maps now %d %d %d", a.warNote, a.mapsOf(0), a.mapsOf(1), a.mapsOf(2)), L.snap("title_lost");
+            a.cfg = keep, a.warNote = 0, a.title(), run(.1f, nop);
         }
         a.cfg.credits = 1240, a.cfg.xp = 5200, a.cfg.parts = 1 << A_SCOPE | 1 << A_COMP;
         a.from = PG_TITLE, a.page = PG_UPGRADES;
@@ -340,7 +362,7 @@ static int testShots(int part) {
             a.lay(KD_ASSAULT, 1), run(.1f, nop), click(a.u.W - 50 - 84, 116 + 58 + 128 + 40), LOG("bought a bolt: level %d, %d credits left (3, 27810), the war has %d", a.levelOf(id, UP_BOLT), a.cfg.credits, a.g.lvl[G_KIT0 + id][T_RATE]);
             click(a.u.W - 50 - 120, 138), click(a.u.W - 50 - 400, 116 + 58 + 2 * 74 + 30), LOG("looking at skin %d, wears %d, paid nothing: %d", a.trying, a.wornIn(a.cfg.looks[id]), a.cfg.credits), L.snap("armory_skins");
             click(a.u.W / 2 - 85, 677), LOG("bought it: wears %d, %d credits left, the war shows %d", a.wornIn(a.cfg.looks[id]), a.cfg.credits, a.g.skinOf[G_KIT0 + id]);
-            click(a.u.W - 50 - 250, 116 + 552 + 30), L.snap("armory_special0"), click(a.u.W / 2 - 85, 677), LOG("the special one: wears %d, %d credits left", a.wornIn(a.cfg.looks[id]), a.cfg.credits);
+            click(a.u.W - 50 - 400, 116 + 552 + 30), L.snap("armory_special0"), click(a.u.W / 2 - 85, 677), LOG("the special one: wears %d, %d credits left", a.wornIn(a.cfg.looks[id]), a.cfg.credits);
             a.trying = LOOKS + 1, run(.1f, nop), L.snap("armory_special1");
             a.lay(KINDS, 1), run(.1f, nop), L.snap("armory_gear"), a.lay(0, 1), a.benchPage = 0;
         }
@@ -435,7 +457,7 @@ static int testShots(int part) {
             k.mb[0] = k.mb[1] = false;
         }
         // your fireteam on the march, a scan, a supply pod and a shelling; then the sights and barrels
-        a.cfg.taught = 5, a.job = J_MEDIC, a.g.xp = 30000;
+        a.cfg.taught = 5, a.job = J_RIFLE, a.g.xp = 30000;
         a.g.die(a.g.me, -1, -1, false), a.g.respawn = 0, a.pick = -1, run(.1f, nop), a.deploy();
         Fighter& q = a.g.f[a.g.me];
         a.yaw = aimYaw(a.w->site[a.g.aim_[q.crew][0]].p - q.p), k.down['W'] = true;
@@ -464,8 +486,8 @@ static int testShots(int part) {
         }
         run(1, [&](int) { q.hp = 100, q.shield = 60; });
         const float p0 = a.pitch;
-        k.next(), k.mb[0] = k.mbHit[0] = true, a.frame(DT, k, L.R.W, L.R.H), run(1, [&](int n) { q.hp = 100, q.shield = 60, k.mbHit[0] = k.mb[0] = n % 30 < 20; }), L.snap("hip");
-        const float p1 = a.pitch;
+        float p1 = p0;
+        k.next(), k.mb[0] = k.mbHit[0] = true, a.frame(DT, k, L.R.W, L.R.H), run(1, [&](int) { q.hp = 100, q.shield = 60, k.mb[0] = true, p1 = tmax(p1, a.pitch); }), L.snap("hip");
         k.mb[0] = false, run(1, [&](int) { q.hp = 100, q.shield = 60; });
         LOG("recoil: one second of fire climbs %.1f degrees, %.1f are left a second later", (p1 - p0) * 180 / PI, (a.pitch - p0) * 180 / PI);
         k.next(), k.hit['2'] = true, a.frame(DT, k, L.R.W, L.R.H), run(1, [&](int) { q.hp = 100, q.shield = 60; }), L.snap("pistol");
@@ -478,11 +500,12 @@ static int testShots(int part) {
             a.pick = -1, run(.1f, nop), a.pick = a.w->bases, a.g.hold[a.pick].store = 9000, a.ride = j, a.deploy();
             Fighter& q = a.g.f[a.g.me];
             if (q.ride < 0) { LOG("machine %d: NOT BUILT", j); continue; }
-            vec3 from = q.p;
+            vec3 from = a.g.m[q.ride].p; // the machine, not the room you came out of
             a.yaw = aimYaw(a.w->site[a.g.aim_[0][0]].p - q.p);
             k.down['W'] = true, k.down[VK_SPACE] = j == C_SHIP;
-            run(4, [&](int i) { if (q.ride >= 0) a.g.m[q.ride].hp = CRAFT[j].hp; if (i > 100) k.down[VK_SPACE] = false; if (j == C_SHIP) a.pitch = -.08f; });
-            LOG("machine %d went %.0f m in 4 s", j, flat(q.p - from));
+            const bool air = j == C_SHIP || j == C_DROP || j == C_INTER; // the engines take 2 to 3 s; the dropship only gets W
+            run(air ? 8.0f : 4.0f, [&](int i) { if (q.ride >= 0) a.g.m[q.ride].hp = CRAFT[j].hp; if (i > 200) k.down[VK_SPACE] = false; if (j == C_SHIP) a.pitch = -.08f; if (j == C_INTER) a.pitch = .15f; });
+            LOG("machine %d went %.0f m in %d s, %.0f m up", j, flat(q.p - from), air ? 8 : 4, q.p.y - a.w->heightAt(q.p.x, q.p.z));
             k.mb[0] = true, run(.3f, nop);
             char n[32];
             snprintf(n, sizeof n, "ride%d", j);

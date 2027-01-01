@@ -46,7 +46,7 @@
         switch (g.tutor) {
         case 0:
             if (tutorRide < 0 || !g.m[tutorRide].alive) tutorRide = tutorCraft(C_TRUCK, crew, camp_, q.p, true);
-            if (q.ride >= 0) next();
+            if (q.ride >= 0 || (tutorRide < 0 && tutorT > 15)) next(); // no room for one: then on foot
             break;
         case 1:
             if (flat(q.p - s.p) < 150) next();
@@ -69,7 +69,7 @@
                 }
                 g.announce(foe, "THEY WANT IT BACK");
             }
-            if (h.owner == crew && tutorT > 75) next();
+            if ((h.owner == crew && tutorT > 75) || tutorT > 300) next(); // lost for good: the lesson goes on all the same
             break;
         case 5: {
             bool out_ = false;
@@ -81,7 +81,7 @@
         }
         case 6:
             if (tutorRide < 0 || !g.m[tutorRide].alive) tutorRide = tutorCraft(C_TANK, crew, tutorSite, q.p, true);
-            if (q.ride >= 0 && g.m[q.ride].kind == C_TANK) next();
+            if ((q.ride >= 0 && g.m[q.ride].kind == C_TANK) || (tutorRide < 0 && tutorT > 15)) next();
             break;
         case 7:
             if (first) {
@@ -111,7 +111,7 @@
         case 1: snprintf(b[0], 160, "DRIVE TO %s", name), snprintf(b[1], 160, "Follow the gold mark along the road. Your fireteam rides in the back."); break;
         case 2: snprintf(b[0], 160, "CUT THE POWER"), snprintf(b[1], 160, "%s lets you out. Find the power room and stand by the switch for 10 seconds. Without light nobody deploys here.", key(KB_USE)); break;
         case 3: snprintf(b[0], 160, "TAKE THE BASE"), snprintf(b[1], 160, "Stand within 10 m of a control point to turn it. With more than half of them yours, the base falls."); break;
-        case 4: snprintf(b[0], 160, "HOLD IT FOR %d SECONDS", tmax(0, 75 - (int)tutorT)), snprintf(b[1], 160, "%s is your ability, %s throws a grenade, %s and %s change weapons, %s marks an enemy.", key(KB_POWER), key(KB_NADE), key(KB_GUN1), key(KB_GUN2), key(KB_SPOT)); break;
+        case 4: if (g.hold[tutorSite].owner != g.f[g.me].crew) snprintf(b[0], 160, "TAKE IT BACK"); else snprintf(b[0], 160, "HOLD IT FOR %d SECONDS", tmax(0, 75 - (int)tutorT)); snprintf(b[1], 160, "%s is your ability, %s throws a grenade, %s and %s change weapons, %s marks an enemy.", key(KB_POWER), key(KB_NADE), key(KB_GUN1), key(KB_GUN2), key(KB_SPOT)); break;
         case 5: snprintf(b[0], 160, "WAIT FOR THE SUPPLY TRUCK"), snprintf(b[1], 160, "Everything a base builds comes out of its store, and the store is filled by trucks. Here: %d", (int)g.hold[tutorSite].store); break;
         case 6: snprintf(b[0], 160, "GET IN THE TANK"), snprintf(b[1], 160, "It stands on a landing pad of this base. Later you choose a vehicle on the map before you deploy."); break;
         case 7: snprintf(b[0], 160, "SHOOT THEIR TRUCK"), snprintf(b[1], 160, "It stands outside the base. Left mouse fires the cannon; shells fall, so aim a little over far targets."); break;

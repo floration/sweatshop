@@ -72,7 +72,10 @@ struct App {
         page = PG_TITLE, paused = mapOpen = playing = false, watch = true;
         g.quiet = g.range = g.peace = false, g.tutor = g.weather = -1, hall = false;
         if (blocks) w->cut(blocks), blocks = 0;
-        shape();
+        const int war = cfg.warNo;
+        if (cfg.started) endWar(); // the other maps may have decided it while you were fighting
+        if (cfg.warNo != war) warNote = warEnd;
+        shape(false);
         g.start(*w, 777, tmin(cfg.army, 1500), -1); // only scenery: never more than the menu can carry
         newMap = true;
     }
@@ -178,7 +181,7 @@ struct App {
         u.fit(T_HEAD, in_, y, G.name, hue, 0, 300);
         if (G.kind >= 0) u.fit(T_SMALL, in_ + iw, y + 9, KIND[G.kind].who, DIM, 1, 200);
         y += 40;
-        u.fit(T_SMALL, in_, y, G.kind >= 0 ? KIND[G.kind].text : "One of the ten guns the bots still use.", INK, 0, iw);
+        u.fit(T_SMALL, in_, y, G.kind >= 0 ? KIND[G.kind].text : "One of the ten first guns. Only here, to compare.", INK, 0, iw);
         y += 26;
         const float dmg = G.dmg * g.tune(q, gun, T_DMG) * cfg.feel[F_DMG], rate = G.rate * g.tune(q, gun, T_RATE) * cfg.feel[F_RATE], mag = g.magOf(q, 0);
         int n = 0;
@@ -289,7 +292,7 @@ struct App {
         g.range = g.peace = false, g.tutor = g.weather = -1, hall = false;
         if (blocks) w->cut(blocks), blocks = 0;
         cfg.crew = crew, save = true;
-        g.xp = cfg.xp, grant(crew), arm(), shape();
+        g.xp = cfg.xp, grant(crew), arm(), shape(true), warNote = 0;
         for (int& k : g.kit) k = -1;
         job = jobOpen(job) ? job : J_RIFLE;
         begin(cfg.army, crew);
@@ -804,11 +807,12 @@ struct App {
                 if (cell(rx + i * 150, yy, 142, 32, cargo == i, true)) cargo = i;
                 u.fit(T_SMALL, rx + i * 150 + 71, yy + 5, BACKNAME[i], cargo == i ? dark : INK, .5f, 130, cargo != i);
             }
-        } else if (about >= 0) snprintf(b, sizeof b, "%s: %s", craftName(about, q.crew), CRAFT[about].text), u.fit(T_SMALL, rx, yy, b, DIM, 0, rw);
+        } else if (about >= 0 && isGiant(about) && g.giantUsed[q.crew] >= g.giantsMay(q.crew)) u.fit(T_SMALL, rx, yy, g.giantsMay(q.crew) ? "Your army has already used its giant in this battle." : "No giants while your home fortress is lost.", BAD, 0, rw);
+        else if (about >= 0) snprintf(b, sizeof b, "%s: %s", craftName(about, q.crew), CRAFT[about].text), u.fit(T_SMALL, rx, yy, b, DIM, 0, rw);
         else if (q.killer >= 0 && lives && q.killer != g.me) {
             snprintf(b, sizeof b, "%s of the %s got you.%s", g.nameOf(q.killer), CREW[g.f[q.killer].crew], q.body > 1 ? " A medic can still get you up." : "");
             u.fit(T_SMALL, rx, yy, b, rgba(CREWCOL[g.f[q.killer].crew]), 0, rw);
-        } else u.fit(T_SMALL, rx, yy, "Giants roll out of your landing and cost 3000 of its supply.", DIM, 0, rw);
+        } else u.fit(T_SMALL, rx, yy, "Giants roll out of your landing, one a battle, for 3000 of its supply.", DIM, 0, rw);
         const char* at = pick == PODPICK ? "THE DROP POD" : pick >= SITES ? craftName(g.m[pick - SITES].kind, g.m[pick - SITES].make) : pick >= 0 ? w->site[pick].name : "";
         const float by = y + S - 70 - 16;
         if (g.respawn > 0) snprintf(b, sizeof b, eager ? "%s IN %d" : "%s, READY IN %d", at, (int)ceilf(g.respawn)), u.bar(rx, by - 14, rw, 6, 1 - g.respawn / 5, GOLD);
@@ -1207,7 +1211,7 @@ struct App {
         fy = 176;
         for (const News& e : g.news) {
             float a = clampf(6 - e.t, 0, 1) * clampf(e.t * 5, 0, 1);
-            u.fit(T_HEAD, mid, fy, e.s, (e.crew >= 0 ? rgba(CREWCOL[e.crew]) : INK) * a, .5f, tmin(880.0f, W - 860)), fy += 38;
+            u.fit(T_HEAD, mid, fy, e.s, (e.crew >= 0 ? rgba(CREWCOL[e.crew]) : INK) * a, .5f, clampf(W - 1290, 520, 880)), fy += 38; // never into the list of kills beside it
         }
         if (m) {
             char t[200];
@@ -1461,7 +1465,8 @@ struct App {
         snprintf(b, sizeof b, "WAR %d", cfg.warNo), u.text(T_HEAD, x0 + 24, y0 + 14, b, GOLD);
         u.fit(T_SMALL, x0 + 24, H - 74, "Rings: who holds the bases of a map. Where it pulses, they are fighting right now.", DIM, 0, s - 48);
         u.text(T_LOGO, rx + rw / 2, y0 - 14, "LAST ASCENT", INK, .5f, true, tmin(1.0f, rw / tmax(1.0f, u.width(T_LOGO, "LAST ASCENT"))));
-        u.fit(T_TEXT, rx + rw / 2, y0 + 142, "Three armies, ten maps, one broken tower, and a last ride up.", INK, .5f, rw);
+        if (warNote) snprintf(b, sizeof b, warNote == 1 ? "YOUR ARMY WON WAR %d.  +%s CREDITS. A new war begins." : "YOUR ARMY LOST WAR %d.  +%s CREDITS. A new war begins.", cfg.warNo - 1, num(warPay));
+        u.fit(T_TEXT, rx + rw / 2, y0 + 142, warNote ? b : "Three armies, ten maps, one broken tower, and a last ride up.", warNote == 1 ? GOLD : warNote ? BAD : INK, .5f, rw);
         float y = y0 + 190;
         const float cw = (rw - 20) / 3;
         for (int c = 0; c < CREWS; c++) {

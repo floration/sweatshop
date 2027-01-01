@@ -85,9 +85,9 @@ static void cabin(Forge& f, int a, float z, float w, float y0, float h) { // z: 
     } else if (a == 1) { // a round nose, a split windscreen
         body(f, { { 0, 0, .05f, x * .97f, h * .50f, 4.5f }, { .75f, 0, 0, x, h * .53f, 4.0f }, { 1.20f, 0, .10f, x * .97f, h * .46f, 3.6f }, { 1.55f, 0, h * .19f, x * .90f, h * .34f, 3.2f }, { 2.05f, 0, h * .24f, x * .72f, h * .27f, 2.8f }, { 2.22f, 0, h * .27f, x * .45f, h * .17f, 2.4f } }, V(0, y0 + h * .5f, z), 28);
         f.paint(V(.03f, .045f, .055f), MT_GLASS);
-        f.both([&](float s) { slab(f, V(s * .06f, y0 + h * .90f, z + 1.24f), V(s * .06f, y0 + h * .58f, z + 1.66f), V(s * (x * .78f), y0 + h * .86f, z + 1.14f), V(s * (x * .80f), y0 + h * .58f, z + 1.50f), .07f, .07f, .02f), f.ball(V(s * x * .965f, y0 + h * .68f, z + .68f), V(.06f, h * .17f, .42f), 16, 8); });
-        f.paint(DK, MT_STEEL), f.ring(V(0, y0 + h * .24f, z + 2.17f), V(0, 0, 1), x * .34f, .04f, 24, 8);
-        for (int k = -3; k <= 3; k++) f.beam(V(k * .09f, y0 + h * .10f, z + 2.19f), V(k * .09f, y0 + h * .38f, z + 2.19f), .03f, .03f);
+        f.both([&](float s) { slab(f, V(s * .06f, y0 + h * .90f, z + 1.24f), V(s * .06f, y0 + h * .58f, z + 1.66f), V(s * (x * .78f), y0 + h * .86f, z + 1.14f), V(s * (x * .80f), y0 + h * .58f, z + 1.50f), .30f, .30f, .03f), f.ball(V(s * x * .965f, y0 + h * .68f, z + .68f), V(.06f, h * .17f, .42f), 16, 8); });
+        f.own(MT_ARMOR, .8f), f.box(V(0, y0 + h * .25f, z + 2.12f), V(x * 1.02f, h * .30f, .30f), .05f), f.paint(DK, MT_STEEL); // a plain grille: a ring there looked like a mouth
+        for (int k = 0; k < 5; k++) f.box(V(0, y0 + h * (.15f + .05f * k), z + 2.275f), V(x * .86f, .035f, .03f), .006f);
         f.path({ V(-x, y0 + .02f, z + 1.9f), V(-x * .6f, y0 + .02f, z + 2.3f), V(x * .6f, y0 + .02f, z + 2.3f), V(x, y0 + .02f, z + 1.9f) }, .055f);
         f.paint(CANVAS, MT_BURLAP), f.capsule(V(-x * .7f, y0 + h * 1.06f, z + .3f), V(x * .7f, y0 + h * 1.06f, z + .3f), .15f, .15f, 12);
     } else { // one long wedge with a band of glass
@@ -642,13 +642,14 @@ static void allMachines(Builder& b) {
         b.add(m, f), f = Forge();
     };
     auto large = [&] { for (Vtx& v : f.v) if (v.n[3] < MT_TEXTURES) v.n[3] += MT_LARGE; };
+    auto plated = [&] { for (Vtx& v : f.v) if (v.n[3] == MT_ARMOR || v.n[3] == MT_HULL) v.n[3] += MT_CRAFT; }; // painted plates as long as a door, not tiles
     for (int a = 0; a < 3; a++) {
-        for (int k = 0; k < XKINDS; k++) hullOf(f, k, a), put(M_HULL0 + k * 3 + a);
-        for (int k = 0; k < 5; k++) addOn(f, k, a), put(M_ADD0 + k * 3 + a);
-        rockets12(f, a), put(M_ROCKETS0 + a);
+        for (int k = 0; k < XKINDS; k++) hullOf(f, k, a), plated(), put(M_HULL0 + k * 3 + a);
+        for (int k = 0; k < 5; k++) addOn(f, k, a), plated(), put(M_ADD0 + k * 3 + a);
+        rockets12(f, a), plated(), put(M_ROCKETS0 + a);
     }
-    for (int k = 0; k < BACKS; k++) truckBack(f, k), put(M_BACK0 + k);
-    topGun(f), put(M_TOPGUN), flakGun(f), put(M_FLAKGUN), doorGun(f), put(M_DOORGUN), rotor(f), put(M_ROTOR);
+    for (int k = 0; k < BACKS; k++) truckBack(f, k), plated(), put(M_BACK0 + k);
+    topGun(f), plated(), put(M_TOPGUN), flakGun(f), plated(), put(M_FLAKGUN), doorGun(f), plated(), put(M_DOORGUN), rotor(f), put(M_ROTOR);
     f.wheel(V(0, 0, 0), .35f, .25f, 18), put(M_WHEELQ);
     for (int n = 0; n < 9; n++)
         for (int p = -1; p < GPARTS; p++)
@@ -660,7 +661,7 @@ static void allMachines(Builder& b) {
         put(M_WORK0 + k);
     }
     for (int j = 0; j < JOBS; j++) for (int a = 0; a < 3; a++) gearOf(f, j, a), put(M_GEAR0 + j * 3 + a);
-    for (int k = 0; k < CRAFTS; k++) for (int n = 0; n < SPECIALS; n++) craftSpecial(f, k, n), put(M_CSPEC0 + k * SPECIALS + n);
+    for (int k = 0; k < CRAFTS; k++) for (int n = 0; n < SPECIALS; n++) craftSpecial(f, k, n), plated(), put(M_CSPEC0 + k * SPECIALS + n);
     f.paint(V(.16f, .17f, .18f), MT_STEEL), f.cyl(V(0, 0, 0), V(0, .05f, 0), .075f, .06f, 14), f.paint(DK, MT_TECH), f.cyl(V(0, .05f, 0), V(0, .14f, 0), .035f, .03f, 12), f.paint(V(.3f, .9f, 1), MT_GLOW), f.ball(V(0, .15f, 0), V(.028f, .028f, .028f), 12, 8), put(M_SENSOR);
     for (int k = 0; k < 5; k++) hallPart(f, k), put(M_HALL0 + k);
     // a limb that is not where it belongs: an arm, a leg, a helmet

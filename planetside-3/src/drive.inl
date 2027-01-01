@@ -62,6 +62,7 @@
             o.v.x *= 1 - drag * DT, o.v.z *= 1 - drag * DT;
             const float tilt = fabsf(o.pitch) + fabsf(o.roll);
             float up = o.power > .95f ? c.up * (drop_ ? 9.0f : 12.0f) - tmax(0.0f, tilt - .40f) * 15 : down ? 0.0f : -10.0f; // steep means sinking
+            if (has && down && o.power > .95f && c.fwd > .1f && c.up == 0 && f[o.driver].person) up = 5; // forward on the ground lifts it off as well
             if (!has) up = -9;
             o.v.y = approach(o.v.y, up, (o.power > .95f ? 9.0f : 14.0f) * DT);
         } else { // wings: no speed, no lift
@@ -73,7 +74,9 @@
             o.roll += (clampf(-turn * 1.1f, -1.2f, 1.2f) - o.roll) * tmin(1.0f, 3.5f * DT);
             if (burn && c.fwd > 0) o.boost = tmax(0.0f, o.boost - DT * .45f);
             const float gas = !has || o.power < 1 ? 0 : c.fwd > .1f ? burn ? 1.35f : 1.0f : c.fwd < -.1f ? .22f : down ? 0 : .62f, top = K.speed * motor * gas;
+            const float had = s_;
             s_ = approach(s_, top, (top > s_ ? 17.0f : 11.0f) * DT) - sinf(o.pitch) * 7 * DT;
+            o.v += n * (s_ - had); // the engine pushes at full strength. Only the sideways part has to wait for the wings below
             vec3 want = aimDir(o.yaw, o.pitch) * tmax(0.0f, s_);
             if (lift < 1) { // near the ground the jets hold it up for a moment, higher up nothing does
                 const float jets = has && o.power >= 1 && high < 30 ? (c.fwd > .1f || c.up > 0 ? 9.0f : -4.5f) : down ? 0 : -18;

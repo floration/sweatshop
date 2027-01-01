@@ -310,6 +310,8 @@
                 letOut((int)k), o.run = 2;
                 if (o.from < 0 || flat(w->site[o.from].p - o.p) > 2600) o.run = 4;
             } else if (o.run == 4) { // home: the machine goes back into the store, its driver back into the war
+                for (int c = 1; c < SEATS; c++) if (o.seat[c] >= 0) { const int i = o.seat[c]; leave(i), f[i].goal = -1, f[i].markAge = 0; } // whoever rode back with it gets out first
+                if (o.driver == me && me >= 0) leave(me);
                 if (o.driver >= 0 && o.driver != me) {
                     const int d = o.driver;
                     unseat(d), f[d].alive = false, f[d].body = 0, f[d].wait = 1;

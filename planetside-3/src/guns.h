@@ -1,6 +1,6 @@
 // guns.h - the armory of LAST ASCENT: 27 kinds of weapon, and what each army makes of them: 81 guns with a name, numbers and a model of their own.
 // A kind says how a gun works. Halden makes it strong and slow, Verdant fast and weak with big magazines, the Accord exact.
-// You carry them in the war, the bots still have the ten old ones. What opens when and what it costs is in looks.h, their shapes are in gunsmith.h.
+// Everybody carries them in the war, the ten old ones are only on the testing range. What opens when and what it costs is in looks.h, their shapes are in gunsmith.h.
 #pragma once
 #include "base.h"
 

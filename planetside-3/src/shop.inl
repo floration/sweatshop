@@ -207,7 +207,7 @@
             if (u.button(rx + i * (rw + 8) / 2, y, (rw - 8) / 2, 44, i ? "SKINS" : "PARTS", true, GOLD, benchPage == i)) benchPage = i, trying = -1;
         char b[160];
         u.fit(T_TITLE, mid, y, craftName(k, hangarArmy), INK, .5f, mw), u.fit(T_TEXT, mid, y + 64, K.text, DIM, .5f, mw);
-        snprintf(b, sizeof b, "%s health, %.0f km/h, %d supply, %d seats", num((int)(K.hp * (isGiant(k) ? 1 : A.hp) * (1 + VPART[V_ARMOR].step * vpartOf(k, V_ARMOR)))), K.speed * (isGiant(k) ? 1 : A.speed) * (1 + VPART[V_ENGINE].step * vpartOf(k, V_ENGINE)) * 3.6f, (int)K.cost, K.seats);
+        snprintf(b, sizeof b, "%s health, %.0f km/h, %d supply, %d seat%s", num((int)(K.hp * (isGiant(k) ? 1 : A.hp) * (1 + VPART[V_ARMOR].step * vpartOf(k, V_ARMOR)))), K.speed * (isGiant(k) ? 1 : A.speed) * (1 + VPART[V_ENGINE].step * vpartOf(k, V_ENGINE)) * 3.6f, (int)K.cost, K.seats, K.seats == 1 ? "" : "s");
         u.fit(T_TEXT, mid, y + 94, b, GOLD, .5f, mw);
         const float bw = tmin(460.0f, mw), yy = u.H - 250;
         if (!own) {

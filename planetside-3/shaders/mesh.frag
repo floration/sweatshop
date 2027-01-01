@@ -92,7 +92,9 @@ void main() {
     if (dot(ng, v) < 0.) ng = -ng;
     int mat = int(C.w * 127. + .5);
     bool large = mat >= 32 && mat < 48; // a giant: the same materials, in plates as big as a door
+    bool craft = mat >= 48 && mat < 64; // a vehicle built in code: the same plates, only smaller
     if (large) mat -= 32;
+    if (craft) mat -= 48;
     if (mat != 100 && dot(n, ng) < 0.) n = -n;
     if (M.y > .5) { // cloaked: a shimmer that lets most of the picture through
         ivec2 q = ivec2(gl_FragCoord.xy);
@@ -146,7 +148,7 @@ void main() {
         } else if (mat < 16) {
             vec3 lx = dFdx(L), ly = dFdy(L), a = abs(cross(lx, ly)); // laid on from the side the surface faces most
             int k = a.x > a.y && a.x > a.z ? 0 : a.y > a.z ? 1 : 2;
-            float s = 1. / (large ? TILE[mat] * 7. : TILE[mat]);
+            float s = 1. / (large ? TILE[mat] * 7. : craft ? 2.6 : TILE[mat]);
             vec2 uv, dx, dy;
             if (k == 0) uv = L.zy, dx = lx.zy, dy = ly.zy;
             else if (k == 1) uv = L.xz, dx = lx.xz, dy = ly.xz;
@@ -157,8 +159,9 @@ void main() {
             if (mat == 4) b += (textureGrad(skins, vec3(uv * 4., 3), dx * 4. / s, dy * 4. / s).xy * 2. - 1.) * .45;
             vec3 ta = cross(py, n), tb = cross(n, px), T = ta * dx.x + tb * dy.x, B = ta * dx.y + tb * dy.y;
             float q = inversesqrt(max(max(dot(T, T), dot(B, B)), 1e-20));
-            n = normalize(n + (T * b.x + B * b.y) * q * 1.15);
-            c *= t.z * 2.;
+            bool hull = (large || craft) && (mat == 1 || mat == 2); // its own small panels would read as bricks at this size: only a hint of them stays
+            n = normalize(n + (T * b.x + B * b.y) * q * (hull ? .22 : 1.15));
+            c *= hull ? mix(1., t.z * 2., .28) : t.z * 2.;
             rough = ROUGH[mat], metal = METAL[mat], wear = t.w * WEARS[mat];
             if (mat == 4) c *= .38 + 1.2 * t.w; // four tones of camouflage
             else if (mat == 10) c = mix(vec3(.025), c, t.w);
@@ -167,24 +170,28 @@ void main() {
             if (M.z > .5 && WEARS[mat] > 0.) wear = max(wear, smoothstep(.42, .62, noise(L * 34.) * .55 + noise(L * 7.) * .45) * .75 * near_);
             int zone = K != 0u ? int(U.x * 65535. + .5) : 0;
             if (zone > 0) c = skinned(min(zone, 9) > 3 ? 1 : zone, L * (zone <= 3 ? 1. : (K >> 7 & 1u) != 0u ? .11 : .36),rough, metal, wear, shine) * mix(1., t.z * 2., .7), lamp = 0.;
-            if (large && (mat == 1 || mat == 2)) { // plates in rows, rivets along them, rust and soot running down
-                vec2 w2 = (abs(dx) + abs(dy)) / s + 1e-4, q = uv / vec2(3.4, 1.9), cell;
-                q.x += hash(vec3(floor(q.y), float(k), 4.)) * 3.;
+            if (hull) { // long welded plates, rivets along them, rust and soot running down
+                const vec2 PL = vec2(11.5, 4.6);
+                float big = craft ? .24 : 1.;
+                vec3 L_ = L / big;
+                uv /= big;
+                vec2 w2 = (abs(dx) + abs(dy)) / (s * big) + 1e-4, q = uv / PL, cell;
+                q.x += hash(vec3(floor(q.y * .5), float(k), 4.)) * 3.; // two rows share their joints, or it would look like a brick wall
                 cell = floor(q);
                 float h = hash(vec3(cell, 7. + float(k)));
-                if (h > .62) q.x *= 2., cell.x = floor(q.x) + 91.; // some are only half as long
-                vec2 e = min(fract(q), 1. - fract(q)) * vec2(h > .62 ? 1.7 : 3.4, 1.9);
+                if (h > .72) q.x *= 2., cell.x = floor(q.x) + 91.; // some are only half as long
+                vec2 e = min(fract(q), 1. - fract(q)) * vec2(h > .72 ? PL.x * .5 : PL.x, PL.y);
                 float tone = hash(vec3(cell, 3.)), seam = 1. - smoothstep(.02, .035 + max(w2.x, w2.y), min(e.x, e.y));
                 float sharp_ = 1. - smoothstep(.05, .25, max(w2.x, w2.y));
                 vec2 r1 = abs(fract(uv * 2.9) - .5);
                 float rivet = (1. - smoothstep(.10, .16, length(r1))) * (1. - smoothstep(.02, .05, abs(min(e.x, e.y) - .15))) * sharp_;
-                float vent = hash(vec3(cell, 11.)) > .90 ? step(.3, e.x) * step(.3, e.y) * (.35 + .65 * step(.5, fract(uv.y * 5.))) : 0.;
+                float vent = hash(vec3(cell, 11.)) > .90 ? step(1.3, e.x) * step(1.2, e.y) *(.35 + .65 * step(.5, fract(uv.y * 5.))) : 0.;
                 float run = k == 1 ? 0. : smoothstep(.45, .85, noise(vec3(uv.x * 2.2, uv.y * .22, float(k) * 9.))) * .5;
-                c *= .80 + .36 * tone, c *= 1. - .62 * seam, c *= 1. + .5 * rivet, c = mix(c, vec3(.018), vent * .85);
+                c *= .90 + .17 * tone, c *= 1. - .55 * seam, c *= 1. + .5 * rivet, c = mix(c, vec3(.018), vent * .85);
                 c = mix(c, vec3(.085, .05, .03), run * .55), rough = clamp(rough + .25 * run + .1 * (tone - .5), .1, 1.);
-                float chip = noise(L * 1.1) * .45 + noise(L * 4.3) * .55; // paint comes off along the seams first
-                wear = max(wear * .12, max(smoothstep(.76, .82, chip) * .45, smoothstep(.56, .66, chip) * (1. - smoothstep(.05, .22, min(e.x, e.y))) * .5));
-                c *= .78 * mix(.80, 1.06, smoothstep(.35, .65, noise(L * .16 + 5.)));
+                float chip = noise(L_ * 1.1) * .45 + noise(L_ * 4.3) * .55; // paint comes off along the seams first
+                wear = max(wear * .05, smoothstep(.62, .72, chip) * (1. - smoothstep(.04, .16, min(e.x, e.y))) * .35);
+                c *= .78 * mix(.80, 1.06, smoothstep(.35, .65, noise(L_ * .16 + 5.)));
             }
             c = mix(c, vec3(.33, .32, .31), wear), metal = mix(metal, .9, wear), rough = mix(rough, .38, wear);
             c *= .80 + .38 * dirt;
@@ -206,6 +213,7 @@ void main() {
         vec3 sharp = rf.y > 0. ? skyBase(rf) : mix(skyBase(vec3(rf.x, .02, rf.z)), ambient(0.) * .7, smoothstep(0., .35, -rf.y));
         if (studio()) sharp = mix(vec3(.12), vec3(.75), smoothstep(-.3, .8, rf.y));
         vec3 soft = studio() ? mix(vec3(.24, .20, .17), vec3(.42, .52, .60), .5 + .5 * rf.y) : mix(ambient(0.) * .8, ambient(1.) * 1.1, .5 + .5 * rf.y), env = mix(sharp, soft, smoothstep(.1, .75, rough));
+        if (mat == 80) env = mix(env, vec3(dot(env, vec3(.3, .6, .1))), .6); // dark glass does not turn into a blue sheet under a blue sky
         float a2 = rough * rough;
         a2 *= a2;
         float nh = max(dot(n, h), 0.), d = nh * nh * (a2 - 1.) + 1., gl = min(a2 / (3.14 * d * d) * .25, 9.) * max(dot(n, g.sun.xyz), 0.) * sk;

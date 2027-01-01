@@ -160,7 +160,7 @@ static int opensAt(int level, int prestige) { // every prestige up to the sevent
 static const struct { const char *name, *text; } REWARD[PRESTIGES] = {
     { "SECOND BELT", "Carry two gadgets" }, { "COMMAND VEHICLE", "Your fireteam deploys at any vehicle you drive" }, { "HAND PICKED", "Choose the class of your fireteam" },
     { "TOWER STRIKE", "Once a battle a piece of the tower falls where you point" }, { "BOTH GUNS", "Carry both guns of your class" }, { "DROP POD", "Deploy anywhere within 500 m of a base of yours" },
-    { "VETERAN COMPANY", "Your 25 shoot like veterans and wear your skin" }, { "TWO GIANTS", "Your army may have two in the field" }, { "SECOND ABILITY", "Borrow one from any class you own" }, { "GENERAL", "Gold armor, and giants cost x0.5" },
+    { "VETERAN COMPANY", "Your 25 shoot like veterans and wear your skin" }, { "TWO GIANTS", "Your army gets two giants a battle" }, { "SECOND ABILITY", "Borrow one from any class you own" }, { "GENERAL", "Gold armor, and giants cost x0.5" },
 };
 enum { PK_RATE, PK_RELOAD, PK_AIM, PK_RECOIL, PK_RUN, PK_SHIELD, PK_WAIT, PK_ARMOR, PK_VGUN, PK_SUPPLY, PICKS };
 static const char* const PICKNAME[PICKS] = { "FIRE RATE", "RELOAD SPEED", "AIMING SPEED", "RECOIL", "RUNNING SPEED", "SHIELD", "ABILITY WAIT", "VEHICLE ARMOR", "VEHICLE GUNS", "SUPPLY" };

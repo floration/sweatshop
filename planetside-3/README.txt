@@ -46,7 +46,7 @@ VEHICLES, nine for each army, each with its own model. Five parts with five leve
   quad, buggy, truck (troops, supply or flak), tank, air transport, carrier (your side deploys at it), gunship, rocket artillery, interceptor
 Every enemy vehicle can be stolen: hold E for 3 seconds beside an empty one. A saboteur can
 throw the driver out of a slow one in 5.
-GIANTS, three for each army, one in the field at a time. They come apart piece by piece, and the heart can only be hurt at the end
+GIANTS, three for each army, one a battle. They come apart piece by piece, and the heart can only be hurt at the end
   HALDEN    IRONCLAD, a land battleship; DOORKNOCKER, a siege ram; LONG ARM, a rail gun on tracks
   VERDANT   TAPROOT, a drilling machine; STILT, a walker on six legs; HIVE, which sends out drones
   ACCORD    SOLSTICE, a flying carrier; HALO, a fortress under a shield; LIGHTHOUSE, a tower ship with a beam
