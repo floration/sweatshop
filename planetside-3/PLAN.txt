@@ -17,6 +17,15 @@ DECIDED: the armies share the kinds of vehicles and how they work, but each army
 VEHICLES, proposed: quad bike; one truck with three backs (troops, supply, anti-air); dropship; rocket artillery; interceptor; one giant
 per army. With the four there are now that makes 13 for the game, 10 of them shared. Per army: the same hull, with its own turret, armor plates,
 wheels or tracks, lights and add-ons. Halden thick square plates, Verdant open frames and cages, Accord smooth sloped covers.
+DECIDED (usbTypeF: "probably"): about 3 kinds of giant per army, 9 in all, so 9 + 9 = 18 vehicles.
+PROPOSED, no answer yet: giants are not shared, every one is its own machine. Each army has one that breaks bases, one that carries troops
+and one that rules an area.
+  Halden: land battleship (rows of cannons), siege ram (drives through gates and walls, troops behind it), rail gun on tracks (hits a base from
+  far away, needs a minute to set up).
+  Verdant: drilling machine (comes up inside a base with troops), walker (six legs, steps over walls and canyons), swarm
+  mother (sends out small drones).
+  Accord: flying carrier (planes and drop pods), shield fortress (a moving dome nothing shoots through), beam tower ship (one slow, sweeping beam).
+They open at 40, 45 and 50, each 1/8 lower per prestige. An army has one giant on the field at a time. Each is destroyed piece by piece.
 DECIDED: the highest level is 50, with optional prestiges after it.
 DECIDED: command, once earned, is never lost, not by a prestige either.
 DECIDED: the start is the base class with the base weapons and no vehicles. Every gun and vehicle is open by level 50.
