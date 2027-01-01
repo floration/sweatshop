@@ -631,6 +631,7 @@ static Win* openGame(const str& icon); static void closeAll();   // test_shots.h
 #include "test_achieve.h"
 #include "test_music.h"
 #include "test_zone.h"
+#include "kombover_art.h"
 // A crash writes down where it was; obj\doorways97.map tells which function that is (Rva+Base, the base is 140000000)
 static LONG WINAPI crashed(EXCEPTION_POINTERS* e) {
     void* at[24]; const int n = RtlCaptureStackBackTrace(0, 24, at, nullptr); const u64 base = (u64)GetModuleHandleW(0);
@@ -665,6 +666,7 @@ static int runTest(HINSTANCE hi) {
             while (!g_bootOk) Sleep(10); POOL.start(8); g_boot = -9999; GS.started = true; GS.nick = "usb_wizard"; T_ = 1500; frames(20, .2f); while (!g_bnOk) Sleep(10); frames(20); bnQuiet();
             hearTest(); brainTest(); chatTest(); brainShots(); POOL.stop(); LOGT("%s, only the people, %.1f s", g_bad ? "NOT GOOD" : "ALL GOOD", (nowMs() - t0) / 1000); fclose(g_log); return g_bad ? 1 : 0;
         }
+        if (strstr(b, "kombover")) { komboverArt(); LOGT("%s, only the two pictures of Mortal Kombover", g_bad ? "NOT GOOD" : "ALL GOOD"); fclose(g_log); return g_bad ? 1 : 0; }
         if (strstr(b, "jugoart")) { jugoArt(); LOGT("%s, only Jugo", g_bad ? "NOT GOOD" : "ALL GOOD"); fclose(g_log); return g_bad ? 1 : 0; }      // "jugoart": pictures of him, of her, and of the packs
         if (glizzy_ || mong_ || jugo_ || beak || calc || quarter || epen || simp || bios || record_ || mouse || times || bag || hoover || room || leaders || cards || wagon || achieve_ || shots || music) {   // "bag", "hoover", "room" or "leaders" in obj\autotest: only that game. "shots": new pictures for the sites of the games
             while (!g_bootOk) Sleep(10);
