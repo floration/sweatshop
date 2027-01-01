@@ -152,6 +152,18 @@ struct Shot {
     bool near_;
     float k = 1; // times the gun's damage
 };
+struct Trail { // the line one of your shots has drawn through the air, fading after it is gone
+    vec3 a, b;
+    float gone, t;
+    int gun;
+};
+struct Mark { // what you have just done to somebody: a number over them that adds up while you keep hitting
+    int kind, id; // 0 a fighter, 1 a machine, 2 a sentry
+    vec3 p;
+    float n, t, pop;
+    bool head, dead;
+};
+static const float HITTIME = .28f, TRAILTIME = .30f;
 struct Support { // something called from above: shells still to fall, a pod on its way down or on the ground
     int kind, by, crew, left;
     vec3 p;
@@ -213,6 +225,8 @@ struct Game {
     std::vector<Feed> feed;
     std::vector<News> news;
     std::vector<Pop> pop;
+    std::vector<Trail> trail;
+    std::vector<Mark> mark;
     Hold hold[SITES];
     int me = -1, myRow = 0;
     // what you bring along and what you have done; the app keeps it from war to war
@@ -357,7 +371,7 @@ struct Game {
         w = &world, r = seed | 1, per = per_, wars++;
         for (Crowd& c : crowd) c.first.clear(), c.b.clear(); // they point at people of the last war
         f.assign((size_t)per * CREWS, Fighter()), m.assign(48 * many(), Machine()), s.assign(64 * many(), Sentry());
-        shot.clear(), puff.clear(), cue.clear(), feed.clear(), news.clear(), pop.clear(), nade.clear(), sup.clear();
+        shot.clear(), puff.clear(), cue.clear(), feed.clear(), news.clear(), pop.clear(), trail.clear(), mark.clear(), nade.clear(), sup.clear();
         streak = bestStreak = chain = order = 0, chainT = scan = callWait = 0, alert = -1, alertT = 200;
         for (int& t : tally) t = 0;
         for (int& n : wins) n = 0;
@@ -677,7 +691,7 @@ struct Game {
             f[by].kills++;
             earn(by, head_ ? 150.0f : 100.0f, head_ ? "HEAD SHOT" : "KILL");
             if (by == me) {
-                killMark = .5f, tell(S_KILL, .7f), tally[0]++, streak++, bestStreak = tmax(bestStreak, streak);
+                killMark = .5f, tell(S_KILL, 1), tally[0]++, streak++, bestStreak = tmax(bestStreak, streak);
                 chain = chainT > 0 ? chain + 1 : 1, chainT = 4.5f;
                 static const char* const M[4] = { "DOUBLE KILL", "TRIPLE KILL", "QUAD KILL", "RAMPAGE" };
                 if (chain > 1) earn(me, tmin(5, chain) * 25.0f, M[tmin(chain, 5) - 2]), tell(S_HEAD, .5f, .8f + .1f * tmin(chain, 6));
@@ -700,16 +714,26 @@ struct Game {
         if (by == me || i == me || (by >= 0 && !quiet && flat(q.p - ear) < 140)) feed.push_back({ by, i, gun, 0, head_ });
         if (i == me) respawn = 5, shake = .6f, tell(S_LOST, .5f);
     }
+    void landed(int kind, int id, vec3 p, float n, bool head_, bool dead) { // you hit something: the cross in the middle, the sound, the number
+        hitMark = HITTIME;
+        if (head_) headMark = HITTIME;
+        if (kind) tell(S_HIT, .75f, .7f);
+        else tell(head_ ? S_HEAD : S_HIT, .9f);
+        for (Mark& q : mark)
+            if (q.kind == kind && q.id == id && !q.dead) { q.p = p, q.n += n, q.t = 0, q.pop = 1, q.head = head_, q.dead = dead; return; }
+        if (mark.size() >= 24) mark.erase(mark.begin());
+        mark.push_back({ kind, id, p, n, 0, 1, head_, dead });
+    }
     void wound(int i, float dmg, int by, int gun, vec3 from, bool head_ = false) {
         Fighter& q = f[i];
         if (!q.alive || q.ride >= 0) return;
         if (by >= 0 && by != i && f[by].crew == q.crew) return;
         if (q.person && by >= 0 && !f[by].person) dmg *= .52f; // you are one of thousands, but it is your evening
-        q.calm = 0, q.flash = .12f;
+        q.calm = 0, q.flash = tmax(q.flash, by == me && me >= 0 && i != me ? .24f : .12f); // over .12 it lights up: that was you
         if (q.job == J_RECON && q.active > 0) q.active = tmin(q.active, .3f);
         float a = tmin(q.shield, dmg);
         q.shield -= a, q.hp -= dmg - a;
-        if (by == me && i != me) q.mine += dmg, hitMark = .18f, headMark = head_ ? .25f : headMark, tell(head_ ? S_HEAD : S_HIT, .5f);
+        if (by == me && i != me) q.mine += dmg, landed(0, i, q.p, dmg, head_, q.hp <= 0);
         if (i == me) hurt = tmin(1.0f, hurt + dmg * .012f), hurtFrom = from, shake = tmax(shake, tmin(.5f, dmg * .008f)), tell(S_HURT, .5f, R(.9f, 1.1f));
         if (by >= 0 && !q.person && q.foe < 0 && f[by].alive && R() < .7f && !(f[by].person && hunted[by] >= HUNTERS)) q.foe = by, q.seen = 0, hunted[by]++;
         if (q.hp <= 0) die(i, by, gun, head_);
@@ -734,7 +758,7 @@ struct Game {
         Machine& o = m[k];
         if (!o.alive || (by >= 0 && f[by].crew == o.crew)) return;
         o.hp -= dmg, o.flash = .10f;
-        if (by == me && dmg > 1) hitMark = .18f, tell(S_HIT, .35f, .7f);
+        if (by == me && me >= 0 && dmg >= .5f) landed(1, k, o.p, dmg, false, o.hp <= 0);
         if (o.driver == me && me >= 0) hurt = tmin(.6f, hurt + dmg * .0012f), hurtFrom = at;
         if (dmg > 60) sound(S_CLANG, at, 1, R(.8f, 1));
         if (o.driver >= 0 && !f[o.driver].person && by >= 0 && f[o.driver].foe < 0) f[o.driver].foe = by;
@@ -778,7 +802,7 @@ struct Game {
     }
     void chip(Sentry& q, float dmg, int by) {
         q.hp -= dmg;
-        if (by == me && me >= 0 && dmg > 1) hitMark = .18f, tell(S_HIT, .35f, .7f);
+        if (by == me && me >= 0 && dmg >= .5f) landed(2, (int)(&q - s.data()), q.p, dmg, false, q.hp <= 0);
     }
 
     // ---- who is near
@@ -932,6 +956,15 @@ struct Game {
             }
         ways[i] = { n, t, who, mach, sen, wall };
     }
+    static constexpr float LINE_ = 90; // so many meters of its way your shot leaves behind as a line
+    bool ownLine(const Shot& q) const { return me >= 0 && q.owner == me && q.gun != G_SENTRY && GUN[q.gun].splash <= 2; }
+    void strike(vec3 at, vec3 n, bool flesh, bool metal) { // where your own shot ended, big enough to see from far away
+        const float d = len(at - ear), s = .16f + d * .0075f;
+        spark(at + n * .06f, V(0, 0, 0), .11f, s, s * 1.7f, flesh ? V(1, .30f, .20f) : metal ? V(1, .85f, .55f) : V(1, .72f, .36f), 1, 0, flesh ? 2.2f : 2.8f);
+        if (flesh) for (int k = 0; k < 7; k++) spark(at, n * R(1, 4) + V(R(-2.4f, 2.4f), R(0, 3), R(-2.4f, 2.4f)), R(.3f, .6f), .05f + d * .0008f, .18f + d * .004f, V(.55f, .07f, .05f), .85f, 3, 0, 3, -6);
+        else if (metal) for (int k = 0; k < 9; k++) spark(at, n * R(3, 9) + V(R(-5, 5), R(0, 6), R(-5, 5)), R(.2f, .5f), .04f + d * .0008f, .015f, V(1, .75f, .35f), 1, 0, 3, 1, -14);
+        else spark(at + n * .1f, n * 2.2f + V(0, .8f, 0), .8f, .10f + d * .002f, .55f + d * .007f, V(.62f, .55f, .45f), .65f, 3, 0, 3);
+    }
     void moveShots() {
         ways.resize(shot.size());
         gang().run((int)shot.size(), 48, [&](int i) { trace(i); });
@@ -945,6 +978,9 @@ struct Game {
             q.gone += len(d) * t;
             vec3 at = q.p + d * t;
             const float far_ = lerpf(1, g.keep, smooth(25, 130, q.gone));
+            const bool own = ownLine(q);
+            if (own && !quiet && (t < 1 || q.life <= DT)) trail.push_back({ at - norm(d) * tmin(q.gone, LINE_), at, q.gone, 0, q.gun });
+            if (t < 1 && own && !quiet) strike(at, who >= 0 ? -norm(d) : mach >= 0 || sen >= 0 ? -norm(d) : n, who >= 0, mach >= 0 || sen >= 0);
             if (t < 1) {
                 if (who >= 0) {
                     bool hd = at.y > f[who].p.y + 1.48f - f[who].crouch * .5f && !g.splash;
@@ -1945,6 +1981,12 @@ struct Game {
                 continue;
             }
             q.v = q.v * (1 - tmin(1.0f, q.drag * DT)), q.v.y += q.rise * DT, q.p += q.v * DT;
+        }
+        for (size_t i = 0; i < trail.size(); i++)
+            if ((trail[i].t += DT) > TRAILTIME) trail[i] = trail.back(), trail.pop_back(), i--;
+        for (size_t i = 0; i < mark.size(); i++) {
+            mark[i].pop = tmax(0.0f, mark[i].pop - DT * 7);
+            if ((mark[i].t += DT) > 1.1f) mark.erase(mark.begin() + i), i--;
         }
         for (size_t i = 0; i < feed.size(); i++)
             if ((feed[i].t += DT) > 6) feed.erase(feed.begin() + i), i--;

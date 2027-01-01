@@ -477,7 +477,7 @@ struct App {
             if (o.need <= 0) continue;
             snprintf(b, sizeof b, ORDER[o.kind].text, o.need);
             if (o.need == 1 && b[0] && b[strlen(b) - 1] == 's') b[strlen(b) - 1] = 0;
-            u.text(T_SMALL, x, y, b, INK);
+            u.fit(T_SMALL, x, y, b, INK, 0, w_ - 66);
             snprintf(b, sizeof b, "%d / %d", o.have, o.need);
             u.text(T_SMALL, x + w_, y, b, o.have ? GOLD : DIM, 1);
             u.bar(x, y + 25, w_, 5, (float)o.have / o.need, GOLD), y += 38;
@@ -599,7 +599,7 @@ struct App {
             vec3 p = w->site[to].p + V(0, 30, 0);
             onGlass(p, x, y, &back);
             if (back) x = x < W / 2 ? W - 60 : 60, y = H * .5f;
-            x = clampf(x, 90, W - 90), y = clampf(y, 150, H - 260);
+            x = clampf(x, 530, W - 170), y = clampf(y, 150, H - 260);
             siteMark(x, y, 13, to, false);
             snprintf(b, sizeof b, "%s  %d m", w->site[to].name, (int)flat(q.p - w->site[to].p));
             u.text(T_SMALL, clampf(x, 170, W - 170), y + 22, b, GOLD, .5f);
@@ -711,10 +711,40 @@ struct App {
         }
         if (g.hitMark > 0 || g.killMark > 0) {
             Rgba c = g.killMark > 0 ? BAD : g.headMark > 0 ? GOLD : INK;
-            c.a = clampf(tmax(g.hitMark * 8, g.killMark * 4), 0, 1);
-            const float pop = clampf(tmax(g.hitMark / .18f, g.killMark / .5f * 1.4f), 0, 1.4f), a = 7 + 7 * pop, z = a + (g.killMark > 0 ? 17 : 11); // jumps out and closes again
-            for (int sx = -1; sx <= 1; sx += 2)
-                for (int sy = -1; sy <= 1; sy += 2) u.line(mid + sx * a, mh + sy * a, mid + sx * z, mh + sy * z, 3, c);
+            c.a = clampf(tmax(g.hitMark * 9, g.killMark * 4), 0, 1);
+            const float pop = clampf(tmax(g.hitMark / HITTIME, g.killMark / .5f * 1.4f), 0, 1.4f), a = 9 + 10 * pop, z = a + (g.killMark > 0 ? 26 : g.headMark > 0 ? 21 : 17); // jumps out and closes again
+            for (int pass = 0; pass < 2; pass++)
+                for (int sx = -1; sx <= 1; sx += 2)
+                    for (int sy = -1; sy <= 1; sy += 2) {
+                        const float o = pass ? 0 : 1.6f;
+                        u.line(mid + sx * (a - o), mh + sy * (a - o), mid + sx * (z + o), mh + sy * (z + o), pass ? 4.5f : 8.5f, pass ? c : Rgba{ 0, 0, 0, c.a * .6f });
+                    }
+            if (g.killMark > 0) u.arc(mid, mh, 34 + 14 * pop, 4, 0, 2 * PI, c);
+        }
+        // over whoever you hit: what it took off them so far, and what they have left
+        for (const Mark& e : g.mark) {
+            vec3 p = e.p + V(0, 2.25f, 0);
+            float left = -1;
+            if (e.kind == 0) {
+                const Fighter& z = g.f[e.id];
+                if (!e.dead && z.alive && z.ride < 0) p = mix(z.old, z.p, clampf(acc / DT, 0, 1)) + V(0, 2.25f - z.crouch * .5f, 0), left = (z.hp + z.shield) / (100 + g.maxShield(z));
+            } else if (e.kind == 1) {
+                const Machine& z = g.m[e.id];
+                p = e.p + V(0, 3.8f, 0);
+                if (!e.dead && z.alive) p = mix(z.old, z.p, clampf(acc / DT, 0, 1)) + V(0, 3.8f, 0), left = z.hp / CRAFT[z.kind].hp;
+            } else {
+                p = e.p + V(0, 1.5f, 0);
+                if (!e.dead && g.s[e.id].alive) left = g.s[e.id].hp / 260;
+            }
+            if (!onGlass(p, x, y)) continue;
+            if (fabsf(x - mid) < 90 && y > mh - 62 && y < mh + 60) y = mh - 62; // far away it would lie on the cross
+            const float a = clampf((1.1f - e.t) * 4, 0, 1);
+            Rgba c = e.dead ? BAD : e.head ? GOLD : INK;
+            c.a = a;
+            if (left >= 0) u.rect(x - 42, y - 12, 84, 11, { 0, 0, 0, .65f * a }), u.rect(x - 40, y - 10, 80 * clampf(left, 0, 1), 7, { BAD.r, BAD.g, BAD.b, a });
+            snprintf(b, sizeof b, "%d", tmax(1, (int)(e.n + .5f)));
+            const float k = 1 + .45f * e.pop;
+            u.text(T_HEAD, x, y - 50 - 12 * (k - 1) - (e.dead ? 26 * e.t : 0), b, c, .5f, true, k);
         }
         if (g.hurt > .1f) {
             vec3 d = g.hurtFrom - q.p;

@@ -34,13 +34,14 @@ struct Stage {
     static Inst inst(const Xf& m, float s, vec3 t, float flash = 0, float cloak = 0) { return { { m.x.x * s, m.x.y * s, m.x.z * s, m.t.x, m.y.x * s, m.y.y * s, m.y.z * s, m.t.y, m.z.x * s, m.z.y * s, m.z.z * s, m.t.z }, packTint(t), packMisc(flash, cloak), {} }; }
     std::vector<Inst>* list = 0; // near, far or hands
     void put(int mesh, const Xf& m, vec3 tint, float s = 1, float flash = 0, float cloak = 0) { list[mesh].push_back(inst(m, s, tint, flash, cloak)); }
+    static float glare(const Fighter& q) { return q.flash > .12f ? .7f : q.flash > 0 ? .2f : 0; } // somebody you hit lights up more than the others
     std::vector<Inst>* bones = 0; // where fighters leave their bones: the view's own list, unless told otherwise
     void fighter(const Fighter& q, vec3 p, float yaw, int gunMesh, float dead) { // dead: 0 standing .. 1 on its back
         using namespace models;
         static const Rest REST[2] = { Rest(-1), Rest(1) };
         Xf bone[BONES];
         const vec3 tint = paintCol(q.crew);
-        const float cl = q.job == J_RECON && q.active > 0 && dead <= 0 ? 1.0f : 0, fl = q.flash > 0 ? .2f : 0;
+        const float cl = q.job == J_RECON && q.active > 0 && dead <= 0 ? 1.0f : 0, fl = glare(q);
         const bool run = q.pace > 6.2f && q.ground && !q.c.fire;
         const float amp = tmin(.44f, q.pace * .075f), hip = .925f - q.crouch * .46f - amp * .09f + fabsf(sinf(q.stride)) * amp * .07f;
         Xf root = aimXf(p, yaw);
@@ -194,7 +195,7 @@ struct Stage {
                 if (flat(q.v) > 1) turn = clampf(wrapAngle(aimYaw(q.v) - q.yaw), -.9f, .9f) * .5f;
             }
             const float sink = q.alive ? 0 : smooth(1.5f, 0, q.body) * .5f, y = q.oldYaw + turn;
-            m = { { q.old.x, q.old.y - sink, q.old.z, y }, { q.p.x, q.p.y - sink, q.p.z, y + wrapAngle(q.yaw - q.oldYaw) }, (u32)(q.crew * POSES + k), tint[q.crew], packMisc(q.flash > 0 ? .2f : 0, q.alive && q.job == J_RECON && q.active > 0 ? 1.0f : 0), 0 };
+            m = { { q.old.x, q.old.y - sink, q.old.z, y }, { q.p.x, q.p.y - sink, q.p.z, y + wrapAngle(q.yaw - q.oldYaw) }, (u32)(q.crew * POSES + k), tint[q.crew], packMisc(glare(q), q.alive && q.job == J_RECON && q.active > 0 ? 1.0f : 0), 0 };
         });
     }
     void machine(const Machine& o, vec3 p, float yaw) {
@@ -240,6 +241,29 @@ struct Stage {
         vec3 d = b - a, m = (a + b) * .5f, s = norm(cross(d, m - v->cam));
         float far_ = len(m - v->cam);
         quad(m, s * tmax(wide, far_ * .0011f), d * .5f, 4, c, 0);
+    }
+    void beam(vec3 a, vec3 b, float ka, float kb, vec3 c, float al = 0) { // a line as wide in the picture near you as far away
+        const vec3 s = norm(cross(b - a, (a + b) * .5f - v->cam)), A = s * tmax(.004f, len(a - v->cam) * ka), B = s * tmax(.004f, len(b - v->cam) * kb);
+        const vec3 P[6] = { a - A, a + A, b + B, a - A, b + B, b - B };
+        static const float U[6][2] = { { -1, -.5f }, { 1, -.5f }, { 1, .5f }, { -1, -.5f }, { 1, .5f }, { -1, .5f } };
+        for (int i = 0; i < 6; i++) v->fx.push_back({ P[i], U[i][0], U[i][1], 4, c.x, c.y, c.z, al });
+    }
+    void ownLine(vec3 a, vec3 b, float gone, int gun, int crew, int craft, float k) { // the way of your own shot, from the muzzle on
+        const float l = len(b - a);
+        if (l < .5f) return;
+        auto off = [&](float g) { return craft >= 0 ? V(0, 0, 0) : muzzleOff * clampf(1 - g / 45, 0, 1); };
+        if (craft < 0 && gone - l < .1f) a = a - (b - a) * (.45f / l); // it began a little before your eye, the muzzle counts from the eye
+        // a strong color that covers what is behind it, or it would drown on bright sand; a white core in it
+        const float al = k * (GUN[gun].pellets > 1 ? .45f : .9f);
+        const vec3 q = CREWCOL[crew], hue = V(q.x * q.x, q.y * q.y * .8f, q.z * q.z) * (1.5f * al), c = V(1, .95f, .8f) * (1.3f * al);
+        // the offset fades within 45 m, so a long line has a bend there
+        const float g0 = gone - l, bend = clampf((45 - g0) / l, 0, 1);
+        const vec3 A = a + off(g0), B = b + off(gone);
+        if (bend > .05f && bend < .95f) {
+            const vec3 M = mix(a, b, bend);
+            beam(A, M, .0062f, .0062f, hue, al), beam(M, B, .0062f, .0062f, hue, al);
+            beam(A, M, .0022f, .0022f, c), beam(M, B, .0022f, .0026f, c);
+        } else beam(A, B, .0062f, .0062f, hue, al), beam(A, B, .0022f, .0026f, c);
     }
     // everything in the basin, a = how far between the last two ticks we are
     void war(const Game& g, float a, int hide) {
@@ -325,8 +349,19 @@ struct Stage {
         }
         list = v->lod[1];
         for (const Game::Nade& q : g.nade) put(M_NADE, aimXf(q.p, time * 9, time * 7), paintCol(q.crew)), glow(q.p, .16f, crewCol(q.crew) * .7f);
+        for (const Trail& q : g.trail) {
+            const float k = 1 - q.t / TRAILTIME;
+            ownLine(q.a, q.b, q.gone, q.gun, g.f[g.me].crew, g.f[g.me].ride, k * k);
+        }
         for (const Shot& q : g.shot) {
             vec3 d = norm(q.v), c = crewCol(q.crew);
+            if (g.ownLine(q)) { // yours: a line from the muzzle with a bright head
+                const float l = tmin(q.gone, Game::LINE_);
+                const vec3 at = q.p + (q.craft < 0 ? muzzleOff * clampf(1 - q.gone / 45, 0, 1) : V(0, 0, 0));
+                ownLine(q.p - d * l, q.p, q.gone, q.gun, q.crew, q.craft, 1);
+                if (q.gone > 4) glow(at, .05f + len(at - v->cam) * .0048f, mix(c, V(1, 1, .9f), .5f) * 2.4f);
+                continue;
+            }
             const Gun& G = GUN[q.gun];
             if (q.gone < 3 && q.owner == hide) continue;
             if (len(q.p - v->cam) > 1100) continue;
@@ -335,9 +370,7 @@ struct Stage {
                 glow(q.p, .8f, mix(c, V(1, .8f, .5f), .5f) * 1.6f), streak(q.p, q.p - d * 5, .16f, mix(c, V(1, .8f, .5f), .5f) * 1.4f);
             } else {
                 const float l = tmin(tmin(q.gone, 9.0f), len(q.v) * .02f);
-                const bool own = q.owner == hide && q.craft < 0;
-                const vec3 o = own ? muzzleOff * clampf(1 - q.gone / 45, 0, 1) : V(0, 0, 0), e = own ? muzzleOff * clampf(1 - (q.gone - l) / 45, 0, 1) : V(0, 0, 0);
-                streak(q.p + o, q.p - d * l + e, own ? .016f : .022f, mix(c, V(1, 1, .9f), .25f) * (own ? 2.6f : 2.0f));
+                streak(q.p, q.p - d * l, .022f, mix(c, V(1, 1, .9f), .25f) * 2.0f);
             }
         }
         static std::vector<std::pair<float, int>> order;
@@ -477,7 +510,7 @@ struct Hold1 {
             const float s = (.045f + .035f * rnd()) * (1 + GUN[gun].kick * .30f) * (1 - .40f * aim) * (part == 1 + A_SUPP ? .22f : 1);
             st.glow(m, s, V(1, .80f, .45f) * 3.0f), st.glow(m, s * 3.2f, V(1, .5f, .2f) * .40f);
             for (int i = 0; i < 4; i++) { // tongues of fire out of the brake, another star with every shot
-                const float a = turn_ + i * PI / 2 + rnd(-.25f, .25f), l = s * rnd(1.5f, 2.8f);
+                const float a = turn_ + i * PI / 2 + rnd(-.25f, .25f), l = s * rnd(.7f, 1.3f); // short, or they hide whom you shoot at
                 const vec3 d = v.r * cosf(a) + v.u * sinf(a), n = v.r * -sinf(a) + v.u * cosf(a);
                 st.quad(m + d * (l * .6f), n * (s * .34f), d * l, 4, V(1, .62f, .24f) * 1.8f, 0);
             }

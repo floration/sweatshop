@@ -39,6 +39,10 @@ VEHICLES (bought with supply on the deploy screen; supply comes faster the more 
   HERON GUNSHIP   300   flies, cannons and rockets
   CARAVAN APC     250   parked, its ramp opens and your side can deploy at it
 
+HITTING THINGS
+Every shot of yours draws a line from the muzzle to where it ends. Whoever you hit lights up, and over them stands the damage you have
+done so far and a bar with what they have left. White is a hit, gold a head shot, red a kill.
+
 YOUR FIRETEAM
 Seven bots follow you, two of them medics. Q sends them where you look, Q again calls them back.
 
@@ -106,7 +110,7 @@ Success prints BUILD OK and copies the exe to lowwater_prebuilt.exe.
   src/tests.h     checks without a window
 
 Checks: write lines into test.req and run build.bat. Each line is one run: "war 600 1 3000" (seconds, seed,
-fighters in every army), "models", "shots 0" to "shots 5", "sound", "window". Results are printed, pictures are in shots.
+fighters in every army), "models", "rules", "shots 0" to "shots 6","sound", "window". Results are printed, pictures are in shots.
 "sound" also writes obj/firefight.wav: every gun in turn, then with the war around it. "shots 5" is a war of 10,000 a side.
 "perf" (or "perf 2560 1440") measures the speed, alone in the file. Everybody further off than 48 m is sorted out and drawn by the
 graphics card itself (shaders/cull.comp, crowd.vert); only the fighters close to you are posed bone by bone on the processor.

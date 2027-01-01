@@ -336,6 +336,48 @@ static int testShots(int part) {
                 snprintf(n, sizeof n, "site%d_%d", i, v);
                 L.snap(n);
             }
+    } else if (part == 6) { // what hitting looks like: somebody close, far, through the sight, a miss, a kill, a machine
+        a.cfg.army = 100, a.cfg.taught = 5, a.job = J_MEDIC;
+        a.play(0), run(1, nop), a.g.respawn = 0, a.pick = -1, run(.1f, nop), a.deploy();
+        Game& g = a.g;
+        const int me = g.me, foe = 100;
+        vec3 p = g.f[me].p;
+        for (int i = 0; i < 4000; i++) { // flat ground with a free view of 75 m
+            p = V(g.R(-700, 700), 0, g.R(-700, 700)), p.y = a.w->heightAt(p.x, p.z);
+            const vec3 e = V(p.x, 0, p.z + 75);
+            if (p.y > World::WATER + 2 && a.w->normalAt(p.x, p.z).y > .98f && fabsf(a.w->heightAt(e.x, e.z) - p.y) < 2 && !a.w->solidAt(p.x, p.z, 3) && a.w->clear(p + V(0, 1.2f, 0), V(e.x, a.w->heightAt(e.x, e.z) + .5f, e.z))) break;
+        }
+        for (int j = 0; j < 7; j++) {
+            for (size_t i = 0; i < g.f.size(); i++)
+                if ((int)i != me) g.f[i].alive = false, g.f[i].body = 0, g.f[i].wait = 1e9f, g.f[i].ride = -1;
+            for (Machine& o : g.m) o.alive = false;
+            for (float& t : g.shellT) t = 1e9f;
+            g.shot.clear(), g.mark.clear(), g.trail.clear(), g.pop.clear(), g.news.clear();
+            const float away = j == 1 || j == 2 ? 70.0f : j == 5 ? 30.0f : 16.0f;
+            vec3 at = p + V(0, 0, away);
+            at.y = a.w->heightAt(at.x, at.z);
+            Fighter& q = g.f[me];
+            if (j == 5) { Machine& o = g.m[0]; o = Machine(), o.alive = true, o.crew = 1, o.kind = C_TANK, o.hp = 1900, o.p = o.old = at; }
+            else if (j != 3) g.rise(foe, at, PI, J_HEAVY);
+            g.sight = 0, q.ammo[0] = 30, q.reload = 0;
+            k.mb[1] = j == 2;
+            auto hold = [&](int) {
+                q.p = q.old = p, q.v = V(0, 0, 0), q.hp = 100, q.shield = 60;
+                const vec3 to = at + V(0, j == 3 ? .1f : j == 6 ? 1.62f : 1.15f, 0) - g.eye(q);
+                a.yaw = aimYaw(to), a.pitch = asinf(to.y / len(to));
+                if (g.f[foe].alive) g.f[foe].p = g.f[foe].old = at, g.f[foe].v = V(0, 0, 0), g.f[foe].c = Ctl(), g.f[foe].think = 9, g.f[foe].foe = -1, g.f[foe].goal = 0, g.f[foe].yaw = PI;
+                if (g.f[foe].alive && j == 4) g.f[foe].shield = 0;
+            };
+            run(.6f, hold), k.mb[0] = true;
+            for (int i = 0; i < 90; i++) { // until something has been struck, a moment later
+                run(1.01f / 60, hold);
+                if (j == 3 ? i > 22 : j == 4 ? g.killMark > .44f : j == 6 ? g.headMark > .22f && i > 12 : g.mark.size() && g.mark[0].n > (j == 5 ? 3 : 50) && g.mark[0].t < .03f) break;
+            }
+            char n[32];
+            snprintf(n, sizeof n, "hit%d", j), L.snap(n);
+            LOG("hit%d: %d marks, %.0f damage, %d lines, %d in the air", j, (int)g.mark.size(), g.mark.size() ? g.mark[0].n : 0, (int)g.trail.size(), (int)g.shot.size());
+            k.mb[0] = k.mb[1] = false, run(.5f, hold);
+        }
     } else { // speed: how long a crowded picture takes
         if (part == 5) a.cfg.army = 10000; // the same with a bigger war
         a.play(2);
