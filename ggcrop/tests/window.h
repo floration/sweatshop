@@ -206,6 +206,9 @@ static void severalClips(App& a) {
     settle(a);
     check(a.count() == 3 && a.active == 0 && a.bad && a.note.find(L"build.bat") == 0, "three clips and a file that is none (%d, %ls)", a.count(), a.note.c_str());
 
+    Box4 add = a.addRect();
+    check(add.left == a.blockRect(2).right + App::kGap * a.sc && a.spotAt(add.midX(), add.midY()) == App::hAdd, "the + is right after the last block");
+
     int marks[][2] = { { 53, 107 }, { 10, 40 }, { 150, 180 } };
     for (int i = 0; i < 3; i++) {
         click(a, a.blockRect(i));
@@ -335,10 +338,11 @@ static void manyClips(App& a) {
     for (int i = 0; i < 8; i++) a.open(i % 3 ? kSmall : kTall);
     settle(a);
     shot(a, L"test_results\\strip_ten.png");
-    check(a.W == 1280 && a.count() == 10 && !a.maxScroll() && a.blockRect(9).right == a.rStrip.right && a.rAdd.right == a.W - a.blockRect(0).left, "ten blocks and the + fill the window exactly (%d wide)", wide);
+    check(a.W == 1280 && a.count() == 10 && !a.maxScroll() && a.blockRect(9).right == a.rStrip.right && a.addRect().right == a.W - a.blockRect(0).left, "ten blocks and the + fill the window exactly (%d wide)", wide);
     a.open(kClip);
     settle(a);
     shot(a, L"test_results\\strip_eleven.png");
+    check(a.addRect().right == a.W - a.rStrip.left, "the + stays at the end when the strip is full");
     check(a.maxScroll() == a.pitch() && a.scroll == a.maxScroll() && a.blockRect(10).right == a.rStrip.right && a.blockRect(3).w() == wide, "the eleventh brings the scroll bar and is in sight");
 
     for (int i = 0; i < 4; i++) a.open(kSmall);

@@ -22,7 +22,7 @@ struct Clip {
 
 struct App {
     // Blocks never change size: 10 of them, the + and the margins are exactly 1280 wide
-    enum { kBlock = 118, kGap = 4, kThumb = 27, kMargin = 16 };
+    enum { kBlock = 118, kGap = 4, kAdd = 28, kThumb = 27, kMargin = 16 };
     // what the mouse is on. A block is hBlock + its index, the x on it is hRemove + its index
     enum Spot { hNone = -1, hPlayhead, hStart, hEnd, hPlay, hExport, hFit, hLimit, hAdd, hScroll, hView, hPan, hBlock = 100, hRemove = 100000 };
     enum Handle { Playhead, Start, End };
@@ -31,7 +31,7 @@ struct App {
     int W = 1280, H = 720, sc = 1;      // sc: screen pixels per pixel of ours
     bool mute = false, ticking = false;
     Canvas2D g;
-    Box4 rView, rStrip, rBar, rAdd, rLine, rLineBar, rPlay, rExport, rFit;
+    Box4 rView, rStrip, rBar, rLine, rLineBar, rPlay, rExport, rFit;
 
     std::vector<Clip> clips;
     int active = -1;                    // the selected clip
@@ -75,8 +75,7 @@ struct App {
     void layout() {
         int m = kMargin * sc, y = H - 44 * sc, button = 28 * sc;
         rView = { 0, 0, W, H - 216 * sc };
-        rAdd = { W - m - 28 * sc, H - 204 * sc, W - m, H - 144 * sc };
-        rStrip = { m, rAdd.top, rAdd.left - kGap * sc, rAdd.bottom };
+        rStrip = { m, H - 204 * sc, W - m - (kAdd + kGap) * sc, H - 144 * sc };
         rBar = { m, H - 139 * sc, W - m, H - 131 * sc };
         rLine = { m, H - 102 * sc, W - m, H - 62 * sc };
         rLineBar = { m, H - 55 * sc, W - m, H - 47 * sc };
@@ -126,7 +125,9 @@ struct App {
     Box4 blockAt(int x) const { return { x, (int)rStrip.top, x + kBlock * sc, (int)rStrip.bottom }; }
     Box4 blockRect(int i) const { return blockAt(rStrip.left + i * pitch() - scroll); }
     Box4 crossRect(const Box4& b) const { return { (int)b.right - 16 * sc, (int)b.top, (int)b.right, (int)b.top + 16 * sc }; }
-    int carriedX() const { return clamp<int>(dragX - grabX, rStrip.left, rStrip.right - kBlock * sc); }
+    int stripEnd() const { return std::min<int>(rStrip.left + stripWidth(), rStrip.right); }     // of the blocks, or of the strip if it is full
+    Box4 addRect() const { int x = stripEnd() + kGap * sc; return { x, (int)rStrip.top, x + kAdd * sc, (int)rStrip.bottom }; }
+    int carriedX() const { return clamp<int>(dragX - grabX, rStrip.left, stripEnd() - kBlock * sc); }
     Box4 scrollThumb() const {
         int w = std::max(24 * sc, MulDiv(rBar.w(), rStrip.w(), std::max(1, stripWidth())));
         int x = rBar.left + MulDiv(rBar.w() - w, scroll, std::max(1, maxScroll()));
@@ -191,8 +192,9 @@ struct App {
             g.rect(scrollThumb(), drag == hScroll || hot == hScroll ? cInk : cSelected);
         }
 
-        g.rect(rAdd, hot == hAdd ? cButtonHot : cButton);
-        int x = rAdd.midX(), y = rAdd.midY(), arm = 5 * sc;
+        Box4 add = addRect();
+        g.rect(add, hot == hAdd ? cButtonHot : cButton);
+        int x = add.midX(), y = add.midY(), arm = 5 * sc;
         if (loading) for (int i : { -arm, 0, arm }) g.rect(x + i - sc, y - sc, x + i + sc, y + sc, cInk);
         else {
             g.rect(x - arm, y - sc, x + arm, y + sc, cInk);
@@ -608,7 +610,7 @@ struct App {
         if (rPlay.has(x, y)) return hPlay;
         if (rExport.has(x, y)) return hExport;
         if (rFit.has(x, y)) return !saving && limitRect().has(x, y) ? hLimit : hFit;
-        if (rAdd.has(x, y)) return hAdd;
+        if (addRect().has(x, y)) return hAdd;
         if (maxScroll() && Box4(rBar.left, rBar.top - 2 * sc, rBar.right, rBar.bottom + 2 * sc).has(x, y)) return hScroll;
         if (rStrip.has(x, y)) {
             int i = (x - rStrip.left + scroll) / pitch();
