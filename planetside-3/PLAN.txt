@@ -253,7 +253,14 @@ PROPOSED, no answer yet: Armies go after the leader harder; truces between the t
   RIGHT RING, the supply land: middle a huge cargo station. Container yards (maze), rail yards and cranes (climbing), plains (tanks, aircraft).
   CENTER: middle the Core at the foot of the tower. Tower city (high rises), debris field (fallen tower parts, cover everywhere), the
   anchor pits (deep holes of the cables, bridges above, tunnels below). Fighting goes up into the lowest floors of the tower.
-  Names offered: TETHER, LAST ASCENT, GROUND ANCHOR, SKYBREAK.
+  NAME: usbTypeF likes LAST ASCENT best. Renaming the game, exe and README comes with the first big update.
+- PROPOSED, no answer yet: THE LAND: nature gets less the closer you come to the tower: homes green or wild, the ring mixed, the center barren
+  and broken by the fall. Halden: red rock desert, plateaus, rock pillars, dunes, dry bushes, few trees. Verdant: forest and jungle, rivers,
+  lakes, waterfalls, high grass. Accord: snow, pines, a frozen lake to walk and drive on, ice cliffs. Center: gray ash and bare rock,
+  craters big and small, burnt tree trunks, first green coming back. What things are for: plateaus = high ground and landing places;
+  pillars = cover from aircraft; rivers = slow on foot, bridges worth holding; lakes = open ground with no cover, hover or go around;
+  craters = ready-made trenches; forest = hides soldiers from aircraft, tanks push small trees over. High grass hides from bots too.
+  Flat ground around every base and road so bots and vehicles do not get stuck. To test: how many trees still run fast with big armies.
 - REJECTED by usbTypeF: the dried up sea, and the name LOW WATER with it ("stupid"). No water theme. The game needs a new name.
   What follows is the old, rejected version:
   a sea that has run dry. All 10 maps are one land: homes on the old coast, the ring on the slope below, the
