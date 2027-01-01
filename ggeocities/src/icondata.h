@@ -195,6 +195,7 @@ static const IcObj ICOBJ[] = {
 #include "icondata4.h"
 #include "icondata5.h"
 #include "icondata6.h"
+#include "icondata7.h"
 };
 static const int NICO = cnt(ICOBJ), NIOBJ = NICO + NMOTIF;   // after the pixel objects come all the motifs of the web gifs
 static const char* icName(int o) { return o < NICO ? ICOBJ[o].name : MOTIFS[o - NICO].name; }

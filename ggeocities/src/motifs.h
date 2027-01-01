@@ -1,6 +1,7 @@
 // motifs.h - the catalog of every motif, by subject. The list order is the order in the picker; styles refer to motifs by name or to a whole subject as @subject.
 #pragma once
 #include "clip7.h"
+#include "clip8.h"
 
 struct Motif { const char* name; void (*fn)(G&, float); int cat; };
 enum { CT_ANIMALS, CT_PEOPLE, CT_FACES, CT_SPOOKY, CT_FOOD, CT_NATURE, CT_SPACE, CT_TECH, CT_MUSIC, CT_TRAVEL, CT_PLAY, CT_MAGIC, CT_THINGS, CT_SIGNS, CT_ABSTRACT, CT_PIXEL, CT_COUNT };
@@ -163,6 +164,46 @@ static const Motif MOTIFS[] = {
 #undef CAT
 #define CAT CT_PIXEL
     M_(pixelphone), M_(pixelbrain), M_(pixelglass), M_(pixelwifi), M_(pixelsnack), M_(pixelhug), M_(pixelbubble), M_(pixelcycle),
+#undef CAT
+    // the fourth ten
+#define CAT CT_SIGNS
+    M_(glyphsheet), M_(glyphrain), M_(penpin), M_(penoxo), M_(penbarbed), M_(starnest), M_(starspiral), M_(starhatch), M_(starcheck), M_(starstripe), M_(starwave), M_(starblack), M_(stardots), M_(starflock), M_(throwyo), M_(throwwow), M_(throwsay), M_(markertag), M_(wildarrow), M_(ovallabel),
+#undef CAT
+#define CAT CT_THINGS
+    M_(pengem), M_(pencrown), M_(penplane), M_(penmug), M_(penladder), M_(penumbrella), M_(throwcrown), M_(paintdrip), M_(brickpiece), M_(atommobile), M_(atomclock), M_(atomlamp), M_(atomtv),
+#undef CAT
+#define CAT CT_SPOOKY
+    M_(penghost), M_(penbones), M_(penskull), M_(penweb),
+#undef CAT
+#define CAT CT_NATURE
+    M_(penplant), M_(tileriver), M_(tilecloud), M_(crashmountain),
+#undef CAT
+#define CAT CT_ANIMALS
+    M_(penwhale),
+#undef CAT
+#define CAT CT_SPACE
+    M_(penufo), M_(atomstar), M_(atomstars3), M_(atomorbit),
+#undef CAT
+#define CAT CT_FACES
+    M_(peneye), M_(sprayeye), M_(meshface), M_(measurehead),
+#undef CAT
+#define CAT CT_PEOPLE
+    M_(beaniekid), M_(meshfigure), M_(contourfigure), M_(sitfigure), M_(walkfigure), M_(ringbody), M_(meshhand),
+#undef CAT
+#define CAT CT_TRAVEL
+    M_(graffititruck), M_(moirestacks),
+#undef CAT
+#define CAT CT_PLAY
+    M_(toya), M_(toyb), M_(toys), M_(toyq), M_(toyx), M_(toyfive), M_(toyeight), M_(toytower), M_(toydumbbell), M_(toycones), M_(toyarch), M_(toydrop),
+#undef CAT
+#define CAT CT_ABSTRACT
+    M_(blobrow), M_(blobtotem), M_(blobsun), M_(blobpair), M_(blobhalo), M_(blobbud), M_(moiredisc), M_(moirefan), M_(boomerangpair), M_(atomstack), M_(mathsaddle), M_(mathbell), M_(mathtube), M_(wireroom), M_(polarflower),
+#undef CAT
+#define CAT CT_TECH
+    M_(crashbox),
+#undef CAT
+#define CAT CT_PIXEL
+    M_(pixelspray), M_(pixelcrash), M_(pixelplane), M_(pixelpin), M_(pixelbeanie), M_(pixelstacks), M_(pixelatom),
 #undef CAT
 };
 #undef M_

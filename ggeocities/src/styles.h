@@ -61,14 +61,14 @@ static const char* const KD_NAMES[] = { "word art", "3D letters", "clipart", "3D
     "tribal", "around the arm", "flames", "dragon", "butterfly", "heart", "skull", "swallow", "rose", "star", "snake", "knot", "wings", "flash sheet",
     "receipt", "cinema stub", "arcade tickets", "phone card", "bus pass", "club stamp", "lottery ticket", "parking fine", "boarding pass", "raffle ticket", "library card", "punch card", "luggage tag" };
 static_assert(sizeof KD_NAMES / sizeof *KD_NAMES == KD_COUNT, "a kind has no name");
-enum { BR_NONE, BR_LINE, BR_BEVEL, BR_INSET, BR_ANTS, BR_DASH, BR_DOUBLE, BR_RAINBOW, BR_HAZARD, BR_BULBS, BR_GOLD, BR_THICK, BR_LACE, BR_ROPE, BR_CHECK, BR_STITCH, BR_BEADS, BR_ZIGZAG, BR_CANDY, BR_FILM, BR_NEON, BR_GROOVE, BR_CORNERS, BR_WOOD, BR_KEY, BR_HEARTS, BR_STARS, BR_PIXEL, BR_WHIP, BR_SHROOM, BR_FLAMES, BR_DIAMOND, BR_BARCODE, BR_TRIPLE, BR_SCALLOP, BR_EYES, BR_SPIKES, BR_DOTBAR, BR_MISPRINT, BR_DAISY, BR_STEPS, BR_RIVETS, BR_LED, BR_WEAVE, BR_FANGS, BR_LOOSE, BR_RULER, BR_FACETS, BR_TEETH, BR_SMILES, BR_GEESE, BR_WAVES, BR_MARKER, BR_ARCHES, BR_DUST, BR_BLOCKS, BR_COUNT };
-static const char* const BR_NAMES[] = { "none", "thin line", "bevel", "inset", "marching ants", "dashes", "double", "rainbow", "hazard", "light bulbs", "gold", "thick", "lace", "rope", "checker", "stitches", "beads", "zigzag", "candy stripes", "film strip", "neon tube", "groove", "corners", "wood", "greek key", "hearts", "stars", "pixel steps", "whiplash", "mushrooms", "flames", "diamonds", "barcode", "triple line", "scallops", "eyes", "spikes", "dots and bars", "misprint", "daisies", "stairs", "rivets", "led ticks", "woven", "fangs", "loose pixels", "ruler", "facets", "teeth", "smileys", "flying geese", "waves", "marker pen", "arches", "pixel dust", "building blocks" };
+enum { BR_NONE, BR_LINE, BR_BEVEL, BR_INSET, BR_ANTS, BR_DASH, BR_DOUBLE, BR_RAINBOW, BR_HAZARD, BR_BULBS, BR_GOLD, BR_THICK, BR_LACE, BR_ROPE, BR_CHECK, BR_STITCH, BR_BEADS, BR_ZIGZAG, BR_CANDY, BR_FILM, BR_NEON, BR_GROOVE, BR_CORNERS, BR_WOOD, BR_KEY, BR_HEARTS, BR_STARS, BR_PIXEL, BR_WHIP, BR_SHROOM, BR_FLAMES, BR_DIAMOND, BR_BARCODE, BR_TRIPLE, BR_SCALLOP, BR_EYES, BR_SPIKES, BR_DOTBAR, BR_MISPRINT, BR_DAISY, BR_STEPS, BR_RIVETS, BR_LED, BR_WEAVE, BR_FANGS, BR_LOOSE, BR_RULER, BR_FACETS, BR_TEETH, BR_SMILES, BR_GEESE, BR_WAVES, BR_MARKER, BR_ARCHES, BR_DUST, BR_BLOCKS, BR_SPRAY, BR_BOOMER, BR_TUBE, BR_SCRATCHY, BR_BLOBS, BR_COUNT };
+static const char* const BR_NAMES[] = { "none", "thin line", "bevel", "inset", "marching ants", "dashes", "double", "rainbow", "hazard", "light bulbs", "gold", "thick", "lace", "rope", "checker", "stitches", "beads", "zigzag", "candy stripes", "film strip", "neon tube", "groove", "corners", "wood", "greek key", "hearts", "stars", "pixel steps", "whiplash", "mushrooms", "flames", "diamonds", "barcode", "triple line", "scallops", "eyes", "spikes", "dots and bars", "misprint", "daisies", "stairs", "rivets", "led ticks", "woven", "fangs", "loose pixels", "ruler", "facets", "teeth", "smileys", "flying geese", "waves", "marker pen", "arches", "pixel dust", "building blocks", "spray paint", "boomerangs", "toy tube", "scratchy pen", "blob chain" };
 enum { MV_STILL, MV_BOUNCE, MV_PULSE, MV_SHAKE, MV_SWING, MV_FLIP, MV_SPIN, MV_BLINK, MV_LWAVE, MV_LHOP, MV_LSPIN, MV_LTYPE, MV_LJITTER, MV_LPOP, MV_LDROP, MV_HUE, MV_GLITCH,
        MV_FLOAT, MV_ROCK, MV_ZOOM, MV_SLIDE, MV_JELLY, MV_VFLIP, MV_STEP, MV_BEAT, MV_LROLL, MV_LSWING, MV_LSIZE, MV_LSCATTER, MV_LCHASE, MV_LSPREAD, MV_VHS, MV_RGB, MV_PIXEL, MV_RIPPLE, MV_STROBE, MV_FADE, MV_WIPE, MV_MELT, MV_FLAG, MV_COUNT };
 static const char* const MV_NAMES[] = { "still", "bounce", "pulse", "shake", "swing", "flip", "spin", "blink", "wave", "hopping letters", "spinning letters", "typing", "nervous letters", "popping letters", "falling in", "hue cycle", "glitch",
     "float", "rock", "zoom in", "slide past", "jelly", "vertical flip", "step spin", "heartbeat", "rolling letters", "shaking letters", "size wave", "scatter", "chasing letters", "spreading letters", "vhs", "rgb split", "pixelate", "ripple", "strobe", "fade in and out", "wipe", "melt", "flag wave" };
-enum { DC_NONE, DC_SPARKLE, DC_STARS, DC_HEARTS, DC_SNOW, DC_BUBBLES, DC_SCAN, DC_ORBIT, DC_CONFETTI, DC_FLARE, DC_RAIN, DC_EMBERS, DC_LEAVES, DC_NOTES, DC_MONEY, DC_PETALS, DC_SMOKE, DC_FIREFLY, DC_FLIES, DC_SCRATCH, DC_VIGNETTE, DC_DATE, DC_REC, DC_NEW, DC_LASER, DC_SHINE, DC_GRAIN, DC_SPECKS, DC_THINORB, DC_LONGSPARK, DC_CROP, DC_PIXDUST, DC_TENDRIL, DC_GUIDES, DC_CRACKLE, DC_DOODLES, DC_CUTOUTS, DC_PEEK, DC_PIXRAYS, DC_COUNT };
-static const char* const DC_NAMES[] = { "none", "sparkles", "stars", "hearts", "snow", "bubbles", "scanlines", "orbiting dots", "confetti", "lens flare", "rain", "embers", "leaves", "notes", "money", "petals", "smoke", "fireflies", "flies", "film scratches", "vignette", "date stamp", "REC", "NEW! tag", "laser", "shine", "grain", "print specks", "thin orbits", "long sparkles", "crop marks", "loose pixels", "energy tendrils", "guide lines", "space crackle", "doodles", "cut shapes", "somebody peeking", "pixel rays" };
+enum { DC_NONE, DC_SPARKLE, DC_STARS, DC_HEARTS, DC_SNOW, DC_BUBBLES, DC_SCAN, DC_ORBIT, DC_CONFETTI, DC_FLARE, DC_RAIN, DC_EMBERS, DC_LEAVES, DC_NOTES, DC_MONEY, DC_PETALS, DC_SMOKE, DC_FIREFLY, DC_FLIES, DC_SCRATCH, DC_VIGNETTE, DC_DATE, DC_REC, DC_NEW, DC_LASER, DC_SHINE, DC_GRAIN, DC_SPECKS, DC_THINORB, DC_LONGSPARK, DC_CROP, DC_PIXDUST, DC_TENDRIL, DC_GUIDES, DC_CRACKLE, DC_DOODLES, DC_CUTOUTS, DC_PEEK, DC_PIXRAYS, DC_GLYPHS, DC_PAINTDRIP, DC_ATOMS, DC_MEASURE, DC_COUNT };
+static const char* const DC_NAMES[] = { "none", "sparkles", "stars", "hearts", "snow", "bubbles", "scanlines", "orbiting dots", "confetti", "lens flare", "rain", "embers", "leaves", "notes", "money", "petals", "smoke", "fireflies", "flies", "film scratches", "vignette", "date stamp", "REC", "NEW! tag", "laser", "shine", "grain", "print specks", "thin orbits", "long sparkles", "crop marks", "loose pixels", "energy tendrils", "guide lines", "space crackle", "doodles", "cut shapes", "somebody peeking", "pixel rays", "pen signs", "paint drips", "atomic stars", "measuring lines" };
 static_assert(sizeof KD_NAMES / sizeof *KD_NAMES == KD_COUNT && sizeof BR_NAMES / sizeof *BR_NAMES == BR_COUNT && sizeof MV_NAMES / sizeof *MV_NAMES == MV_COUNT && sizeof DC_NAMES / sizeof *DC_NAMES == DC_COUNT, "a kind, border, motion or extra has no name");
 
 struct TrendDef { const char *name, *pals, *fonts, *fills, *looks, *mats, *motifs, *bgs, *borders, *motions, *decos, *kinds, *words; float tint, pix, warp; };
@@ -176,6 +176,7 @@ static const TrendDef TREND_DEFS[] = {
 #include "styles6.h"
 #include "styles7.h"
 #include "styles8.h"
+#include "styles9.h"
 #undef STYLES_MORE
 };
 static const int OLD_WEB = [] { int n = 0; while (strcmp(TREND_DEFS[n].name, "acid logos")) n++; return n; }();   // web styles before styles6.h: codes, and the order of the palettes, stand on this number
@@ -197,7 +198,13 @@ static const char* const LATEST_PALS[] = {
 #include "styles8.h"
 #undef PALS_LATE
 };
-static const int OLD_WEB3 = [] { int n = 0; while (strcmp(TREND_DEFS[n].name, "three-color pixels")) n++; return n; }();   // and for styles8.h
+static const char* const NEWEST_PALS[] = {
+#define PALS_LATE
+#include "styles9.h"
+#undef PALS_LATE
+};
+static const int OLD_WEB4 = [] { int n = 0; while (strcmp(TREND_DEFS[n].name, "pen doodles")) n++; return n; }();   // and for styles9.h
+static const int OLD_WEB3 =[] { int n = 0; while (strcmp(TREND_DEFS[n].name, "three-color pixels")) n++; return n; }();   // and for styles8.h
 static const int OLD_WEB2 = [] { int n = 0; while (strcmp(TREND_DEFS[n].name, "echo minds")) n++; return n; }();   // the same for styles7.h: its palettes go behind everything that came with styles6.h
 static const int NWEB = (int)(sizeof TREND_DEFS / sizeof *TREND_DEFS), NTREND = NWEB + NSIG;   // web styles first, then the signature styles
 static const TrendDef& trendDef(int i) { static const TrendDef S = { "signature", "", "", "", "", "", "", "", "", "", "", "", "", .9f, 0, 0 }; return i < NWEB ? TREND_DEFS[i] : S; }
@@ -242,6 +249,6 @@ static void initTrends() {
         for (int k : lookup(x->bgs, B_NAMES, B_COUNT)) t.bgs.push_back(k); for (int k : lookup(x->fills, F_NAMES, F_COUNT)) { t.fills.push_back(k); if (i & 1) t.looks.push_back(k); } TR.push_back(t);
     }
     for (auto* p : LOOSE_PALS) loose(p);
-    initSigs(); for (int i = OLD_WEB; i < OLD_WEB2; i++) pals(TR[i], i); for (auto* p : LATE_PALS) loose(p); for (int i = OLD_WEB2; i < OLD_WEB3; i++) pals(TR[i], i); for (auto* p : LATER_PALS) loose(p); for (int i = OLD_WEB3; i < NWEB; i++) pals(TR[i], i); for (auto* p : LATEST_PALS) loose(p);   // the younger ones go behind everything that codes already point at
+    initSigs(); for (int i = OLD_WEB; i < OLD_WEB2; i++) pals(TR[i], i); for (auto* p : LATE_PALS) loose(p); for (int i = OLD_WEB2; i < OLD_WEB3; i++) pals(TR[i], i); for (auto* p : LATER_PALS) loose(p); for (int i = OLD_WEB3; i < OLD_WEB4; i++) pals(TR[i], i); for (auto* p : LATEST_PALS) loose(p); for (int i = OLD_WEB4; i < NWEB; i++) pals(TR[i], i); for (auto* p : NEWEST_PALS) loose(p);   // the younger ones go behind everything that codes already point at
     for (auto& w : FONTS_MORE) { bool ok = false; for (auto& t : TR) if (t.name == w[0]) { ok = true; for (auto& f : split(w[1], ',')) { const int k = fontId(f); if (k >= 0) t.fonts.push_back(k); else { g_badNames++; g_badList += f + " "; } } } if (!ok) { g_badNames++; g_badList += std::string("fonts:") + w[0] + " "; } }
 }
