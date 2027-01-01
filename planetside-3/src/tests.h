@@ -392,6 +392,21 @@ static int testShots(int part) {
             look(V(-2.9f, .05f, -11.5f), V(-6.2f, 1.6f, -8), "hall1"), look(V(-9.8f, .05f, -2), V(-12.8f, 2.4f, 1), "hall2"), look(V(9.8f, .05f, -2), V(12.8f, 2.3f, 1), "hall3"), look(V(0, .05f, -18), V(0, 2.5f, -22), "hall4"), look(V(1, .05f, 13.5f), V(2.5f, 1.5f, 18), "hall5");
             a.title(), a.cfg = keep, run(.2f, nop);
         }
+        { // the loadout: picks for one class, and whether you arrive with them
+            const Cfg keep = a.cfg;
+            a.cfg.xp = a.g.xp = xpFor(30), a.cfg.crew = 1, a.grant(1), a.cfg.call0 = B_SCAN, a.benchPage = 0, a.trying = -1, a.page = PG_BARRACKS, a.bunk = J_HEAVY, run(.1f, nop);
+            const float x0 = a.u.W - App::EDGE - 500 + 80, y0 = 116 + 58 + 31 + 27;
+            for (int s = 0; s < 3; s++) click(x0 + 169, y0 + s * 95); // the second of each
+            click(x0 + 338, y0 + 3 * 95), click(x0 + 169, y0 + 3 * 95 + 62 + 62 + 41 + 18 - 1), click((a.u.W - 200 + App::EDGE * 0 + 30) / 2, a.u.H - 250 + 37);
+            k.cx = x0 * a.u.s, k.cy = (y0 + 3 * 95 + 62) * a.u.s, run(.1f, nop), L.snap("loadout"), k.cx = k.cy = 0;
+            a.benchPage = 1, run(.1f, nop), L.snap("loadout_skins"), a.benchPage = 0;
+            LOG("heavy: kinds %d %d %d (%d %d %d), gadget %d (%d), the rifleman's %d (%d), support %d (%d), starts as %d (%d)", a.chosen(J_HEAVY, 0), a.chosen(J_HEAVY, 1), a.chosen(J_HEAVY, 2), KD_TUBED + J_HEAVY, KD_SMG, KD_REVOLVER, a.gadOf(J_HEAVY, 0), GD_ROCKET, a.gadOf(J_RIFLE, 0), GD_FRAG, a.callOf(0), B_POD, a.cfg.job, J_HEAVY);
+            a.play(1), run(1.5f, nop), L.snap("loadout_deploy"), a.deploy(), run(4, nop);
+            const Fighter& q = a.g.f[a.g.me];
+            LOG("and in the war: class %d, %s, %s, %s, gadget %d, support %d (4 is right)", q.job, GUN[a.g.gunOf(q, 0)].name, GUN[a.g.gunOf(q, 1)].name, GUN[a.g.gunOf(q, 2)].name, q.gad, a.g.calls);
+            a.pickCall(B_SCAN), a.arm(), LOG("picking another support while alive: still %d (4)", a.g.calls);
+            a.cfg = keep, a.title(), a.g.xp = keep.xp, run(.1f, nop);
+        }
         a.page = PG_BARRACKS, run(.1f, nop), L.snap("barracks"), a.bunk = J_HEAVY, run(.1f, nop), L.snap("barracks_locked");
         a.page = PG_GARAGE, run(.1f, nop), L.snap("garage"), a.hangar = C_TANK, run(.1f, nop), L.snap("garage_tank"), a.hangar = giantOf(1, 0), run(.1f, nop), L.snap("garage_giant");
         a.play(1), run(1.5f, nop), L.snap("deploy");

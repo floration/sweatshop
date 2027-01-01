@@ -76,6 +76,11 @@ VEHICLE HITBOXES AND SEATS (usbTypeF: "the vehicle hitboxes are wonky", "take an
 - people can stand on roofs and ride along. Flying giants and the walker do not block people
 - "rules" has all of it, "shots 2" the seat keys. Machine jams of "war 300 1 1000" went from 10 to 16: long vehicles no longer cut through corners
 
+LOADOUT (usbTypeF: "loadout should also let you pick default weapon/gadget etc")
+- App::gearPanel in shop.inl, GEAR and SKINS tabs (benchPage). Weapons were per class already (Cfg::with), gadgets are now too (Cfg::gad, -1 = the old
+  shared one), Cfg::job is the class you start as. Saved as belt0.. and job. Read gadgets with gadOf / wantGad, set them with pickGad
+- support stays one pick for all classes; picked while alive it counts from the next deploy. "shots 0" clicks through all of it
+
 HOW IT IS BUILT
 - jobs: J_RIFLE J_RECON J_JUMP J_MEDIC J_ENGI J_HEAVY J_SABO J_SHIELD J_CREWMAN J_MASON, in the order of the first ten kinds of guns.h: class gun = job,
   second class gun = KD_TUBED + job. JOBLEVEL = KINDLEVEL[job].

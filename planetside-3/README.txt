@@ -58,7 +58,10 @@ COMMAND. Hold Q for the wheel: follow me, go there, take the base, hold the base
   from rank 5 a fireteam of 5, from 15 a platoon of 25, from 30 a company of 100, from 50 the whole army
 
 SUPPORT (paid out of the store of your base): 6 artillery from rank 20, 7 scan from rank 4, 8 supply pod from rank 10
-You pick one of them on the deploy screen, two from prestige 1 on, and have all three from prestige 5 on.
+You pick one of them in LOADOUT or on the deploy screen, two from prestige 1 on, and have all three from prestige 5 on.
+
+LOADOUT in the menu is what you deploy with. Under GEAR every class has its own weapons, pistol and gadget. Support is the same for all classes.
+START AS THIS CLASS sets the class the deploy screen begins with; deploying as another class changes it too. What you pick while alive counts from your next deploy.
 
 
 RANKS, CREDITS, PRESTIGE

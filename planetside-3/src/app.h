@@ -12,12 +12,13 @@ struct Cfg {
     Cfg() {
         for (int i = 0; i < KB_COUNT; i++) key[i] = BIND[i].key;
         for (int i = 0; i < FEELS; i++) feel[i] = KNOB[i].set[FP_STANDARD];
-        for (int i = 0; i < JOBS; i++) with[i][0] = i, with[i][1] = KD_CARBINE, with[i][2] = KD_LIGHT;
+        for (int i = 0; i < JOBS; i++) with[i][0] = i, with[i][1] = KD_CARBINE, with[i][2] = KD_LIGHT, gad[i][0] = gad[i][1] = -1;
     }
     int volume = 80, music = 50, sens = 100, fov = 90, invert = 0, fullscreen = 0, vsync = 1, crew = 1, credits = 0, ups = 0, army = 3000; // army: fighters on each side
     // of each of the 81 guns: how far its five parts are, as a number to the base 6; and its skins: bits 0 to 19 which are yours, from 20 the one it wears, 25 the gun itself
     int arms[KITS] = {}, looks[KITS] = {}, pierce = 0;
     int with[JOBS][3];          // the kinds of gun each class takes along: its own or its second one, one for everybody, a pistol
+    int gad[JOBS][2], job = J_MEDIC; // the gadgets of each class, -1: gad0 and gad1, from when all classes had the same. The class you start as
     int xp = 0, parts = 0, sight = 0, barrel = 0, best = 0, minutes = 0, taught = 0; // parts: which are bought. taught: how far the first lessons got
     int all[8] = {}, todo[3] = {};                                                   // all: as Game::tally, but for ever. todo: kind, need and have in one number
     // ---- the classes, the vehicles, and what comes after level 50
@@ -70,7 +71,7 @@ struct App {
 #include "tutor.inl"
 #include "hall.inl"
     void title() {
-        page = PG_TITLE, paused = mapOpen = playing = false, watch = true;
+        page = PG_TITLE, paused = mapOpen = playing = false, watch = true, bunk = cfg.job;
         g.quiet = g.range = g.peace = false, g.tutor = g.weather = -1, hall = false;
         if (blocks) w->cut(blocks), blocks = 0;
         const int war = cfg.warNo;
@@ -295,7 +296,7 @@ struct App {
         cfg.crew = crew, save = true;
         g.xp = cfg.xp, grant(crew), arm(), shape(true), warNote = 0;
         for (int& k : g.kit) k = -1;
-        job = jobOpen(job) ? job : J_RIFLE;
+        job = jobOpen(cfg.job) ? cfg.job : J_RIFLE;
         begin(cfg.army, crew);
     }
     void begin(int per, int crew) {
@@ -517,7 +518,8 @@ struct App {
         }
         arm();
         for (int i = 0; i < 3; i++) g.kit[i] = G_KIT0 + chosen(job, i) * 3 + q.crew;
-        if (!g.war()) g.gad[0] = cfg.gad0;
+        if (!g.war()) g.gad[0] = wantGad(job, 0);
+        else if (g.tutor < 0 && cfg.job != job) cfg.job = job, save = true; // next time you start as this one
         g.rise(g.me, p, y, job);
         if (pick == PODPICK) for (int i = 0; i < 40; i++) g.spark(p + V(0, .3f, 0), V(g.R(-6, 6), g.R(0, 3), g.R(-6, 6)), 1.4f, .6f, 2.6f, V(.5f, .45f, .4f), .7f, 3, 0, 2);
         yaw = y, pitch = 0, camD = 0;
@@ -738,7 +740,7 @@ struct App {
         char b[200];
         float yy = y + 14;
         const float bw = (rw - 4 * 8) / 5;
-        auto loadout = [&](int p) { from = page, page = p; };
+        auto loadout = [&](int p) { from = page, page = p, trying = -1, benchPage = 0; if (p == PG_BARRACKS) bunk = job; };
         auto head = [&](const char* t, const char* to, int p) { // a headline, and the way to the page where it is changed
             u.text(T_TEXT, rx, yy + 2, t, GOLD);
             if (to && u.button(rx + rw - 150, yy - 2, 150, 32, "")) loadout(p);
@@ -752,7 +754,7 @@ struct App {
             const float bx = rx + i % 5 * (bw + 8), by = yy + i / 5 * 46;
             const bool can = jobOpen(j);
             if (u.in(bx, by, bw, 42)) who = j;
-            if (cell(bx, by, bw, 42, j == job, true)) { if (can) job = j; else if (jobRank(j)) bunk = j, loadout(PG_BARRACKS); else g.tell(S_NO, .5f); }
+            if (cell(bx, by, bw, 42, j == job, true)) { if (can) job = j; else if (jobRank(j)) loadout(PG_BARRACKS), bunk = j; else g.tell(S_NO, .5f); }
             u.fit(T_SMALL, bx + bw / 2, by + (can ? 10 : 1), TRADE[j].name, j == job ? dark : can ? INK : DIM * .7f, .5f, bw - 14, j != job);
             if (!can) { if (jobRank(j)) snprintf(b, sizeof b, "%s", num(CLASSCOST)); else snprintf(b, sizeof b, "RANK %d", opensAt(jobLevel(j), cfg.prestige)); u.fit(T_SMALL, bx + bw / 2, by + 20, b, jobRank(j) ? GOLD : DIM * .7f, .5f, bw - 14); }
         }
@@ -794,12 +796,12 @@ struct App {
             u.fit(T_SMALL, rx, yy, b, DIM, 0, rw), yy += 32;
         }
         head("GADGET", 0, 0);
-        int belt = gadOf(0);
+        int belt = gadOf(job, 0);
         for (int i = 0; i < GADGETS; i++) {
             const float bx = rx + i * (bw + 8);
-            const bool can = opensAt(GADGET[i].level, cfg.prestige) <= rankOf(cfg.xp), one = gadOf(0) == i, two = cfg.prestige >= 1 && gadOf(1) == i;
+            const bool can = opensAt(GADGET[i].level, cfg.prestige) <= rankOf(cfg.xp), one = gadOf(job, 0) == i, two = cfg.prestige >= 1 && gadOf(job, 1) == i;
             if (u.in(bx, yy, bw, 36)) belt = i;
-            if (cell(bx, yy, bw, 36, one || two, can)) pickGad(i);
+            if (cell(bx, yy, bw, 36, one || two, can)) pickGad(job, i);
             if (can) snprintf(b, sizeof b, "%s", GADGET[i].name);
             else snprintf(b, sizeof b, "RANK %d", opensAt(GADGET[i].level, cfg.prestige));
             u.fit(T_SMALL, bx + bw / 2, yy + 7, b, one || two ? dark : can ? INK : DIM * .55f, .5f, bw - 14, !(one || two));

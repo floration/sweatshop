@@ -25,16 +25,17 @@
         if (slot == SL_GUN && cfg.prestige >= 5 && kind < KD_ROCKET && kind % KD_TUBED == j) return kind != chosen(j, 0); // both guns of the class
         return carries(j, kind) == slot;
     }
-    int gadOf(int i) const {
-        const int k = i ? cfg.gad1 : cfg.gad0;
+    int wantGad(int j, int i) const { return cfg.gad[j][i] >= 0 ? cfg.gad[j][i] : i ? cfg.gad1 : cfg.gad0; }
+    int gadOf(int j, int i) const { // what this class has on its belt
+        const int k = wantGad(j, i);
         const bool can = k >= 0 && k < GADGETS && opensAt(GADGET[k].level, cfg.prestige) <= rankOf(cfg.xp);
-        if (i) return cfg.prestige >= 1 && can && k != gadOf(0) ? k : -1;
+        if (i) return cfg.prestige >= 1 && can && k != gadOf(j, 0) ? k : -1;
         return can ? k : (int)GD_FRAG;
     }
-    void pickGad(int k) {
-        if (k == gadOf(0)) return;
-        if (cfg.prestige >= 1) cfg.gad1 = gadOf(0);
-        cfg.gad0 = k, save = true;
+    void pickGad(int j, int k) {
+        if (k == gadOf(j, 0)) return;
+        if (cfg.prestige >= 1) cfg.gad[j][1] = gadOf(j, 0);
+        cfg.gad[j][0] = k, save = true;
     }
     // ---- support: one kind, two from the first prestige on, all three from the fifth
     bool callRank(int k) const { return opensAt(CALL[k].rank, cfg.prestige) <= rankOf(cfg.xp); }
@@ -52,7 +53,8 @@
     }
     void pickCall(int k) { // the one you picked longest ago makes room
         if (!callRank(k) || callBits() >> k & 1) return;
-        cfg.call1 = callOf(0), cfg.call0 = k, save = true, g.calls = callBits();
+        cfg.call1 = callOf(0), cfg.call0 = k, save = true;
+        if (!alive()) g.calls = callBits(); // not in the middle of a life, or you would have them all
     }
     int vpartOf(int kind, int part) const {
         int v = cfg.vparts[kind];
@@ -68,8 +70,9 @@
         for (int i = 0; i < PICKS; i++) g.perk[i] = cfg.perk[i];
         for (int i = 0; i < FINALS; i++) g.final_[i] = finalWorn(cfg.crew, i);
         for (int i = 0; i < MATES; i++) g.mateJob[i] = cfg.mates[i];
-        g.prestige = cfg.prestige, g.command_ = cfg.prestige ? (int)GROUPS : g.levelled(), g.gad[0] = gadOf(0), g.gad[1] = gadOf(1), g.second = cfg.prestige >= 9 && jobOwned(cfg.second, cfg.crew) ? cfg.second : -1;
-        g.calls = callBits(), g.gore = cfg.gore != 0, g.work = cfg.work % WORKS;
+        g.prestige = cfg.prestige, g.command_ = cfg.prestige ? (int)GROUPS : g.levelled(), g.gad[0] = gadOf(job, 0), g.gad[1] = gadOf(job, 1), g.second = cfg.prestige >= 9 && jobOwned(cfg.second, cfg.crew) ? cfg.second : -1;
+        if (!alive()) g.calls = callBits();
+        g.gore =cfg.gore != 0, g.work = cfg.work % WORKS;
         memcpy(g.count, cfg.counts, sizeof g.count);
     }
     // ---- skins. One number each: bits 0 to 19 which are yours, from 20 the one that is worn, 25 the gun itself, 26 the gold one
@@ -154,6 +157,69 @@
     }
     // ---- LOADOUT: the ten classes
     int bunk = J_RIFLE, hangar = 0, hangarArmy = -1;
+    void gearPanel(float rx, float y, float rw) { // what the class in `bunk` carries whenever you deploy as it. The deploy screen shows and changes the same picks
+        const Rgba hue = rgba(CREWCOL[cfg.crew]);
+        const float cw = (rw - 16) / 3, ch = 54;
+        char b[160], about[160] = "";
+        auto head = [&](const char* t, const char* more = "") { u.text(T_TEXT, rx, y, t, GOLD), u.fit(T_SMALL, rx + rw, y + 3, more, DIM, 1, rw - 210), y += 31; };
+        auto tile = [&](int n, const char* name, const char* low, bool on, bool can, Rgba c) { // true when it was clicked
+            const float x = rx + n % 3 * (cw + 8), yy = y + n / 3 * (ch + 8);
+            const bool hot = u.in(x, yy, cw, ch);
+            u.panel(x, yy, cw, ch, on ? hue * .9f : hot && can ? Rgba{ .24f, .36f, .38f, .97f } : SEA);
+            const Rgba dark = { .04f, .06f, .07f, 1 };
+            u.fit(T_SMALL, x + 12, yy + 5, name, on ? dark : can ? INK : DIM * .75f, 0, cw - 20, !on), u.fit(T_SMALL, x + 12, yy + 27, low, on ? dark : c, 0, cw - 20, !on);
+            u.over = u.over || (hot && can && !on);
+            if (!hot || !u.click) return false;
+            u.click = false;
+            if (can) u.heard = true;
+            else g.tell(S_NO, .5f);
+            return can;
+        };
+        auto over = [&](int n) { return u.in(rx + n % 3 * (cw + 8), y + n / 3 * (ch + 8), cw, ch); };
+        static const char* const SLOT[3] = { "CLASS WEAPON", "SECOND WEAPON", "PISTOL" };
+        for (int slot = 0; slot < 3; slot++) {
+            head(SLOT[slot]);
+            int n = 0;
+            for (int i = 0; i < KINDS && n < 3; i++) {
+                const int kind = byRank(i), id = kind * 3 + cfg.crew;
+                if (!fitsSlot(bunk, slot, kind)) continue;
+                const bool open = opened(kind), may = open && owns(id), on = chosen(bunk, slot) == kind;
+                if (!open) snprintf(b, sizeof b, "RANK %d", opensAt(KINDLEVEL[kind], cfg.prestige));
+                else snprintf(b, sizeof b, "%s", on ? "PICKED" : may ? "YOURS" : num(UNLOCK));
+                if (over(n)) {
+                    const size_t k = snprintf(about, sizeof about, "%s: ", GUN[G_KIT0 + id].name);
+                    about_(about + k, sizeof about - k, G_KIT0 + id);
+                }
+                if (tile(n++, KIND[kind].name, b, on, open, may ? FOAM : open ? GOLD : DIM * .75f)) {
+                    if (may) cfg.with[bunk][slot] = kind, save = true;
+                    else { page = PG_UPGRADES, lay(kind, cfg.crew); return; } // open, but this army's own has to be bought
+                }
+            }
+            y += ch + 10;
+        }
+        head("GADGET", cfg.prestige ? "Two of them" : "");
+        for (int i = 0; i < GADGETS; i++) {
+            const bool can = opensAt(GADGET[i].level, cfg.prestige) <= rankOf(cfg.xp), one = gadOf(bunk, 0) == i, two = gadOf(bunk, 1) == i;
+            if (!can) snprintf(b, sizeof b, "RANK %d", opensAt(GADGET[i].level, cfg.prestige));
+            else if (one || two) snprintf(b, sizeof b, "PICKED, KEY %s", key(one ? KB_NADE : KB_NADE2));
+            else snprintf(b, sizeof b, "YOURS");
+            if (over(i)) snprintf(about, sizeof about, "%s", GADGET[i].text);
+            if (tile(i, GADGET[i].name, b, one || two, can, can ? FOAM : DIM * .75f)) pickGad(bunk, i);
+        }
+        y += 2 * ch + 18;
+        const int n = callsAt(cfg.prestige), bits = callBits();
+        head("SUPPORT", n == 1 ? "All classes. Pick 1" : n == 2 ? "All classes. Pick 2" : "You have all 3");
+        for (int i = 0; i < CALLS; i++) {
+            const int k = i == 0 ? B_SCAN : i == 1 ? B_POD : B_SHELLS; // as they open
+            const bool can = callRank(k), on = bits >> k & 1;
+            if (!can) snprintf(b, sizeof b, "RANK %d", opensAt(CALL[k].rank, cfg.prestige));
+            else snprintf(b, sizeof b, "%s", on ? "PICKED" : "YOURS");
+            if (over(i)) snprintf(about, sizeof about, "%s. %d supply", CALL[k].text, CALL[k].cost);
+            if (tile(i, CALL[k].name, b, on, can, can ? FOAM : DIM * .75f)) pickCall(k);
+        }
+        y += ch + 14;
+        u.wrap(T_SMALL, rx, y, rw, about[0] ? about : playing && alive() ? "Counts from the next time you deploy." : "You deploy with these until you pick others, here or on the deploy screen.", about[0] ? INK : DIM);
+    }
     void barracks() {
         const float W = u.W, lw = 330, rw = 500, rx = W - EDGE - rw, mx = EDGE + lw + 30, mw = rx - 30 - mx, y = 116, mid = mx + mw / 2;
         grant(cfg.crew), arm();
@@ -189,13 +255,22 @@
         const float bw = tmin(460.0f, mw), yy = u.H - 250;
         int& word = cfg.jobLook[bunk];
         const bool own = jobOpen(bunk);
-        const int now = skinPanel(rx, y, rw, JOBSPECIAL[bunk], word, cfg.crew, "ONLY FOR THIS CLASS", "Your armor in any of the three armies. Skins change nothing but the looks.");
+        for (int i = 0; i < 2; i++)
+            if (u.button(rx + i * (rw + 8) / 2, y, (rw - 8) / 2, 44, i ? "SKINS" : "GEAR", true, GOLD, benchPage == i)) benchPage = i, trying = -1;
+        int now = 0;
+        if (benchPage) now = skinPanel(rx, y + 58, rw, JOBSPECIAL[bunk], word, cfg.crew, "ONLY FOR THIS CLASS", "Your armor in any of the three armies. Skins change nothing but the looks.");
+        else gearPanel(rx, y + 58, rw);
         if (!own) {
             if (!jobRank(bunk)) snprintf(b, sizeof b, "OPENS AT RANK %d", opensAt(jobLevel(bunk), cfg.prestige)), u.text(T_HEAD, mid, yy + 20, b, GOLD, .5f), u.fit(T_TEXT, mid, yy + 86, "For the army you fight for then it is free, and it stays open after a prestige.", DIM, .5f, mw);
             else if (bigBuy(mid, yy, bw, "BUY THIS CLASS", CLASSCOST)) cfg.jobArmy[bunk] |= 1 << cfg.crew, arm();
             return;
         }
-        skinButton(mid, yy, bw, JOBSPECIAL[bunk], word, now);
+        if (benchPage) skinButton(mid, yy, bw, JOBSPECIAL[bunk], word, now);
+        else if (cfg.job == bunk) u.fit(T_HEAD, mid, yy + 20, "YOU START AS THIS CLASS", FOAM, .5f, bw);
+        else if (u.button(mid - bw / 2, yy, bw, 74, "START AS THIS CLASS", true, GOLD)) {
+            cfg.job = bunk, save = true;
+            if (g.tutor < 0 && !alive()) job = bunk;
+        }
     }
     // ---- GARAGE: nine vehicles and three giants, in the version of each army
     void garage() {

@@ -101,7 +101,7 @@
         static const vec3 METALS[4] = { { .035f, .037f, .04f }, { .42f, .20f, .09f }, { .62f, .64f, .66f }, { .95f, .62f, .16f } };
         for (int i = 0; i < MEDALS; i++) put(M_HALL0 + 3, medalAt(i), 0, METALS[medalStep(i, cfg.counts)]);
         Fighter q; // yourself
-        q.alive = true, q.crew = cfg.crew, q.job = jobOpen(job) ? job : J_RIFLE, q.hp = 100;
+        q.alive = true, q.crew = cfg.crew, q.job = jobOpen(cfg.job) ? cfg.job : J_RIFLE, q.hp = 100;
         st.armor = bitsOf(anyLook(JOBSPECIAL[q.job], wornIn(cfg.jobLook[q.job]), q.crew));
         st.fighter(q, mul(hallX, V(5.2f, .42f, 18)), g.rangeYaw + PI - .35f, GUN[G_KIT0 + chosen(q.job, 0) * 3 + q.crew].mesh, 0), st.armor = 0;
         v.lights.clear();
