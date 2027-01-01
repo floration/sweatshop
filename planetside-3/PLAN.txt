@@ -192,6 +192,27 @@ magazines never end. Only strong things are limited: rockets, grenades and gadge
 picked up gun has only what its owner had left, 3 magazines at most, then it is thrown away.
 PROPOSED, no answer yet: Armies go after the leader harder; truces between the two that are losing.
 
+FIRST STEP: GUNPLAY AND FEEL (DECIDED by usbTypeF: this comes before everything else, "get the gunplay and feel correct")
+PLANNED, no answer yet on the details. Not started: waits for usbTypeF's go.
+  A. The tool: a firing range in the game. Targets at 10, 25, 50, 100 and 200 m, moving ones, soldiers with shields that fall for real, and a switch
+     that lets them shoot back. A FEEL panel beside it with a slider for every number below, working at once while you shoot. SAVE writes
+     them to a file, which becomes the new standard. Feel cannot be judged by tests, only by hand, so usbTypeF tunes and decides.
+  B. One gun until it is right: the Halden rifle (HC-7 Maul). Then the other two rifles, then one gun of every kind, and only then all 48.
+  C. What gets worked on, in this order:
+     1. Answer: the shot leaves in the same picture as the click. From sprint to shooting 0.15 s light guns, 0.30 s heavy. Aiming takes 0.18 s light to
+        0.40 s heavy (today about 0.10 s times weight, which makes every gun feel weightless).
+     2. Honest aim: standing still and aiming, the shot goes exactly where the dot is. Luck only from the hip, while running and in
+        the air (today there is always a little luck in it).
+     3. Recoil: the gun jumps hard, the view only a little. Same learnable path every time, different per gun; stop and it settles back.
+     4. Sound: every shot is a crack, a punch, the mechanism and an echo that differs indoors, in the open and in a canyon.
+     5. Hitting: shield, body, head and kill each look and sound different. Soldiers flinch, stagger and fall the way the shot pushed them.
+        Walls give dust, metal sparks, wood splinters.
+     6. Moving: starting and stopping with some weight, slide out of a sprint, climbing low walls, gun up or down with what you do.
+     7. Reloading: quicker with a shot left than empty; stopping halfway keeps the step that was done.
+     8. Time to kill: about 0.6 s with body hits today. Proposed to keep, quicker with head hits; a slider like the rest.
+  D. Being shot: you see and hear from where, the screen stays readable, no shaking that throws off your aim.
+  Done when usbTypeF says the one rifle feels right. Bots use the same guns and numbers.
+
 1. GUNS
 - A full set of guns for each army, pistol and launcher included. Halden slow and heavy, Verdant fast with big magazines, Accord precise.
 - Upgrades are real parts: barrel, bolt, magazine, stock, ammo. Always better, never a downside.
@@ -357,6 +378,8 @@ DECIDED: it is bonus credits, a "wars won" number on the record, and a log of ev
   sluggish, no gun for the pilot, easiest to learn.
   From the ground: rifles scratch aircraft, heavy guns hurt, flak and rockets bring them down; a hit tail or engine still allows a rough landing.
   Practice flight in the armory, no cost. Bot pilots follow the same rules and miss like people do.
+  DECIDED: the pilot sees the aircraft from outside and above (landing and picking people up is a pain from a cockpit); gunners are locked
+  to the view from their place on the ship.
 - Time of day and weather: night, dust storms.
 - Vehicles with seats for the fireteam, others on the guns.
 - Transport: troop truck, dropship, quad bike.
@@ -367,8 +390,21 @@ DECIDED: it is bonus credits, a "wars won" number on the record, and a log of ev
 - War report after each war: WAR score, best gun, medals, the moment that turned it.
 - A short first mission that teaches bases, supply and orders.
 
+- STORY (usbTypeF: "come up with some bullshit"): three nations built the Ascent together, a tower to orbit. Halden poured the base, Verdant spun the
+  cables, Accord ran the machines. On opening day it snapped, and each can prove it was one of the other two. The station at the top is
+  still up there, lights on. One lift car is left in the stump, with power for a single ride: the last ascent. Whoever rides
+  it owns the sky over everyone else. Every night the station sends the same message, and all three armies keep it from their
+  soldiers: "Do not come up."
+- MULTIPLAYER, DECIDED: you join a server, then pick an army; you get to see where everyone else is; voice chat by nearness. PROPOSED, no answer yet:
+  before picking, the map shows how many players each army has and where; in the game you always see your own side's players, enemies
+  only when spotted. Voice reaches about 40 m and enemies hear it too; a second key talks to your own army by radio. Push to talk,
+  mute per player. Any player's PC can be the server, or a server program runs without a player; bots take over for who leaves.
+- SAVES, DECIDED: today's save can be erased. Everybody starts fresh.
+
+LATER, usbTypeF wants to tune these then: the soldier's look, music.
+
 NOT PLANNED YET
-- The order of building. PROPOSED, no answer yet: 1 safe spawning, spawn and power rooms, new name. 2 one real map (left ring, 12 bases, nature,
+- The order of building. DECIDED ("seems fine"), with GUNPLAY AND FEEL put in front of it: 1 safe spawning, spawn and power rooms, new name. 2 one real map (left ring, 12 bases, nature,
   LODs, bots that ride). 3 ten classes, abilities, first 48 guns. 4 levels, unlocks, credits, prestiges. 5 vehicles and supply. 6 command.
   7 the other 3 maps and the full war. 8 giants, second class weapons, skins. 9 multiplayer. Playable after every step.
 - The unlock list: what opens at which level, 1 to 50.
@@ -377,9 +413,6 @@ NOT PLANNED YET
 - The player's own soldier: looks, name, and what the trophy room is like.
 - Sound and music: 48 or more guns, vehicles, giants, weather.
 - The start: first mission, and what a new player sees first.
-- Story: who the three armies are, and why the tower fell.
-- Multiplayer: how friends find and join each other, and what happens when the host leaves.
-- Saves: what happens to today's save when the big update comes.
 - How big armies can be on the new map.
 
 SAVED FOR LATER
