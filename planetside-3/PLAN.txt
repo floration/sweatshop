@@ -227,7 +227,7 @@ PLANNED, no answer yet on the details. Not started: waits for usbTypeF's go.
   APPROVED by usbTypeF: "they all feel good".
   ORDERED by usbTypeF: unlocks, prices, "10-20 skins that neatly apply to the weapons but are unlocked individually for each, and 2-3 special
   skins for each weapon specifically that adds some new model piece as an addon", only on guns you spawn with, no new gun models.
-  BUILT, waits for their word (src/looks.h has every number, src/addons.h the pieces): a rank opens a kind, own army's version free, the other
+  BUILT, usbTypeF: "seems fine for now" (src/looks.h has every number, src/addons.h the pieces): a rank opens a kind, own army's version free, the other
   two 2,000 each; parts 60, 110, 190, 310, 450 a level (5,600 a gun); 17 common skins per gun, 8 at 500 and 9 at 2,000; two special ones per
   kind at 10,000, 54 in all, the piece built in each army's own way; 1 credit for 7 points; levels 41, 43, 44, 46 to 49 pay 1,000 more.
   The player carries the new guns in the war. Guns are under 3,000 triangles; a few come to about 3,500 with a special skin's piece.
