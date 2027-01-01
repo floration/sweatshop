@@ -2,8 +2,14 @@
 // The second sky of the archipelago: everything of the red one that fits (streaks, clouds, bats, embers), in ten greens, but
 // with a turning vortex in place of the moon and broken pieces of land floating in front of it. Part of sky.h.
 static const uint32_t VORTEX_PAL[10] = { RAW(0x020d0c), RAW(0x041512), RAW(0x061f1a), RAW(0x083020), RAW(0x0b4426), RAW(0x126a2c), RAW(0x1e9434), RAW(0x35c23c), RAW(0x62f04a), RAW(0xe8ffd8) };
-static const int SKIES = 2, VX = 404, VY = 104, VRX = 262, VRY = 158;
-static const char* const SKY_NAME[SKIES] = { "Blood moon", "Green vortex" };
+static const int VX = 404, VY = 104, VRX = 262, VRY = 158;
+// Every sky can be had in every one of these. The first three are the ones the skies were painted in
+static const uint32_t ICE_PAL[10] = { RAW(0x03050f), RAW(0x070e20), RAW(0x0b1936), RAW(0x102c54), RAW(0x164a7c), RAW(0x2072a8), RAW(0x38a2cc), RAW(0x70d0e6), RAW(0xb4f2f6), PURE };
+static const uint32_t VIOLET_PAL[10] = { RAW(0x0b0414), RAW(0x130722), RAW(0x1e0b36), RAW(0x2e1050), RAW(0x43176e), RAW(0x612494), RAW(0x8538bc), RAW(0xae58e0), RAW(0xd88cff), RAW(0xf8ecff) };
+static const uint32_t AMBER_PAL[10] = { RAW(0x120804), RAW(0x1e0d05), RAW(0x301506), RAW(0x4a2107), RAW(0x6a320a), RAW(0x93500f), RAW(0xc07814), RAW(0xe4a424), RAW(0xffd650), RAW(0xfff8dc) };
+static const uint32_t ASH_PAL[10] = { RAW(0x07080a), RAW(0x0d0f13), RAW(0x16191f), RAW(0x23272f), RAW(0x343a44), RAW(0x4c5460), RAW(0x6c7682), RAW(0x929ca6), RAW(0xc2cad0), PURE };
+static const uint32_t* const SKYCOL[TINTS] = { SKY_PAL, VORTEX_PAL, ICE_PAL, VIOLET_PAL, AMBER_PAL, ASH_PAL };
+static const uint32_t* g_sky = SKY_PAL;   // the colors of the sky that was drawn last
 
 static u8 g_vortBack[SBH][SBW]; static short g_vortA[2 * VRY][2 * VRX], g_vortL[2 * VRY][2 * VRX]; static float g_vortR[2 * VRY][2 * VRX], g_sine[1024];
 static void makeVortex() {
@@ -26,7 +32,7 @@ static int drawVortex(int cx, int cy, float time) {   // returns how many of its
         if (fade[(int)r] + n * .9f * (r > 60) < .06f + b * .8f) continue;
         float v = glow[(int)r] + g_sine[(s * 3 - t1 * 3) & 1023] * 1.25f + n * 4.2f + lit * 5 + f * 1.6f; int k = tclamp((int)floorf(v + b), 0, 8);
         float e = r + n * 7; if (e < 13) k = 0; else if (e < 18) { k = 9; white++; } else if (e < 21) k = 8;   // the eye of it
-        o[i + cx - VRX] = VORTEX_PAL[k];
+        o[i + cx - VRX] = g_sky[k];
     } }
     return white;
 }
@@ -68,7 +74,7 @@ static const float SPOT_NEAR = 17, SPOT_FAR = 9;   // this many pixels to either
 static int g_crosses;   // drawn so far, for the self-test
 static void slabCross(const Slab& b, int x0, int y0, float win, float time) {   // x0, y0: the middle of its land on the screen
     float d = (x0 + b.x + b.w / 2 - b.spot) / win; if (d <= -1 || d >= 1) return; g_crosses++; int cx = x0 + b.x + b.w / 2, cy = y0 + b.y + b.h * 3 / 10, th = b.w > 24 ? 1 : 0; float up = smooth01(1, .45f, fabsf(d)), run = d * .5f + .5f;
-    auto dot = [&](int x, int y, float v) { if (v >= 1 && (unsigned)x < (unsigned)W && (unsigned)y < (unsigned)H) { u32& o = FB[y * W + x]; int k = tclamp((int)floorf(v + bayer8(x, y) / 64.f), 0, 9); if (k > 2) o = VORTEX_PAL[k]; } };
+    auto dot = [&](int x, int y, float v) { if (v >= 1 && (unsigned)x < (unsigned)W && (unsigned)y < (unsigned)H) { u32& o = FB[y * W + x]; int k = tclamp((int)floorf(v + bayer8(x, y) / 64.f), 0, 9); if (k > 2) o = g_sky[k]; } };
     auto lit = [&](float at) { float e = (at - run) * 5; return up * (4.2f + 5.5f * expf(-e * e)); };   // at: 0 to 1 along an arm
     for (int y = y0 + b.y; y < y0 + b.y + b.h; y++) for (int i = -th; i <= th; i++) dot(cx + i, y, lit((y - y0 - b.y) / (float)b.h) - (i ? 1.6f : 0)); for (int x = x0 + b.x; x < x0 + b.x + b.w; x++) for (int j = -th; j <= th; j++) dot(x, cy + j, lit((x - x0 - b.x) / (float)b.w) - (j ? 1.6f : 0));
     float star = smooth01(.34f, .05f, fabsf(d)) * (.85f + .15f * sinf(time * 23)); if (star <= 0) return; int L = (int)((b.w > 24 ? 34 : b.w > 12 ? 20 : 13) * star);
@@ -81,7 +87,7 @@ static void drawFloes(bool far_, double camx, int camy, float time, int mx, int 
         for (int y = tmax(0, -y0); y < f.h && y + y0 < H; y++) for (int x = tmax(0, -x0); x < f.w && x + x0 < W; x++) {
             int v = f.p[y * f.w + x]; if (v == 255) continue; int X = x + x0, Y = y + y0;
             if (v >= ED_R) { float dx = (float)(mx - X), dy = (float)(my - Y), d = sqrtf(dx * dx + dy * dy) + 1, c = (v == ED_R ? dx : v == ED_L ? -dx : v == ED_U ? -dy : dy) / d, l = c * tclamp(1.25f - d / 420, .25f, 1.f); v = l > .15f ? tclamp((int)(3.2f + l * 4.6f + bayer8(x, y) / 90.f), 4, 8) : far_ ? 2 : 0; if (far_) v = tmin(v, 6); }
-            FB[Y * W + X] = VORTEX_PAL[v];
+            FB[Y * W + X] = g_sky[v];
         }
         for (auto& b : f.slab) slabCross(b, x0 + f.cx, y0 + f.cy, far_ ? SPOT_FAR : SPOT_NEAR, time);
     }

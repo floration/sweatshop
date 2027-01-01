@@ -2,9 +2,8 @@
 // The archipelago: the maps of the multiplayer mode. Ragged islands of soil hang in the open sky above a lake, all made of the same
 // one of the ten soils (g_isleSoil). An island is a few thick lines (ribs) whose outline is bent and torn by noise. The first
 // ones placed are the long stripes, level, upright and slanted, for picking up speed.
-// The map has no sides: it starts over after ISLE_W pixels. Islands may lie across that line, all noise repeats there, and
-// ISLE_W has to stay 4096, because the textures of the soil repeat after 1024.
-static const int ISLE_W = 4096, ISLE_H = 2560, LAKE = ISLE_H - 130;   // LAKE: where the water starts
+// The map has no sides: it starts over after ISLE_W pixels. Islands may lie across that line, and all noise repeats there.
+// Painted levels (level.h, editor.h) have any size and bring their own ground; the rest is the same for them.
 struct Rib { float ax, ay, bx, by, ra, rb; };   // a line that is ra thick at one end and rb at the other
 enum { I_ISLE, I_STRIPE, I_ISLET, I_NECK };
 struct Isle { int kind = I_ISLE; std::vector<Rib> p; float x0 = 1e9f, y0 = 1e9f, x1 = -1e9f, y1 = -1e9f; float rough() const { return kind == I_STRIPE ? .30f : kind == I_NECK ? .8f : 1; } };
@@ -112,15 +111,28 @@ static void decorate(uint32_t& s) {
 }
 // Another soil for the map that is there: everything that isn't drawn into it gets the new dirt, tunnels stay as they are
 static void setSoil(int z) {
-    g_isleSoil = z; par(WW / 64, [&](int part) { for (int y = 0; y < LAKE; y++) for (int x = part * 64; x < part * 64 + 64; x++) { if (!g_back.get(x, y)) continue; g_colBack[y][x] = TK(dirtShade(z, x, y, true)); u8& l = g_lay[y][x]; if (l < L_DEEP || l >= L_DEEP + ZONES) continue; l = (u8)(L_DEEP + z); if (!g_art.get(x, y)) g_col[y][x] = TK(dirtShade(z, x, y)); } });
+    g_isleSoil = z; par(WW / 64, [&](int part) { for (int y = 0; y < LAKE; y++) for (int x = part * 64; x < part * 64 + 64; x++) { if (!g_back.get(x, y)) continue; int u = texX(x, y); g_colBack[y][x] = TK(dirtShade(z, u, y, true)); u8& l = g_lay[y][x]; if (l < L_DEEP || l >= L_DEEP + ZONES) continue; l = (u8)(L_DEEP + z); if (!g_art.get(x, y)) g_col[y][x] = TK(dirtShade(z, u, y)); } });
 }
+// One pixel of soil; d: how many are above it. The topmost are dead, matted grass
+static inline void soilPixel(int x, int y, int d) {
+    int z = g_isleSoil, u = texX(x, y), green = 4 + (hash2(x / 2, 77) & 3); g_colBack[y][x] = TK(dirtShade(z, u, y, true)); if (d >= green) { g_lay[y][x] = (u8)(L_DEEP + z); g_col[y][x] = TK(dirtShade(z, u, y)); return; }
+    g_lay[y][x] = L_GRASS; u32 h = hash2(x, y + 60); g_col[y][x] = TK(d < 1 ? 3 + ((h & 3) == 0) : d < 2 ? 2 + (h & 1) : 1 + ((h & 3) == 0));
+}
+static void setIsleSize(int w, int h) { WW = w; WH = h; RW = WW / 64 + 2; LAKE = WH - 130; g_lith = WH; }
+static void clearIsles() {
+    g_solid.clear(); g_hard.clear(); g_back.clear(); g_burn.clear(); g_occ.clear(); g_fog.clear(); g_dark.clear(); g_hide.clear(); g_art.clear(); g_caves.clear(); g_plants.clear(); memset(g_nrm.p, 0, (size_t)WW * WH * 4); memset(g_lay.p, 0, (size_t)WW * WH); for (int x = 0; x < WW; x++) g_surf[x] = -NOGROUND;
+}
+// For a painted level: where the bots can go, which is every place with soil around it
+static void findIsles() { g_isle.clear(); for (int y = 32; y < LAKE - 40; y += 64) for (int x = 32; x < WW; x += 64) if (g_solid.countBox(x - 12, y - 12, 25, 25) > 500) { Isle e; addRib(e, (float)x, (float)y, (float)x, (float)y, 12, 12); g_isle.push_back(e); } }
+static void findSpots(int y0, int y1) { g_spots.clear(); for (int x = 0; x < WW; x += 6) for (int y = y0; y < y1; y++) if (g_back.get(x, y + 7) && !g_back.get(x, y + 6) && !bodyHit(x, y) && bodyHit(x, y + 1) && !g_solid.countBox(x - 14, y - 50, 29, 42)) g_spots.push_back({ (float)x, (float)y, 0 }); }
+static Bytes* g_rawRows = 0;   // the editor wants the bare ground of a map, without what stands on it
 static void genIsles(uint32_t seed) {
-    WW = ISLE_W; WH = ISLE_H; RW = WW / 64 + 2; g_lith = WH; g_mapSeed = seed; makeDirt(); makeRelics(); placeIsles(seed); uint32_t s = seed * 2654435761u | 1; for (int i = 0; i < 8; i++) xrand(s);
-    g_solid.clear(); g_hard.clear(); g_back.clear(); g_burn.clear(); g_occ.clear(); g_fog.clear(); g_dark.clear(); g_hide.clear(); g_caves.clear(); g_plants.clear(); memset(g_nrm.p, 0, sizeof g_nrm.p); memset(g_lay.p, 0, (size_t)WW * WH);
-    for (int x = 0; x < WW; x++) g_surf[x] = -NOGROUND;
-    g_art.clear(); const int zone = g_isleSoil;
+    const bool own = g_isleMap == OWNMAP; setIsleSize(own ? g_level.w : ISLE_W, own ? g_level.h : ISLE_H); g_mapSeed = seed; makeDirt(); makeRelics(); uint32_t s = seed * 2654435761u | 1; for (int i = 0; i < 8; i++) xrand(s);
+    clearIsles(); const int zone = g_isleSoil;
+    if (own) { unpackRows(g_level, g_solid); g_back = g_solid; findSpots(60, LAKE - 60); if (g_spots.empty()) capsuleRows(WW / 2 - 70.f, LAKE / 2.f, WW / 2 + 70.f, LAKE / 2.f, 34, [](int y, int a, int b) { spanWords(a, b, [&](int w, u64 m) { g_solid.r[y][w] |= m; }); }); findIsles(); }   // with nowhere to stand there is one small island
+    else placeIsles(seed);
     // the outlines. Every thread gets columns 64 pixels wide, so no two of them write to the same word of a mask
-    par(WW / 64, [&](int part) { for (int o = -WW; o <= WW; o += WW) for (auto& e : g_isle) {   // X: where x is for an island that reaches past a side
+    if (!own) par(WW / 64, [&](int part) { for (int o = -WW; o <= WW; o += WW) for (auto& e : g_isle) {   // X: where x is for an island that reaches past a side
         const int X0 = part * 64 + o; if (e.x1 + 60 < X0 || e.x0 - 60 > X0 + 63) continue; float k = e.rough();
         for (int y = tmax(0, (int)e.y0 - 60); y < tmin(LAKE - 12, (int)e.y1 + 60); y++) for (int X = X0; X < X0 + 64; X++) {
             int x = X - o; if (X < e.x0 - 60 || X > e.x1 + 60 || g_solid.get(x, y)) continue; float u, v; isleWarp((float)x, (float)y, seed, u, v); float d = isleDist(e, X + u * k, y + v * k); if (d > 22) continue; if (d < -24) { g_solid.set(x, y); continue; }
@@ -128,20 +140,17 @@ static void genIsles(uint32_t seed) {
         }
     } });
     // crumbs go
-    { std::vector<u8> seen((size_t)WW * WH, 0); std::vector<int> q; for (int y = 1; y < LAKE; y++) for (int x = 0; x < WW; x++) if (!seen[(size_t)y * WW + x] && g_solid.get(x, y)) {
+    if (!own) { std::vector<u8> seen((size_t)WW * WH, 0); std::vector<int> q; for (int y = 1; y < LAKE; y++) for (int x = 0; x < WW; x++) if (!seen[(size_t)y * WW + x] && g_solid.get(x, y)) {
         q.clear(); q.push_back(y * WW + x); seen[(size_t)y * WW + x] = 1; for (size_t i = 0; i < q.size(); i++) { static const int DX[4] = { 1, -1, 0, 0 }, DY[4] = { 0, 0, 1, -1 }; int a = q[i] % WW, b = q[i] / WW; for (int k = 0; k < 4; k++) { int u = wrapX(a + DX[k]), v = b + DY[k]; if (!g_solid.get(u, v) || seen[(size_t)v * WW + u]) continue; seen[(size_t)v * WW + u] = 1; q.push_back(v * WW + u); } }
         if (q.size() < 700) for (int c : q) g_solid.r[c / WW][(c % WW >> 6) + 1] &= ~(1ull << (c % WW & 63)); } }
-    g_back = g_solid;
-    par(WW / 64, [&](int part) { for (int x = part * 64; x < part * 64 + 64; x++) { int d = 0, green = 4 + (hash2(x / 2, 77) & 3); for (int y = 0; y < LAKE; y++) {
-        if (!g_solid.get(x, y)) { d = 0; continue; } int z = zone; g_lay[y][x] = (u8)(L_DEEP + z); u32 c = TK(dirtShade(z, x, y)); g_colBack[y][x] = TK(dirtShade(z, x, y, true));
-        if (d < green) { g_lay[y][x] = L_GRASS; u32 h = hash2(x, y + 60); c = TK(d < 1 ? 3 + ((h & 3) == 0) : d < 2 ? 2 + (h & 1) : 1 + ((h & 3) == 0)); }   // dead, matted grass   // and no rock anywhere: it would only stop you
-        g_col[y][x] = c; d++;
-    } } });
+    g_back = g_solid; if (g_rawRows) *g_rawRows = packRows(g_solid);
+    // no rock anywhere: it would only stop you
+    par(WW / 64, [&](int part) { for (int x = part * 64; x < part * 64 + 64; x++) { int d = 0; for (int y = 0; y < LAKE; y++) { if (g_solid.get(x, y)) soilPixel(x, y, d++); else d = 0; } } });
     for (auto& v : g_inside) v.clear(); for (int y = 0; y < LAKE; y += INSTEP) for (int x = 0; x < WW; x += INSTEP) if (g_solid.get(x, y)) g_inside[zone].push_back({ (float)x, (float)y, 0 });
     uint32_t tops = xrand(s) | 1;   // the graves roll their own dice, so that the soil has no say in where they are
     buryHorrors(s);
-    for (int i = 0; i < 420; i++) { auto& in = g_inside[zone]; if (in.empty()) break; const Pt& p = in[xrand(s) % in.size()]; if (roomy((int)p.x, (int)p.y, 27) && !g_hard.countBox((int)p.x - 24, (int)p.y - 24, 49, 49)) fossil(i % 3 == 0 ? 1 : i % 3 == 1 ? 3 : 0, (int)p.x, (int)p.y, s); }
-    decorate(tops);
+    for (int i = 0, n = own ? tmin(420, (int)g_inside[zone].size() / 130) : 420; i < n; i++) { auto& in = g_inside[zone]; if (in.empty()) break; const Pt& p = in[xrand(s) % in.size()]; if (roomy((int)p.x, (int)p.y, 27) && !g_hard.countBox((int)p.x - 24, (int)p.y - 24, 49, 49)) fossil(i % 3 == 0 ? 1 : i % 3 == 1 ? 3 : 0, (int)p.x, (int)p.y, s); }
+    if (!own || g_level.graves) decorate(tops); else g_stand.clear();
     // what grows back: the map as it is now, with everything that stands on it. And where somebody can come in: on top of something, with air above
-    g_orig = g_solid; g_spots.clear(); for (int x = 0; x < WW; x += 6) for (int y = 150; y < LAKE - 260; y++) if (g_back.get(x, y + 7) && !g_back.get(x, y + 6) && !bodyHit(x, y) && bodyHit(x, y + 1) && !g_solid.countBox(x - 14, y - 50, 29, 42)) g_spots.push_back({ (float)x, (float)y, 0 });
+    g_orig = g_solid; if (own) findSpots(60, LAKE - 60); else findSpots(150, LAKE - 260);
 }

@@ -119,16 +119,17 @@ static void makeSky() {
     makeClouds(); makeRidges();
 }
 #include "vortex.h"
+#include "icecave.h"
 static float g_moonX, g_moonY;   // the middle of the lit part of the moon on the screen
-static int g_skyKind = 0, g_skyFull = 1; static const uint32_t* g_sky = SKY_PAL;   // which sky was drawn last, how many white pixels its light has when nothing covers it, and its colors
+static int g_skyFull = 1;        // how many white pixels the light of the sky has when nothing covers it
 // loop: in the archipelago the world repeats sideways and camx has no limits. The moon, the vortex and the stars stand still
 // there, as far away as they are, and everything else repeats on its own, so there is no place where the picture could jump
-static void drawSkyC(double camx, int camy, float time, int kind, bool loop) {
+static void drawSkyC(double camx, int camy, float time, int kind, bool loop, int tint = -1) {   // tint: SKYCOL
     static bool made = false; if (!made) { made = true; makeSky(); makeVortex(); makeFloes(); }
-    const bool vortex = kind == 1; const uint32_t* SKY_PAL = vortex ? VORTEX_PAL : ::SKY_PAL; g_sky = SKY_PAL; g_skyKind = kind;
-    int sx = loop ? 24 : tclamp((int)(camx * 0.03f), 0, SBW - W), sy = tclamp((int)(camy * 0.12f) + 30, 0, SBH - H), mx = (vortex ? VX : MOONX) - sx, my = (vortex ? VY : MOONY) + 30 - sy; g_moonX = mx + (vortex ? 0.f : 26.f); g_moonY = my + (vortex ? 0.f : 12.f);
-    for (int y = 0; y < H; y++) { const u8* p = vortex ? &g_vortBack[y + sy][sx] : &g_skyBack[y + sy][sx]; u32* o = &FB[y * W]; for (int x = 0; x < W; x++) o[x] = SKY_PAL[p[x]]; }
-    for (int j = 0; j < 12; j++) for (int i = 0; i < 30; i++) {
+    const bool vortex = kind == 1, ice = kind == 2; if (ice) makeIce(); const uint32_t* SKY_PAL = SKYCOL[tint < 0 ? kind : tint]; g_sky = SKY_PAL;
+    int sx = loop ? 24 : tclamp((int)(camx * 0.03f), 0, SBW - W), sy = tclamp((int)(camy * 0.12f) + 30, 0, SBH - H), mx = (ice ? ICEX : vortex ? VX : MOONX) - sx, my = (ice ? ICEY : vortex ? VY : MOONY) + 30 - sy; g_moonX = mx + (kind ? 0.f : 26.f); g_moonY = my + (kind ? 0.f : 12.f);
+    for (int y = 0; y < H; y++) { const u8* p = ice ? &g_iceBack[y + sy][sx] : vortex ? &g_vortBack[y + sy][sx] : &g_skyBack[y + sy][sx]; u32* o = &FB[y * W]; for (int x = 0; x < W; x++) o[x] = SKY_PAL[p[x]]; }
+    if (!ice) for (int j = 0; j < 12; j++) for (int i = 0; i < 30; i++) {
         uint32_t h = hash2(i + 70, j + 9); if ((h >> 16 & 3) == 0) continue; int x = i * 24 + (h & 23) - sx, y = j * 14 + (h >> 8 & 15) - sy + 10, dx = x - mx, dy = y - my; if (dx * dx + dy * dy < 80 * 80) continue;
         bool big = (h >> 20 & 15) == 0; int tw = (int)(time * 2 + (h >> 12 & 63)) % 9; pset(x, y, SKY_PAL[tw ? big ? 9 : 7 : 5]); if (big && tw) { pset(x - 1, y, SKY_PAL[7]); pset(x + 1, y, SKY_PAL[7]); pset(x, y - 1, SKY_PAL[7]); pset(x, y + 1, SKY_PAL[7]); }
     }
@@ -140,6 +141,9 @@ static void drawSkyC(double camx, int camy, float time, int kind, bool loop) {
             for (int x = 0; x < W; x++, at++) { if (at >= SKP) at -= SKP; int v = p[at]; if (v == 255) continue; if (ml) { int dx = abs(x - mx); if (dx < LIT && v < 8 && ml[dx]) v = tmin(8, v + ((ml[dx] * v / 4 + bayer8(at, y - oy)) >> 6)); } o[x] = SKY_PAL[v]; }
         }
     };
+    if (ice) {   // the cave, from its back wall to the rocks right in front
+        g_skyFull = g_iceWhite; iceShadow(sx, sy, time); for (int l = 0; l < ICEL; l++) { lay(g_ice[l], ICE_Y[l] - camy * ICE_V[l], ICE_H[l], 0, l < 3); if (l == 1) iceGlints(camx, camy, time); } iceDust(camx, camy, time); return;
+    }
     if (vortex) g_skyFull = tmax(1, drawVortex(mx, my, time));
     else { static int full = 0; if (!full) for (auto& r : g_moonPx) for (u8 v : r) full += v == 9; g_skyFull = full; for (int j = 0; j < 2 * MOONR; j++) for (int i = 0; i < 2 * MOONR; i++) if (g_moonPx[j][i] != 255) pset(mx + i - MOONR, my + j - MOONR, SKY_PAL[g_moonPx[j][i]]); }
     lay(g_streaks, 2 - camy * 0.13f, 0.045f, 1.6f, true);   // every cloud is in front of the moon

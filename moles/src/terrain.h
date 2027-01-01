@@ -328,6 +328,7 @@ static void rockEdges(int rock) {   // a light edge on top of every rock and a d
         else if (!g_hard.get(x, y + 2) || !g_hard.get(x + 1, y + 1)) g_col[y][x] = INK;
     }
 }
+#include "level.h"
 #include "isles.h"
 
 static void genMap(uint32_t seed) {

@@ -34,9 +34,18 @@ static bool wayOut(const Cave& c) {
 static int g_offB; static bool g_strict = true;
 // strict: every pixel must come from the palette of the layer it lies in, or from the HUD's, or be one of the spider's own
 static void shotB(const char* name, bool hud = true, int scale = 2) {
-    g_shake = 0; drawWorld(g_tick / 60.f); auto in = [](u32 c, int z) { for (int i = 0; i < 8; i++) if (((i < 4 ? ACCENT[z][i] : 0) & 0xFFFFFF) == c || (PAL8[z][i] & 0xFFFFFF) == c) return c != 0; for (u32 s : SPIDER_PAL) if (s == c) return true; for (u32 s : ACID_PAL) if (s == c) return true; if (g_isles && g_isleSky) for (u32 s : VORTEX_PAL) if (s == c) return true; if (g_isles) for (auto& p : HUE_PAL) for (u32 s : p) if (s == c) return true; return false; };
+    g_shake = 0; drawWorld(g_tick / 60.f); auto in = [](u32 c, int z) { for (int i = 0; i < 8; i++) if (((i < 4 ? ACCENT[z][i] : 0) & 0xFFFFFF) == c || (PAL8[z][i] & 0xFFFFFF) == c) return c != 0; for (u32 s : SPIDER_PAL) if (s == c) return true; for (u32 s : ACID_PAL) if (s == c) return true; if (g_isles) for (int i = 0; i < 10; i++) if (SKYCOL[g_isleTint][i] == c) return true; if (g_isles) for (auto& p : HUE_PAL) for (u32 s : p) if (s == c) return true; return false; };
     int was = g_offB; u32 odd = 0; for (int y = 0; y < H; y++) for (int x = 0; x < W; x++) { u32 c = FB[y * W + x]; if (c >> 24 || !in(c, zoneAt(x + g_scrX, y + g_scrY))) { g_offB++; odd = c; } } if (g_offB > was) LOG("%s: %d pixels in colors that aren't in the palettes, such as %08x", name, g_offB - was, odd);
     if (hud) { drawHud(); drawCursor(fl(g_mx) - g_scrX, fl(g_my) - g_scrY); paintRest(hudZone()); for (u32 c : FB) if (c >> 24) g_offB++; } writePNG(fmt("test_results/%s.png", name).c_str(), 0, 0, W, H, scale);
+}
+// the ice cavern: pictures from many places, every frozen thing up close, and whether a strip ends inside the picture ("ice" in obj\autotest)
+static void iceTests() {
+    double a = nowUs(); makeIce(); LOG("ice cavern made in %.0f ms", (nowUs() - a) / 1000); int gap = 0; for (int l = 0; l < ICEL; l++) { for (int x = 0; x < SKP; x++) gap += g_ice[l].get(x, 0) == 255 || g_ice[l].get(x, ICE_SIZE[l] - 1) == 255; for (int cy : { -200, 56 }) { float y = ICE_Y[l] - cy * ICE_V[l]; if (y > 0 || y + ICE_SIZE[l] < H) { gap++; LOG("strip %d goes from %.0f to %.0f", l, y, y + ICE_SIZE[l]); } } } expect(!gap, "the cave is closed above and below");
+    for (int k = 0; k < 8; k++) { drawSkyC(k * 690, k == 7 ? -200 : (int)lerpf(-200, 56, k % 3 * .5f), 20 + k * 8.f, 2, true); int bad = 0; for (u32 c : FB) { bool in = false; for (u32 s : ICE_PAL) in |= s == c; bad += !in; } g_offB += bad; writePNG(fmt("test_results/86_ice%d.png", k).c_str(), 0, 0, W, H, 2); }
+    for (int k = 0; k < 2; k++) { drawSkyC(2800 + k * 90, -40, 41 + k * 2.5f, 2, true); writePNG(fmt("test_results/86_shadow%d.png", k).c_str(), 0, 0, W, H, 2); }
+    for (int part = 0; part < 3; part++) { for (int y = 0; y < H; y++) for (int x = 0; x < W; x++) { int v = g_ice[2].get(x + part * 427, y + 20); FB[y * W + x] = ICE_PAL[v == 255 ? 3 : v]; } writePNG(fmt("test_results/87_frozen%d.png", part).c_str(), 0, 80, W, 270, 3); }
+    for (int k = 1; k < TINTS; k++) { drawSkyC(300 + k * 200, -40, 30, k % SKIES, true, (k + 2) % TINTS); writePNG(fmt("test_results/86_tint%d.png", k).c_str(), 0, 0, W, H, 1); }
+    a = nowUs(); for (int i = 0; i < 50; i++) drawSkyC(i * 20, 0, i * .1f, 2, true); LOG("drawing the ice cavern: %.2f ms", (nowUs() - a) / 50000);
 }
 // the sky: its strips one by one, then both skies from several places ("sky" in obj\autotest)
 static void skyTests() {
@@ -44,6 +53,7 @@ static void skyTests() {
     for (int n = 0; n < 4; n++) for (int part = 0; part < 2; part++) { for (int y = 0; y < H; y++) for (int x = 0; x < W; x++) { int v = S[n]->get(x + part * W, y); FB[y * W + x] = v == 255 ? SKY_PAL[y < 130 ? 2 : 5] : SKY_PAL[v]; } writePNG(fmt("test_results/84_strip%d_%d.png", n, part).c_str(), 0, 0, W, S[n]->h, 2); }
     for (int k = 0; k < 3; k++) { drawSky(120 + k * 420, k == 1 ? 40 : -140, k * 40.f); int bad = 0; for (u32 c : FB) { bool in = false; for (u32 s : SKY_PAL) in |= s == c; bad += !in; } g_offB += bad; writePNG(fmt("test_results/83_sky%d.png", k).c_str(), 0, 0, W, H, 2); }
     for (int k = 0; k < 6; k++) { drawSkyC(k * 430, (int)lerpf(-200, 56, (k / 2) * .4f), 8 + k * 5.5f, k & 1, true); writePNG(fmt("test_results/85_sky%d.png", k).c_str(), 0, 0, W, H, 2); }
+    iceTests();
     a = nowUs(); for (int i = 0; i < 50; i++) drawSky(i * 20, 40, i * .1f); LOG("drawing the sky: %.2f ms", (nowUs() - a) / 50000);
 }
 // the light of the sky on the graves: pictures along the whole hill, and whether it comes from where the moon is
@@ -62,6 +72,7 @@ static void lightTests() {
 }
 #include "acidtest.h"
 #include "isletest.h"
+#include "edittest.h"
 static void spiderTests() {
     LOG("---- theme: skull spider ----"); g_theme = 1; g_seeAll = false; double t = nowUs(); newGame(4); double gen = (nowUs() - t) / 1000;
     LOG("map of %d x %d made in %.0f ms: %d caves, %d enemies, %d coffins, %d souls", WW, WH, gen, (int)g_caves.size(), (int)g_en.size(), (int)g_crates.size(), (int)g_grubs.size());
@@ -180,7 +191,7 @@ static void spiderTests() {
       auto click = [&](int x, int y) { g_curX = x; g_curY = y; g_lmb = g_lmbHit = true; drawMenu(1); g_lmbHit = false; }; auto let = [&] { g_lmb = false; drawMenu(1); };
       g_devPath = "test_results/dev.txt"; click(48 + 188 + 4 + 84 + 10, 46 + 120); let(); click(48 + 4 * 22 + 5, 282 + 16 + 5); let(); bool set = g_devShot == 1 && g_devSide == 1 && g_blink[1].b == RAW(0x0ce6f2); click(48 + 6 + 52, 46 + 141); g_curX = 48 + 6 + 300; drawMenu(1); let(); set &= g_blink[0].rate == RATE_MAX; Blink mine[SHOTS]; memcpy(mine, g_blink, sizeof mine);
       click(348 + 20, 320); let(); set &= !memcmp(g_blink, BLINK0, sizeof g_blink); memcpy(g_blink, mine, sizeof mine); devSave(); memcpy(g_blink, BLINK0, sizeof g_blink); devLoad(); expect(set && !memcmp(g_blink, mine, sizeof mine), "dev panel sets colors and rates, saves and loads them"); memcpy(g_blink, BLINK0, sizeof g_blink); g_devPath.clear(); g_mode = M_TITLE; }
-    acidTests(); islesTests(); LOG("%d pixels outside their layer's 8 colors", g_offB); expect(!g_offB, "every layer keeps to its palette");
+    acidTests(); islesTests(); editTests(); LOG("%d pixels outside their layer's 8 colors", g_offB); expect(!g_offB, "every layer keeps to its palette");
     // and back
     g_theme = 0; g_seeAll = false; newGame(4); expect(WH == 1536 && g_caves.size() == 34 && !openCaves(), "switching back gives the mole its hill again");
 }
@@ -189,7 +200,7 @@ static int runTests() {
     strcpy(g_logPath, "test_results/log.txt"); SetPriorityClass(GetCurrentProcess(), IDLE_PRIORITY_CLASS);
     expect(g_theme == 1 && g_hero == 0, "the game starts as the skull spider"); g_theme = 0;   // the mole hill is tested first
     // "light" written in obj\autotest: only the light on the graves, which takes seconds instead of minutes
-    if (FILE* f = fopen("obj/autotest", "rb")) { char s[8] = {}, rest[80] = {}; fread(s, 1, 5, f); fread(rest, 1, 79, f); fclose(f); if (!strncmp(s, "join ", 5)) { rest[strcspn(rest, "\r\n ")] = 0; g_theme = 1; newGame(4); joinTest(rest); LOG("%d failures (only joined a server)", g_fails); return g_fails; } if (!strncmp(s, "sky", 3)) { g_theme = 1; skyTests(); LOG("%d failures (only the sky was drawn)", g_fails); return g_fails; } if (!strncmp(s, "isles", 5)) { islesTests(); expect(!g_offB && !g_off, "no color that isn't in the palettes"); LOG("%d failures (only the archipelago was tested)", g_fails); return g_fails; } if (!strncmp(s, "acid", 4)) { g_theme = 1; acidTests(); expect(!g_offB && !g_off, "no color that isn't in the palettes"); LOG("%d failures (only the acid was tested)", g_fails); return g_fails; } if (!strcmp(s, "light")) { g_theme = 1; lightTests(); expect(!g_offB, "no color that isn't in the palettes"); LOG("%d failures (only the light was tested)", g_fails); return g_fails; } }
+    if (FILE* f = fopen("obj/autotest", "rb")) { char s[8] = {}, rest[80] = {}; fread(s, 1, 5, f); fread(rest, 1, 79, f); fclose(f); if (!strncmp(s, "join ", 5)) { rest[strcspn(rest, "\r\n ")] = 0; g_theme = 1; newGame(4); joinTest(rest); LOG("%d failures (only joined a server)", g_fails); return g_fails; } if (!strncmp(s, "edit", 4)) { editTests(); expect(!g_offB && !g_off, "no color that isn't in the palettes"); LOG("%d failures (only the editor was tested)", g_fails); return g_fails; } if (!strncmp(s, "ice", 3)) { g_theme = 1; iceTests(); expect(!g_offB, "no color that isn't in the palette"); LOG("%d failures (only the ice cavern was drawn)", g_fails); return g_fails; } if (!strncmp(s, "sky", 3)) { g_theme = 1; skyTests(); LOG("%d failures (only the sky was drawn)", g_fails); return g_fails; } if (!strncmp(s, "isles", 5)) { islesTests(); expect(!g_offB && !g_off, "no color that isn't in the palettes"); LOG("%d failures (only the archipelago was tested)", g_fails); return g_fails; } if (!strncmp(s, "acid", 4)) { g_theme = 1; acidTests(); expect(!g_offB && !g_off, "no color that isn't in the palettes"); LOG("%d failures (only the acid was tested)", g_fails); return g_fails; } if (!strcmp(s, "light")) { g_theme = 1; lightTests(); expect(!g_offB, "no color that isn't in the palettes"); LOG("%d failures (only the light was tested)", g_fails); return g_fails; } }
     // the font: which characters it has, and every one of them big enough to read
     { std::string miss; int lo = 0; for (int c = 1; c < 95; c++) { if (!g_pf.has[c]) miss += (char)(c + 32); for (int y = 0; y < 32; y++) if (g_pf.rows[c][y]) lo = tmax(lo, y); }
       LOG("font: cell %d, capitals on rows %d-%d, lowest row %d, space %d wide, missing: %s", g_pf.h, g_pf.top, g_pf.base, lo, g_pf.adv[0], miss.empty() ? "none" : miss.c_str());

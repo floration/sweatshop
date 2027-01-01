@@ -10,8 +10,8 @@ static float glowAt(float x, float y) {
 }
 // Reads the finished sky, before the ground covers it: how brightly each 8x8 block burns, and how much of the moon is free
 static void readSky() {
-    static float bright[768]; static int made = -1; auto sum = [](u32 c) { return (c & 255) + (c >> 8 & 255) + (c >> 16 & 255); };
-    if (made != g_skyKind) { made = g_skyKind; memset(bright, 0, sizeof bright); static const float B[10] = { 0, 0, .04f, .12f, .20f, .40f, .62f, .82f, 1, 1.3f }; for (int i = 0; i < 10; i++) bright[sum(g_sky[i])] = B[i]; }
+    static float bright[768]; static const u32* made = 0; auto sum = [](u32 c) { return (c & 255) + (c >> 8 & 255) + (c >> 16 & 255); };
+    if (made != g_sky) { made = g_sky; memset(bright, 0, sizeof bright); static const float B[10] = { 0, 0, .04f, .12f, .20f, .40f, .62f, .82f, 1, 1.3f }; for (int i = 0; i < 10; i++) bright[sum(g_sky[i])] = B[i]; }
     static float raw[GLH][GLW]; int white = 0;
     for (int j = 0; j < GLH; j++) for (int i = 0; i < GLW; i++) { float s = 0; for (int y = 0; y < 8; y++) { const u32* p = &FB[(j * 8 + y) * W + i * 8]; for (int x = 0; x < 8; x++) { s += bright[sum(p[x])]; white += p[x] == g_sky[9]; } } raw[j][i] = s / 64; }
     for (int j = 0; j < GLH; j++) for (int i = 0; i < GLW; i++) { float s = 0; for (int b = -1; b <= 1; b++) for (int a = -1; a <= 1; a++) s += raw[tclamp(j + b, 0, GLH - 1)][tclamp(i + a, 0, GLW - 1)]; g_glow[j][i] = s / 9; }

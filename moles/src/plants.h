@@ -2,7 +2,7 @@
 // Giant carrots and mushrooms. Each is drawn on a small canvas of its own (shaded from the upper left, colors dithered
 // along a ramp, ink outline) and then stamped into the ground as solid pixels.
 // theme 1 also keeps which way every pixel above the ground faces, for moonlight.h: x, y and how open it lies, a byte each. 0: unknown
-static int g_lith = 480; static Grid<u32, (size_t)WWMAX * 2560> g_nrm;   // for the rows above g_lith
+static int g_lith = 480; static Grid<u32, (size_t)WWMAX * 3840> g_nrm;   // for the rows above g_lith
 static inline u32 packN(float nx, float ny, float ao) { return (u32)tclamp((int)(nx * 127 + 128.5f), 0, 255) << 16 | (u32)tclamp((int)(ny * 127 + 128.5f), 0, 255) << 8 | (u32)tclamp((int)(ao * 255), 1, 255); }
 struct Canvas {
     int w, h; std::vector<u32> c, n; std::vector<u8> lay;

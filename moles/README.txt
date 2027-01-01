@@ -62,6 +62,8 @@ ARCHIPELAGO
     Drowned Vault   about 90 ragged islands under a blood moon. Seven are long stripes for picking up speed
     The Furnace     nine huge islands with at least 175 pixels of air between them, under a green vortex. The crosses on the
                     monoliths in the background only show from certain spots
+  And every level you paint yourself (LEVEL EDITOR below): the Map button in the lobby and in the pause menu goes on to those.
+  Three skies: Blood moon, Green vortex, and Ice cavern, where insects and skulls are frozen into the ice (src\icecave.h).
   Soil and Sky in the pause menu change what you see, for you alone; everything that is dug stays.
   Left and right the map goes around in a circle. Nothing is ever moved back to the other side: positions just go on, and only
   looking up the ground wraps (wrapX in src\terrain.h), so the camera and the background never jump. Moon, vortex and stars
@@ -103,6 +105,26 @@ ARCHIPELAGO
   The camera stops at the top of the map, an arrow shows how far above it you are.
   All of these numbers are at the top of src\isleplay.h. The maps are made in src\isles.h (ISLEMAP, one line for each), the
   colors of the players in src\theme.h (initHues).
+
+LEVEL EDITOR
+  In the main menu. Paints levels for the archipelago. Everything is in the panel on the left:
+    Brush           left mouse paints soil, right mouse erases
+    Line            hold, drag, let go. With the right mouse it cuts
+    Fill            left fills a closed hole, right removes a whole connected piece
+    Island          puts down a random island of the chosen size; the right mouse rolls another shape
+    Size, edges     how big the brush is, and whether its edge is ragged or smooth
+    Width, height   in steps of 128: 1024 to 4096 wide, 640 to 3840 high. The lowest 130 pixels are the lake. Going smaller cuts
+                    off the right side and the bottom; going back, or Undo, brings it back
+    Soil            one of the ten
+    Sky, color      one of the three skies, in one of six colors: Blood, Poison, Glacier, Bruise, Sulfur, Ash
+    Graves          whether gravestones, trees and bones grow on the islands. They and the fossils show up when you play
+  Wheel zooms, Shift + wheel changes the size, middle mouse or W A S D moves the view, 1 to 4 pick a tool, Ctrl+Z and Ctrl+Y undo
+  and redo (80 steps), Ctrl+S saves. The dashed line is where the level starts over: what you paint across it goes on there.
+  Play it starts a match with 3 bots; "Back to the editor" in the pause menu returns to where you were.
+  Load also has copies of the two built-in maps to change. Levels are files in levels\ next to the exe, name.mole, 10 to 100
+  KB each. Put somebody else's file there and it is in the list. If the window is closed with unsaved changes, they are kept
+  as the level "unsaved". When you host, the guests get the level by themselves.
+  The format and the limits are in src\level.h, the editor in src\editor.h.
 
 CONTROLS
   A D               walk
@@ -176,7 +198,8 @@ BUILDING
   With a file called obj\autotest present it also runs moles.exe --test: checks the bitmap code against a per-pixel
   version, digs into the caves, fights every enemy without a window and writes pictures and log.txt to test_results\.
   That takes minutes; with the word light in that file it only tests the light on the graves, with acid only the
-  acid and what things cost, with isles only the archipelago, with sky only pictures of the sky.
+  acid and what things cost, with isles only the archipelago, with sky only pictures of the sky,
+  with ice only the ice cavern, with edit only the level editor.
   "join" and an address in it joins that server over the internet and plays there for 40 seconds.
 
 FILES
@@ -196,4 +219,6 @@ FILES
   src\bots.h     archipelago: the bots              src\isledraw.h  players, lake, HUD, score
   src\isletest.h archipelago: its self-test. It also starts a second moles.exe that joins over a bad connection
   src\server.h   archipelago: the server without a player, its settings; server\ has the scripts that start it
-  src\audio.h    synthesized sounds               src\vk.h     Vulkan presenter
+  src\level.h    painted levels as bytes and files src\editor.h    the level editor; src\edittest.h its self-test
+  src\vortex.h   the green vortex and sky colors   src\icecave.h   the ice cavern
+  src\audio.h    synthesized sounds              src\vk.h     Vulkan presenter

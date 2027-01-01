@@ -10,7 +10,7 @@
 #include "net.h"
 enum { EV_JOIN, EV_LEAVE, EV_KILL, EV_SPAWN, EV_OVER, EV_MATCH, EVS }; struct Ev { u8 k = 0, a = 0, b = 0, c = 0; u16 x = 0, y = 0; char name[16] = ""; };
 struct Bundle { u8 in = 0; Part p[PLAYERS]; u8 hp[PLAYERS] = {}; std::vector<Ev> ev; };
-enum { NET_OFF, NET_HOST, NET_JOINING, NET_CLIENT }; enum { C_PART = 1, C_HASH }; enum { H_HELLO = 1, H_DUG, H_BUNDLE, H_BYE };
+enum { NET_OFF, NET_HOST, NET_JOINING, NET_CLIENT }; enum { C_PART = 1, C_HASH }; enum { H_HELLO = 1, H_DUG, H_BUNDLE, H_BYE, H_LEVEL };
 struct Peer { sockaddr_in a = {}; u32 nonce = 0; Chan c; int slot = -1; bool dead = false, wait = true; char name[16] = ""; std::deque<Part> q; };
 struct Seen { sockaddr_in a; char name[16]; int map, players; double heard; };   // a game on this network
 static int g_net = NET_OFF, g_limit = 20, g_bots = 0, g_over = 0, g_winner = -1; static std::vector<Peer> g_peers; static std::deque<Bytes> g_bundles; static bool g_wait = true, g_joined = false, g_onlyHere = false; static char g_why[96] = "", g_selfName[16] = "";
@@ -62,9 +62,20 @@ static void startAt(int i, float x, float y, int life) {
 }
 static u32 g_mapHash;
 static u32 mapHash() { u32 h = 2166136261u; for (int y = 0; y < LAKE; y++) for (int w = 1; w <= WW / 64; w++) { u64 v = g_orig.r[y][w]; h = (h ^ (u32)v) * 16777619u; h = (h ^ (u32)(v >> 32)) * 16777619u; } return h; }
-static u32 g_madeSeed; static int g_madeMap = -1;   // the map that is in memory
+static u32 g_madeSeed, g_madeLevel; static int g_madeMap = -1;   // the map that is in memory
+// Painted levels. Everybody in a match gets them from the host, and the message that starts a match names them by their hash
+static std::deque<Level> g_kept; static Bytes g_getting; static bool g_noLevel = false; static const size_t LEVEL_MOST = 1000000, LEVEL_BIT = 1100;
+static u32 keepLevel(const Level& l) { u32 h = levelHash(l); for (auto& k : g_kept) if (levelHash(k) == h) return h; g_kept.push_back(l); if (g_kept.size() > 6) g_kept.pop_front(); return h; }
+static bool useLevel(u32 h) { if (levelHash(g_level) == h) return true; for (auto& k : g_kept) if (levelHash(k) == h) { g_level = k; return true; } return false; }
+static int mapIndex(int m) { return m == OWNMAP ? m : m % ISLEMAPS; }
+static const char* mapName(int m) { return m != OWNMAP ? ISLEMAP[m].name : g_level.name[0] ? g_level.name : "Unnamed level"; }
+static uint32_t mapSeed(int m) { return m == OWNMAP ? g_level.seed : ISLEMAP[m].seed; }
+static void clearMatch();
 static void loadIsles(int map, uint32_t seed) {
-    g_isleMap = map; if (g_madeMap == map && g_madeSeed == seed && WW == ISLE_W) { g_solid = g_orig; g_burn.clear(); } else { g_isleSoil = ISLEMAP[map].soil; g_isleSky = ISLEMAP[map].sky; genMap(seed); g_madeMap = map; g_madeSeed = seed; g_mapHash = mapHash(); }
+    const bool own = map == OWNMAP; u32 lv = own ? levelHash(g_level) : 0; g_isleMap = map; if (g_madeMap == map && g_madeSeed == seed && g_madeLevel == lv) { g_solid = g_orig; g_burn.clear(); } else { g_isleSoil = own ? g_level.soil : ISLEMAP[map].soil; g_isleSky = own ? g_level.sky : ISLEMAP[map].sky; g_isleTint = own ? g_level.tint : g_isleSky; genMap(seed); g_madeMap = map; g_madeSeed = seed; g_madeLevel = lv; g_mapHash = mapHash(); }
+    clearMatch();
+}
+static void clearMatch() {
     g_rng = (GetTickCount() * 48271u) | 1; G_MOLE = G_ISLE; g_en.clear(); g_proj.clear(); g_acid.clear(); g_bits.clear(); g_booms.clear(); g_pops.clear(); g_gibs.clear(); g_grubs.clear(); g_crates.clear(); g_spits.clear(); g_shots.clear(); g_camps.clear(); g_huts.clear(); memset(g_live, 0, sizeof g_live); g_rope.on = g_auger.on = g_charging = g_packing = g_spent = false; g_spray = 0; g_shake = 0;
 }
 static void applyEv(const Ev& e) {
@@ -78,7 +89,7 @@ static void applyEv(const Ev& e) {
         if (e.a == g_self) say(k ? fmt("%s got you", k->name).c_str() : "Drowned"); else if (e.b == g_self) { say(fmt("You got %s", n.c_str()).c_str()); sfx(S_WIN, .35f, 1.5f); } break; }
     case EV_SPAWN: startAt(e.a, e.x, e.y, e.b); break;
     case EV_OVER: g_winner = e.a; g_over = 480; sfx(S_WIN, .8f); break;
-    case EV_MATCH: loadIsles(e.a % ISLEMAPS, ISLEMAP[e.a % ISLEMAPS].seed); g_limit = tmax(1, (int)e.b); g_over = 0; g_winner = -1; for (auto& q : g_pl) if (q.in) { q.m.dead = true; q.how = BY_NOTHING; q.gone = true; q.deadT = 999; q.frags = q.deaths = 0; q.ops.clear(); q.shots.clear(); } break;
+    case EV_MATCH: if (e.a == OWNMAP && !useLevel(e.x | (u32)e.y << 16)) { g_noLevel = true; break; } loadIsles(mapIndex(e.a), mapSeed(mapIndex(e.a))); g_limit = tmax(1, (int)e.b); g_over = 0; g_winner = -1; for (auto& q : g_pl) if (q.in) { q.m.dead = true; q.how = BY_NOTHING; q.gone = true; q.deadT = 999; q.frags = q.deaths = 0; q.ops.clear(); q.shots.clear(); } break;
     }
 }
 // A guest's own digging is done at once on their screen, long before it comes back from the host. So they keep two grounds: g_truth, which
@@ -104,13 +115,19 @@ static Pt freeSpot() {   // somewhere on top of an island, far from everybody
 }
 static int freeSlot() { for (int i = 0; i < PLAYERS; i++) if (!g_pl[i].in) { bool taken = false; for (auto& e : g_evq) taken |= e.k == EV_JOIN && e.a == i; for (auto& q : g_peers) taken |= q.slot == i; if (!taken) return i; } return -1; }
 static void queueJoin(int slot, bool bot, const char* name) { Ev e; e.k = EV_JOIN; e.a = (u8)slot; e.b = bot; snprintf(e.name, sizeof e.name, "%s", name && name[0] ? name : HUE_NAME[slot]); g_evq.push_back(e); }
-static void queueMatch(int map, int limit) { Ev e; e.k = EV_MATCH; e.a = (u8)map; e.b = (u8)limit; g_evq.push_back(e); }
+static void queueMatch(int map, int limit, const Level* l = 0) {   // l: a painted level, otherwise the one that is there already
+    Ev e; e.k = EV_MATCH; e.a = (u8)map; e.b = (u8)limit; if (map == OWNMAP) { if (!l) l = &g_level; if (packLevel(*l).size() > LEVEL_MOST) { feed(g_self, "That level is too big to send"); return; } u32 h = keepLevel(*l); e.x = (u16)h; e.y = (u16)(h >> 16); } g_evq.push_back(e);
+}
+static void sendLevel(Peer& q, const Level& l) { Bytes b = packLevel(l); for (size_t at = 0; at < b.size(); at += LEVEL_BIT) { Writer w; w.put((u8)H_LEVEL); w.put((u32)at); w.put((u32)b.size()); w.b.insert(w.b.end(), b.begin() + at, b.begin() + tmin(b.size(), at + LEVEL_BIT)); q.c.push(w.b); } }
+static void gotLevel(Reader& r) {   // a piece of one, in order
+    u32 at = r.get<u32>(), all = r.get<u32>(); if (r.bad || all > LEVEL_MOST) return; if (!at) g_getting.clear(); if (at != g_getting.size() || at + (r.n - r.at) > all) return; g_getting.insert(g_getting.end(), r.p + r.at, r.p + r.n); if (g_getting.size() < all) return; Level l; if (parseLevel(g_getting, l)) keepLevel(l); g_getting.clear();
+}
 static void keepBots() {   // as many as wanted, as long as there is room
     if (g_room) g_room--; int people = g_room > 0, bots = 0, last = -1; for (int i = 0; i < PLAYERS; i++) { if (g_pl[i].in && g_pl[i].bot) { bots++; last = i; } else people += g_pl[i].in; } int want = tmin(g_bots, PLAYERS - people); for (auto& q : g_peers) if (q.slot >= 0 && !g_pl[q.slot].in) want--;
     if (bots > want && last >= 0) { Ev e; e.k = EV_LEAVE; e.a = (u8)last; g_evq.push_back(e); } for (; bots < want; bots++) { int s = freeSlot(); if (s < 0) break; queueJoin(s, true, 0); }
 }
 static void sendHello(Peer& q) {   // everything a PC has to know to join in: the map, who is there, and every pixel that is dug out right now
-    Writer w; w.put((u8)H_HELLO); w.put((u8)q.slot); w.put((u8)g_isleMap); w.put((u8)g_limit); w.put((short)g_over); w.put((signed char)g_winner);
+    if (g_isleMap == OWNMAP) sendLevel(q, g_level); Writer w; w.put((u8)H_HELLO); w.put((u8)q.slot); w.put((u8)g_isleMap); w.put(g_isleMap == OWNMAP ? levelHash(g_level) : 0u); w.put((u8)g_limit); w.put((short)g_over); w.put((signed char)g_winner);
     for (auto& p : g_pl) { w.put((u8)p.in); if (!p.in) continue; w.put((u8)p.bot); w.str(p.name); w.put((short)p.frags); w.put((short)p.deaths); w.put(p.life); w.put((u8)p.m.dead); w.put((u8)p.how); w.put((u8)tclamp(p.m.hp, 0, 255)); w.put(w16(p.m.x)); w.put((short)(tclamp(p.m.y, -3900.f, 3900.f) * 8)); } q.c.push(w.b);
     Writer d; d.put((u8)H_DUG); for (int y = 0; y < LAKE; y++) { int from = -1; for (int x = 0; x <= WW; x++) { if (!(x & 63) && x < WW && from < 0) { while (x < WW && !(g_orig.r[y][(x >> 6) + 1] & ~g_solid.r[y][(x >> 6) + 1])) x += 64; if (x >= WW) break; } bool dug = x < WW && g_orig.get(x, y) && !g_solid.get(x, y); if (dug && from < 0) from = x; if (!dug && from >= 0) { d.put((u16)y); d.put((u16)from); d.put((u16)(x - from)); from = -1; if (d.b.size() > 1100) { q.c.push(d.b); d = Writer(); d.put((u8)H_DUG); } } } } if (d.b.size() > 1) q.c.push(d.b);
 }
@@ -129,9 +146,10 @@ static void hostFrame() {
     }
     for (int i = 0; i < PLAYERS; i++) { Pl& p = g_pl[i]; b.hp[i] = (u8)tclamp(p.hpHost, 0, HEALTH); if (!p.in || !p.gone || fresh) continue; bool leaves = false; for (auto& e : b.ev) leaves |= (e.k == EV_LEAVE || e.k == EV_JOIN) && e.a == i; p.deadT += 2; if (leaves || p.deadT < RESPAWN || (g_over && p.deadT < 9000 && p.how != BY_NOTHING)) continue;
         Pt s = freeSpot(); Ev e; e.k = EV_SPAWN; e.a = (u8)i; e.b = (u8)(p.life + 1); e.x = (u16)wrapX(fl(s.x)); e.y = (u16)fl(s.y); b.ev.push_back(e); p.hpHost = HEALTH; p.gone = false; p.m.dead = false; p.m.x = s.x; p.m.y = s.y; }
+    for (auto& e : b.ev) if (e.k == EV_MATCH && e.a == OWNMAP) { u32 h = e.x | (u32)e.y << 16; if (g_isleMap == OWNMAP && levelHash(g_level) == h) continue; for (auto& l : g_kept) if (levelHash(l) == h) { for (auto& q : g_peers) if (q.slot >= 0) sendLevel(q, l); break; } }   // who is here already has the one that is being played
     Bytes w = packBundle(b); g_bundleMax = tmax(g_bundleMax, w.size()); for (auto& q : g_peers) if (q.slot >= 0) q.c.push(w);
     applyBundle(b); if (!g_over && !fresh) for (int i = 0; i < PLAYERS; i++) if (g_pl[i].in && g_pl[i].frags >= g_limit) { Ev e; e.k = EV_OVER; e.a = (u8)i; g_evq.push_back(e); break; }
-    if (g_over == 1) { queueMatch(g_takeTurns ? (g_isleMap + 1) % ISLEMAPS : g_isleMap, g_limit); g_over = 2; }   // the next one
+    if (g_over == 1) { queueMatch(g_takeTurns ? mapIndex(g_isleMap + 1) : g_isleMap, g_limit); g_over = 2; }   // the next one
 }
 
 // ---- the others ----
@@ -139,14 +157,15 @@ static void leaveGame(const char* why) {
     if (g_sock != INVALID_SOCKET) { Writer w; w.put(NET_MAGIC); w.put((u8)'B'); w.put(g_nonce); for (int k = 0; k < 3; k++) { if (g_net == NET_CLIENT || g_net == NET_JOINING) netSend(g_hostAt, w.b); for (auto& q : g_peers) { Writer v; v.put(NET_MAGIC); v.put((u8)'B'); v.put(q.nonce); netSend(q.a, v.b); } } } closeRouter(); netShut(); g_peers.clear(); g_bundles.clear(); g_seen.clear(); g_net = NET_OFF; g_joined = false; snprintf(g_why, sizeof g_why, "%s", why);
 }
 static void gotHello(Reader& r) {
-    int slot = r.get<u8>() % PLAYERS, map = r.get<u8>() % ISLEMAPS, limit = r.get<u8>(), over = r.get<short>(), win = r.get<signed char>(); g_isles = true; g_theme = 1; g_hero = 1; for (int i = 0; i < PLAYERS; i++) clearPl(i); g_self = slot; g_meP = &g_pl[slot].m; g_bodyP = &g_pl[slot].body; loadIsles(map, ISLEMAP[map].seed); g_limit = tmax(1, limit); g_over = over; g_winner = win; g_feed.clear(); g_msgT = 0; g_lap = 0;
+    int slot = r.get<u8>() % PLAYERS, map = mapIndex(r.get<u8>()); u32 lv = r.get<u32>(); int limit = r.get<u8>(), over = r.get<short>(), win = r.get<signed char>(); if (map == OWNMAP && !useLevel(lv)) { leaveGame("The level of the host didn't arrive in one piece."); return; } g_noLevel = false; g_isles = true; g_theme = 1; g_hero = 1; for (int i = 0; i < PLAYERS; i++) clearPl(i); g_self = slot; g_meP = &g_pl[slot].m; g_bodyP = &g_pl[slot].body; loadIsles(map, mapSeed(map)); g_limit = tmax(1, limit); g_over = over; g_winner = win; g_feed.clear(); g_msgT = 0; g_lap = 0;
     for (auto& p : g_pl) { p.in = r.get<u8>() != 0; if (!p.in) continue; p.bot = r.get<u8>() != 0; r.str(p.name); p.frags = r.get<short>(); p.deaths = r.get<short>(); int life = r.get<u8>(); bool dead = r.get<u8>() != 0; int how = r.get<u8>(), hp = r.get<u8>(); float x = r.get<u16>() / 16.f, y = r.get<short>() / 8.f; startAt((int)(&p - g_pl), x, y, life); p.m.dead = dead; p.how = how; p.m.hp = hp; p.gone = dead; }
-    Writer w; w.put((u8)C_HASH); w.put((u8)map); w.put(g_mapHash); g_peers[0].c.push(w.b); g_bundles.clear(); g_mine.clear(); g_seq = 0; g_truthOk = false; g_wait = true; g_joined = true; g_camX = WW / 2; g_camY = 400;
+    Writer w; w.put((u8)C_HASH); w.put((u8)map); w.put(g_madeLevel); w.put(g_mapHash); g_peers[0].c.push(w.b); g_bundles.clear(); g_mine.clear(); g_seq = 0; g_truthOk = false; g_wait = true; g_joined = true; g_camX = WW / 2; g_camY = 400;
 }
 static void fromHost(const Bytes& b) {
     Reader r(b.data() + 1, b.size() - 1); switch (b.empty() ? 0 : b[0]) {
     case H_HELLO: gotHello(r); break;
     case H_DUG: while (r.at + 6 <= r.n) { int y = r.get<u16>(), x = r.get<u16>(), n = r.get<u16>(); if (y < LAKE && n && x + n <= WW) carveSpan(y, x, x + n - 1); } break;
+    case H_LEVEL: gotLevel(r); break;
     case H_BUNDLE: g_bundles.push_back(b); break;
     case H_BYE: { char s[16]; r.str(s); leaveGame(!strcmp(s, "map") ? "This PC makes a different map than the host. Use the same exe." : "The host has ended the game."); break; } }
 }
@@ -154,6 +173,7 @@ static void clientFrame() {
     if (g_pl[g_self].in) { Writer w; w.put((u8)C_PART); Part q = makePart(g_self); q.seq = ++g_seq; putPart(w, q); g_peers[0].c.push(w.b); g_mine.push_back({ q.seq, q.ops }); }
     if (g_wait) { if (g_bundles.size() < 3) return; g_wait = false; } if (g_bundles.empty()) { g_wait = true; return; }   // they don't come evenly, so a few are kept waiting: a tenth of a second
     int n = g_bundles.size() > 20 ? (int)g_bundles.size() - 3 : g_bundles.size() > 5 ? 2 : 1; while (n-- > 0 && !g_bundles.empty()) { Bytes b; b.swap(g_bundles.front()); g_bundles.pop_front(); Reader r(b.data() + 1, b.size() - 1); Bundle u; if (readBundle(r, u)) applyBundle(u); }
+    if (g_noLevel) { g_noLevel = false; leaveGame("The level of the host didn't arrive in one piece."); }
 }
 static bool hostGame(bool onlyHere = false) { leaveGame(""); if (!netOpen(onlyHere ? NET_PORT + 7 : g_port, onlyHere)) { snprintf(g_why, sizeof g_why, "Port %d is in use. Is a game being hosted on this PC already?", g_port); return false; } std::random_device rd; for (u32& s : g_secret) s = rd(); g_net = NET_HOST; return true; }
 static u32 g_cookie;
@@ -174,7 +194,7 @@ static void netPoll() {
             if (k == 'J') { u32 ver = r.get<u32>(), nonce = r.get<u32>(); char name[16]; r.str(name); if (r.bad || (q && q->nonce == nonce)) continue; if (ver == NET_VERSION && r.get<u32>() != cookie(a, nonce)) { Writer c; c.put(NET_MAGIC); c.put((u8)'C'); c.put(nonce); c.put(cookie(a, nonce)); netSend(a, c.b); continue; } if (q) { q->dead = true; continue; } Writer w; w.put(NET_MAGIC); w.put((u8)'R'); w.put(nonce); int s = -1; if (ver == NET_VERSION) { s = freeSlot(); if (s < 0) for (auto& p : g_pl) if (p.in && p.bot) { s = -2; g_room = 30; break; } } if (s == -2) continue; if (s < 0) { w.put((u8)(ver != NET_VERSION)); netSend(a, w.b); continue; }   // a bot makes room; they ask again in a moment
                 Peer p; p.a = a; p.nonce = nonce; p.slot = s; p.c.heard = t; memcpy(p.name, name, 16); g_peers.push_back(p); LOG("somebody joins as number %d", s); continue; }
             if (!q) continue; if (k == 'B') { if (r.get<u32>() == q->nonce) q->dead = true; continue; }
-            if (k == 'D') q->c.read(r, [&](const Bytes& b) { Reader m(b.data() + 1, b.size() - 1); int c = b.empty() ? 0 : b[0]; if (c == C_PART) { Part p = getPart(m); if (!m.bad && q->q.size() < 200) q->q.push_back(p); } if (c == C_HASH && m.get<u8>() == g_isleMap && m.get<u32>() != g_mapHash) { LOG("number %d has another map", q->slot); Writer w; w.put((u8)H_BYE); w.str("map"); q->c.push(w.b); } });
+            if (k == 'D') q->c.read(r, [&](const Bytes& b) { Reader m(b.data() + 1, b.size() - 1); int c = b.empty() ? 0 : b[0]; if (c == C_PART) { Part p = getPart(m); if (!m.bad && q->q.size() < 200) q->q.push_back(p); } if (c == C_HASH && m.get<u8>() == g_isleMap && m.get<u32>() == g_madeLevel && m.get<u32>() != g_mapHash) { LOG("number %d has another map", q->slot); Writer w; w.put((u8)H_BYE); w.str("map"); q->c.push(w.b); } });
         } else if ((g_net == NET_JOINING || g_net == NET_CLIENT) && sameAddr(a, g_hostAt)) {
             if (k == 'C') { if (g_net == NET_JOINING && r.get<u32>() == g_nonce) { u32 c = r.get<u32>(); if (!r.bad && c != g_cookie) { g_cookie = c; g_asked = 0; } } continue; }
             if (k == 'R') { if (g_net == NET_JOINING && r.get<u32>() == g_nonce) { leaveGame(r.get<u8>() ? "The host has another version of the game." : "That game is full."); return; } continue; } if (k == 'B') { if (r.get<u32>() == g_nonce) { leaveGame("The host has ended the game."); return; } continue; }

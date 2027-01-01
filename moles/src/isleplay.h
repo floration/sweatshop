@@ -37,7 +37,7 @@ static u16 w16(float x) { return (u16)(int)floorf(wrapX(fl(x)) * 16 + (x - floor
 static u16 h16(float y) { return (u16)tclamp((int)floorf(y * 16), 0, 65535); }
 static void sfxAt(int id, float vol, float pitch, float x, float y) { float v = vol * tclamp(1.15f - apart(x, y, g_camX + W / 2, g_camY + H / 2) / 650, 0.f, 1.f); if (v > .03f) sfx(id, v, pitch); }
 static bool inSight(float x, float y, float m = 60) { x = nearX(x, g_camX + W / 2); return x > g_camX - m && x < g_camX + W + m && y > g_camY - m && y < g_camY + H + m; }
-static const u32* lakePal() { return g_isleSky ? VORTEX_PAL : SKY_PAL; }
+static const u32* lakePal() { return SKYCOL[g_isleTint]; }
 
 static void splash(float x, float power) {
     sfxAt(S_SPLASH, tclamp(power / 6, .4f, 1.f), tclamp(1.5f - power * .06f, .7f, 1.5f), x, LAKE); if (!inSight(x, LAKE)) return; int n = (int)(14 + power * 9); x = nearX(x, g_camX);
@@ -69,8 +69,9 @@ static void shove(Pl& p, float x, float y, int kind) {   // a blast pushes whoev
     Mole& m = p.m; if (!p.in || !p.mine || m.dead) return; float r = BOOM_R[kind], R = r * 1.6f + 8, bx = nearX(x, m.x), d = dist(m.x, m.y, bx, y); if (d >= R) return;
     float dx = d > .5f ? (m.x - bx) / d : 0, dy = d > .5f ? (m.y - y) / d : -1, k = tmin(1.f, (1 - d / R) * 1.35f), push = 5; m.vx += dx * push * k; m.vy += dy * push * k - push * .2f * k;
 }
+static int shortWay(int d) { const int w = WW * 16; d = (d + w / 2) % w; return (d < 0 ? d + w : d) - w / 2; }   // the way around the map that is shorter, in 1/16 pixel
 static int doOp(Pl& p, const Op& o, bool fx) {
-    float x = o.ax / 16.f, y = o.ay / 16.f, dx = (short)(u16)(o.bx - o.ax) / 16.f, by = o.by / 16.f, X = nearX(x, g_camX + W / 2); bool seen = fx && inSight(x, y); int n = 0;
+    float x = o.ax / 16.f, y = o.ay / 16.f, dx = shortWay(o.bx - o.ax) / 16.f, by = o.by / 16.f, X = nearX(x, g_camX + W / 2); bool seen = fx && inSight(x, y); int n = 0;
     switch (o.k) {
     case OP_EAT: if (seen && (g_tick & 1) == 0) debris(X + dx, by, 9, 4 + (int)(fabsf(dx) * .3f), 2); n = carveCapsule(x, y, x + dx, by, EAT_R); if (n && seen && g_tick % 5 == 0) sfxAt(S_DIG, .9f, 1.2f, x, y); break;
     case OP_BORE: if (seen) debris(X + dx, by, 6, 5, 1.6f); n = carveCapsule(x, y, x + dx, by, BORE_R); if (n && fx && g_tick % 4 < 2) sfxAt(S_DRILL, .8f, 1, x, y); break;
@@ -192,7 +193,7 @@ static void viewRow(const View& v, int y, int in, u64* mask) {   // in: this muc
     int c = v.x + W / 2, w = viewEdge(y); spanWords(c - hw + cut + w, c + hw - cut + w, [&](int i, u64 m) { mask[i] |= m; });
 }
 static void growBack(const View* v, int n) {
-    if (!g_regen) return; static Mask thin; static u32 done[ISLE_H][WWMAX / 64 + 2], pass = 0; pass++; struct Hit { int y, w; u64 d, fill; }; static std::vector<Hit> hits; hits.clear(); const int words = WW / 64;
+    if (!g_regen) return; static Mask thin; static u32 done[LV_MAXH][WWMAX / 64 + 2], pass = 0; pass++; struct Hit { int y, w; u64 d, fill; }; static std::vector<Hit> hits; hits.clear(); const int words = WW / 64;
     for (int y = 0; y < LAKE; y++) {
         u64 see[WWMAX / 64 + 2] = {}, in[WWMAX / 64 + 2] = {}; bool any = false; for (int i = 0; i < n; i++) if (abs(y - v[i].y - H / 2) <= H / 2 + VM) { any = true; viewRow(v[i], y, 0, see); viewRow(v[i], y, BAND, in); }
         u64 *s = g_solid.r[y], *b = g_burn.r[y]; const u64* o = g_orig.r[y];
@@ -200,7 +201,7 @@ static void growBack(const View* v, int n) {
     }
     static const int HALF[CUT + 1] = { 7, 7, 7, 6, 6, 5, 4, 2 };
     auto fits = [&](int y, int w) {   // the middles of the discs that fit
-        if (y < 0 || y >= ISLE_H) return; w = w < 1 ? words : w > words ? 1 : w; if (done[y][w] == pass) return; done[y][w] = pass; u64 a = ~0ull; int x = (w - 1) * 64;
+        if (y < 0 || y >= WH) return; w = w < 1 ? words : w > words ? 1 : w; if (done[y][w] == pass) return; done[y][w] = pass; u64 a = ~0ull; int x = (w - 1) * 64;
         for (int j = -CUT; j <= CUT && a; j++) { int h = HALF[abs(j)]; for (int k = -h; k <= h && a; k++) a &= ~g_solid.get64(x + k, y + j); } thin.r[y][w] = a; };
     for (auto& h : hits) { for (int j = -CUT; j <= CUT; j++) for (int q = -1; q <= 1; q++) fits(h.y + j, h.w + q); u64 a = 0; int x = (h.w - 1) * 64; for (int j = -CUT; j <= CUT; j++) { int q = HALF[abs(j)]; for (int k = -q; k <= q; k++) a |= thin.get64(x + k, h.y + j); } h.fill = h.d & ~a; }
     for (auto& h : hits) g_solid.r[h.y][h.w] |= h.fill;

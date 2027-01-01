@@ -12,9 +12,9 @@
 #include "game.h"
 #include "vk.h"
 
-static HWND g_wnd; static bool g_down[256], g_hit[256], g_lmb, g_rmb, g_lmbHit, g_lmbUp, g_quit, g_full; static int g_wheel, g_curX = W / 2, g_curY = H / 2;
+static HWND g_wnd; static bool g_down[256], g_hit[256], g_lmb, g_rmb, g_mmb, g_lmbHit, g_rmbHit, g_lmbUp, g_quit, g_full; static int g_wheel, g_curX = W / 2, g_curY = H / 2;
 static WINDOWPLACEMENT g_place = { sizeof(WINDOWPLACEMENT) };
-enum { M_TITLE, M_PLAY, M_PAUSE, M_HELP, M_DEV, M_LOBBY };
+enum { M_TITLE, M_PLAY, M_PAUSE, M_HELP, M_DEV, M_LOBBY, M_EDIT };
 static int g_mode = M_TITLE, g_back2 = M_TITLE, g_backDev = M_TITLE; static uint32_t g_seed = 1;
 #include "dev.h"
 
@@ -23,11 +23,11 @@ static void fullscreen() {
     if (g_full) { MONITORINFO mi = { sizeof mi }; GetWindowPlacement(g_wnd, &g_place); GetMonitorInfoA(MonitorFromWindow(g_wnd, MONITOR_DEFAULTTONEAREST), &mi); SetWindowLongA(g_wnd, GWL_STYLE, st & ~WS_OVERLAPPEDWINDOW); SetWindowPos(g_wnd, HWND_TOP, mi.rcMonitor.left, mi.rcMonitor.top, mi.rcMonitor.right - mi.rcMonitor.left, mi.rcMonitor.bottom - mi.rcMonitor.top, SWP_FRAMECHANGED); }
     else { SetWindowLongA(g_wnd, GWL_STYLE, st | WS_OVERLAPPEDWINDOW); SetWindowPlacement(g_wnd, &g_place); SetWindowPos(g_wnd, 0, 0, 0, 0, 0, SWP_NOMOVE | SWP_NOSIZE | SWP_NOZORDER | SWP_FRAMECHANGED); }
 }
-// The two lines one can type into: your name and the address of the host
-static int g_field = -1; static char g_addr[64] = "";
+// The lines one can type into: your name, the address of the host, and in the editor the name of the level
+static int g_field = -1; static char g_addr[64] = ""; static Level g_ed;
 static void typeChar(int c) {
-    if (g_mode != M_LOBBY || g_field < 0) return; char* s = g_field ? g_addr : g_selfName; size_t room = g_field ? sizeof g_addr - 1 : 15, n = strlen(s);
-    auto add = [&](int ch) { if (ch < (g_field ? 33 : 32) || ch > 126 || n >= room) return; s[n++] = (char)ch; s[n] = 0; };
+    if (g_field < 0 || g_mode != (g_field == 2 ? M_EDIT : M_LOBBY)) return; char* s = g_field == 2 ? g_ed.name : g_field ? g_addr : g_selfName; size_t room = g_field == 1 ? sizeof g_addr - 1 : 15, n = strlen(s);
+    auto add = [&](int ch) { if (ch < (g_field == 1 ? 33 : 32) || ch > 126 || n >= room) return; s[n++] = (char)ch; s[n] = 0; };
     if (c == 8) { if (n) s[n - 1] = 0; return; } if (c != 22) { add(c); return; }   // Ctrl+V
     if (!OpenClipboard(g_wnd)) return; if (HANDLE d = GetClipboardData(CF_TEXT)) if (const char* p = (const char*)GlobalLock(d)) { s[n = 0] = 0; for (; *p; p++) add((u8)*p); GlobalUnlock(d); } CloseClipboard();
 }
@@ -43,10 +43,12 @@ static LRESULT CALLBACK wndProc(HWND h, UINT m, WPARAM w, LPARAM l) {
     case WM_SYSKEYDOWN: if (w == VK_RETURN && !(l & (1 << 30))) { fullscreen(); return 0; } break;
     case WM_SYSCHAR: return 0;
     case WM_KEYUP: if (w < 256) g_down[w] = false; return 0;
-    case WM_KILLFOCUS: memset(g_down, 0, sizeof g_down); g_lmb = g_rmb = false; if (g_mode == M_PLAY && !g_me.dead) g_mode = M_PAUSE; return 0;
+    case WM_KILLFOCUS: memset(g_down, 0, sizeof g_down); g_lmb = g_rmb = g_mmb = false; if (g_mode == M_PLAY && !g_me.dead) g_mode = M_PAUSE; return 0;
     case WM_LBUTTONDOWN: g_lmb = g_lmbHit = true; SetCapture(h); return 0;
     case WM_LBUTTONUP: g_lmb = false; g_lmbUp = true; if (!g_rmb) ReleaseCapture(); return 0;
-    case WM_RBUTTONDOWN: g_rmb = true; SetCapture(h); return 0;
+    case WM_MBUTTONDOWN: g_mmb = true; return 0;
+    case WM_MBUTTONUP: g_mmb = false; return 0;
+    case WM_RBUTTONDOWN: g_rmb = g_rmbHit = true; SetCapture(h); return 0;
     case WM_RBUTTONUP: g_rmb = false; if (!g_lmb) ReleaseCapture(); return 0;
     case WM_MOUSEWHEEL: g_wheel += (short)HIWORD(w) > 0 ? -1 : 1; return 0;
     case WM_MOUSEMOVE: if (V.vps > 0) { g_curX = tclamp((int)(((short)LOWORD(l) - V.vpx) / V.vps), 0, W - 1); g_curY = tclamp((int)(((short)HIWORD(l) - V.vpy) / V.vps), 0, H - 1); } return 0;
@@ -65,15 +67,21 @@ static void startGame() { newGame(g_seed); g_mode = M_PLAY; }
 // The archipelago is always the graveyard's centipede. The main menu gets back whatever was picked there before
 static int g_wasTheme = 1, g_wasHero = 0;
 static int g_setMap = 0, g_setLimit = 20, g_setBots = 0;   // what the next match is going to be; g_setBots: when hosting
+// The maps one can pick: the built-in ones, then the painted ones in levels\.
+static int mapCount() { return ISLEMAPS + (int)g_levels.size(); }
+static const char* mapTitle(int i) { if (i < ISLEMAPS) return ISLEMAP[i].name; i -= ISLEMAPS; return i < (int)g_levels.size() && g_levels[i].name[0] ? g_levels[i].name : "Unnamed level"; }
+static int nextMap() { int at = g_isleMap; if (at == OWNMAP) { at = -1; u32 h = levelHash(g_level); for (size_t i = 0; i < g_levels.size(); i++) if (levelHash(g_levels[i]) == h) at = ISLEMAPS + (int)i; } return (at + 1) % mapCount(); }
 static std::string g_netPath;
 static void netSettings(bool save) {   // moles_net.txt next to the exe: one thing per line
     if (g_netPath.empty()) return; FILE* f = fopen(g_netPath.c_str(), save ? "wb" : "rb"); if (!f) return; if (save) fprintf(f, "%s\n%s\n%d %d %d\n", g_selfName, g_addr, g_setMap, g_setLimit, g_setBots);
-    else { char a[128] = "", b[128] = ""; int m = 0, l = 20, n = 0; auto cut = [](char* s) { s[strcspn(s, "\r\n")] = 0; for (char* p = s; *p; p++) if (*p < 32 || *p > 126) *p = '?'; }; if (fgets(a, sizeof a, f) && fgets(b, sizeof b, f) && fscanf(f, "%d %d %d", &m, &l, &n) == 3) { cut(a); cut(b); snprintf(g_selfName, 16, "%s", a); snprintf(g_addr, sizeof g_addr, "%s", b); g_setMap = tclamp(m, 0, ISLEMAPS - 1); g_setLimit = tclamp(l, 1, 100); g_setBots = tclamp(n, 0, PLAYERS - 1); } } fclose(f);
+    else { char a[128] = "", b[128] = ""; int m = 0, l = 20, n = 0; auto cut = [](char* s) { s[strcspn(s, "\r\n")] = 0; for (char* p = s; *p; p++) if (*p < 32 || *p > 126) *p = '?'; }; if (fgets(a, sizeof a, f) && fgets(b, sizeof b, f) && fscanf(f, "%d %d %d", &m, &l, &n) == 3) { cut(a); cut(b); snprintf(g_selfName, 16, "%s", a); snprintf(g_addr, sizeof g_addr, "%s", b); g_setMap = tclamp(m, 0, mapCount() - 1); g_setLimit = tclamp(l, 1, 100); g_setBots = tclamp(n, 0, PLAYERS - 1); } } fclose(f);
 }
 static void keepLook() { if (!g_isles) { g_wasTheme = g_theme; g_wasHero = g_hero; } }
-static void startIsles(int bots) { netSettings(true); keepLook(); g_theme = 1; g_hero = 1; g_isles = true; g_isleMap = g_setMap; g_limit = g_setLimit; g_bots = bots; newGame(ISLEMAP[g_isleMap].seed); g_mode = M_PLAY; g_why[0] = 0; }
+static bool g_fromEdit = false;   // the match was started in the editor
+static void beginMatch(int bots) { g_fromEdit = false; keepLook(); g_theme = 1; g_hero = 1; g_isles = true; g_limit = g_setLimit; g_bots = bots; newGame(mapSeed(g_isleMap)); g_mode = M_PLAY; g_why[0] = 0; }
+static void startIsles(int bots) { g_setMap = tclamp(g_setMap, 0, mapCount() - 1); netSettings(true); if (g_setMap < ISLEMAPS) g_isleMap = g_setMap; else { g_level = g_levels[g_setMap - ISLEMAPS]; g_isleMap = OWNMAP; } beginMatch(bots); }
 static void toTitle() {
-    if (g_isles) { leaveGame(""); g_isles = false; g_meP = &g_me0; g_bodyP = &g_body0; g_self = 0; g_madeMap = -1; g_gibs.clear(); g_theme = g_wasTheme; g_hero = g_wasHero; newGame(g_seed); } g_mode = M_TITLE;
+    g_fromEdit = false; if (g_isles) { leaveGame(""); g_isles = false; g_meP = &g_me0; g_bodyP = &g_body0; g_self = 0; g_madeMap = -1; g_gibs.clear(); g_theme = g_wasTheme; g_hero = g_wasHero; newGame(g_seed); } g_mode = M_TITLE;
 }
 static void nextSeed() { g_seed = g_seed * 1103515245u + 12345u + GetTickCount(); }
 static bool buttonAt(int x, int y, int w, const char* s) {
@@ -87,12 +95,13 @@ static void typeField(int id, int x, int y, int w, const char* s, const char* em
     text(x + 8, y + 7, t.empty() && !on ? empty : t.c_str(), t.empty() && !on ? TK(4) : TK(7)); if (on && fmodf(time, 1) < .55f) rectFill(x + 10 + textW(t.c_str()), y + 5, 1, 12, TK(7));
 }
 static void tryJoin(const char* where) { netSettings(true); g_field = -1; keepLook(); joinGame(where); }
+#include "editor.h"
 // Where a match in the archipelago is set up: alone with bots, as a host, or as a guest
 static void drawLobby(float time) {
     rectBlend(0, 0, W, H, INK, 0.5f); titleBars(W / 2, 26, "Archipelago", 3, time); const int A = 104, B = 346, BW = 190;
     if (g_net == NET_JOINING || g_net == NET_CLIENT) { textC(W / 2, 150, "Connecting...", TK(7)); if (button(180, "Cancel")) leaveGame(""); return; }
     bool away = g_lmbHit; text(A, 84, "Play here", TK(7)); text(B, 84, "Join somebody", TK(7));
-    if (buttonAt(A, 102, BW, fmt("Map: %s", ISLEMAP[g_setMap].name).c_str())) g_setMap = (g_setMap + 1) % ISLEMAPS;
+    if (buttonAt(A, 102, BW, fmt("Map: %s", mapTitle(g_setMap)).c_str())) g_setMap = (g_setMap + 1) % mapCount();
     if (buttonAt(A, 128, BW, fmt("Kills to win: %d", g_setLimit).c_str())) g_setLimit = nextLimit(g_setLimit);
     if (buttonAt(A, 154, BW, "Bot match, 7 bots")) { leaveGame(""); startIsles(7); return; }
     if (buttonAt(A, 190, BW, fmt("Bots when hosting: %d", g_setBots).c_str())) g_setBots = (g_setBots + 1) % PLAYERS;
@@ -105,14 +114,15 @@ static void drawLobby(float time) {
 static void islePause() {   // the match goes on behind it
     bool host = isHost(); int y = 84; auto next = [&] { int at = y; y += 24; return at; };
     if (button(next(), "Resume")) g_mode = M_PLAY;
+    if (g_fromEdit && g_net == NET_OFF && button(next(), "Back to the editor")) { edBack(); return; }
     if (host) {
-        if (button(next(), fmt("Map: %s", ISLEMAP[g_isleMap].name).c_str())) { g_setMap = (g_isleMap + 1) % ISLEMAPS; queueMatch(g_setMap, g_limit); netSettings(true); }
+        if (button(next(), fmt("Map: %s", mapName(g_isleMap)).c_str())) { g_setMap = nextMap(); if (g_setMap < ISLEMAPS) queueMatch(g_setMap, g_limit); else queueMatch(OWNMAP, g_limit, &g_levels[g_setMap - ISLEMAPS]); netSettings(true); }
         if (button(next(), fmt("Kills to win: %d", g_limit).c_str())) { g_setLimit = nextLimit(g_limit); queueMatch(g_isleMap, g_setLimit); netSettings(true); }
         if (button(next(), fmt("Bots: %d", g_bots).c_str())) g_bots = (g_bots + 1) % PLAYERS;
         if (button(next(), "New match")) { queueMatch(g_isleMap, g_limit); g_mode = M_PLAY; }
     }
     if (button(next(), fmt("Soil: %s", ZONE_NAME[g_isleSoil] + 4).c_str())) setSoil((g_isleSoil + 1) % ZONES);   // without "The ". What you see only, nobody else
-    if (button(next(), fmt("Sky: %s", SKY_NAME[g_isleSky]).c_str())) g_isleSky = (g_isleSky + 1) % SKIES;
+    if (button(next(), fmt("Sky: %s", SKY_NAME[g_isleSky]).c_str())) g_isleTint = g_isleSky = (g_isleSky + 1) % SKIES;
     if (g_net == NET_HOST) { int r = g_router; if (button(next(), r == 0 ? "Open the port in the router" : r == 1 ? "Asking the router" : r == 2 ? "Router port is open" : "Router said no")) openRouter(); }
     if (button(next(), "How to play")) { g_back2 = g_mode; g_mode = M_HELP; }
     if (button(next(), g_net == NET_HOST ? "End the game" : host ? "Main menu" : "Leave the game")) { toTitle(); return; }
@@ -141,12 +151,14 @@ static void drawMenu(float time) {
         titleBars(W / 2, 48, !g_theme ? "MOLES" : g_hero ? "CENTIPEDE" : "SPIDER", 6, time);
         if (g_theme) for (int k = 0; k < 2; k++) heroCard(k, time);
         if (button(150, "Start digging")) startGame();
-        if (button(176, "Archipelago")) { g_mode = M_LOBBY; g_why[0] = 0; g_lmbHit = false; return; }
-        if (button(202, g_theme ? "Theme: Graveyard" : "Theme: Mole hill")) { g_theme ^= 1; newGame(g_seed); }
-        if (button(228, "New map")) { nextSeed(); newGame(g_seed); }
-        if (button(254, "How to play")) { g_back2 = g_mode; g_mode = M_HELP; }
-        if (button(280, "Quit")) g_quit = true;
+        if (button(176, "Archipelago")) { scanLevels(); g_setMap = tclamp(g_setMap, 0, mapCount() - 1); g_mode = M_LOBBY; g_why[0] = 0; g_lmbHit = false; return; }
+        if (button(202, "Level editor")) { scanLevels(); edNew(); g_lmbHit = false; drawEditor(time); return; }
+        if (button(228, g_theme ? "Theme: Graveyard" : "Theme: Mole hill")) { g_theme ^= 1; newGame(g_seed); }
+        if (button(254, "New map")) { nextSeed(); newGame(g_seed); }
+        if (button(280, "How to play")) { g_back2 = g_mode; g_mode = M_HELP; }
+        if (button(306, "Quit")) g_quit = true;
     } else if (g_mode == M_LOBBY) drawLobby(time);
+    else if (g_mode == M_EDIT) drawEditor(time);
     else if (g_mode == M_PAUSE) {
         rectBlend(0, 0, W, H, INK, 0.5f); if (g_isles) { titleBars(W / 2, 26, "Archipelago", 3, time); islePause(); return; } titleBars(W / 2, 80, "Paused", 3, time);
         if (button(150, "Resume")) g_mode = M_PLAY;
@@ -182,7 +194,7 @@ static void runIsles() {
     if (!g_isles) return; if (g_mode != M_PLAY) { Input n; n.tx = g_mx; n.ty = g_my; g_in = n; }
     while (g_isles && g_acc >= 1 / 60.0) { g_acc -= 1 / 60.0; if (g_mode == M_PLAY) { g_in.tx = g_curX + g_camX; g_in.ty = g_curY + g_camY; } tickGame(g_in); g_in.press = g_in.jump = g_in.release = false; g_in.sel = -1; }
 }
-static void pump() { passed(); if (g_isles || g_net != NET_OFF) runIsles(); else g_acc = 0; }
+static void pump() { passed(); if (g_mode != M_EDIT && (g_isles || g_net != NET_OFF)) runIsles(); else g_acc = 0; }
 
 int WINAPI WinMain(HINSTANCE hi, HINSTANCE, LPSTR cmd, int) {
 #ifdef _MSC_VER
@@ -191,7 +203,7 @@ int WINAPI WinMain(HINSTANCE hi, HINSTANCE, LPSTR cmd, int) {
     if (strstr(cmd, "--server")) { initTheme(); return runServer(cmd); }
     initFont(); initTheme();
     if (const char* g = strstr(cmd, "--guest")) return runGuest(atoi(g + 7)); if (strstr(cmd, "--test")) return runTests();
-    { char p[MAX_PATH] = ""; GetModuleFileNameA(0, p, MAX_PATH); if (char* e = strrchr(p, '\\')) { e[1] = 0; g_devPath = std::string(p) + "moles_dev.txt"; devLoad(); g_netPath = std::string(p) + "moles_net.txt"; netSettings(false); } }
+    { char p[MAX_PATH] = ""; GetModuleFileNameA(0, p, MAX_PATH); if (char* e = strrchr(p, '\\')) { e[1] = 0; g_devPath = std::string(p) + "moles_dev.txt"; devLoad(); g_levelDir = std::string(p) + "levels\\"; scanLevels(); g_netPath = std::string(p) + "moles_net.txt"; netSettings(false); } }
     SetProcessDPIAware(); timeBeginPeriod(1);
     WNDCLASSA wc = {}; wc.lpfnWndProc = wndProc; wc.hInstance = hi; wc.lpszClassName = "moles"; wc.hIcon = LoadIconA(0, (LPCSTR)IDI_APPLICATION); RegisterClassA(&wc);
     int k = tmax(1, tmin((GetSystemMetrics(SM_CXSCREEN) - 80) / W, (GetSystemMetrics(SM_CYSCREEN) - 120) / H)); RECT r = { 0, 0, W * k, H * k }; AdjustWindowRect(&r, WS_OVERLAPPEDWINDOW, 0);
@@ -206,8 +218,8 @@ int WINAPI WinMain(HINSTANCE hi, HINSTANCE, LPSTR cmd, int) {
         passed(); if (g_mode == M_LOBBY) { lookAround(); if (g_hit[VK_RETURN] && g_field == 1 && g_addr[0] && g_net == NET_OFF) tryJoin(g_addr); if (g_hit[VK_TAB]) g_field = g_field == 0; }
         if (g_mode == M_DEV) { if (g_hit[VK_F1] || g_hit[VK_ESCAPE]) { g_mode = g_backDev; if (g_devDirty) devSave(); g_devDirty = false; g_hit[VK_ESCAPE] = false; } }
         else if (g_hit[VK_F1] && g_theme && !g_isles) { g_backDev = g_mode; g_mode = M_DEV; }
-        if (g_hit[VK_ESCAPE]) { if (g_mode == M_PLAY) g_mode = M_PAUSE; else if (g_mode == M_PAUSE) g_mode = M_PLAY; else if (g_mode == M_HELP) g_mode = g_back2; else if (g_mode == M_LOBBY) { bool asking = g_net != NET_OFF; leaveGame(""); g_field = -1; if (!asking) { netSettings(true); g_mode = M_TITLE; } } }
-        g_showScore = g_down[VK_TAB]; if (g_mode != M_PLAY && (g_isles || g_mode == M_LOBBY)) runIsles();
+        if (g_hit[VK_ESCAPE]) { if (g_mode == M_EDIT) edEscape(); else if (g_mode == M_PLAY) g_mode = M_PAUSE; else if (g_mode == M_PAUSE) g_mode = M_PLAY; else if (g_mode == M_HELP) g_mode = g_back2; else if (g_mode == M_LOBBY) { bool asking = g_net != NET_OFF; leaveGame(""); g_field = -1; if (!asking) { netSettings(true); g_mode = M_TITLE; } } }
+        g_showScore = g_down[VK_TAB]; if (g_mode != M_PLAY && g_mode != M_EDIT && (g_isles || g_mode == M_LOBBY)) runIsles();
         if (g_mode == M_PLAY) {
             // a click that closed a menu must not fire the weapon as well
             if (fromMenu && !g_lmb) fromMenu = false;
@@ -224,10 +236,10 @@ int WINAPI WinMain(HINSTANCE hi, HINSTANCE, LPSTR cmd, int) {
                 if (button(186, "New map")) { nextSeed(); startGame(); fromMenu = true; in = Input(); }
                 if (button(212, "Main menu")) g_mode = M_TITLE;
             }
-        } else { if (!g_isles) acc = 0; in = Input(); g_seeAll = g_mode == M_TITLE || g_mode == M_LOBBY || (g_mode == M_HELP && g_back2 == M_TITLE) || (g_mode == M_DEV && (g_backDev == M_TITLE || (g_backDev == M_HELP && g_back2 == M_TITLE))); if (g_mode != M_TITLE) drawWorld((float)time); drawMenu((float)time); fromMenu = true; }
+        } else { if (!g_isles || g_mode == M_EDIT) acc = 0; in = Input(); g_seeAll = g_mode == M_TITLE || g_mode == M_LOBBY || (g_mode == M_HELP && g_back2 == M_TITLE) || (g_mode == M_DEV && (g_backDev == M_TITLE || (g_backDev == M_HELP && g_back2 == M_TITLE))); if (g_mode != M_TITLE && g_mode != M_EDIT) drawWorld((float)time); drawMenu((float)time); fromMenu = true; }
         drawCursor(g_curX, g_curY); paintRest(hudZone());
-        memset(g_hit, 0, sizeof g_hit); g_lmbHit = g_lmbUp = false; g_wheel = 0;
+        memset(g_hit, 0, sizeof g_hit); g_lmbHit = g_rmbHit = g_lmbUp = false; g_wheel = 0;
         vkPresentFrame();
     }
-    leaveGame(""); ClipCursor(0); if (V.dev) vkDeviceWaitIdle(V.dev); audioQuit(); return 0;
+    edKeep(); leaveGame(""); ClipCursor(0); if (V.dev) vkDeviceWaitIdle(V.dev); audioQuit(); return 0;
 }

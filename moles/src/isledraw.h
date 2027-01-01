@@ -3,13 +3,13 @@
 static u32 g_skyKeep[H * W];   // the sky alone, for the water to look at
 static bool g_showScore;   // Tab is held
 static void isleSky(int sx, int sy, float time) {   // the same sky, moved more slowly, so that it fills the picture from the top of the map to the lake
-    drawSkyC((sx + g_lap) * .62, (int)lerpf(-200, 56, tclamp(sy / (float)(WH - H), 0.f, 1.f)), time, g_isleSky, true); memcpy(g_skyKeep, FB, sizeof FB);
+    drawSkyC((sx + g_lap) * .62, (int)lerpf(-200, 56, tclamp(sy / (float)(WH - H), 0.f, 1.f)), time, g_isleSky, true, g_isleTint); memcpy(g_skyKeep, FB, sizeof FB);
 }
 // The lake is a dark mirror: every pixel looks up what is above the shore, the further down the higher, pushed around by
 // slow swell and by streaks of noise that drift. Bright sky throws glints, the moon breaks into pieces, islands are black.
 static void drawLake(int sx, int sy, float time) {
-    int s0 = LAKE - sy; if (s0 >= H || s0 <= 0) return; static u8 level[256 * 3], pic[H][W]; static int made = -1; auto sum = [](u32 c) { return (c & 255) + (c >> 8 & 255) + (c >> 16 & 255); };
-    if (made != g_skyKind) { made = g_skyKind; memset(level, 0, sizeof level); for (int i = 0; i < 10; i++) level[sum(g_sky[i])] = (u8)i; }
+    int s0 = LAKE - sy; if (s0 >= H || s0 <= 0) return; static u8 level[256 * 3], pic[H][W]; static const u32* made = 0; auto sum = [](u32 c) { return (c & 255) + (c >> 8 & 255) + (c >> 16 & 255); };
+    if (made != g_sky) { made = g_sky; memset(level, 0, sizeof level); for (int i = 0; i < 10; i++) level[sum(g_sky[i])] = (u8)i; }
     for (int i = 0; i < s0 * W; i++) pic[0][i] = FB[i] == g_skyKeep[i] ? level[sum(FB[i])] : 20;
     int t1 = (int)(time * 9), t2 = (int)(time * 15), t3 = (int)(time * 5);
     for (int d = 0; d + s0 < H; d++) {
@@ -57,7 +57,7 @@ static void drawPlayers(int sx, int sy) {
 // ---- what is written on the screen ----
 static std::vector<int> ranking() { std::vector<int> o; for (int i = 0; i < PLAYERS; i++) if (g_pl[i].in) o.push_back(i); std::stable_sort(o.begin(), o.end(), [](int a, int b) { return g_pl[a].frags != g_pl[b].frags ? g_pl[a].frags > g_pl[b].frags : g_pl[a].deaths < g_pl[b].deaths; }); return o; }
 static void scoreBoard() {
-    auto o = ranking(); const int BW = 300, x = W / 2 - BW / 2, h = 46 + (int)o.size() * 17, y = H / 2 - h / 2 + 10; barBox(x, y, BW, h); text(x + 14, y + 9, fmt("%s, first to %d", ISLEMAP[g_isleMap].name, g_limit).c_str(), TK(7)); text(x + 190, y + 26, "Kills", TK(6)); text(x + 240, y + 26, "Deaths", TK(6)); int r = y + 42;
+    auto o = ranking(); const int BW = 300, x = W / 2 - BW / 2, h = 46 + (int)o.size() * 17, y = H / 2 - h / 2 + 10; barBox(x, y, BW, h); text(x + 14, y + 9, fmt("%s, first to %d", mapName(g_isleMap), g_limit).c_str(), TK(7)); text(x + 190, y + 26, "Kills", TK(6)); text(x + 240, y + 26, "Deaths", TK(6)); int r = y + 42;
     for (int i : o) { Pl& p = g_pl[i]; if (i == g_self) rectFill(x + 4, r - 3, BW - 8, 16, TK(2)); rectFill(x + 12, r, 9, 9, HUE_PAL[i][12]); text(x + 28, r, fmt(p.bot ? "%s (bot)" : "%s", p.name).c_str(), HUE_PAL[i][12]); text(x + 202, r, fmt("%d", p.frags).c_str(), TK(7)); text(x + 256, r, fmt("%d", p.deaths).c_str(), TK(7)); r += 17; }
 }
 static void isleHud() {
