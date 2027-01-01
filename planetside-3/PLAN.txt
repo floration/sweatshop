@@ -27,8 +27,13 @@ DECIDED: every class has its own model in every army, 9 x 3 = 27 soldiers.
 PROPOSED, no answer yet: the army gives the armor's style and color, the class the outline, so both can be told from afar: Recon hooded cloak,
 Airborne jump pack, Medic lit pack and light armor, Engineer tool pack, Heavy widest armor and ammo drum, Saboteur slim with a mask, Shield
 Bearer the shield on the arm, Crewman headset and short jacket, Rifleman the plain one. Commanders and generals carry an antenna and a banner.
-WANTED by usbTypeF: the Engineer can build walls and simple buildings.
-PROPOSED, no answer yet: his repair tool builds too: pick a piece, see its outline, place it, hold to build. Pieces: low wall (3 s), high wall with a
+WANTED by usbTypeF: a class that can build walls and simple buildings. Too much for the Engineer, so maybe a new class of its own.
+PROPOSED, no answer yet: the tenth class, the Sapper. Engineer = machines (repairs vehicles and power rooms, sentry gun). Sapper = ground (builds, and
+breaks what others built). Class weapon: nail gun, quick, short reach. Second weapon: breaching launcher, x3 damage to walls and built
+things, weak against people. Ability: 10 seconds of building x3 as fast. Outline: big frame pack with planks and plates, hard hat with a lamp.
+Opens early, about level 8. Counts with 10 classes: 16 kinds of gun = 48, with the second class weapons 26 kinds = 78; 30 soldiers;
+144 models in all. Where "Engineer" stands below, it means the Sapper.
+PROPOSED, no answer yet: a build tool: pick a piece, see its outline, place it, hold to build. Pieces: low wall (3 s), high wall with a
 slit to shoot through (6 s), ramp (4 s), sandbag nest for a heavy gun (8 s), watchtower (15 s), bunker with a roof (20 s), vehicle trap (5 s).
 Friends' tools build along and add up. Paid from a pack of 100 building material (low wall 10, bunker 60) that refills at bases and supply
 trucks. At most 12 pieces per Engineer, the oldest falls first; not in front of spawn room doors, on vehicle pads or in the
