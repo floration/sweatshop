@@ -192,10 +192,12 @@ static const IcObj ICOBJ[] = {
 #include "icondata2.h"
 #undef IC_MORE_OBJECTS
 #include "icondata3.h"
+#include "icondata4.h"
 };
 static const int NICO = cnt(ICOBJ), NIOBJ = NICO + NMOTIF;   // after the pixel objects come all the motifs of the web gifs
 static const char* icName(int o) { return o < NICO ? ICOBJ[o].name : MOTIFS[o - NICO].name; }
 static int icObj(const std::string& n) { for (int i = 0; i < NICO; i++) if (n == ICOBJ[i].name) return i; return -1; }
+static const int OLD_ICO = icObj("club flyer");   // recipe codes from before icondata4.h stand on this number
 static int icPaint(const char* n) { for (int i = 0; i < cnt(PAINTS); i++) if (!strcmp(PAINTS[i].name, n)) return i; return -1; }
 
 // Compositions use the same language plus "@what x y size": 1 the main thing, 2 the helper, p somebody, any object by name (_ for a space); "@t which color x0 y0 x1 y1 face" letters (which: 0 all, 1 first word, 2 second), "@g kind" a gauge.

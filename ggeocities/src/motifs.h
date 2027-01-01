@@ -1,6 +1,6 @@
 // motifs.h - the catalog of every motif, by subject. The list order is the order in the picker; styles refer to motifs by name or to a whole subject as @subject.
 #pragma once
-#include "clip4.h"
+#include "clip5.h"
 
 struct Motif { const char* name; void (*fn)(G&, float); int cat; };
 enum { CT_ANIMALS, CT_PEOPLE, CT_FACES, CT_SPOOKY, CT_FOOD, CT_NATURE, CT_SPACE, CT_TECH, CT_MUSIC, CT_TRAVEL, CT_PLAY, CT_MAGIC, CT_THINGS, CT_SIGNS, CT_ABSTRACT, CT_PIXEL, CT_COUNT };
@@ -53,7 +53,44 @@ static const Motif MOTIFS[] = {
     M_(sigil), M_(thornstar), M_(tribal), M_(chromedrops), M_(asterisk), M_(blobflower), M_(flowerpower), M_(squiggles), M_(bauhaus), M_(spiral), M_(hypnowheel), M_(mandala), M_(penrose), M_(isocubes), M_(wirecube), M_(wiresphere), M_(checkerball), M_(halftoneball), M_(metaballs), M_(splat), M_(lissajous), M_(gridwarp), M_(dotwave), M_(nestedsquares), M_(arrowcircle), M_(starseal), M_(glyphs), M_(tesseract), M_(sierpinski), M_(pulserings), M_(polytunnel), M_(moireburst), M_(cubestack),
 #undef CAT
 #define CAT CT_PIXEL
-    M_(pixelheart), M_(invader), M_(pixelsword), M_(pixelcat), M_(pixelduck), M_(pixeldino), M_(pixelslime), M_(pixelghost), M_(pixelskull), M_(pixeldude), M_(pixelship), M_(pixelcoin), M_(pixelchest), M_(pixelpotion), M_(pixelbomb), M_(pixelmushroom), M_(pixelflower), M_(pixeltree), M_(pixelburger), M_(pixelkey), M_(pixelbat), M_(pixelfish), M_(pixelcactus), M_(pixelrobot), M_(pixelpizza), M_(pixelplanet), M_(pixelgoose)
+    M_(pixelheart), M_(invader), M_(pixelsword), M_(pixelcat), M_(pixelduck), M_(pixeldino), M_(pixelslime), M_(pixelghost), M_(pixelskull), M_(pixeldude), M_(pixelship), M_(pixelcoin), M_(pixelchest), M_(pixelpotion), M_(pixelbomb), M_(pixelmushroom), M_(pixelflower), M_(pixeltree), M_(pixelburger), M_(pixelkey), M_(pixelbat), M_(pixelfish), M_(pixelcactus), M_(pixelrobot), M_(pixelpizza), M_(pixelplanet), M_(pixelgoose),
+#undef CAT
+    // from here on by age, not by subject: codes hold the position in this table
+#define CAT CT_MUSIC
+    M_(djbooth), M_(rainbowtape), M_(reeldeck),
+#undef CAT
+#define CAT CT_TECH
+    M_(vcr), M_(wavetv),
+#undef CAT
+#define CAT CT_ANIMALS
+    M_(gatecat), M_(dragonhead),
+#undef CAT
+#define CAT CT_SPACE
+    M_(moonface), M_(suncrest), M_(warpglobe),
+#undef CAT
+#define CAT CT_TRAVEL
+    M_(towerhill),
+#undef CAT
+#define CAT CT_NATURE
+    M_(mushroomtrio), M_(spikyflower),
+#undef CAT
+#define CAT CT_THINGS
+    M_(tablestill),
+#undef CAT
+#define CAT CT_MAGIC
+    M_(curlywizard), M_(goblin), M_(scimitar), M_(flamebanner),
+#undef CAT
+#define CAT CT_SPOOKY
+    M_(skullpile), M_(hornskull),
+#undef CAT
+#define CAT CT_ABSTRACT
+    M_(stripedisc), M_(hourstripes), M_(quartertile), M_(eyestack), M_(fanrays), M_(twistframe), M_(foldribbon), M_(checkerhall), M_(impossiblegate), M_(longsparkle), M_(petalsign), M_(orbitmark), M_(bladeburst), M_(medallion), M_(domestack),
+#undef CAT
+#define CAT CT_SIGNS
+    M_(triarrows), M_(arrowstrip), M_(spraytag),
+#undef CAT
+#define CAT CT_PIXEL
+    M_(pixelstarburst), M_(pixelcassette), M_(pixeltv), M_(pixelmoon), M_(pixeleye), M_(pixelwizard),
 #undef CAT
 };
 #undef M_

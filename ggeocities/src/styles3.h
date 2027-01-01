@@ -19,6 +19,7 @@ static const ExtraDef EXTRA_DEFS[] = {
     { "truck stop", "@travel,@food,@signs", "honeycomb,rain", "lava,wood" }, { "underwater", "@animals,@nature", "bokeh,scales", "ice,pearl" }, { "nu metal", "@spooky,@abstract,@signs", "diamond plate,rain", "x-ray,camo" }, { "cozy winter", "@nature,@food,@animals", "star print,bokeh", "plaid,fur" }, { "toy commercial", "@play,@pixel,@animals", "star print,spotlights", "lava,polka dots" }, { "corporate memphis", "@people,@things,@tech", "bokeh,confetti", "stripes,flat" },
 #define STYLES_MORE_EXTRAS
 #include "styles5.h"
+#include "styles6.h"
 #undef STYLES_MORE_EXTRAS
 };
 

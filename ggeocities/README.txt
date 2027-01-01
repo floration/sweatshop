@@ -78,7 +78,7 @@ the day. Put your own .ttf or .otf files in fonts\ next to the program and they
 show up in the font list.
 
 WHAT IS IN IT
-  84 styles     homepage 96, construction, acid, brutalist, Y2K, aero, vaporwave,
+  102 styles    homepage 96, construction, acid, brutalist, Y2K, aero, vaporwave,
                 memphis, rave, goth, hacker, metalheart, swiss, risograph,
                 psychedelic, neo tribal, bling, kidcore, win95, coffeehouse,
                 scene, glitch, bauhaus, weirdcore, office clipart, 8-bit, zine
@@ -92,14 +92,18 @@ WHAT IS IN IT
                 futurism, mcbling, solarpunk, op art, constructivist, woodblock
                 print, art nouveau, frutiger metro, liminal mall, gorpcore,
                 chintz grandma, edutainment, spy noir, drive-in 50s, phone
-                psychic, traveling circus, black light, airbrush van, surf shack
+                psychic, traveling circus, black light, airbrush van, surf shack,
+                acid logos, xerox rave, shape of modern, new geometry, tile
+                modern, seventies stripes, ballroom psych, folk surreal, wizard
+                blacklight, airbrush vhs, warp check, pixel gothic, modern art
+                museum, tape trader, spray letters, night carnival
   22 kinds     word art, 3D letters, clipart, 3D object, sticker, badge, picture,
                 poster, 88x31 button, 468x60 banner, blinkie, stamp, divider, hit
                 counter, popup, bullet, tiling background, loading bar, web ring,
                 avatar, ticket, trading card. Most have several layouts.
-  555 animated motifs in 16 categories, with many ways to arrange one or two of
-  them and to color them. 75 fills, 168 backgrounds, solids in many materials,
-  509 palettes, 202 fonts, plus borders, extras, motions and letter shapes.
+  599 animated motifs in 16 categories, with many ways to arrange one or two of
+  them and to color them. 99 fills, 208 backgrounds, solids in many materials,
+  642 palettes, 202 fonts, plus borders, extras, motions and letter shapes.
   68 of the backgrounds are after the Windows 3.1 to 98 desktop and other 90s
   surfaces: 8x8 desktop patterns, wallpapers, setup screens, screen savers, bus
   seats, arcade carpet. Type "win" in the background picker to see the Windows
@@ -205,8 +209,8 @@ ICONS
                 drives, machines, disks, messages, lettering, status, users, in
                 over 100 layouts: a thing on a folder, in a window, inside a monitor,
                 flying over to another thing, crossed out, on a floppy and so on.
-  Things        352 drawn for this in eight groups (computers, paper, tools, sound
-                and film, signs, people, household, clip art), plus the 555 motifs
+  Things        377 drawn for this in eight groups (computers, paper, tools, sound
+                and film, signs, people, household, clip art), plus the 599 motifs
                 of the web gifs
   12 systems    Windows 3.1, 95 and 98, the millennium look, 1984 black and white,
                 System 7, four grays, Workbench, handheld, CGA, DOS shell, and one
@@ -365,7 +369,7 @@ ASCII
   Photos use what is open in Your pictures, or something the program makes up.
 
 BACKGROUNDS
-  Seamless tiles, 24 kinds in 187 patterns: greek keys, cubes, studs, rings, chrome
+  Seamless tiles, 24 kinds in 198 patterns: greek keys, cubes, studs, rings, chrome
   balls, weaves, tartans, bricks, stone, cloth, metal, circuits, night skies, 8 x 8
   dot patterns, mazes, kaleidoscopes, side borders, two mixed...
   The wall shows swatches of several tiles, the file is one tile.
@@ -396,7 +400,7 @@ WALLPAPERS
 
 ALBUMS
   12 kinds      covers, back covers, jewel cases, burned discs, mixtapes, sleeves,
-                record labels, bootlegs, gold records, minidiscs, in 17 kinds of music.
+                record labels, bootlegs, gold records, minidiscs, in 23 kinds of music.
                 No band here exists. New, used, folded, stained or photocopied
 
 GAMES
@@ -605,6 +609,7 @@ BUILD
   src\app.h      the program; app_x.h is the part for the newer modes
   If obj\autotest exists the build also runs a self test (all, or any of: motifs
   arr layouts borders extras motions letters ptypes newkinds zoomfx fills bgs
+  poster1 (styles6.h and what came with it)
   winbgs solids kinds styles strip files ui sigs sigfiles savers folk camland
   camsub0 to camsub5 cambig camwall camopts camfiles smileopts smileplay
   smilewall smilefiles icobj icomp icwall icfile xfiles emergentgenes
