@@ -3,7 +3,8 @@ LOW WATER: THE PLAN
 Everything agreed on with usbTypeF so far. Nothing in here is built yet.
 
 DECIDED: three armies. Commander is a role, not a class, and bots get it too, so that armies stop running in single file.
-DECIDED: 9 classes: a base class to start with (proposed name Rifleman), Recon, Airborne, Medic, Engineer, Heavy, Saboteur, Shield Bearer, Crewman.
+DECIDED: 10 classes: a base class to start with (proposed name Rifleman), Recon, Airborne, Medic, Engineer, Heavy, Saboteur, Shield Bearer,
+Crewman, Mason (builds). Where a number below still counts 9 classes, 15 kinds of gun or 27 soldiers, it is now 10, 16 and 30.
 DECIDED: one general per army, with the smartest AI; commanders of about 100 bots each, smarter than the rest. Few of them, so it costs
 little. By rank the player can take a commander's place, and at the highest rank the general's. It overrides the bot only when the
 player gives an order; nobody has to do it.
@@ -27,18 +28,18 @@ DECIDED: every class has its own model in every army, 9 x 3 = 27 soldiers.
 PROPOSED, no answer yet: the army gives the armor's style and color, the class the outline, so both can be told from afar: Recon hooded cloak,
 Airborne jump pack, Medic lit pack and light armor, Engineer tool pack, Heavy widest armor and ammo drum, Saboteur slim with a mask, Shield
 Bearer the shield on the arm, Crewman headset and short jacket, Rifleman the plain one. Commanders and generals carry an antenna and a banner.
-WANTED by usbTypeF: a class that can build walls and simple buildings. Too much for the Engineer, so maybe a new class of its own.
-PROPOSED, no answer yet: the tenth class, the Sapper. Engineer = machines (repairs vehicles and power rooms, sentry gun). Sapper = ground (builds, and
+DECIDED: the tenth class is the Mason, who builds walls and simple buildings.
+PROPOSED, no answer yet: Engineer = machines (repairs vehicles and power rooms, sentry gun). Mason = ground (builds, and
 breaks what others built). Class weapon: nail gun, quick, short reach. Second weapon: breaching launcher, x3 damage to walls and built
 things, weak against people. Ability: 10 seconds of building x3 as fast. Outline: big frame pack with planks and plates, hard hat with a lamp.
 Opens early, about level 8. Counts with 10 classes: 16 kinds of gun = 48, with the second class weapons 26 kinds = 78; 30 soldiers;
-144 models in all. Where "Engineer" stands below, it means the Sapper.
+144 models in all.
 PROPOSED, no answer yet: a build tool: pick a piece, see its outline, place it, hold to build. Pieces: low wall (3 s), high wall with a
 slit to shoot through (6 s), ramp (4 s), sandbag nest for a heavy gun (8 s), watchtower (15 s), bunker with a roof (20 s), vehicle trap (5 s).
 Friends' tools build along and add up. Paid from a pack of 100 building material (low wall 10, bunker 60) that refills at bases and supply
-trucks. At most 12 pieces per Engineer, the oldest falls first; not in front of spawn room doors, on vehicle pads or in the
-power room. Everything can be shot down, explosives do it faster, and repaired. Bot Engineers fortify bases they hold, and a sergeant can
-order it. Each army's pieces look its own way. The sentry gun stays his ability. Hard part: bots have to find a way around new walls.
+trucks. At most 12 pieces per Mason, the oldest falls first; not in front of spawn room doors, on vehicle pads or in the
+power room. Everything can be shot down, explosives do it faster, and repaired. Bot Masons fortify bases they hold, and a sergeant can
+order it. Each army's pieces look its own way. The sentry gun stays with the Engineer. Hard part: bots have to find a way around new walls.
 PROPOSED, no answer yet: own name per army, and the army's touch on the ability: Halden's shields
 and walls take 15% more, Verdant's abilities come back 15% sooner, Accord's reach 15% further.
 PROPOSED, no answer yet: stats against the plain one of the type: Halden armor +15%, speed -10%. Verdant speed +15%, armor -10%. Accord
