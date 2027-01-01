@@ -26,7 +26,10 @@ PROPOSED, no answer yet: control by level: 5 bots at level 5, 25 at 15, 100 at 3
 DECIDED: a prestige sets the level back to 1 and resets the unlocks and upgrades of all weapons and vehicles. Skins are kept, and so is
 command. A gold skin does not keep its weapon or vehicle open; it is there again once that is unlocked again.
 PROPOSED, no answer yet: classes lock again too, back to the base class. Credits go back to 0, or all upgrades could be bought back at
-once. Medals, the record, the +1% points and the giants are kept.
+once. Medals, the record and the +1% points are kept.
+DECIDED: no giants at a low level, prestige or not.
+PROPOSED, no answer yet: a prestige earns the right to a giant for good, but it only opens at level 45 of each round, as the last big vehicle.
+On top of that it costs the army's saved up supplies, comes at most once a war, and can be destroyed piece by piece.
 DECIDED: the player picks which stat gets the +1% at every prestige. The points can be moved around between wars, never during one.
 PROPOSED, no answer yet: the list to pick from: fire rate, reload, aiming speed, recoil, running speed, shield, ability wait, vehicle armor,
 vehicle guns, supply. The same one can be picked again and adds up, so 10 prestiges are +10% on one stat or +1% on ten.
