@@ -23,7 +23,11 @@ DECIDED: vehicles and classes unlock like the guns: the level opens the type, yo
 credits, once, ever. Classes you own stay playable after a prestige (see below).
 PROPOSED, no answer yet: a vehicle costs 3,000, a class 3,000 with its class gun included (a class without its gun is no use), a generic gun or
 pistol 2,000. The Rifleman is free in all three armies. In all 54,000 for vehicles, 48,000 for classes, 16,000 for generic guns = 118,000.
-PROPOSED, no answer yet: classes go per army in full: own soldier model (9 x 3 = 27), own name, and the army's touch on the ability: Halden's shields
+DECIDED: every class has its own model in every army, 9 x 3 = 27 soldiers.
+PROPOSED, no answer yet: the army gives the armor's style and color, the class the outline, so both can be told from afar: Recon hooded cloak,
+Airborne jump pack, Medic lit pack and light armor, Engineer tool pack, Heavy widest armor and ammo drum, Saboteur slim with a mask, Shield
+Bearer the shield on the arm, Crewman headset and short jacket, Rifleman the plain one. Commanders and generals carry an antenna and a banner.
+PROPOSED, no answer yet: own name per army, and the army's touch on the ability: Halden's shields
 and walls take 15% more, Verdant's abilities come back 15% sooner, Accord's reach 15% further.
 PROPOSED, no answer yet: stats against the plain one of the type: Halden armor +15%, speed -10%. Verdant speed +15%, armor -10%. Accord
 turret turning and shot speed +15%, rate of fire -10%. Names, tank as the example: Halden HT-2 Anvil, Verdant V3 Badger, Accord NT-1 Meridian.
