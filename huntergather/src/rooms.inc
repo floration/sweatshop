@@ -17,6 +17,7 @@ void initRooms() {
 static vec3 bedPos(int i) { static const float B[BEDS][2] = { { -3.3f, -3.2f }, { -1.1f, -3.2f }, { 1.1f, -3.2f }, { 3.3f, -3.2f }, { -4.0f, -0.7f }, { 4.0f, -0.7f } }; return V(B[i][0], 0.555f, B[i][1]); }
 // how far one can walk in a room, x and z from its middle
 static void roomPush(int R, float& x, float& z) {
+    if (R == R_SHACK) { shackPush(x, z); return; }
     static const float BACK_[ROOMS] = { -2.1f, -2.6f, -2.3f, -2.25f, -2.6f, -9 }, SIDE[ROOMS] = { 3.47f, 3.47f, 3.15f, 3.47f, 3.2f, 9 }; x = clampf(x, -SIDE[R], SIDE[R]); z = clampf(z, BACK_[R], 3.4f); if (R == R_LAB && z < 0.75f) x = tmin(x, 3.3f); if (R == R_OFFICE && z < -0.2f) x = clampf(x, -3.3f, 3.4f);
     if (R == R_OBS) { const float d = hypotf(x, z - 0.45f); if (d > 4.1f) { x *= 4.1f / d; z = 0.45f + (z - 0.45f) * 4.1f / d; } }
 }
@@ -77,7 +78,7 @@ static vec3 heading(int d) { return V(sinf(d * PI / 4), 0, -cosf(d * PI / 4)); }
 Clue clueOf(int d) const {      // the same one every time it is asked for
     Clue c = {}; const auto L = lands(); static const int GOOD[8] = { WATCH, COIN, GOLD, TOOTH, PAINTING, MASK, EMERALD, BOTTLE }; for (int n = 0; n < 400; n++) {
         const u32 r = dice(70000 + d * 401 + n); c.land = r % (int)L.size(); c.dir = r >> 4 & 7; c.steps = 6 + (int)((r >> 8) % 12); c.item = GOOD[r >> 14 & 7]; c.at = L[c.land].p + heading(c.dir) * (float)c.steps; bool ok = false; for (const vec3& s : spots[0]) if (fabsf(s.x - c.at.x) < 0.4f && fabsf(s.z - c.at.z) < 0.4f) { c.at.y = s.y; ok = true; break; } if (!ok) continue;
-        for (u32 k = 0; k < P->nRect && ok; k++) ok = !inRect(P->rect[k], c.at.x, c.at.z, 0.6f); for (u32 i = 0; i < P->nInst && ok; i++) { const InstDef& q = P->inst[i]; if (q.x < 200 && q.rad > 0) ok = hypotf(q.x - c.at.x, q.z - c.at.z) > q.rad + 0.8f; } if (ok) for (const vec3& q : specPos) ok = ok && dist2(q, c.at) > 1.5f; if (ok) { c.ok = true; return c; } }
+        for (u32 k = 0; k < P->nRect && ok; k++) ok = !inRect(P->rect[k], c.at.x, c.at.z, 0.6f); for (u32 i = 0; i < P->nInst && ok; i++) { const InstDef& q = P->inst[i]; if (!indoors(q.x, q.z) && q.rad > 0) ok = hypotf(q.x - c.at.x, q.z - c.at.z) > q.rad + 0.8f; } if (ok) for (const vec3& q : specPos) ok = ok && dist2(q, c.at) > 1.5f; if (ok) { c.ok = true; return c; } }
     return c;
 }
 std::string clueText(const Clue& c) const { char b[120]; snprintf(b, sizeof b, "%d steps %s of %s", c.steps, compass(c.dir), lands()[c.land].text); return b; }

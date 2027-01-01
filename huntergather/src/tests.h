@@ -45,6 +45,7 @@ static int aimAtOne(Game& G, int it, float far_) {
 #include "skiptests.h"
 #include "islandtests.h"
 #include "themetests.h"
+#include "bogtests.h"
 #include "swamptests.h"
 #include "alientests.h"
 #include "infotests.h"
@@ -101,6 +102,7 @@ static void playTests(Game& G) {
     if (testing("arcade")) { G.started = true; G.breaks = false; when(G, 1, 12); arcadeTests(G); return; }
     if (testing("habitat")) { G.started = true; G.breaks = false; when(G, 1, 12); habitatTests(G); return; }
     if (testing("scan")) { slideScan(); return; }
+    if (testing("swamp")) { G.started = true; G.breaks = false; when(G, 1, 12); bogTests(G); swampTests(G); return; }
     if (testing("crust")) { G.started = true; G.breaks = false; when(G, 1, 12); crustTests(G); return; }
     G.started = true; G.menu = Game::M_NONE; G.breaks = false; G.crustK = 0; timeTests(G); int bad = 0; const Pack& P = *G.P; auto reached = [&](float x, float z, float r) { for (int s = 0; s < PLACES; s++) for (auto& q : G.spots[s]) if (hypotf(q.x - x, q.z - z) < r + (s > P_ISLE ? 0.8f : 0) /* their grid is coarser */) return true; for (float a = 0; a < 6.3f; a += 0.3f) for (float k = 0; k <= r; k += 0.4f) { int i = (int)((x + k * cosf(a) - P.x0) / P.step + 0.5f), j = (int)((z + k * sinf(a) - P.z0) / P.step + 0.5f); if (i >= 0 && j >= 0 && i < P.nx && j < P.nz && G.reach[j * P.nx + i]) return true; } return false; };
     for (u32 i = 0; i < P.nInst; i++) { const InstDef& q = P.inst[i]; if (q.kind >= K_APPLE && q.kind <= K_PINE && (placeOf(V(q.x, 0, q.z)) <= P_ISLE || strstr(P.models[q.model].name, "ore")) && !reached(q.x, q.z, q.rad + 0.8f)) { bad++; LOG("cannot get to %s at %.1f %.1f", P.models[q.model].name, q.x, q.z); } } check(!bad, "every tree and rock can be walked up to"); for (const char* n : { "door", "front", "stall", "dock1", "dock2", "lighthouse", "chest" }) check(reached(P.pt(n).x, P.pt(n).z, n[0] == 'c' ? 1.4f : 0.8f), "can walk to %s", n);
@@ -152,7 +154,7 @@ static void playTests(Game& G) {
     { char p[MAX_PATH]; GetTempPathA(MAX_PATH, p); snprintf(G.path, sizeof G.path, "%shuntergather_test.sav", p); G.money = 4321; G.tilt = 1; G.isOpen[8] = false; G.piece[8] = -1; G.brush = 1; G.lvl[T_CAM] = 2; G.photo[KOI] = 3; G.light[KOI] = 0; G.light[MASK] = 1; G.clock = 5000.5; G.seed = 3123456789u; G.known[MASK] = 1; G.known[POT] = 0; const int q7 = G.qual[SAMPLE[W_ARTIFACTS]]; G.save(); G.tilt = 2; const int f = G.found[KOI]; G.clear(); check(!G.gate && G.load() && G.gate && G.gateT == 1 && G.money == 4321 && G.tilt == 1 && G.found[KOI] == f && G.piece[0] == SCARAB && G.piece[1] == KOI && G.isOpen[1] && !G.isOpen[8] && G.boat && G.lvl[T_ROD] == 2 && G.bag.size() == 1, "saving and loading"); check(G.brush == 1 && G.lvl[T_CAM] == 2 && G.photo[KOI] == 3 && G.known[MASK] == 1 && !G.known[POT] && G.qual[SAMPLE[W_ARTIFACTS]] == q7 && q7 == 2, "also photos, conditions and what people said"); check(fabs(G.clock - 5000.5) < 0.06 && G.seed == 3123456789u && !G.light[KOI] && G.light[MASK], "also the hour, the weather to come and the light of the photos"); when(G, 1, 12);
         G.testMuseum(); check(G.shownCount() == WINGS && G.openCount() == WINGS && G.inside && G.trial, "the test museum has all wings"); G.save(); G.leaveTrial(); check(!G.trial && G.started && G.money == 4321 && G.piece[0] == SCARAB && !G.isOpen[8], "and leaves the real save alone");
         FILE* o = fopen(G.path, "w"); if (o) { fprintf(o, "huntergather 1\nmoney 100\nbox 0\ntools 1 0 0 0\nflags 1 0 0 1 1\nplayed 60\nside 0\nphoto 3 2 0\nfound 0 0 0 1\nplinths %d %d %d", APPLE, SUNFLOWER, KOI); for (int k = 3; k < 32; k++) fprintf(o, " -1"); fprintf(o, "\nbag 1 %d\nend\n", PEAR); fclose(o); } check(G.load() && G.piece[W_PLANTS] == SUNFLOWER && G.piece[W_SEA] == KOI && G.openCount() == 2 && G.money == 100 + 500 + ITEM[APPLE].value && G.bag.size() == 1, "a save from the first build still works ($%d)", G.money); check(G.light[0] == 1 && G.light[1] == 0, "and a perfect photo from before stays perfect"); DeleteFileA(G.path); G.path[0] = 0; }
-    alienTests(G); slideTests(G); guideTests(G); arcadeTests(G); walkTests(); themeTests(); fxTests(G); islandTests(G); swampTests(G); skipTests(G); villageTests(G); if (DeleteFileA("bot.req")) { G.frozen = false; G.force = -1; botRuns(G); } when(G, 1, 12);     // whole saves, takes a minute and a half, so only when asked for
+    alienTests(G); slideTests(G); guideTests(G); arcadeTests(G); walkTests(); themeTests(); fxTests(G); islandTests(G); bogTests(G); swampTests(G); skipTests(G); villageTests(G); if (DeleteFileA("bot.req")) { G.frozen = false; G.force = -1; botRuns(G); } when(G, 1, 12);     // whole saves, takes a minute and a half, so only when asked for
 }
 
 // ------------------------------------------------------------------ pictures

@@ -92,9 +92,22 @@ things each, new ones every day, some cheaper than what the stall at home pays
 for them. The collector there wants one certain thing a day and pays double.
 
 THE SWAMP
-It always rains there, and mist hangs between the trees. Ten big muddy puddles
-cover the island, and you can run through all of them, a little slower than on
-land. The water is made the way an early PlayStation 2 game would have done it:
+It always rains there, and mist hangs between the trees. It is four islands with
+the sea in between. You land on the largest, where a huge weeping willow stands
+in the middle, with a pond of glowing lilies and the bubble bogs around it. A
+fallen trunk leads over the water to the second island, with a hollow giant of a
+tree to walk into and a grove of mushrooms, and giant lily pads carry you on to a
+third. Close to where you land, a small rowboat goes to the fourth: one dead
+willow and a lonely grave. The boat is free for now. Do not trust the signposts.
+  The grave       wants five ghost lilies. Nine of them grow in the swamp. Then it
+                  moves aside, over a hole that leads onto the slide The Bog Gut
+  The shack       has a small room of its own, and a locked chest. The key goes to
+                  whoever comes first on that slide, after going in by the grave
+  Stained glass   every island has one piece. Look at the picture in your bag once
+                  you have all four, and look closely
+Frogs jump between the lily pads, dragonflies fly over the ponds, bubbles rise
+here and there, and at night the fireflies come out.
+You can run through the big muddy ponds, a little slower than on land. The water is made the way an early PlayStation 2 game would have done it:
 every step sends out a ring, rings pass through each other and die away, and the
 drift logs bob on them and give way when you walk into them.
 F1 opens the settings of that water: wave speed, ripple radius, amplitude and
@@ -392,6 +405,12 @@ compiled again; otherwise the committed ones in src\spv are used.
               plants, fxtests.h checks both
               swamp.inc has the puddles of the swamp: rings, logs, rain drops
               and the F1 panel, swamptests.h checks them
+              swampland.h makes the four islands at the start: islands, ponds,
+              hills, paths and places are in lists at its top. swampmodels.inc
+              and willow.h make the models, bog.inc has what one does there
+              (lilies, grave, boat, shack, glass, buried chest) and the frogs,
+              bubbles and fireflies. bogtests.h plays all of it from one end to
+              the other
               neighbors.inc has the people who move into town, when they do, and
               the way into the cave, favors.inc what is shut and who opens it;
               villagetests.h checks all of it

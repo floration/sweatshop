@@ -19,7 +19,12 @@ static const float SWAMP_Y = 0.10f;      // how high the puddles of the swamp st
 static inline int placeOf(vec3 p) { const int k = (int)floorf(p.z / 1000 + 0.5f); return k >= 2 ? tmin(k, PLACES - 1) : p.x > 54 && p.x < 200 ? P_ISLE : P_TOWN; }
 static inline bool hasSea(int place) { return place != P_DESERT && place != P_CITY && place != P_REEF && place != P_CAVE; }
 // How far from its middle one can get in a far place, as a square, and as a circle where a rim of rock ends the land. Things to find lie within LAND_R
-static const float FAR_EDGE = 91, LAND_R = 82; static inline float farRim(int place) { return place == P_DESERT ? 78.0f : place == P_REEF ? 76.0f : 200.0f; }
+static const float FAR_EDGE = 91, LAND_R = 82; static inline float farRim(int place) { return place == P_DESERT ? 78.0f : place == P_REEF ? 76.0f : 9999.0f; }
+// The swamp is much larger than the others and not round: how far one gets there to the west, east, north and south, from its middle
+static const float BOG_EDGE[4] = { -176, 381, -136, 150 };
+static inline void keepIn(int pl, float& x, float& z) { const float c = pl * 1000.0f; if (pl == P_SWAMP) { x = x < BOG_EDGE[0] ? BOG_EDGE[0] : x > BOG_EDGE[1] ? BOG_EDGE[1] : x; z = z < c + BOG_EDGE[2] ? c + BOG_EDGE[2] : z > c + BOG_EDGE[3] ? c + BOG_EDGE[3] : z; } else { x = x < -FAR_EDGE ? -FAR_EDGE : x > FAR_EDGE ? FAR_EDGE : x; z = z < c - FAR_EDGE ? c - FAR_EDGE : z > c + FAR_EDGE ? c + FAR_EDGE : z; } }
+// The rooms of the museum and everything else with a roof stand far in the east of the town
+static inline bool indoors(float x, float z) { return x > 200 && z < 1500; }
 // The cave has two parts that do not meet: the one under the town in the west, and the lava tubes under the volcano. SPLIT in tools\places.py
 static const float CAVE_SPLIT = 42; static inline bool underVolcano(vec3 p) { return p.x > CAVE_SPLIT; }
 struct Grid { int nx, nz; float x0, z0, step; std::vector<GroundPt> g; };

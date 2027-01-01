@@ -2,8 +2,8 @@
 struct Vessel { int model; float radius, speed, start, scale; };      // goes round the place at that distance: far enough out that it looks like a straight line. speed below zero: the other way
 static constexpr int VESSELS = 9, BUOYS = 3; int mShip[5] = {}, mWake[5] = {}, mBuoy[BUOYS] = {}; struct Buoy { int kind; vec3 p; float yaw; }; std::vector<Buoy> buoys[PLACES];
 static const Vessel& vessel(int i) { static const Vessel S[VESSELS] = { { 0, 352, 3.0f, 0.3f, 2.5f }, { 1, 378, -3.6f, 2.0f, 2.6f }, { 2, 344, 2.4f, 3.7f, 2.4f }, { 0, 392, -2.6f, 5.2f, 2.6f }, { 2, 364, -2.2f, 0.9f, 2.4f }, { 3, 338, 2.0f, 5.6f, 2.6f }, { 4, 150, 1.9f, 0.2f, 1.2f }, { 4, 160, -1.7f, 2.6f, 1.2f }, { 3, 170, 1.8f, 4.4f, 1.2f } }; return S[i]; }
-static vec3 seaMiddle(int pl) { return pl <= P_ISLE ? V(55, 0, -20) :V(0, 0, pl * 1000.0f); }
-static bool shipsAt(int pl) { return hasSea(pl); }
+static vec3 seaMiddle(int pl) { return pl <= P_ISLE ? V(55, 0, -20) : V(0, 0, pl * 1000.0f); }
+static bool shipsAt(int pl) { return hasSea(pl) && pl != P_SWAMP; }      // people made those, and the swamp is left alone
 Mat shipMat(int i, int pl) const {
     const Vessel& s = vessel(i); const vec3 m = seaMiddle(pl); const float a = s.start + pl * 1.3f + time * s.speed / s.radius, side_ = s.speed < 0 ? -1.0f : 1.0f, sea = 0.5f + tmin(wind, 1.6f), big = s.model < 3 ? 0.35f : 1.0f;
     const vec3 p = m + V(cosf(a) * s.radius, 0, sinf(a) * s.radius), go = V(-sinf(a) * side_, 0, cosf(a) * side_); const float lean = s.model == 4 ? 0.13f : s.model == 2 ? 0.05f : 0;      // the wind lays the sails over
@@ -11,7 +11,7 @@ Mat shipMat(int i, int pl) const {
 }
 Mat buoyMat(const Buoy& b) const { const float ph = b.p.x * 0.7f + b.p.z * 0.9f, k = (0.45f + tmin(wind, 1.6f)) * (b.kind == 2 ? 1.3f : 1.0f); return mT(b.p.x, -0.35f + 0.055f * k * sinf(time * 1.5f + ph), b.p.z) * mX(0.09f * k * sinf(time * 1.25f + ph * 1.3f)) * mZ(0.10f * k * sinf(time * 1.05f + ph)) * mY(b.yaw); }
 // from the middle of the land outward until the water is that deep
-vec3 offshore(vec3 from, float ang, float deep, float further) const { const vec3 d = dirOf(ang); float r = 5; while (r < 115 && depth(from.x + d.x * r, from.z + d.z * r) < deep) r += 0.25f; for (float q = r + 0.25f; q < (from.z > 500 ? 115 : 60); q += 0.25f) if (P->ground(from.x + d.x * q, from.z + d.z * q) > -0.35f) { r = q; while (r < 115 && depth(from.x + d.x * r, from.z + d.z * r) < deep) r += 0.25f; q = r; } return from + d * (r + further); }
+vec3 offshore(vec3 from, float ang, float deep, float further) const { const vec3 d = dirOf(ang); const float most = 115.0f; float r = 5; while (r < most && depth(from.x + d.x * r, from.z + d.z * r) < deep) r += 0.25f; for (float q = r + 0.25f; q < (from.z > 500 ? most : 60); q += 0.25f) if (P->ground(from.x + d.x * q, from.z + d.z * q) > -0.35f) { r = q; while (r < most && depth(from.x + d.x * r, from.z + d.z * r) < deep) r += 0.25f; q = r; } return from + d * (r + further); }
 void seaInit() {
     static const char* S[5] = { "ship0", "ship1", "ship2", "ship3", "ship4" }; static const char* W[5] = { "wake0", "wake1", "wake2", "wake3", "wake4" }; for (int i = 0; i < 5; i++) { mShip[i] = P->model(S[i]); mWake[i] = P->model(W[i]); } mBuoy[0] = P->model("buoyred"); mBuoy[1] = P->model("buoygreen"); mBuoy[2] = P->model("buoysmall"); for (auto& b : buoys) b.clear();
     auto put = [&](int pl, int kind, vec3 p) { for (int r : { RIDE_MOTOR, RIDE_PLANE }) for (int q : { P_TOWN + 0, P_ISLE + 0 }) { const int at_ = pl <= P_ISLE ? q : pl; if (const Pt* e = ridePt(r, at_)) if (hypotf(e->x - p.x, e->z - p.z) < 5.5f) return; } buoys[pl].push_back({ kind, V(p.x, -0.35f, p.z), p.x * 1.7f + p.z }); };

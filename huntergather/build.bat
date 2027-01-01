@@ -68,7 +68,8 @@ echo Building with Visual C++
 call :unlock huntergather.exe
 rc /nologo /fo obj\assets.res src\assets.rc || (echo BUILD FAILED: resources & exit /b 1)
 if exist concept.req goto concept
-cl /nologo /std:c++17 /O2 /MT /EHsc /W3 /wd4244 /wd4305 /wd4267 /wd4996 /D_CRT_SECURE_NO_WARNINGS /Ivkheaders /Foobj\ /Fehuntergather.exe src\main.cpp obj\assets.res /link /SUBSYSTEM:WINDOWS user32.lib gdi32.lib winmm.lib ole32.lib windowscodecs.lib
+rem /Os /Gw: small code, the exe has to stay below 20 MB
+cl /nologo /std:c++17 /O2 /Os /Gw /GR- /MT /EHsc /W3 /wd4244 /wd4305 /wd4267 /wd4996 /D_CRT_SECURE_NO_WARNINGS /Ivkheaders /Foobj\ /Fehuntergather.exe src\main.cpp obj\assets.res /link /SUBSYSTEM:WINDOWS user32.lib gdi32.lib winmm.lib ole32.lib windowscodecs.lib
 goto done
 :concept
 rem Draws the plan of something that is not in the game yet, src\concept.h, into test_results\swamp_concept. The game's exe stays as it is.

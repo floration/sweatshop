@@ -3,7 +3,7 @@ enum Soft { SOFT_NONE, SOFT_LOW, SOFT_BUSH, SOFT_TREE, SOFT_SEA, SOFT_LILY, SOFT
 struct Spring { float x, z, sq, vx, vz, vsq; }; std::vector<Spring> springs; std::vector<u8> softOf; std::vector<float> softH; struct Step { float x, z, age, k; } trail[12] = {}; int trailAt = 0; vec3 trailP = { 1e9f, 0, 0 };
 void softInit() {
     springs.assign(P->nInst, Spring{}); softOf.assign(P->nInst, SOFT_NONE); softH.assign(P->nInst, 1); static const struct { const char* n; int k; } T[] = { { "tuft", SOFT_LOW }, { "flower", SOFT_LOW }, { "reeds", SOFT_LOW }, { "fern", SOFT_LOW }, { "broad", SOFT_LOW }, { "bigbloom", SOFT_BUSH }, { "bush", SOFT_BUSH }, { "tumble", SOFT_BUSH }, { "tree", SOFT_TREE }, { "jtree", SOFT_TREE }, { "swtree", SOFT_TREE }, { "pine", SOFT_TREE }, { "palm", SOFT_TREE }, { "kelp", SOFT_SEA }, { "anemone", SOFT_SEA }, { "coralfan", SOFT_SEA }, { "lily", SOFT_LILY }, { "fountain", SOFT_FOUNTAIN } };
-    for (u32 i = 0; i < P->nInst; i++) { const InstDef& q = P->inst[i]; if (q.x > 200) continue; const Model& m = P->models[q.model]; for (auto& t : T) if (!strncmp(m.name, t.n, strlen(t.n))) { softOf[i] = (u8)t.k; softH[i] = tmax(0.15f, m.hi[1] * q.s); break; } }
+    for (u32 i = 0; i < P->nInst; i++) { const InstDef& q = P->inst[i]; if (indoors(q.x, q.z)) continue; const Model& m = P->models[q.model]; for (auto& t : T) if (!strncmp(m.name, t.n, strlen(t.n))) { softOf[i] = (u8)t.k; softH[i] = tmax(0.15f, m.hi[1] * q.s); break; } }
 }
 void updateSoft(float dt) {
     dt = tmin(dt, 1 / 30.0f); for (auto& s : trail) s.age += dt; if (inside) { trailP = V(1e9f, 0, 0); return; }

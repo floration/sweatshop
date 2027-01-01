@@ -19,13 +19,13 @@ void peephole(FrameDesc& f) {
     // five points on the player: covered when two of them are out of sight, in the open again when none is
     static const float AT[5][2] = { { 0, 1.35f }, { 0, 0.85f }, { -0.24f, 0.95f }, { 0.24f, 0.95f }, { 0, 0.35f } }; float hit[5] = { 2, 2, 2, 2, 2 };
     for (DrawCmd& c : f.draws) {
-        if (c.model >= SKIN0 || c.fade > 99 || c.fade < 0.5f || fmodf(c.fade, 2) < 0.5f) continue; const Model& m = P->models[c.model]; const float R = m.r * len(c.m.x); if (R < 0.5f) continue;
+        if (c.model >= SKIN0 || c.fade > 99 || c.fade < 0.5f || fmodf(c.fade, 2) < 0.5f) continue; const Model& m = P->models[c.model]; if (!strncmp(m.name, "cwl", 3)) continue; /* see leafCover() */ const float R = m.r * len(c.m.x); if (R < 0.5f) continue;
         // the camera sits in the leaves of this one: in the dense forest that happens all the time, so all that stays of it is the shadow
         if (!inside && !freeCam && ((c.fade > 3.5f && c.fade < 35.5f) || !strncmp(m.name, "pine", 4))) { const vec3 e = (camP - mPt(c.m, V(m.c[0], m.c[1], m.c[2]))) * (1 / len(c.m.x)); if (hypotf(e.x, e.z) < 0.42f * (m.hi[0] - m.lo[0]) + 0.7f && e.y < m.hi[1] - m.c[1] + 0.3f && e.y > m.lo[1] - m.c[1]) { c.unseen = true; continue; } }
         const vec3 a = pos + V(0, PEEP_Y, 0) - camP, q = mPt(c.m, V(m.c[0], m.c[1], m.c[2])) - camP; const float k = clampf(dot(q, a) / dot(a, a), 0, 1); if (len(q - a * k) > R + 0.7f) continue;
         for (int i = 0; i < 5; i++) hit[i] = tmin(hit[i], firstHit(c, camP, pos + fr * AT[i][0] + V(0, AT[i][1], 0)));
     }
-    int n = 0; float close = 1; for (float h : hit) if (h < 0.99f) { n++; close = tmin(close, h); } if (n >= 2) peepOn = true; if (!n) peepOn = false;
+    { float u = 1; const int c = leafCover(u); if (c >= (peepOn ? 2 : 4)) hit[0] = hit[1] = tmin(hit[0], u); } int n = 0; float close = 1; for (float h : hit) if (h < 0.99f) { n++; close = tmin(close, h); } if (n >= 2) peepOn = true; if (!n) peepOn = false;
     const bool wall = inWing(); const float full = peepOn ? clampf((wall ? 0.95f : 0.5f) / tmax(close, 0.05f), PEEP_R, wall ? 5.0f : 3.2f) : peepR;      // something right in front of the camera needs a bigger hole. A wall of the museum fills the whole picture, so there it opens until nothing of it is left
     float dt = time - peepAt; peepAt = time; if (freeCam || dt < 0 || dt > 0.5f) { peepK = peepOn; peepV = 0; peepR = full; } else {
         peepR = peepK < 0.05f ? full : damp(peepR, full, 6, dt); for (dt = tmin(dt, 0.1f); dt > 0; dt -= 1 / 120.0f) { const float s = tmin(dt, 1 / 120.0f); peepV += ((peepOn ? 1.0f : 0.0f) - peepK) * 260 * s; peepV *= expf(-17 * s); peepK += peepV * s; } if (!peepOn && peepK < 0.02f) peepK = peepV = 0; }

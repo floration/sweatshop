@@ -38,11 +38,7 @@ static PFN_vkGetInstanceProcAddr vkGetInstanceProcAddr_;
 
 struct Renderer {
     static const int FIF = 2, SHADOW = 4096, TEX = 1024, PHW = 384, PHH = 288, PHOTOS = 128, PUSH = 112, KPIC = 128, KROW = 16, KSHEET = KPIC * KROW; 
-#ifdef CONCEPT
-    static constexpr float SH_HALF = 42.0f, SH_MOST = 90;
-#else
-    static constexpr float SH_HALF = 34.0f, SH_MOST = 28 /* what is larger than this throws no shadow */;
-#endif
+    static constexpr float SH_HALF = 34.0f, SH_MOST = 46 /* what is larger than this throws no shadow. The great willow of the swamp still does */;
 
     struct Buf { VkBuffer b; VkDeviceMemory m; u8* p; VkDeviceSize size; }; struct Img { VkImage i; VkDeviceMemory m; VkImageView v; }; Img photos = {}, shotImg = {}; Buf photoBuf = {};      // the player's photos, one per kind of find
     struct Ubo { float vp[16], svp[16], cam[4], camR[4], camU[4], camF[4], sun[4], who[4], sh[4], dof[4], mood[4], spot[4]; Air air; float trail[12][4], rip[40][4], body[8][4], pool[4][4]; };
@@ -181,7 +177,7 @@ struct Renderer {
     // Grass stands in patches where the ground is painted as grass: not on paths, floors or in walls. Sorted into squares, so only the near ones get drawn
     void growGrass(const Pack& P) {
         std::vector<float> all; u32 s = 4711; const float D = 0.40f; for (int pl = 1; pl < PLACES; pl++) {
-            if (pl == P_SNOW || pl == P_VOLCANO || pl == P_CAVE) continue; const Grid& G = P.grids[pl - 1]; const float x1 = G.x0 + (G.nx - 1) * G.step, z1 = G.z0 + (G.nz - 1) * G.step; std::vector<const Rect*> walls; for (int i = P.rectOf[pl][0]; i < P.rectOf[pl][1]; i++) if (P.rect[i].x < 200) walls.push_back(&P.rect[i]);
+            if (pl == P_SNOW || pl == P_VOLCANO || pl == P_CAVE) continue; const Grid& G = P.grids[pl - 1]; const float x1 = G.x0 + (G.nx - 1) * G.step, z1 = G.z0 + (G.nz - 1) * G.step; std::vector<const Rect*> walls; for (int i = P.rectOf[pl][0]; i < P.rectOf[pl][1]; i++) if (!indoors(P.rect[i].x, P.rect[i].z)) walls.push_back(&P.rect[i]);
             for (float cz = G.z0; cz < z1; cz += CELL) for (float cx = G.x0; cx < x1; cx += CELL) {
                 GrassCell c = { cx + CELL / 2, 0, cz + CELL / 2, (u32)(all.size() / 4), 0 }; for (float z = cz; z < cz + CELL - 0.01f; z += D) for (float x = cx; x < cx + CELL - 0.01f; x += D) {
                     const float px = x + rnd01(s) * D, pz = z + rnd01(s) * D, many = rnd01(s), tall = rnd01(s); if (px >= x1 || pz >= z1) continue; const float n = FxPaint::noise(px / 64 + 8, (pz + 1000 * pl) / 64 + 40, 11, 3) * 0.65f + FxPaint::noise(px / 64 + 8, (pz + 1000 * pl) / 64 + 40, 29, 4) * 0.35f; if (many > 0.06f + 0.94f * smooth(0.42f, 0.62f, n)) continue;

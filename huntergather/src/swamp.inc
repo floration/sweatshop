@@ -1,6 +1,6 @@
 // swamp.inc - included inside struct Game: the puddles of the swamp. Who makes rings in them, the logs that float on them, and the panel on F1 that turns every knob of the water.
 // The waves themselves are drawn by shaders\swamp.glsl; the same sums are down here once more, so the logs lie on exactly the water one sees.
-static constexpr int RIPS = 40, LOGS = 5; enum Knobs { KN_SPEED, KN_RADIUS, KN_HIGH, KN_DAMP, KN_MIRROR, KN_BEND, KN_ROUGH, KN_WAVES, KN_MUD, KN_SHINE, KNOBS };
+static constexpr int RIPS = 40, LOGS = 9; enum Knobs { KN_SPEED, KN_RADIUS, KN_HIGH, KN_DAMP, KN_MIRROR, KN_BEND, KN_ROUGH, KN_WAVES, KN_MUD, KN_SHINE, KNOBS };
 struct Knob { const char* name; float lo, hi, def; const char* unit; };
 static const Knob& knob(int i) { static const Knob K[KNOBS] = { { "Wave speed", 0, 3, 1, "" }, { "Ripple radius", 0.5f, 8, 3.2f, " m" }, { "Ripple amplitude", 0, 3, 1, "" }, { "Ripple damping", 0.1f, 4, 1.1f, "" }, { "Reflection strength", 0, 1.5f, 0.75f, "" }, { "Refraction strength", 0, 3, 1, "" }, { "Surface distortion", 0, 3, 1, "" }, { "Wave height", 0, 3, 1, "" }, { "Muddiness", 0, 3, 1, "" }, { "Highlights", 0, 3, 1, "" } }; return K[i]; }
 float knobs[KNOBS] = { 1, 3.2f, 1, 1.1f, 0.75f, 1, 1, 1, 1, 1 }; bool devOn = false; int devGrab = -1;
