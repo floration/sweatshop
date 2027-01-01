@@ -127,6 +127,10 @@ Tab or I       inventory
 Esc            closes the inventory, or menu (pauses), or back to the editor if you started from there
 F11, Alt+Enter window or fullscreen
 
+"pixels" in the menu: how big the picture's pixels are, like murk's. On a 1080p screen coarse is 480x270 (blocks of 4,
+the default), normal 640x360 (blocks of 3) and fine 960x540 (blocks of 2). Blocks are always whole numbers, so in a small
+window two of them can be the same. Weapons, hands and the HUD stay as big as they are with coarse, pixels included.
+
 You start with the knife and the glock. The knife kills in one hit from behind, if they haven't noticed you.
 Weapons: glock 19, mossberg 590, mp5, m24, colt 723. The glock and the mp5 take a suppressor (each its own), which
 makes a shot carry only 22% as far. The m24 takes a thermo scope, which shows everything warm, also in fog and in
@@ -302,7 +306,7 @@ build.bat finds the Visual Studio Build Tools, or g++. No libraries needed.
   obj\icons.req     render the inventory's pictures again (needs Blender and ..\chest-nut)
   obj\autotest      one word a line, hidden and muted self-tests: check play zones inside guns men screens
                     editor worlds bag hazards thermo masked checkpoint effects kinds suits warden enforcer
-                    arms black acid deaths big sky beasts goggles burner rooms diver caves rats dogs
+                    arms black acid deaths big sky beasts goggles burner rooms diver caves rats dogs pixels
                     plans (600 made up buildings and tunnels: can everything in them be reached)
                     sets props (every texture set, every prop close up) lights (shoots out every light there is)
                     yard (every outdoor prop close up) solid (nothing may stop a shot, a look or a body where there is
