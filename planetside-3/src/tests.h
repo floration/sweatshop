@@ -746,6 +746,24 @@ static int testShots(int part) {
             }
             a.g.weather = -1;
         }
+    } else if (part == 10) { // the map in the middle, from several places
+        a.cfg.army = 1500, a.leaveFor(MAP_CORE), run(.5f, nop);
+        static const struct { int w; float h, yaw, d, up, look, wide; } AT[6] = { { W_PUFFS, 16.5f, .5f, 1500, 70, 420, 1.0f }, { W_WISPS, 18.3f, 1.05f, 260, 30, 60, 1.1f }, { W_PUFFS, 10, .52f, 75, 3, 22, 1.1f },
+            { W_CLEAR, 12, .2f, 60, 3, 330, 1.25f }, { W_RIPPLES, 17, 2.3f, 420, 190, 20, 1.0f }, { W_CLEAR, 18.7f, 3.8f, 700, 25, 190, 1.0f } };
+        a.g.weather = AT[0].w, a.g.dayClock = AT[0].h * 60, run(75, nop);
+        for (int j = 0; j < 6; j++) {
+            a.g.weather = AT[j].w, a.g.dayClock = AT[j].h * 60, run(14, nop);
+            const vec3 p = a.w->site[0].p;
+            View& c = a.f.view;
+            a.f.ui.clear(), c.clear(), a.f.time = a.time;
+            c.cam = p + V(sinf(AT[j].yaw) * AT[j].d, AT[j].up, cosf(AT[j].yaw) * AT[j].d), c.cam.y = tmax(c.cam.y, a.w->heightAt(c.cam.x, c.cam.z) + 2.2f);
+            c.f = norm(p + V(0, AT[j].look, 0) - c.cam), c.r = norm(cross(c.f, V(0, 1, 0))), c.u = cross(c.r, c.f);
+            c.x = c.y = 0, c.w = L.R.W, c.h = L.R.H, c.tx = AT[j].wide, c.ty = c.tx * c.h / c.w, c.zn = .05f, c.zf = 14000, a.g.ear = c.cam;
+            Stage st;
+            st.v = &c, st.time = a.time, a.crowd(1, -1), st.war(a.g, 1, -1);
+            char n[32];
+            snprintf(n, sizeof n, "core%d", j), L.snap(n);
+        }
     } else { // speed: how long a crowded picture takes
         if (part == 5) a.cfg.army = 10000; // the same with a bigger war
         a.play(2);
