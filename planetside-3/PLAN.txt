@@ -245,6 +245,12 @@ PROPOSED, no answer yet: Armies go after the leader harder; truces between the t
   fog). Left ring: canyons and a town. Right ring: a coast with a dry harbor.
 - They make a triangle: homes on the corners, the ring along the edges, the center in the middle. Rows from the top:
   Halden / 1 2 / 3 Center 4 / Verdant 5 6 Accord. Every home touches two ring maps, every ring map touches the center.
+- DECIDED: an army can lose its home map.
+- PROPOSED, no answer yet: what that means: it fights on from the maps it still holds, but without its home it gets no giants and half
+  the supply, until it takes the home back. An army without any map is out of the campaign, its last soldiers join nobody. The home is the
+  hardest map to take: both ring maps next to it have to be held first, and its fortress falls last, after the 18 other bases. This fortress
+  is the one fort that can fall and lose power; the three forts on the other maps are only landing places and stay safe. If your
+  own army is out, the campaign is lost and a new one starts; level, credits, unlocks and skins are never touched.
 - PROPOSED, no answer yet: 6 km and 19 bases each. The center is the basin of today, made bigger. You can only attack a
   map that touches one you hold. The campaign is won with the center and 4 of the ring. All maps are at war at the same time. The one you
   are in runs in full. The others are only numbers: per base the owner, soldiers, vehicles and supply; every 10 seconds the fights are worked out from those
