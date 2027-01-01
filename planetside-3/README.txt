@@ -29,16 +29,19 @@ ARMIES (the factors count for everything they have)
   NORTH ACCORD   blue    health x1, speed x1, the most exact guns
 
 CLASSES (F is the ability). Each has a gun of its own and a second, rarer one
-  RIFLEMAN        running x1.3 and reloading x1.5 for 6 seconds
-  RECON           nearly invisible for 9 seconds, until you shoot
-  AIRBORNE        a leap of 30 m; hold SPACE in the air to fly
-  MEDIC           plus 55 health for everybody within 9 m; carries a tool that heals and revives
-  ENGINEER        a sentry gun for 150 seconds; carries a tool that repairs
-  HEAVY           plus 90 shield for 8 seconds
-  SABOTEUR        looks like an enemy for 20 seconds, until you shoot or come within 6 m
-  SHIELD BEARER   a wall of light, 5 m wide, that stops 900 damage
-  CREWMAN         plus 45 health a second for a vehicle, for 8 seconds
-  MASON           builds x3 as fast for 10 seconds
+  RIFLEMAN        RUSH: running x1.3 and reloading x1.5 for 6 seconds
+  RECON           CLOAK: nearly invisible for 9 seconds, until you shoot, strike or get hit
+  AIRBORNE        JUMP PACK: throws you where you look at 15 m a second; hold SPACE in the air to fly for 1.8 seconds
+  MEDIC           HEALING WAVE: plus 55 health for everybody within 9 m; the tool (4) heals and revives
+  ENGINEER        SENTRY GUN: stands for 150 seconds; the tool (4) repairs; turns the power back on in 5 seconds, others need 15
+  HEAVY           EXTRA SHIELD: fills up your shield and adds 90 for 8 seconds
+  SABOTEUR        DISGUISE: bots farther than 6 m away take you for one of theirs for 20 seconds, until you shoot or get hit;
+                  holding E for 5 seconds beside an enemy vehicle throws its crew out
+  SHIELD BEARER   PLANTED SHIELD: a wall of light, 5 m wide, for 16 seconds, that stops 900 damage
+  CREWMAN         QUICK REPAIR: plus 45 health a second for a vehicle, for 8 seconds
+  MASON           BUILDING FRENZY: builds x3 as fast for 10 seconds; the tool (4) builds
+The seconds are those of the Accord. Halden abilities last x1.15 and need x1.15 to come back, Verdant ones x0.85 and x0.85.
+LOADOUT explains each of them with your army's numbers. In battle the box left of your weapon shows if yours is ready.
 A mason builds a low wall, high wall, ramp, sandbag nest, watchtower, bunker or vehicle trap. Z chooses.
 Gadgets (G): frag grenades, smoke, rocket launcher, motion sensor, grappling hook.
 

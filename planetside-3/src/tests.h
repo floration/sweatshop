@@ -397,7 +397,7 @@ static int testShots(int part) {
             a.cfg.xp = a.g.xp = xpFor(30), a.cfg.crew = 1, a.grant(1), a.cfg.call0 = B_SCAN, a.benchPage = 0, a.trying = -1, a.page = PG_BARRACKS, a.bunk = J_HEAVY, run(.1f, nop);
             const float x0 = a.u.W - App::EDGE - 500 + 80, y0 = 116 + 58 + 31 + 27;
             for (int s = 0; s < 3; s++) click(x0 + 169, y0 + s * 95); // the second of each
-            click(x0 + 338, y0 + 3 * 95), click(x0 + 169, y0 + 3 * 95 + 62 + 62 + 41 + 18 - 1), click((a.u.W - 200 + App::EDGE * 0 + 30) / 2, a.u.H - 250 + 37);
+            click(x0 + 338, y0 + 3 * 95), click(x0 + 169, y0 + 3 * 95 + 62 + 62 + 41 + 18 - 1), click((a.u.W - 200 + App::EDGE * 0 + 30) / 2, a.u.H - 82 + 29);
             k.cx = x0 * a.u.s, k.cy = (y0 + 3 * 95 + 62) * a.u.s, run(.1f, nop), L.snap("loadout"), k.cx = k.cy = 0;
             a.benchPage = 1, run(.1f, nop), L.snap("loadout_skins"), a.benchPage = 0;
             LOG("heavy: kinds %d %d %d (%d %d %d), gadget %d (%d), the rifleman's %d (%d), support %d (%d), starts as %d (%d)", a.chosen(J_HEAVY, 0), a.chosen(J_HEAVY, 1), a.chosen(J_HEAVY, 2), KD_TUBED + J_HEAVY, KD_SMG, KD_REVOLVER, a.gadOf(J_HEAVY, 0), GD_ROCKET, a.gadOf(J_RIFLE, 0), GD_FRAG, a.callOf(0), B_POD, a.cfg.job, J_HEAVY);
@@ -405,6 +405,16 @@ static int testShots(int part) {
             const Fighter& q = a.g.f[a.g.me];
             LOG("and in the war: class %d, %s, %s, %s, gadget %d, support %d (4 is right)", q.job, GUN[a.g.gunOf(q, 0)].name, GUN[a.g.gunOf(q, 1)].name, GUN[a.g.gunOf(q, 2)].name, q.gad, a.g.calls);
             a.pickCall(B_SCAN), a.arm(), LOG("picking another support while alive: still %d (4)", a.g.calls);
+            { // the ability: explained, running, coming back
+                Fighter& q_ = a.g.f[a.g.me];
+                auto live = [&](int) { q_.hp = 85; };
+                L.snap("ability_told");
+                k.next(), k.hit['F'] = true, a.frame(DT, k, L.R.W, L.R.H), run(1, live), L.snap("ability_on");
+                const float on = q_.active, had = q_.shield;
+                run(9, live), L.snap("ability_wait"), LOG("extra shield: %.1f s left and %.0f shield after 1 s, %.1f s left after 10 s (5.8, over 60, below 0), ready in %.1f", on, had, q_.active, q_.power);
+                for (int j : { J_MEDIC, J_SABO, J_MASON }) { char n[32]; snprintf(n, sizeof n, "loadout_class%d", j), a.page = PG_BARRACKS, a.bunk = j, run(.1f, nop), L.snap(n); }
+                a.page = PG_PLAY;
+            }
             a.cfg = keep, a.title(), a.g.xp = keep.xp, run(.1f, nop);
         }
         a.page = PG_BARRACKS, run(.1f, nop), L.snap("barracks"), a.bunk = J_HEAVY, run(.1f, nop), L.snap("barracks_locked");

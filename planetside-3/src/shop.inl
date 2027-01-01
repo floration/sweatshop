@@ -129,8 +129,9 @@
         char b[96];
         snprintf(b, sizeof b, "%s FOR %s CREDITS", what, num(cost));
         const bool can = cfg.credits >= cost;
-        if (u.button(mid - bw / 2, yy, bw, 74, b, can, GOLD)) return pay(cost);
-        if (!can && u.in(mid - bw / 2, yy, bw, 74) && u.click) u.click = false, pay(cost);
+        const float h = tmin(74.0f, u.H - 24 - yy);
+        if (u.button(mid - bw / 2, yy, bw, h, b, can, GOLD)) return pay(cost);
+        if (!can && u.in(mid - bw / 2, yy, bw, h) && u.click) u.click = false, pay(cost);
         return false;
     }
     void poorText() {
@@ -154,6 +155,36 @@
             if (hot && u.click) hit = i, u.click = false, u.heard = true;
         }
         return hit;
+    }
+    // ---- what a class can do, in the same words everywhere: LOADOUT, the deploy screen, and for a moment after you deploy as it
+    float waitOf(int j, int army) const { return TRADE[j].wait * ARMY[army].wait / ((g.ups[U_FUEL] ? 1.33f : 1) * g.pk(PK_WAIT)); }
+    void powerText(int j, int army, char* s, size_t n) const { snprintf(s, n, TRADE[j].ptext, TRADE[j].last * ARMY[army].last); }
+    void powerTimes(int j, int army, char* s, size_t n) const {
+        if (TRADE[j].last > 0) snprintf(s, n, "Lasts %.3g s, ready %.3g s after you press it", TRADE[j].last * ARMY[army].last, waitOf(j, army));
+        else snprintf(s, n, "Ready again after %.3g s", waitOf(j, army));
+    }
+    const char* alsoKey(int j) const { return key(j == J_JUMP ? KB_JUMP : j == J_SABO ? KB_USE : KB_GUN4); }
+    float keyCap(float x, float y, float h, const char* t, Rgba c) { // a key, to be seen as one. Returns how wide it came out
+        const int st = h > 40 ? T_HEAD : T_SMALL;
+        const float w_ = clampf(u.width(st, t) + h * .5f, h, h * 2.4f);
+        u.rect(x, y, w_, h, c), u.rect(x, y + h - 4, w_, 4, { 0, 0, 0, .35f * c.a });
+        u.fit(st, x + w_ / 2, y + (h - u.l->line[st] / u.s) / 2 - 1, t, { .04f, .06f, .07f, c.a }, .5f, w_ - 8, false);
+        return w_;
+    }
+    void powerCard(float x, float y, float w_, int j, int army, bool also) { // 100 high
+        const Trade& T = TRADE[j];
+        char s[240];
+        u.panel(x, y, w_, 100, SEA);
+        const float tx = x + 38 + tmax(52.0f, keyCap(x + 18, y + 22, 52, also ? alsoKey(j) : key(KB_POWER), also ? FOAM : GOLD)), tw = x + w_ - 18 - tx;
+        const float nw = u.text(T_TEXT, tx, y + 8, also ? T.also : T.power, also ? FOAM : GOLD);
+        if (also) { // two lines; what an upgrade adds to it stands beside the name
+            snprintf(s, sizeof s, T.atext, key(KB_WORK)), u.wrap(T_SMALL, tx, y + 40, tw, s, INK);
+            const char* more = hasTool(j) && g.ups[U_TOOL] ? "BETTER TOOL: x1.5" : j == J_JUMP && g.ups[U_FUEL] ? "SPARE CELLS: x1.33" : "";
+            u.fit(T_SMALL, x + w_ - 18, y + 11, more, DIM, 1, tw - nw - 24);
+            return;
+        }
+        powerTimes(j, army, s, sizeof s), u.fit(T_SMALL, x + w_ - 18, y + 11, s, DIM, 1, tw - nw - 24);
+        powerText(j, army, s, sizeof s), u.fit(T_SMALL, tx, y + 40, s, INK, 0, tw), u.fit(T_SMALL, tx, y + 66, T.how, DIM, 0, tw);
     }
     // ---- LOADOUT: the ten classes
     int bunk = J_RIFLE, hangar = 0, hangarArmy = -1;
@@ -250,9 +281,13 @@
         const Trade& T = TRADE[bunk];
         const Army& A = ARMY[cfg.crew];
         u.fit(T_TITLE, mid, y, T.name, INK, .5f, mw), u.fit(T_TEXT, mid, y + 64, T.text, DIM, .5f, mw);
-        snprintf(b, sizeof b, "%s  %s. Every %.0f s", T.power, T.ptext, T.wait * A.wait), u.fit(T_TEXT, mid, y + 94, b, GOLD, .5f, mw);
-        snprintf(b, sizeof b, "%s: %.0f health, speed x%.2f", CREW[cfg.crew], 100 * A.hp, A.speed), u.fit(T_SMALL, mid, y + 126, b, DIM, .5f, mw);
-        const float bw = tmin(460.0f, mw), yy = u.H - 250;
+        snprintf(b, sizeof b, "%s: %.0f health, speed x%.3g", CREW[cfg.crew], 100 * A.hp, A.speed * (bunk == J_HEAVY || bunk == J_SHIELD ? .94f : 1)), u.fit(T_SMALL, mid, y + 96, b, DIM, .5f, mw);
+        const float bw = tmin(460.0f, mw), yy = benchPage ? u.H - 250 : u.H - 82;
+        if (!benchPage) { // what this class can do, under the soldier
+            const float two = T.also ? 108.0f : 0;
+            powerCard(mx, yy - 110 - two, mw, bunk, cfg.crew, false);
+            if (T.also) powerCard(mx, yy - 110, mw, bunk, cfg.crew, true);
+        }
         int& word = cfg.jobLook[bunk];
         const bool own = jobOpen(bunk);
         for (int i = 0; i < 2; i++)
@@ -261,13 +296,13 @@
         if (benchPage) now = skinPanel(rx, y + 58, rw, JOBSPECIAL[bunk], word, cfg.crew, "ONLY FOR THIS CLASS", "Your armor in any of the three armies. Skins change nothing but the looks.");
         else gearPanel(rx, y + 58, rw);
         if (!own) {
-            if (!jobRank(bunk)) snprintf(b, sizeof b, "OPENS AT RANK %d", opensAt(jobLevel(bunk), cfg.prestige)), u.text(T_HEAD, mid, yy + 20, b, GOLD, .5f), u.fit(T_TEXT, mid, yy + 86, "For the army you fight for then it is free, and it stays open after a prestige.", DIM, .5f, mw);
+            if (!jobRank(bunk)) snprintf(b, sizeof b, "OPENS AT RANK %d", opensAt(jobLevel(bunk), cfg.prestige)), u.text(T_HEAD, mid, yy + 2, b, GOLD, .5f), u.fit(T_SMALL, mid, yy + 46,"For the army you fight for then it is free, and it stays open after a prestige.", DIM, .5f, mw);
             else if (bigBuy(mid, yy, bw, "BUY THIS CLASS", CLASSCOST)) cfg.jobArmy[bunk] |= 1 << cfg.crew, arm();
             return;
         }
         if (benchPage) skinButton(mid, yy, bw, JOBSPECIAL[bunk], word, now);
-        else if (cfg.job == bunk) u.fit(T_HEAD, mid, yy + 20, "YOU START AS THIS CLASS", FOAM, .5f, bw);
-        else if (u.button(mid - bw / 2, yy, bw, 74, "START AS THIS CLASS", true, GOLD)) {
+        else if (cfg.job == bunk) u.fit(T_HEAD, mid, yy + 10, "YOU START AS THIS CLASS", FOAM, .5f, bw);
+        else if (u.button(mid - bw / 2, yy, bw, 58,"START AS THIS CLASS", true, GOLD)) {
             cfg.job = bunk, save = true;
             if (g.tutor < 0 && !alive()) job = bunk;
         }

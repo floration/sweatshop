@@ -10,20 +10,21 @@ static const Army ARMY[3] = { { 1.15f, .85f, 1.15f, 1.15f }, { .85f, 1.15f, .85f
 // ---- classes, in the order of the first ten kinds of gun: a class's own gun is the kind with its number, the second one KD_TUBED + its number
 enum { J_RIFLE, J_RECON, J_JUMP, J_MEDIC, J_ENGI, J_HEAVY, J_SABO, J_SHIELD, J_CREWMAN, J_MASON, JOBS };
 struct Trade {
-    const char *name, *text, *power, *ptext;
+    const char *name, *text, *power, *ptext, *how; // ptext: what the ability does; its %.3g is how long, which each army has its own number for. how: what ends it, what to know
     float last, wait; // how long the ability runs, and until it can be used again
+    const char *also, *atext; // what this class can do besides, always. %s: the key that chooses what to build
 };
 static const Trade TRADE[JOBS] = {
-    { "RIFLEMAN", "The plain soldier. Good at everything, best at nothing.", "RUSH", "Running x1.3 and reloading x1.5 for 6 seconds", 6, 24 },
-    { "RECON", "Sees first and is not seen.", "CLOAK", "Nearly invisible for 9 seconds, until you shoot", 9, 22 },
-    { "AIRBORNE", "Comes over the wall, not through the gate.", "JUMP PACK", "A leap of 30 meters. Hold SPACE in the air to fly", 0, 9 },
-    { "MEDIC", "Brings people back. Carries a healing tool.", "HEALING WAVE", "Plus 55 health for everybody within 9 m", 0, 20 },
-    { "ENGINEER", "Machines, power rooms, and a gun that stands watch.", "SENTRY GUN", "Stands where you look, for 150 seconds", 0, 30 },
-    { "HEAVY", "The wall that walks.", "EXTRA SHIELD", "Plus 90 shield for 8 seconds", 8, 26 },
-    { "SABOTEUR", "Wears the wrong colors. Opens locks from behind.", "DISGUISE", "Enemies take you for one of theirs for 20 seconds, until you shoot or come within 6 m", 20, 30 },
-    { "SHIELD BEARER", "Stands in front so that others can stand behind.", "PLANTED SHIELD", "A wall of light, 5 m wide, stops 900 damage", 16, 24 },
-    { "CREWMAN", "Nobody else gets as much out of a vehicle.", "QUICK REPAIR", "Plus 45 health a second for the vehicle you are in or beside, for 8 seconds", 8, 25 },
-    { "MASON", "Builds what others hide behind.", "BUILDING FRENZY", "Everything is built x3 as fast for 10 seconds", 10, 30 },
+    { "RIFLEMAN", "The plain soldier. Good at everything, best at nothing.", "RUSH", "You run x1.3 and reload x1.5 as fast for %.3g seconds.", "Good for crossing open ground, or for a reload in the middle of a fight.", 6, 24, 0, 0 },
+    { "RECON", "Sees first and is not seen.", "CLOAK", "You are nearly invisible for %.3g seconds. Bots farther than 7 m away do not see you.", "Ends at once when you shoot, strike or get hit.", 9, 22, 0, 0 },
+    { "AIRBORNE", "Comes over the wall, not through the gate.", "JUMP PACK", "Throws you into the air where you look, at 15 m a second.", "Look up to get onto roofs and walls, look ahead to cross a gap.", 0, 9, "JETS", "Hold it in the air to fly for 1.8 seconds. They fill up again while you stand on something." },
+    { "MEDIC", "Brings people back.", "HEALING WAVE", "Plus 55 health for you and everybody of your army within 9 m, at once.", "Not through walls. It does not bring back the dead, your tool does.", 0, 20, "HEALING TOOL", "Hold fire on a soldier up to 7 m away: 34 health a second. On a dead one for 1.3 seconds: back alive. On nobody: 12 a second for you." },
+    { "ENGINEER", "Machines, power rooms, and a gun that stands watch.", "SENTRY GUN", "Puts a gun in front of you that shoots at enemies within 46 m by itself.", "Stands for 150 seconds and has 260 health. You have one: a new one replaces it.", 0, 30, "REPAIR TOOL", "Hold fire next to a vehicle of your army: 75 health a second. You also turn the power of a base back on in 5 seconds, others need 15." },
+    { "HEAVY", "The wall that walks.", "EXTRA SHIELD", "Fills up your shield and puts 90 more on top, for %.3g seconds.", "What is left of the 90 fades when the time is over.", 8, 26, 0, 0 },
+    { "SABOTEUR", "Wears the wrong colors. Opens locks from behind.", "DISGUISE", "Enemy bots farther than 6 m away take you for one of theirs, for %.3g seconds.", "Ends at once when you shoot or get hit.", 20, 30, "HIJACK", "Hold it for 5 seconds beside a slow or standing enemy vehicle: the crew is out and it is yours. Other classes can only steal empty ones." },
+    { "SHIELD BEARER", "Stands in front so that others can stand behind.", "PLANTED SHIELD", "Puts a wall of light in front of you, 5 m wide, for %.3g seconds. It stops 900 damage.", "Your army shoots through it, enemies do not. You have one: a new one replaces it.", 16, 24, 0, 0 },
+    { "CREWMAN", "Nobody else gets as much out of a vehicle.", "QUICK REPAIR", "The vehicle you sit in or stand beside gets 45 health a second, for %.3g seconds.", "Works while you drive and shoot. Not for giants. In a gunship you have it instead of flares.", 8, 25, 0, 0 },
+    { "MASON", "Builds what others hide behind.", "BUILDING FRENZY", "You build x3 as fast for %.3g seconds.", "Begin something big with your tool, press this, and keep building.", 10, 30, "BUILDING TOOL", "Hold fire to build. %s chooses between 7 things, from a low wall to a bunker. Material comes back by itself, x3 as fast in a base of yours." },
 };
 static int jobLevel(int j) { return KINDLEVEL[j]; }
 static const int CLASSCOST = 3000, CRAFTCOST = 3000; // another army's version, once, for ever

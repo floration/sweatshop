@@ -81,6 +81,12 @@ LOADOUT (usbTypeF: "loadout should also let you pick default weapon/gadget etc")
   shared one), Cfg::job is the class you start as. Saved as belt0.. and job. Read gadgets with gadOf / wantGad, set them with pickGad
 - support stays one pick for all classes; picked while alive it counts from the next deploy. "shots 0" clicks through all of it
 
+ABILITIES EXPLAINED (usbTypeF: "it should also be more clear the abilities are and what they do and whatever")
+- one table has all the words: TRADE in trades.h (ptext what it does, how what ends it, also/atext what the class can do besides). Change a rule, change them
+- App::powerCard, powerText, powerTimes in shop.inl: LOADOUT, the deploy screen, and 10 seconds after you deploy as another class
+- the numbers on screen are those of your army and your upgrades (waitOf). Before, all armies read the Accord's seconds
+- HUD: a box with the key, the name and READY / ON FOR / READY IN, and the gadget has its name beside its key
+
 HOW IT IS BUILT
 - jobs: J_RIFLE J_RECON J_JUMP J_MEDIC J_ENGI J_HEAVY J_SABO J_SHIELD J_CREWMAN J_MASON, in the order of the first ten kinds of guns.h: class gun = job,
   second class gun = KD_TUBED + job. JOBLEVEL = KINDLEVEL[job].

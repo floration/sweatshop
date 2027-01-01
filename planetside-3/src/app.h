@@ -521,6 +521,7 @@ struct App {
         if (!g.war()) g.gad[0] = wantGad(job, 0);
         else if (g.tutor < 0 && cfg.job != job) cfg.job = job, save = true; // next time you start as this one
         g.rise(g.me, p, y, job);
+        if (g.war() && g.tutor < 0 && told != job) told = job, toldAt = time; // a new class: what it can do, for 10 seconds
         if (pick == PODPICK) for (int i = 0; i < 40; i++) g.spark(p + V(0, .3f, 0), V(g.R(-6, 6), g.R(0, 3), g.R(-6, 6)), 1.4f, .6f, 2.6f, V(.5f, .45f, .4f), .7f, 3, 0, 2);
         yaw = y, pitch = 0, camD = 0;
         if (o < 0 && ride >= 0 && isGiant(ride)) o = g.callGiant(q.crew, ride, g.me);
@@ -530,6 +531,8 @@ struct App {
     }
 
     // ---- where you look from
+    int told = -1; // the class whose ability was explained last, and when
+    float toldAt = -99;
     int seenBy = -1, watchAt = 0, watchWar = -1;
     float lostT = 0, watchT = 0;
     vec3 look = { 0, 0, 1 };
@@ -758,11 +761,17 @@ struct App {
             u.fit(T_SMALL, bx + bw / 2, by + (can ? 10 : 1), TRADE[j].name, j == job ? dark : can ? INK : DIM * .7f, .5f, bw - 14, j != job);
             if (!can) { if (jobRank(j)) snprintf(b, sizeof b, "%s", num(CLASSCOST)); else snprintf(b, sizeof b, "RANK %d", opensAt(jobLevel(j), cfg.prestige)); u.fit(T_SMALL, bx + bw / 2, by + 20, b, jobRank(j) ? GOLD : DIM * .7f, .5f, bw - 14); }
         }
-        yy += 98;
-        const Army& A = ARMY[q.crew];
-        snprintf(b, sizeof b, "%s  %s", TRADE[who].text, who == J_MEDIC || who == J_ENGI || who == J_MASON ? "Has a tool." : ""), u.fit(T_SMALL, rx, yy, b, INK, 0, rw), yy += 25;
-        snprintf(b, sizeof b, "%s  %s: %s. Every %.0f s", key(KB_POWER), TRADE[who].power, TRADE[who].ptext, TRADE[who].wait * A.wait), u.fit(T_SMALL, rx, yy, b, DIM, 0, rw), yy += 36;
+        yy += 95;
         arm();
+        { // what the class you point at can do
+            const Trade& T = TRADE[who];
+            float tx = rx + keyCap(rx, yy, 28, key(KB_POWER), GOLD) + 10;
+            tx += u.text(T_TEXT, tx, yy - 1, T.power, GOLD);
+            if (T.also) tx += 26, tx += keyCap(tx, yy, 28, alsoKey(who), FOAM) + 10, tx += u.text(T_TEXT, tx, yy - 1, T.also, FOAM);
+            powerTimes(who, q.crew, b, sizeof b), u.fit(T_SMALL, rx + rw, yy + 3, b, DIM, 1, rx + rw - tx - 16), yy += 31;
+            powerText(who, q.crew, b, sizeof b), u.fit(T_SMALL, rx, yy, b, INK, 0, rw), yy += 23;
+            u.fit(T_SMALL, rx, yy, T.how, DIM, 0, rw), yy += 27;
+        }
         int info = chosen(job, 0);
         head("WEAPONS", "ARMORY", PG_UPGRADES);
         for (int slot = 0; slot < 3; slot++) { // its own two, one for everybody, a pistol
@@ -785,7 +794,7 @@ struct App {
                 u.fit(T_SMALL, bx + 12, by + 7, KIND[kind].name, ink, 0, cw - (may ? 24 : cw > 240 ? 128 : 64), !on);
                 if (!may) u.text(T_SMALL, bx + cw - 12, by + 7, b, open ? GOLD : ink, 1);
             }
-            yy += 40;
+            yy += 38;
         }
         {
             const int gun = G_KIT0 + info * 3 + q.crew;
@@ -848,7 +857,7 @@ struct App {
             }
         }
         if (ride >= 0 && (pick >= SITES || store < g.costOf(ride, q.crew, true) || (isGiant(ride) && !home))) ride = -1;
-        yy += home ? 134 : 90;
+        yy += home ? 130 : 90;
         if (ride == C_TRUCK) {
             for (int i = 0; i < BACKS; i++) {
                 if (cell(rx + i * 150, yy, 142, 32, cargo == i, true)) cargo = i;
@@ -1211,16 +1220,32 @@ struct App {
                 u.text(T_TITLE, W - 58, by - 4, b, q.reload > 0 ? DIM : q.ammo[q.slot] < g.magOf(q, q.slot) * .25f ? BAD : INK, 1);
                 if (q.reload > 0) u.bar(W - 422, by + 42, 210, 8, 1 - q.reload / g.reloadOf(q, gun), GOLD);
             }
-            const float k = 1 - q.power / (TRADE[q.job].wait * ARMY[q.crew].wait);
-            u.fit(T_SMALL, W - 422, by + 58, key(KB_POWER), k >= 1 ? FOAM : DIM, 0, 28), u.bar(W - 388, by + 66, 106, 9, k, k >= 1 ? FOAM : DIM);
-            u.fit(T_SMALL, W - 246, by + 58, key(KB_NADE), q.nades ? INK : DIM, 1, 28);
-            for (int i = 0; i < tmin(4, q.nades); i++) u.disc(W - 234 + i * 16, by + 70, 5, mine);
-            if (q.gad2 >= 0) {
-                u.fit(T_SMALL, W - 146, by + 58, key(KB_NADE2), q.nades2 ? INK : DIM, 1, 28);
-                for (int i = 0; i < tmin(4, q.nades2); i++) u.disc(W - 134 + i * 16, by + 70, 5, mine);
-            }
-            if (g.range) u.fit(T_SMALL, W - 58, by + 58, THROW[g.toss].name, INK, 1, 128);
+            auto belt_ = [&](float gx, float gw, int k_, const char* name, int n) { // the key, what it throws, and how many you have
+                const int dots = tmin(4, n);
+                const float kw = u.fit(T_SMALL, gx, by + 58, key(k_), n ? GOLD : DIM, 0, 40) + 10;
+                u.fit(T_SMALL, gx + kw, by + 58, name, n ? INK : DIM, 0, gw - kw - dots * 16 - 8);
+                for (int i = 0; i < dots; i++) u.disc(gx + gw - 6 - i * 16, by + 70, 5, mine);
+            };
+            const bool two = q.gad2 >= 0;
+            belt_(W - 422, two ? 176.0f : 364.0f, KB_NADE, g.range ? THROW[g.toss].name : GADGET[q.gad].name, q.nades);
+            if (two) belt_(W - 234, 176, KB_NADE2, GADGET[q.gad2].name, q.nades2);
             if (q.job == J_JUMP && q.fuel < 1) u.bar(mid - 60, mh + 90, 120, 6, q.fuel, FOAM);
+        }
+        if (!m || q.job == J_CREWMAN) { // your ability: its key, its name, and whether it is ready, running or coming back
+            const float ax = W - 732, all = TRADE[q.job].last * ARMY[q.crew].last, left = q.power / (TRADE[q.job].wait * ARMY[q.crew].wait);
+            const bool runs = q.active > 0 && all > 0, ready = q.power <= 0;
+            const Rgba c = runs ? GOLD : ready ? FOAM : DIM;
+            u.panel(ax, by, 280, 92, SEA);
+            const float tx = ax + 16 + keyCap(ax + 16, by + 20, 44, key(KB_POWER), c) + 14, tw = ax + 264 - tx;
+            u.fit(T_TEXT, tx, by + 8, TRADE[q.job].power, runs || ready ? INK : DIM, 0, tw);
+            if (runs) snprintf(b, sizeof b, "ON FOR %d S", (int)ceilf(q.active));
+            else if (ready) snprintf(b, sizeof b, "READY");
+            else snprintf(b, sizeof b, "READY IN %d S", tmax(1, (int)ceilf(left * waitOf(q.job, q.crew))));
+            u.fit(T_SMALL, tx, by + 38, b, c, 0, tw), u.bar(tx, by + 68, tw, 9, runs ? q.active / all : 1 - left, c);
+        }
+        if (!m && g.tutor < 0 && told == q.job && time - toldAt < 10 && q.power <= 0) { // you have just become this
+            const float bw = tmin(900.0f, W - 80);
+            powerCard(mid - bw / 2, H * .70f, bw, q.job, q.crew, false);
         }
         // the ground around you
         if (!g.range) {
@@ -1293,7 +1318,7 @@ struct App {
             else if (m->kind == C_TANK) snprintf(t, sizeof t, "%s  drive    MOUSE  turret    %s  smoke    %s", drives.c_str(), key(KB_POWER), out.c_str());
             else if (m->kind == C_APC) snprintf(t, sizeof t, "%s  drive    Stand still and the ramp comes down    %s", drives.c_str(), out.c_str());
             else snprintf(t, sizeof t, "%s  drive    %s  boost    %s", drives.c_str(), key(KB_RUN), out.c_str());
-            if (m->age < 20 && g.tutor < 0) u.fit(T_TEXT, mid, H - 84, t, INK, .5f, W - 940);
+            if (m->age < 20 && g.tutor < 0) u.fit(T_TEXT, mid, q.job == J_CREWMAN ? H - 180 : H - 84, t, INK, .5f, W - 940);
         } else {
             const int k = g.range ? -1 : g.within(g.me), d = g.lying(q);
             if (k < 0 && d >= 0) snprintf(b, sizeof b, "%s  pick up the %s", key(KB_USE), GUN[g.drop[d].gun].name), u.text(T_TEXT, mid, H * .64f, b, INK, .5f);
@@ -1305,8 +1330,8 @@ struct App {
             }
         }
         if (!g.range) warMarks(mid, mh, here);
-        if (g.tutor >= 0) tutorPanel(mid, H - 220);
-        else if (!m && !g.range) lessons(mid, H - 100);
+        if (g.tutor >= 0) tutorPanel(mid, H - 262);
+        else if (!m && !g.range) lessons(mid, H - 190);
         if (wheelOpen()) drawWheel();
     }
     void warMarks(float mid, float mh, int here) { // what the new trades of the war have to tell
