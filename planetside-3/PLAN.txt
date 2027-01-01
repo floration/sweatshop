@@ -237,12 +237,16 @@ PROPOSED, no answer yet: Armies go after the leader harder; truces between the t
   Trucks and dropships leave own bases for the front every minute, driven by bots, also with an empty store. Get in, or pick one on the
   deploy screen and start in its seat. One key calls the nearest bot with a free seat to pick you up. Parked troop carriers stay a place to deploy.
 - usbTypeF likes the 19 base map, and asks about several maps, with the places you are not in simulated simply.
-- PROPOSED, no answer yet: 4 maps, 6 km each: the basin of today in the middle, and one home land per army around it: Halden red rock and mines,
-  Verdant overgrown river delta, Accord snow and a frozen lake. All four are at war at the same time. The one you are in runs in full. The
-  other three are only numbers: per base the owner, soldiers, vehicles and supply; every 10 seconds the fights are worked out from those
+- WANTED by usbTypeF: one home map per army, a ring of 6, and a center map. Read as 3 + 6 + 1 = 10 maps (to confirm; could be 7 if the homes are
+  part of the ring). They make a triangle: homes on the corners, the ring along the edges, the center in the middle. Rows from the top:
+  Halden / 1 2 / 3 Center 4 / Verdant 5 6 Accord. Every home touches two ring maps, every ring map touches the center.
+- PROPOSED, no answer yet: 6 km and 19 bases each. Lands: Halden red rock and mines, Verdant river delta, Accord snow and a frozen lake, the
+  center is the basin. Ring: 1 canyons, 2 high plateau, 3 burnt forest, 4 glacier valley, 5 salt coast, 6 ruined city. You can only attack a
+  map that touches one you hold. The campaign is won with the center and 4 of the ring. All maps are at war at the same time. The one you
+  are in runs in full. The others are only numbers: per base the owner, soldiers, vehicles and supply; every 10 seconds the fights are worked out from those
   and the general's choices. Costs next to nothing. Traveling: a dropship from the fort, a short flight, then that map is built from its
   numbers and yours turns into numbers. Maps help each other: who holds one sends supply and soldiers on. A map battle stays 30 minutes at
-  most; the campaign over all four is kept in the save and is won by holding 3 of 4. In multiplayer everybody is on the same map.
+  most; the campaign over all maps is kept in the save. In multiplayer everybody is on the same map.
 - PROPOSED, no answer yet: the same trick inside a map: fights far from every player are worked out per group of 25, not per soldier, and turn
   into real soldiers before anybody can see them. That makes room for bigger armies on the bigger map.
 - PROPOSED order: one map done well first, but built so that a second is only new land and bases, then the others one by one.
