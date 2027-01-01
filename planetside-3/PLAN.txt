@@ -48,8 +48,13 @@ DECIDED: only real players wear final skins, never bots, not even the player's o
 DECIDED: multiplayer eventually, for about 24 players at most, bots fill the rest. Not hundreds of players. Everything built before that should
 be made with it in mind: no rule that assumes there is only one player, and the war kept apart from the screen and the menus.
 PROPOSED, no answer yet: one player hosts the war, the others join; each gets sent only what is near them plus the state of the map. Players
-pick any army, so friends can play together or against each other. One general per army: the highest level player who wants it, the
-others can take commander, sergeant and fireteam places; the bots fill what is left.
+pick any army, so friends can play together or against each other.
+DECIDED: in multiplayer no single player is the general. Everyone who has general unlocked can send orders to the whole army, and the other
+players of that army vote on them.
+PROPOSED, no answer yet: a vote takes 15 seconds, one key for yes and one for no, without stopping play. More yes than no passes, the sender counts as
+a yes, not voting counts as nothing. One vote at a time per army; after a lost one the same player waits 60 seconds. With no other player in the
+army the order goes through at once. The bot general leads on between orders and never votes. Giants and big supply spending are voted on too.
+Orders to 100, 25 and 5 bots need no vote: every player has their own bots, nobody else can order those.
 PROPOSED, no answer yet: one effect per army: Halden glowing hot metal with sparks and heat haze, Verdant living camo that shifts with
 movement, Accord light running along the edges. Giants count as vehicles. Vehicles: the ones you drive or call in. Buildings: bases your
 army takes while you are there, until they are lost; the effect spreads over the walls at the moment of capture.
