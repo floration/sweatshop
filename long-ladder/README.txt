@@ -51,10 +51,22 @@ KEYS
   The last row, Discoveries, has seven jobs that each show one thing which follows from the rules and which no job before needed.
   They aren't meant to be hard. DISCOVERIES.md explains them and gives their solutions away.
 
+PROTOTYPE 1 (on the title and in the list of jobs)
+  20 rooms with rules of their own; the jobs don't know about them. The goal is a man on each blue ring, or a ladder on the blue outline.
+  Five sets that get harder from left to right and from top to bottom. Each has its own walls and its own two warehouse workers:
+    1  Lend a hand     5 rooms   truck tires       orange and purple
+    2  Going up        3 rooms   rubber mats       blue and yellow
+    3  Locked in       4 rooms   cable drums       teal and orange
+    4  Cut and weld    4 rooms   plastic wrap      navy and pink
+    5  Overtime        4 rooms   concrete blocks   red and green
+  The number next to a room is how many steps it takes. Every room is open from the start. The table is PROTO in src\rooms.h.
+
 THE TEST ROOMS (on the title and in the list of jobs)
-  A try-out with rules of its own. The jobs don't know about it. Two rooms to play around in, and 39 with a goal: a man on each blue ring,
-  or a ladder on the blue outline. On the left of the list are the 19 first ones; the 20 on the right were made for low walls, and nearly
-  all of those need the ladder swung out over them. The number is how many steps it takes. Each of the 39 was found by a search and has one way only: every ladder laid down and every lever
+  The same rules: two rooms to play around in and 19 more with a goal. Those were made for low walls, and nearly all of them need the
+  ladder swung out over them.
+
+RULES AND KEYS OF BOTH
+  Each of the 39 rooms with a goal was found by a search and has one way only: every ladder laid down and every lever
   moved on that way has to be exactly there, and each needs certain tricks. A trick gets its name when you first do it; the list keeps them.
   Two men who can do exactly the same, and blocks that are 0.5, 1.0 and 1.5 high.
     W A S D          go where you press, up, left, down, right on the screen; hold to keep walking
@@ -63,14 +75,14 @@ THE TEST ROOMS (on the title and in the list of jobs)
     Space            pick the ladder up from inside it / put it down. The one he would take has an outline that pulses orange and white
                      Up to six keys pressed ahead are remembered
     Up / Down        the ladder in his hands: hip (0.5), shoulder (1.0), above the head (1.5)
-    Tab              be the other man
                      with empty hands in front of a lever: move its lifts up or down by 0.5
+    Tab              be the other man
     Z, R, Esc        undo, start again, the list of rooms
     H                watch the room being solved; any key stops it
     V                look straight down / from the side
   The rooms are in a warehouse. Things are as high as they look, and height is only how many are stacked: one is 0.5, two 1.0, three 1.5.
-  Pallets are for standing on. What nobody can stand on is black or gray and never has a flat top. It changes every three rooms or so: truck
-  tires, hollow concrete blocks, cable drums, steel pipes, rolls of plastic wrap, rolled up rubber mats (T shows a room with the next kind). The ladder swings over them and can lie on them. A gap is a hole in the floor. Around the
+  Pallets are for standing on. What nobody can stand on is black or gray and never has a flat top: truck tires, rubber mats, cable drums,
+  plastic wrap or hollow concrete blocks. The ladder swings over them and can lie on them. A gap is a hole in the floor. Around the
   floor is a drop, and the ladder can hang out over it. High racks stop it at any height, and so do the
   steel beams that stand in for them in the front row and right in front of a lever, where a rack would hide too much. While you hold a
   ladder, everything too high for it has a red edge. Lifts are gray with black and red stripes and open one more X for each step. Their

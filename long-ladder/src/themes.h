@@ -127,7 +127,7 @@ static void d2(Forge& f) { const vec3 B = { .46f, .29f, .14f }; auto box1 = [&](
 static void d3(Forge& f) { const vec3 C = { .45f, .13f, .07f }; f.paint(C); f.box(V(0, .22f, 0), V(1.5f, .22f, .62f), .06f); f.box(V(0, .46f, -.26f), V(1.5f, .56f, .18f), .07f); f.both([&](float s) { f.box(V(s * .68f, .34f, 0), V(.18f, .40f, .66f), .07f); f.paint(C * 1.2f); f.box(V(s * .29f, .36f, .06f), V(.56f, .13f, .50f), .05f); f.paint(C); }); f.paint(NUT); f.both([&](float s) { f.both([&](float e) { f.cyl(V(s * .65f, 0, e * .22f), V(s * .65f, .12f, e * .22f), .03f, .04f, 8, 0); }); }); }
 static void hat(Forge& f) { f.own(); f.lathe({ { .145f, .165f }, { .145f, .21f }, { .115f, .28f }, { .06f, .31f }, { 0, .315f } }, 20); f.at(V(0, .175f, .15f), 0, [&] { f.box(V(0, 0, .03f), V(.20f, .016f, .16f), .006f); }); f.paint(V(.80f, .79f, .75f)); f.box(V(0, .225f, .133f), V(.10f, .055f, .02f), .006f); f.ball(V(0, .315f, 0), V(.018f, .012f, .018f), 7, 4); }
 }
-// ---- 6: a warehouse. Only one thing to stand on (pallets) and one thing not to (crates of bottles), stacked one, two or three high, and racks go all the way up
+// ---- 6: a warehouse. Only one thing to stand on (pallets) and one thing not to (fillers.h, another one per set), stacked one, two or three high, and racks go all the way up
 namespace warehouse {
 static const vec3 WOOD = { .66f, .47f, .25f }, CRATE = { .035f, .25f, .13f }, GLASS = { .022f, .060f, .052f }, SLATE = { .085f, .125f, .19f }, CARTON = { .47f, .46f, .43f }, HAZ = { .62f, .025f, .018f };
 static void pallets(Forge& f, int n) {   // each a little smaller than the one below, so that they can be counted from above
@@ -199,5 +199,5 @@ static const Look LOOK[COUNT] = {
     { "Roman bathhouse", "teak, terracotta and marble hold you, basins and plants don't", 0xcaa873, 0xc6a46f, 86, 0x5fc4bd, 61, -.62f, { 0x8a4fb8, 0x2f9d6a }, { 1.10f, .92f, .70f }, { 1.02f, .96f, .88f }, 0 },
     { "Harbor", "pallets, crates and containers hold you, rope, barrels and traps don't", 0x6d5f50, 0x665849, 89, 0x3d6b85, 61, -.80f, { 0x9a6be0, 0xd8d3c4 }, { .92f, .92f, .92f }, { .92f, 1.05f, 1.18f }, 0 },
     { "Moving day", "furniture holds you, plants and the aquarium don't", 0xc99a62, 0xc99a62, 91, 0x83868a, 92, -1.75f, { 0x8a5fd0, 0x3fae6c }, { 1.02f, .95f, .84f }, { 1.0f, 1.0f, 1.02f }, 0 },
-    { "Warehouse", "pallets hold you, crates of bottles don't, racks go all the way up", 0x59646d, 0x546069, 93, 0x9fa1a0, 92, -1.20f, { 0x8f5fe0, 0xe04f96 }, { .98f, .95f, .90f }, { 1.0f, 1.02f, 1.06f }, 0 } };
+    { "Warehouse", "pallets hold you, tires and drums don't, racks go all the way up", 0x59646d, 0x546069, 93, 0x9fa1a0, 92, -1.20f, { 0x8f5fe0, 0xe04f96 }, { .98f, .95f, .90f }, { 1.0f, 1.02f, 1.06f }, 0 } };
 }

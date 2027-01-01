@@ -4,11 +4,12 @@
 #pragma once
 #include "mold.h"
 #include "themes.h"
+#include "workers.h"
 
 enum {
     M_LADDER, M_LADDER7 = M_LADDER + 6, M_GOAL, M_GOAL7 = M_GOAL + 6, M_BEAM2, M_BEAM3, M_PLATE, M_PAD, M_SLAB, M_FILL,   // ladders and goals of 1 to 7 tiles
     M_SAWBED, M_BLADE, M_WELDBED, M_CLAMP, M_LEVER, M_HANDLE,
-    M_BODY, M_HEAD, M_ARMU, M_ARMF, M_HAND, M_THIGH, M_SHIN, M_FOOT,
+    M_BODY, M_HEAD, M_ARMU, M_ARMF, M_HAND, M_THIGH, M_SHIN, M_FOOT, M_WORKER, M_WORKER2, M_WHEAD, M_WARMU, M_WARMF, M_WHAND, M_WTHIGH, M_WSHIN, M_WFOOT, M_WREST,   // the man of the jobs, and those of the warehouse (workers.h)
     M_TILE, M_WALL, M_ROOFBOX, M_HOUSE, M_HRIB, M_ROOF, M_WINDOW, M_GATE, M_PIPES, M_HULL, M_RIB, M_CORNER, M_FPOST, M_FARM, M_CRATES,
     M_LAMP, M_BULB, M_CAT, M_BANNER, M_AGAVE, M_ORE, M_ROCK, M_STACK, M_HAULER, M_RIM, M_RIMRIB,
     M_STEP, M_REBAR, M_LOW, M_LOW3 = M_LOW + 2, M_PILLAR, M_RAWWALL, M_CHIMNEY, M_SCAFFOLD, M_CONSOLE, M_STAGE, M_COLUMN, M_BARS,   // the test rooms are a building site
@@ -220,6 +221,7 @@ struct Models {
             { M_HULL, make::hull }, { M_RIB, make::rib }, { M_CORNER, make::corner }, { M_FPOST, make::fencePost }, { M_FARM, make::fenceArm }, { M_CRATES, make::crates },{ M_LAMP, make::lamp }, { M_BULB, make::bulb }, { M_CAT, make::cat }, { M_BANNER, make::banner }, { M_AGAVE, make::agave }, { M_ORE, make::ore }, { M_ROCK, make::rock }, { M_STACK, make::stack }, { M_HAULER, make::hauler }, { M_RIM, make::rim }, { M_RIMRIB, make::rimRib },
             { M_STEP, make::step }, { M_REBAR, make::rebar },{ M_LOW, make::low<1> }, { M_LOW + 1, make::low<2> }, { M_LOW3, make::low<3> }, { M_PILLAR, make::pillar }, { M_RAWWALL, make::rawWall }, { M_CHIMNEY, make::chimney }, { M_SCAFFOLD, make::scaffold }, { M_CONSOLE, make::console }, { M_STAGE, make::stage }, { M_COLUMN, make::column }, { M_BARS, make::bars } };
         for (auto& l : L) forge(l.id, l.f);
+        for (int i = M_WORKER; i <= M_WREST; i++) forge(i, worker::PARTS[i - M_WORKER]);
         for (int i = M_DISPLAY; i <= M_STICK; i++) forge(i, theme::warehouse::PROPS[i - M_DISPLAY]);
         for (int t = 0; t < theme::COUNT; t++) for (int k = 0; k < TH_N; k++) forge(M_THEME + t * TH_N + k, theme::MAKE[t][k] ? theme::MAKE[t][k] : theme::MAKE[t][THAT]);
         add(M_GRASS, [](MB& b) { b.mat(1, 0, KLAND); b.quad(V(-.5f, 0, .5f), V(.5f, 0, .5f), V(.5f, 0, -.5f), V(-.5f, 0, -.5f)); });
