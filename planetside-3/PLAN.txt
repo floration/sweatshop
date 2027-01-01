@@ -92,7 +92,9 @@ quick light one, heavy revolver, machine pistol. Gadgets: frag grenades, smoke, 
 DECIDED: 15 guns per army, 45 in all. The three guns of a kind work the same way, but each army's has its own model, stats, skin and name: 45
 models.
 DECIDED: guns, vehicles and classes unlock for all three armies at once. (Skins are per army.)
-PROPOSED, no answer yet: upgrades bought for a gun or vehicle also count for all three armies.
+DECIDED: every one of the 45 guns is upgraded on its own. At today's prices that is 5,600 a gun, 84,000 for one army, 252,000 for all.
+OPEN: usbTypeF is thinking about guns unlocking on their own per army too. PROPOSED: the level opens the kind, the version of the army
+you fight for is free, the other two cost 1,000 credits each, or nothing once you have played a full war for that army.
 PROPOSED, no answer yet: the three of a kind share only what is inside (how it loads, where the hands go, where parts attach), the whole outside is made per army:
 Halden thick, square, riveted; Verdant open frames, curved magazines, wraps; Accord slim, smooth, closed covers. Upgrade parts are
 shaped per army too. Made one kind at a time, all three armies together, starting with the assault rifles that exist already.
