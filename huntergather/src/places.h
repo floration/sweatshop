@@ -11,7 +11,7 @@ struct PlaceDef { const char *name, *line, *needs; int by; u32 color; };
 static const PlaceDef PLACE[PLACES] = {
     { "Town", "Home, with the museum in the middle of it", "", BY_TRUCK | BY_MOTOR | BY_PLANE, 0x6bb548 },
     { "The island", "Palms, dark rock and hard ground", "Needs a boat or the seaplane", BY_MOTOR | BY_PLANE, 0x2fa8a0 },
-    { "Desert", "Ruins, an oasis, and claws in the sand", "Needs the truck", BY_TRUCK, 0xe0a03c },
+    { "Desert", "Dunes without an end. Easy to get lost in", "Needs the truck", BY_TRUCK, 0xe0a03c },
     { "Jungle", "A temple nobody has the key to", "Needs the motorboat or the seaplane", BY_MOTOR | BY_PLANE, 0x3f8f3a },
     { "Snowy island", "Always winter. Do not wake the big one", "Needs the seaplane", BY_PLANE, 0x7fb6d6 },
     { "Volcano", "Warm feet, black sand, yellow stones", "Needs the motorboat or the seaplane", BY_MOTOR | BY_PLANE, 0xc9483a },

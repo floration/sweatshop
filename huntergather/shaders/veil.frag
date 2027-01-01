@@ -27,6 +27,10 @@ void main() {
     if (kind == 7) {      // still water from above: a tank, a pond, the edge of a beach
         vec2 r = ripple(vP.xz * 2.4); vec3 n = normalize(vec3(r.x * 0.30, 1.0, r.y * 0.30)); float fr = pow(1.0 - max(dot(n, v), 0.0), 3.0), web = caustic(vP.xz * 1.6 + r * 0.08), a = clamp(much * (0.80 + 0.5 * fr), 0.0, 1.0); vec3 sun = reflect(-v, n); float spark = pow(max(dot(sun, normalize(u.sun.xyz)), 0.0), 60.0);
         o = vec4(tone(c * (0.75 + 0.55 * web)) * a + vec3(0.16) * web * web * much + vec3(0.55, 0.62, 0.66) * fr * 0.35 + vec3(0.5) * spark, a); return; }
+    if (kind == 8 || kind == 9) {      // in the desert (src\desertland.h): 8 the turning column of a dust devil, 9 sand that the wind takes off the top of a dune
+        float a, n; if (kind == 8) { float w = x * 6.2831853 - t * 4.6 + y * 0.75; vec2 q = vec2(cos(w), sin(w)); n = vn(vec2(q.x * 1.5 + 20.0 + seed * 9.0, q.y * 1.5 + y * 0.50 - t * 0.9)) * 0.6 + vn(vec2(q.x * 4.2 + 60.0, q.y * 4.2 + y * 1.5 - t * 2.1)) * 0.4; a = smoothstep(0.26, 0.74, n) * smoothstep(0.0, 0.04, vAo) * smoothstep(1.0, 0.35, vAo) * smoothstep(0.05, 0.75, side) * 0.85; }
+        else { n = vn(vec2(x * 9.0 + seed * 30.0, y * 0.34 - t * 2.3)) * 0.6 + vn(vec2(x * 26.0, y * 0.9 - t * 5.5)) * 0.4; a = smoothstep(0.30, 0.78, n + 0.12 * (1.0 - vAo)) * smoothstep(0.0, 0.05, vAo) * pow(1.0 - vAo, 1.3) * smoothstep(0.0, 0.25, x) * smoothstep(1.0, 0.75, x) * 0.80; }
+        a *= much * vK.x * near; float clear = exp(-max(d - 8.0, 0.0) * u.pool[1].y); vec3 q = mix(back, tone(c * (0.60 + 0.55 * n) * (u.skyC.rgb + u.sunC.rgb * 0.55)), clear); a *= 0.25 + 0.75 * clear; o = vec4(q * a, a); return; }
     // northern lights: x and y in meters
     float n = vn(vec2(x * 0.22 + t * 0.10, 2.0)) * 0.6 + vn(vec2(x * 0.75 - t * 0.17, 7.0)) * 0.4, ray = 0.55 + 0.45 * vn(vec2(x * 2.6 + t * 0.3, 1.0)), a = smoothstep(0.0, 0.10, vAo) * pow(1.0 - vAo, 1.4) * smoothstep(0.25, 0.75, n) * ray * smoothstep(0.03, 0.25, side) * much; o = vec4(tone(c * 1.3) * a * 0.75 * exp(-d * 0.007), 0.0);
 }

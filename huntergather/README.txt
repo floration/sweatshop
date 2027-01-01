@@ -91,6 +91,22 @@ a big square, with a park, a town hall and a flea market: three tables with four
 things each, new ones every day, some cheaper than what the stall at home pays
 for them. The collector there wants one certain thing a day and pays double.
 
+THE DESERT
+Dunes, 800 by 800 meters of them, and no edge: whoever walks out on one side
+comes back in on the other without noticing. The air is full of dust, every
+minute or so a sand storm takes the rest of the view, and dust devils pull at you.
+Sand is heavy: you walk at 0.72 times the usual speed, slower uphill, and where a
+dune is too steep you slide back down. Look for the gentler side.
+Few things stand out there, one to three minutes apart: a camp where you arrive,
+a sundial whose shadow shows the time, an oasis with a locked trap door, ribs
+of something huge, the head of a statue, a crater, an obelisk and a tomb.
+  The tomb        eight round plates with signs lie in front of it around a shut
+                  eye. The four plates you walk over stay down. Then they come up
+                  again, and if it was the right four in the right order, the eye
+                  opens and so does the door
+  The obelisk     shows one sign. Cross an edge of the desert and it shows another
+Every new game draws other signs. Leaving the desert starts the obelisk over.
+
 THE SWAMP
 It always rains there, and mist hangs between the trees. It is four islands with
 the sea in between. You land on the largest, where a huge weeping willow stands
@@ -407,6 +423,9 @@ compiled again; otherwise the committed ones in src\spv are used.
               plants, fxtests.h checks both
               swamp.inc has the puddles of the swamp: rings, logs, rain drops
               and the F1 panel, swamptests.h checks them
+              desertland.h makes the desert and all that stands in it at the
+              start, desert.inc has the sand, storms, obelisk and tomb, and
+              deserttests.h walks all the ways
               swampland.h makes the four islands at the start: islands, ponds,
               hills, paths and places are in lists at its top. swampmodels.inc
               and willow.h make the models, bog.inc has what one does there
@@ -481,6 +500,7 @@ those of the places, vehicles and animals, with "halls" only those of the wings,
 with "fx" only those of swaying plants, water and shiny things. With "walk"
 only those of walking and the tools, with "skip" only those of stone skipping,
 with "town" only those of the first island, with "swamp" only those of the swamp,
+with "desert" only those of the desert,
 with "village" only those of the cave, the city and the growing village, with
 "alien" only those of the saucer, Ollo and his tools. "slide" checks and draws
 only the slides, which takes a minute, "guide" only Atlas, "decor" only the

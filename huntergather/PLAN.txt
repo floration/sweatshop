@@ -137,6 +137,22 @@ RULES THAT DO NOT CHANGE
 [ ] The quest for the small boat
 [ ] Adjust it once goochie has walked around
 
+10. THE NEW DESERT (asked for by goochie on 2027-01-01, built the same day)
+    Land and models: src\desertland.h. What happens there: src\desert.inc. Tests:
+    src\deserttests.h, "desert" in obj\autotest. concept.req draws quick pictures
+[x] No island: 800 x 800 m that loop around at the edges, tall smooth dunes with
+    sharp tops, bad visibility, sand storms, dust devils
+[x] Slower, heavier walking, and sand that slides you back where it is too steep
+[x] Crater, fossil, sundial with the real time, face of a statue, oasis with a
+    locked trap door, obelisk, tomb
+[x] Four random signs per new game. The obelisk shows the next one at every edge
+    crossed and starts over when one leaves. Eight plates around a shut eye at the
+    tomb. A wrong order only brings the plates up again, nothing else tells
+[x] Picked by Claude, goochie may change it: a golden mask in the tomb, distances,
+    how often it storms, the lower camera
+[ ] What is under the trap door, and who has the key
+[ ] Adjust it once goochie has walked around
+
 STILL TO BE DECIDED
 - Whether hunting stays that way (dart rifle and measuring), or becomes photos
   only, or real hunting

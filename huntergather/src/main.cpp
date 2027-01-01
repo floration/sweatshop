@@ -50,7 +50,7 @@ static In readInput(const Game& G, float dt, int w, int h) {
 
 int WINAPI WinMain(HINSTANCE hi, HINSTANCE, LPSTR cmd, int) {
     GetModuleFileNameA(0, g_dir, MAX_PATH); { char* s = strrchr(g_dir, '\\'); if (s) s[1] = 0; else g_dir[0] = 0; } const bool test = strstr(cmd, "--test") != 0; char lp[MAX_PATH + 32]; if (test) CreateDirectoryA((std::string(g_dir) + "test_results").c_str(), 0); snprintf(lp, sizeof lp, test ? "%stest_results\\log.txt" : "%shuntergather.log", g_dir); g_log = fopen(lp, "w"); g_quiet = test; SetProcessDPIAware(); timeBeginPeriod(1);
-    static Pack P; static Renderer R; static Audio A; static Game G; P.open(); loadSlides(P); loadCrust(P); loadArcade(P); loadSwamp(P); g_rng = test ? 12345u : (u32)GetTickCount() * 2654435761u | 1; if (test) SetPriorityClass(GetCurrentProcess(), BELOW_NORMAL_PRIORITY_CLASS); else loadXInput();
+    static Pack P; static Renderer R; static Audio A; static Game G; P.open(); loadSlides(P); loadCrust(P); loadArcade(P); loadSwamp(P); loadDesert(P); g_rng = test ? 12345u : (u32)GetTickCount() * 2654435761u | 1; if (test) SetPriorityClass(GetCurrentProcess(), BELOW_NORMAL_PRIORITY_CLASS); else loadXInput();
 #ifdef CONCEPT
     loadKinds();loadHalls(); G.init(&P, 0);
 #else
