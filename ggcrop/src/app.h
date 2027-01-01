@@ -24,14 +24,14 @@ struct App {
     // Blocks never change size: 10 of them, the + and the margins are exactly 1280 wide
     enum { kBlock = 118, kGap = 4, kThumb = 27, kMargin = 16 };
     // what the mouse is on. A block is hBlock + its index, the x on it is hRemove + its index
-    enum Spot { hNone = -1, hPlayhead, hStart, hEnd, hPlay, hExport, hFit, hLimit, hAdd, hScroll, hPan, hBlock = 100, hRemove = 100000 };
+    enum Spot { hNone = -1, hPlayhead, hStart, hEnd, hPlay, hExport, hFit, hLimit, hAdd, hScroll, hView, hPan, hBlock = 100, hRemove = 100000 };
     enum Handle { Playhead, Start, End };
 
     HWND wnd = 0;
     int W = 1280, H = 720, sc = 1;      // sc: screen pixels per pixel of ours
     bool mute = false, ticking = false;
     Canvas2D g;
-    Box4 rView, rStrip, rBar, rAdd, rLine, rPlay, rExport, rFit;
+    Box4 rView, rStrip, rBar, rAdd, rLine, rLineBar, rPlay, rExport, rFit;
 
     std::vector<Clip> clips;
     int active = -1;                    // the selected clip
@@ -78,7 +78,8 @@ struct App {
         rAdd = { W - m - 28 * sc, H - 204 * sc, W - m, H - 144 * sc };
         rStrip = { m, rAdd.top, rAdd.left - kGap * sc, rAdd.bottom };
         rBar = { m, H - 139 * sc, W - m, H - 131 * sc };
-        rLine = { m, H - 100 * sc, W - m, H - 60 * sc };
+        rLine = { m, H - 102 * sc, W - m, H - 62 * sc };
+        rLineBar = { m, H - 55 * sc, W - m, H - 47 * sc };
         rPlay = { m, y, m + 64 * sc, y + button };
         rExport = { W - m - 96 * sc, y, W - m, y + button };
         rFit = { rExport.left - 144 * sc, y, rExport.left - 8 * sc, y + button };
@@ -107,6 +108,15 @@ struct App {
         width = std::min<double>(width, c.movie->frames());
         c.viewL = clamp(from, 0.0, c.movie->frames() - width);
         c.viewR = c.viewL + width;
+    }
+    bool zoomedIn() { return clip().viewR - clip().viewL < clip().movie->frames() - .5; }
+    // the handle of the scroll bar under the timeline, which is only there when zoomed in
+    Box4 lineThumb() {
+        const Clip& c = clip();
+        double all = c.movie->frames(), width = c.viewR - c.viewL;
+        int w = std::max(24 * sc, (int)(rLineBar.w() * width / all + .5));
+        int x = rLineBar.left + (int)((rLineBar.w() - w) * c.viewL / std::max(1.0, all - width) + .5);
+        return { x, (int)rLineBar.top, x + w, (int)rLineBar.bottom };
     }
 
     int pitch() const { return (kBlock + kGap) * sc; }
@@ -250,14 +260,11 @@ struct App {
 
         if (inside(c.first)) { int x = xOf(c.first); g.rect(x - handle, top - over, x, bottom + over, touched == Start || hot == hStart ? cWhite : cInk); }
         if (inside(c.last + 1)) { int x = xOf(c.last + 1); g.rect(x, top - over, x + handle, bottom + over, touched == End || hot == hEnd ? cWhite : cInk); }
-        if (inside(c.cur + .5)) { int x = xOf(c.cur + .5); g.rect(x - sc, top - over, x + sc, bottom + over, cRed); }
+        if (inside(c.cur) && c.cur < c.viewR) { int x = xOf(c.cur); g.rect(x, top - over, x + 2 * sc, bottom + over, cRed); }
 
-        // zoomed in: where we are in the whole file
-        if (c.viewR - c.viewL > c.movie->frames() - .5) return;
-        double per = (double)rLine.w() / c.movie->frames();
-        int y = bottom + 7 * sc, l = rLine.left + (int)(c.viewL * per), r = rLine.left + (int)(c.viewR * per);
-        g.rect(rLine.left, y, rLine.right, y + 2 * sc, cStrip);
-        g.rect(l, y, std::max(l + 2 * sc, r), y + 2 * sc, cDim);
+        if (!zoomedIn()) return;
+        g.rect(rLineBar, cStrip);
+        g.rect(lineThumb(), drag == hView || hot == hView ? cInk : cSelected);
     }
 
     void drawButton(const Box4& r, const std::wstring& s, Spot spot, bool enabled) {
@@ -541,9 +548,10 @@ struct App {
         }
         Clip& c = clip();
         if (f == c.cur) return;
+        bool wasInView = c.cur < c.viewR;       // if not, someone scrolled away and wants to stay there
         c.cur = f;
         player->show(f);
-        if (f >= c.viewR && drag < 0) view(f, c.viewR - c.viewL);
+        if (f >= c.viewR && wasInView && drag < 0) view(f, c.viewR - c.viewL);
         redraw();
     }
 
@@ -607,6 +615,7 @@ struct App {
             if (i >= count() || !blockRect(i).has(x, y)) return hNone;
             return (crossRect(blockRect(i)).has(x, y) ? hRemove : hBlock) + i;
         }
+        if (zoomedIn() && Box4(rLineBar.left, rLineBar.top - 2 * sc, rLineBar.right, rLineBar.bottom + 2 * sc).has(x, y)) return hView;
         int reach = 8 * sc;
         if (y < rLine.top - reach || y >= rLine.bottom + reach) return hNone;
         int toStart = abs(x - (xOf(clip().first) - 3 * sc)), toEnd = abs(x - (xOf(clip().last + 1) + 3 * sc));
@@ -665,10 +674,10 @@ struct App {
             if (!saving) save(spot == hFit);
             else if (fitting == (spot == hFit)) job.cancel = true;
             break;
-        case hScroll: {
-            Box4 t = scrollThumb();
+        case hScroll: case hView: {
+            Box4 t = spot == hView ? lineThumb() : scrollThumb();
             grabX = x >= t.left && x < t.right ? x - t.left : t.w() / 2;
-            grab(hScroll);
+            grab(spot);
             dragTo(x);
             break;
         }
@@ -695,6 +704,11 @@ struct App {
         }
         if (drag == hBlock) { carry(x); return; }
         double width = clip().viewR - clip().viewL;
+        if (drag == hView) {
+            int room = rLineBar.w() - lineThumb().w();
+            if (room > 0) view((double)(x - grabX - rLineBar.left) / room * (clip().movie->frames() - width), width);
+            return;
+        }
         if (drag == hPan) { view(clip().viewL + panAt - frameAt(x), width); return; }
         // past the end of the timeline: scroll it
         if (x < rLine.left) view(clip().viewL - width * .03, width);
@@ -715,8 +729,14 @@ struct App {
         if (to < active) std::rotate(clips.begin() + to, at, at + 1);
         if (to != active) { active = to; dropAhead(); }
     }
-    void wheel(int x, int y, double notches) {
+    void wheel(int x, int y, double notches, bool ctrl) {
         if (empty()) return;
+        if (ctrl && y >= rLine.top - 4 * sc && y < rLineBar.bottom + 2 * sc) {      // scrolls the timeline, if there is anything to scroll
+            double width = clip().viewR - clip().viewL;
+            view(clip().viewL - notches * width * .15, width);
+            redraw();
+            return;
+        }
         if (y >= rStrip.top && y < rBar.bottom + 2 * sc) { scrollTo(scroll - (int)(notches * pitch())); redraw(); }
         else zoom(pow(0.8, notches), clamp<int>(x, rLine.left, rLine.right));
     }
@@ -829,7 +849,7 @@ struct App {
         case WM_MOUSEWHEEL: {
             POINT p = { x, y };
             ScreenToClient(wnd, &p);
-            wheel(p.x, p.y, GET_WHEEL_DELTA_WPARAM(w) / 120.0);
+            wheel(p.x, p.y, GET_WHEEL_DELTA_WPARAM(w) / 120.0, LOWORD(w) & MK_CONTROL);
             return 0;
         }
         case WM_KEYDOWN: key(w); return 0;

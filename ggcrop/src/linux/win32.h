@@ -213,7 +213,7 @@ enum : UINT {
     WM_CAPTURECHANGED = 0x215, WM_DROPFILES = 0x233, WM_MOUSELEAVE = 0x2A3, WM_DPICHANGED = 0x2E0, WM_APP = 0x8000
 };
 enum { VK_RETURN = 13, VK_SHIFT = 16, VK_CONTROL = 17, VK_ESCAPE = 27, VK_SPACE = 32, VK_END = 35, VK_HOME, VK_LEFT, VK_RIGHT = 39, VK_DELETE = 46 };
-enum { SIZE_MINIMIZED = 1, HTCLIENT = 1, GWLP_USERDATA = -21, PM_REMOVE = 1, LOGPIXELSX = 88, IMAGE_ICON = 1, SM_CXICON = 11, SM_CXSMICON = 49, SW_SHOWDEFAULT = 10, SRCCOPY = 0, TME_LEAVE = 2 };
+enum { MK_CONTROL = 8, SIZE_MINIMIZED = 1, HTCLIENT = 1, GWLP_USERDATA = -21, PM_REMOVE = 1, LOGPIXELSX = 88, IMAGE_ICON = 1, SM_CXICON = 11, SM_CXSMICON = 49, SW_SHOWDEFAULT = 10, SRCCOPY = 0, TME_LEAVE = 2 };
 enum { SWP_NOMOVE = 2, SWP_NOZORDER = 4, SWP_NOACTIVATE = 16, WS_OVERLAPPEDWINDOW = 0, WS_EX_ACCEPTFILES = 16, CW_USEDEFAULT = 0 };
 #define IDC_ARROW ((LPCWSTR)32512)
 #define IDC_IBEAM ((LPCWSTR)32513)
@@ -297,7 +297,7 @@ private:
         switch (p.type()) {
         case 2: state = p.u16(28); if (input) key(p.h[1]); break;
         case 3: state = p.u16(28); break;
-        case 4: case 5: button(p.h[1], p.type() == 4, at); break;
+        case 4: case 5: state = p.u16(28); button(p.h[1], p.type() == 4, at); break;
         case 6: case 7:
             state = p.u16(28);
             mouse = { p.i16(24), p.i16(26) };
@@ -324,7 +324,7 @@ private:
         if (!input && down) return;
         if (b == 1) post(down ? WM_LBUTTONDOWN : WM_LBUTTONUP, 0, at);
         if (b == 2) post(down ? WM_MBUTTONDOWN : WM_MBUTTONUP, 0, at);
-        if (down && (b == 4 || b == 5)) post(WM_MOUSEWHEEL, MAKEWPARAM(0, b == 4 ? 120 : -120), at);
+        if (down && (b == 4 || b == 5)) post(WM_MOUSEWHEEL, MAKEWPARAM(state & 4 ? MK_CONTROL : 0, b == 4 ? 120 : -120), at);
     }
     void key(int code) {
         static const struct { uint32_t sym; int vk; } kKeys[] = {

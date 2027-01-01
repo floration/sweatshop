@@ -18,6 +18,7 @@ USE
   Space            play to the end mark, then on through the clips after it
   Delete           take the selected clip off the strip (or the x on its block)
   Mouse wheel      zoom the timeline, middle drag moves it. Over the strip: scroll the strip
+  Ctrl + wheel     over the zoomed in timeline: scroll it. The bar under it can be dragged too
   Enter            export, Esc cancels
 
 EXPORT TO 20 MB

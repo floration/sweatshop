@@ -64,6 +64,42 @@ static Played play(App& a) {
     return r;
 }
 
+static void turnWheel(App& a, int x, int y, int notches, bool ctrl) {
+    POINT p = { x, y };
+    ClientToScreen(a.wnd, &p);
+    SendMessageW(a.wnd, WM_MOUSEWHEEL, MAKEWPARAM(ctrl ? MK_CONTROL : 0, notches * 120), MAKELPARAM(p.x, p.y));
+}
+// the scroll bar under it, Ctrl + wheel, and where the playhead is drawn
+static void zoomedTimeline(App& a) {
+    Clip& c = a.clip();
+    const double l = c.viewL, r = c.viewR, width = r - l, all = c.movie->frames();
+    int cur = c.cur, x = a.xOf(cur), y = a.rLineBar.midY();
+    auto red = [&](int px) { return (a.g.px[(size_t)(a.rLine.top - 2) * a.W + px] & 0xffffff) == cRed; };
+    a.render();
+    check(red(x) && red(x + 2 * a.sc - 1) && !red(x - 1) && !red(x + 2 * a.sc), "the playhead begins where its frame begins");
+    check(a.rLineBar.h() == a.rBar.h(), "both scroll bars are as thick (%d)", a.rLineBar.h());
+
+    mouseDown(a, a.lineThumb().midX(), y);
+    check(fabs(c.viewL - l) < .5, "taking hold of the bar moves nothing");
+    mouseMove(a, -500, y);
+    double left = c.viewL;
+    mouseMove(a, a.W + 500, y);
+    mouseUp(a);
+    check(left == 0 && fabs(c.viewR - all) < 1e-6 && fabs(c.viewR - c.viewL - width) < 1e-6 && c.cur == cur, "it scrolls from end to end, the playhead stays (%.1f to %.1f)", left, c.viewR);
+
+    for (int over : { a.rLine.midY(), y }) {
+        a.view(50, width);
+        turnWheel(a, 400, over, -1, true);
+        double right = c.viewL;
+        turnWheel(a, 400, over, 1, true);
+        check(right > 50 && fabs(c.viewL - 50) < 1e-6 && fabs(c.viewR - c.viewL - width) < 1e-6, "Ctrl and the wheel scroll it (50 to %.1f and back)", right);
+    }
+    a.view(0, all);
+    turnWheel(a, 400, a.rLine.midY(), 1, true);
+    check(c.viewL == 0 && c.viewR == all && a.spotAt(400, y) != App::hView, "all of it in view: no bar, nothing to scroll");
+    a.view(l, width);
+}
+
 static void oneClip(App& a) {
     say("window");
 #ifdef _WIN32
@@ -116,6 +152,7 @@ static void oneClip(App& a) {
     a.go(129, App::End);
     settle(a);
     shot(a, L"test_results\\zoom.png");
+    zoomedTimeline(a);
 
     DeleteFileW(kCutOut);
     DeleteFileW(kFitOut);
