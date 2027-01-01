@@ -271,6 +271,12 @@ struct Game {
     int rangeGun = -1;     // what you hold there instead of your class's weapon
     vec3 rangeAt = { 0, 0, 0 };
     float rangeYaw = 0;
+    // you alone: climbing, sliding, and a reload that remembers what was done
+    float climbT = 0, climbAll = 1, slideT = 0, slideWait = 0;
+    vec3 climbFrom = { 0, 0, 0 }, climbTo = { 0, 0, 0 }, climbGo = { 0, 0, 0 }, lastAt = { 0, 0, 0 };
+    bool slid = false, jetWait = false, loadEmpty = false;
+    int kept[3] = {}; // for every weapon: 0 nothing begun, 1 the magazine is out, 2 the new one is in and only the bolt is missing
+    void calmDown() { climbT = slideT = slideWait = 0, slid = jetWait = false, kept[0] = kept[1] = kept[2] = 0; }
     Game() { for (int i = 0; i < FEELS; i++) feel[i] = KNOB[i].set[FP_WAS]; }
     std::mutex pen; // sounds and sparks may come from several helpers
     int stat[8] = {}, per = 0, wars = 0;
@@ -558,6 +564,7 @@ struct Game {
         q.nades = q.person && ups[U_POCKETS] ? 4 : 2;
         for (int k = 0; k < 3; k++) q.ammo[k] = magOf(q, k);
         if (i == me) {
+            calmDown(), lastAt = p;
             tell(S_SPAWN), hurt = 0, since = 0, load = false, leapT = eyeT = press = 0, airT = 9, leapt = false,streak = chain = 0, order = 0;
             for (int k = 1; k <= MATES; k++) // a fresh start together
                 if (f[me + k].alive && f[me + k].ride < 0 && flat(f[me + k].p - p) > 30) f[me + k].alive = false, f[me + k].body = 0, f[me + k].wait = 0;
@@ -1119,12 +1126,64 @@ struct Game {
 
     // ---- on foot
     static bool sprints(const Fighter& q) { return q.c.sprint && q.c.fwd > .3f && !q.c.aim && !q.c.fire && q.crouch < .3f; }
+    // is there an edge in front of you that your hands can reach? Then the way over it, or onto it, is planned
+    bool grabEdge(const Fighter& q) {
+        const vec3 fw = aimDir(q.yaw, 0);
+        for (float far_ : { .45f, .65f, .85f }) {
+            const vec3 a = q.p + fw * far_;
+            float top = 1e9f;
+            for (int id : w->cell(a.x, a.z)) {
+                const Box& b = w->box[id];
+                const float y = b.c.y + b.h.y;
+                if (y < q.p.y + .66f || y > q.p.y + 2.25f || y >= top) continue;
+                const vec3 o = World::toBox(b, a - b.c);
+                if (fabsf(o.x) < b.h.x && fabsf(o.z) < b.h.z && w->room(a, .25f, y + .03f, y + 1.1f)) top = y;
+            }
+            if (top > 1e8f || !w->room(q.p, .25f, q.p.y + 1, top + 1.15f)) continue;
+            vec3 to = a;
+            bool over = false;
+            for (float e = far_ + .1f; e < far_ + 1.5f; e += .1f) { // something thin is left behind at once
+                const vec3 b = q.p + fw * e;
+                if (!w->room(b, .25f, top + .03f, top + 1.1f)) break;
+                const float y = w->floorAt(V(b.x, top, b.z), .36f, .1f);
+                if (y > top - .45f || !w->room(b, .37f, y + .62f, top + 1.1f)) continue;
+                if (y > q.p.y - 1.6f) to = b, over = true; // but nobody jumps off a roof by mistake
+                break;
+            }
+            if (!over) {
+                const vec3 b = q.p + fw * (far_ + .4f);
+                if (w->floorAt(V(b.x, top, b.z), .2f, .1f) > top - .1f && w->room(b, .34f, top + .05f, top + 1.1f)) to = b;
+            }
+            climbFrom = q.p, climbTo = V(to.x, top + .02f, to.z);
+            climbGo = fw * (over ? clampf(flat(q.v), 3.5f, 6.5f) : 1.5f);
+            climbT = climbAll = (.20f + .20f * (top - q.p.y)) * feel[F_VAULT];
+            return true;
+        }
+        return false;
+    }
     void walk(int i) { // changes nobody but the walker
         Fighter& q = f[i];
         const Ctl& c = q.c;
         const bool person = q.person;
         q.yaw = c.yaw, q.pitch = clampf(c.pitch, -1.5f, 1.5f);
-        q.crouch = approach(q.crouch, c.crouch && q.ground ? 1.0f : 0.0f, DT * 7);
+        if (person) {
+            if (len(q.p - lastAt) > 1) climbT = slideT = 0; // you were put somewhere else
+            lastAt = q.p, slideWait -= DT;
+            if (!c.jump) jetWait = false;
+            const bool asks = c.jump && !q.was && q.ground && c.fwd > .2f, hangs = !q.ground && leapt && c.fwd > .5f && !(q.job == J_JUMP && c.jump);
+            if (climbT <= 0 && (asks || hangs) && grabEdge(q)) slideT = 0, sound(S_JUMP, q.p, .35f, .8f);
+            if (climbT > 0) {
+                climbT = tmax(0.0f, climbT - DT);
+                const float u = 1 - climbT / climbAll, h = smooth(.30f, 1, u);
+                q.p = V(lerpf(climbFrom.x, climbTo.x, h), lerpf(climbFrom.y, climbTo.y, smooth(0, .65f, u)), lerpf(climbFrom.z, climbTo.z, h));
+                q.v = V(0, 0, 0), q.ground = false, q.pace = 2, q.was = c.jump, jetWait = c.jump, leapT = 0, leapt = true, airT = 9, lastAt = q.p;
+                q.crouch = approach(q.crouch, 1, DT * 6);
+                if (climbT <= 0) q.v = climbGo, sound(S_LAND, q.p, .3f, 1.3f);
+                return;
+            }
+        }
+        const bool under = person && q.crouch > .1f && !w->room(q.p, .2f, q.p.y + 1.15f, q.p.y + 1.75f); // no room to stand up
+        q.crouch = approach(q.crouch, (c.crouch && q.ground) || slideT > 0 || under ? 1.0f : 0.0f, DT * 7);
         vec3 fw = aimDir(q.yaw, 0), rt = V(-fw.z, 0, fw.x), want = fw * c.fwd + rt * c.side;
         float l = len(want);
         if (l > 1) want = want * (1 / l);
@@ -1135,7 +1194,29 @@ struct Game {
         if (q.p.y < World::WATER - .7f) sp *= .55f;
         want = want * (sp * own(q, F_WALK));
         float grip = q.ground ? person ? feel[F_GRIP] : 13.0f : 2.6f;
-        q.v.x += (want.x - q.v.x) * tmin(1.0f, grip * DT), q.v.z += (want.z - q.v.z) * tmin(1.0f, grip * DT);
+        if (person) { // crouch while you run: down on one leg, fast at first
+            const float full = 7.7f * (ups[U_LEGS] ? 1.1f : 1) * (q.job == J_HEAVY ? .94f : 1) * feel[F_WALK], now = flat(q.v);
+            if (!c.crouch) slid = false;
+            if (c.crouch && !slid && q.ground) {
+                slid = true;
+                if (slideT <= 0 && now > full * .78f) {
+                    const float s = slideWait <= 0 ? tmax(now, full * 1.28f) : now; // no faster and faster by doing it again and again
+                    q.v.x *= s / now, q.v.z *= s / now, slideT = 1, sound(S_DIRT, q.p, .9f, .6f);
+                }
+            }
+        }
+        const bool slides = person && slideT > 0;
+        if (slides) {
+            float s = flat(q.v);
+            vec3 d = V(q.v.x, 0, q.v.z) * (1 / tmax(s, .01f));
+            const vec3 dn = w->normalAt(q.p.x, q.p.z);
+            d = norm(d + want * (.16f * DT)); // you can lean it a little to one side
+            s -= 7 / feel[F_SLIDE] * DT;
+            if (q.p.y < w->heightAt(q.p.x, q.p.z) + .1f) s += 16 * dn.y * (dn.x * d.x + dn.z * d.z) * DT; // further down a slope, not far up one
+            s = tmin(s, 15.0f), q.v.x = d.x * s, q.v.z = d.z * s;
+            if (tick % 4 == 0) spark(q.p + V(0, .1f, 0), V(R(-.5f, .5f), R(.3f, .9f), R(-.5f, .5f)), .6f, .10f, .55f, V(.60f, .52f, .40f), .30f, 3, 0, 2);
+            if (s < 3.4f || !c.crouch || !q.ground) slideT = 0, slideWait = 1;
+        } else q.v.x += (want.x - q.v.x) * tmin(1.0f, grip * DT), q.v.z += (want.z - q.v.z) * tmin(1.0f, grip * DT);
         bool leap = c.jump && q.ground && !q.was;
         if (person) {
             leapT = c.jump && !q.was ? .13f : leapT - DT, airT = q.ground ? 0 : airT + DT;
@@ -1143,8 +1224,9 @@ struct Game {
             leap = leapT > 0 && (q.ground || (airT < .10f && !leapt && q.v.y < .5f));
             if (leap) leapT = 0, leapt = true;
         }
+        if (leap && slides) slideT = 0, slideWait = 1;
         if (leap) q.v.y = 5.6f, q.ground = false, sound(S_JUMP, q.p, .35f);
-        else if (q.job == J_JUMP && c.jump && !q.ground && q.fuel > 0 && q.v.y < 5.5f) {
+        else if (q.job == J_JUMP && c.jump && !(person && jetWait) && !q.ground && q.fuel > 0 && q.v.y < 5.5f) {
             q.v.y += (16 + 9) * DT, q.fuel -= DT / (person && ups[U_FUEL] ? 2.4f : 1.8f);
             q.v.x += want.x * .8f * DT, q.v.z += want.z * .8f * DT;
             if (tick % 3 == 0) spark(q.p + V(0, 1.1f, 0) - fw * .25f, V(R(-.5f, .5f), -5, R(-.5f, .5f)), .28f, .13f, .05f, V(.5f, .85f, 1), 1, 0, 2);
@@ -1198,9 +1280,11 @@ struct Game {
         } else q.ground = false;
         const float gone = flat(p - q.p);
         q.p = p;
+        if (person) lastAt = p;
+        if (slides && gone / DT < flat(q.v) * .4f) slideT = 0, slideWait = 1, q.v.x *= .2f, q.v.z *= .2f; // against a wall
         q.pace = lerpf(q.pace, gone / DT, .2f);
         float was = q.stride;
-        q.stride += gone * (sprint ? 1.75f : 2.1f);
+        if (!slides) q.stride += gone * (sprint ? 1.75f : 2.1f);
         if (q.ground && (int)(q.stride / PI) != (int)(was / PI) && q.pace > 1.5f && (i == me || len(q.p - ear) < 30)) sound(S_STEP, q.p, i == me ? .28f : .22f, R(.8f, 1.2f));
     }
     void hands_(int i, bool sprint) {
@@ -1209,25 +1293,41 @@ struct Game {
         int gun = gunOf(q, q.slot);
         if (c.slot >= 0 && c.slot < slots(q) && c.slot != q.slot) {
             q.slot = c.slot, gun = gunOf(q, q.slot), q.swap = .34f * weight(gun) * tune(q, gun, T_HANDLE), q.reload = 0, q.fired = true;
-            if (i == me) press = 0, load = false, tell(S_SWAP, .5f);
+            if (i == me) press = 0, load = kept[q.slot] > 0, tell(S_SWAP, .5f); // what was begun goes on
         }
         const Gun& g = GUN[gun];
         const bool person = q.person;
         q.cool = tmax(-DT, q.cool - DT), q.swap -= DT, q.nadeCool -= DT; // what is left of a tick counts for the next shot
         q.bloom = approach(q.bloom, 0, DT * 3.2f);
-        if (q.reload > 0) {
-            const float all = reloadOf(q, gun), a = 1 - q.reload / all;
+        const bool climbs = i == me && climbT > 0;
+        if (climbs) q.swap = tmax(q.swap, .10f); // both hands on the wall
+        if (i == me && c.fire && !q.fired && q.reload > 0 && q.ammo[q.slot] > 0 && (gun == G_SCATTER || !kept[q.slot])) q.reload = 0, load = false; // a pull of the trigger stops it, as long as the gun can fire
+        if (q.reload > 0 && !climbs) {
+            const float all = reloadOf(q, gun), a = 1 - q.reload / all, full = magOf(q, q.slot);
             q.reload -= DT;
             const float b = 1 - q.reload / all;
-            if (i == me) { // each move of it can be heard when the hands make it
-                if (a < .14f && b >= .14f) tell(S_MAGOUT, .6f);
+            float& have = q.ammo[q.slot];
+            if (i == me) { // each move of it counts, and can be heard, when the hands make it
+                int& k = kept[q.slot];
+                auto now = [&](float x) { return a < x && b >= x; };
+                if (now(.14f)) {
+                    tell(S_MAGOUT, .6f);
+                    if (gun != G_SCATTER) have = tmin(have, 1.0f), k = 1; // the one in the barrel stays
+                }
                 if (gun == G_SCATTER) {
                     for (float x : { .30f, .42f, .54f, .66f })
-                        if (a < x && b >= x) tell(S_MAGIN, .45f, 1.25f * R(.96f, 1.04f));
-                } else if (a < .60f && b >= .60f) tell(S_MAGIN, .75f);
-                if (a < .84f && b >= .84f) tell(gun == G_SCATTER || gun == G_LONG ? S_PUMP : S_BOLT, .7f);
+                        if (now(x)) tell(S_MAGIN, .45f, 1.25f * R(.96f, 1.04f)), have = tmin(full, have + ceilf(full / 4));
+                } else if (now(.60f)) {
+                    tell(S_MAGIN, .75f), k = loadEmpty ? 2 : 0;
+                    if (!loadEmpty) have = full;
+                }
+                if (now(.84f) && loadEmpty) tell(gun == G_SCATTER || gun == G_LONG ? S_PUMP : S_BOLT, .7f), have = full, k = 0;
+                if (now(.68f) && !loadEmpty) q.reload = all * .12f; // one was still in the barrel: no need to work the bolt
             }
-            if (q.reload <= 0) q.ammo[q.slot] = magOf(q, q.slot);
+            if (q.reload <= 0) {
+                have = full;
+                if (i == me) kept[q.slot] = 0;
+            }
         }
         if (i == me) {
             press -= DT, sinceShot += DT;
@@ -1242,7 +1342,14 @@ struct Game {
             const bool room = q.ammo[q.slot] < magOf(q, q.slot);
             if (i == me) load = (load || c.reload) && room && q.reload <= 0;
             if (((i == me ? load : c.reload) && room) || q.ammo[q.slot] <= 0)
-                if (q.reload <= 0 && q.cool <= 0) q.reload = reloadOf(q, gun);
+                if (q.reload <= 0 && q.cool <= 0 && (i != me || (q.swap <= 0 && q.knife <= .35f && !climbs))) {
+                    q.reload = reloadOf(q, gun);
+                    if (i == me) { // goes on where it was left; a shotgun only takes as many shells as are missing
+                        const int k = kept[q.slot], n = (int)ceilf((magOf(q, q.slot) - q.ammo[q.slot]) / ceilf(magOf(q, q.slot) / 4));
+                        loadEmpty = q.ammo[q.slot] <= 0;
+                        q.reload *= 1 - (gun == G_SCATTER ? n < 4 ? .22f + .12f * (4 - n) : 0.0f : k == 2 ? .64f : k == 1 ? .26f : 0.0f);
+                    }
+                }
             const bool pull = i == me ? (g.hold ? c.fire : press > 0) : c.fire && (g.hold || !q.fired);
             if (pull && q.cool <= 0 && q.reload <= 0 && q.swap <= 0 && !sprint && (i != me || ready <= 0) && q.ammo[q.slot] > 0) {
                 q.cool += 1 / (g.rate * tune(q, gun, T_RATE) * own(q, F_RATE)),q.ammo[q.slot] -= 1;
@@ -1321,6 +1428,7 @@ struct Game {
     std::vector<Nade> nade;
     void stab(int i) { // 70 from the front, 500 in the back
         Fighter& q = f[i];
+        if (i == me && q.reload > 0) load = true; // the reload goes on after it
         q.knife = .8f, q.reload = 0, q.active = q.job == J_RECON ? tmin(q.active, .2f) : q.active;
         sound(S_JUMP, q.p, .5f, 1.9f);
         const vec3 e = eye(q), d = aimDir(q.yaw, q.pitch);

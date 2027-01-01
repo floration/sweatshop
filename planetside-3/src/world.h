@@ -111,6 +111,22 @@ struct World {
         for (int j = gridAt(b.c.z - rz); j <= gridAt(b.c.z + rz); j++)
             for (int i = gridAt(b.c.x - rx); i <= gridAt(b.c.x + rx); i++) grid[(size_t)j * GRID + i].push_back(id);
     }
+    void cut(size_t n) { // take away every block that was added after the first n
+        if (box.size() <= n) return;
+        for (auto& c : grid)
+            while (!c.empty() && c.back() >= (int)n) c.pop_back();
+        box.resize(n);
+    }
+    bool room(vec3 p, float rad, float y0, float y1) const { // is a body's space between these heights free of blocks and land?
+        if (heightAt(p.x, p.z) > y0 + .3f) return false;
+        for (int id : cell(p.x, p.z)) {
+            const Box& b = box[id];
+            if (b.c.y + b.h.y <= y0 || b.c.y - b.h.y >= y1) continue;
+            const vec3 q = toBox(b, p - b.c);
+            if (fabsf(q.x) < b.h.x + rad && fabsf(q.z) < b.h.z + rad) return false;
+        }
+        return true;
+    }
     static vec3 toBox(const Box& b, vec3 d) { return V(d.x * b.co - d.z * b.si, d.y, d.x * b.si + d.z * b.co); }
     static vec3 fromBox(const Box& b, vec3 d) { return V(d.x * b.co + d.z * b.si, d.y, -d.x * b.si + d.z * b.co); }
     static bool hitBox(const Box& b, vec3 p, vec3 d, float& t, vec3& n) { // d is the whole way; t from 0 to 1

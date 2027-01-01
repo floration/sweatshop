@@ -2,6 +2,7 @@
 // by tools/*.py and come out of baked.h; what stands about in the basin is made here.
 #pragma once
 #include "world.h"
+#include "feel.h"
 #include <array>
 #include "baked.h"
 
@@ -13,7 +14,7 @@ enum Mesh {
     M_HANDR, M_HANDL, M_HANDP, M_GRIPR, M_GRIPL, M_GRIPP, M_FIST,
     M_TANK, M_TANKTUR, M_TANKGUN, M_BUGGY, M_BUGGYGUN, M_SHIP, M_FAN, M_APC, M_RAMP, M_APCGUN, M_WHEELS, M_WHEELB,
     M_POINT, M_SENTRY, M_SENTRYGUN, M_NADE, M_ROCKET, M_POD, M_BAKED,
-    M_DEBRIS = M_BAKED, M_CASE, M_LASER, M_PROP0, M_SITE0 = M_PROP0 + P_KINDS, M_COUNT = M_SITE0 + SITES
+    M_DEBRIS = M_BAKED, M_CASE, M_LASER, M_HURDLE0, M_PROP0 = M_HURDLE0 + HURDLES, M_SITE0 = M_PROP0 + P_KINDS, M_COUNT = M_SITE0 + SITES
 };
 static const char* const BAKED[M_BAKED] = { "M_SOLDIER0", "M_SOLDIER1", "M_SOLDIER2",
     "M_PACK0", "M_PACK1", "M_PACK2", "M_PACK3", "M_PACK4",
@@ -246,6 +247,17 @@ static void all(Builder& b, const World& w) {
     f.paint(GUNM, MT_GUN), f.box(V(0, 0, 0), V(.022f, .026f, .072f), .004f), f.box(V(.013f, 0, 0), V(.008f, .014f, .034f), .002f);
     f.paint(V(.18f, .18f, .19f), MT_STEEL), f.pipe(V(0, .002f, .034f), V(0, .002f, .046f), .0075f, 12);
     f.paint(V(1, .10f, .05f), MT_GLOW), f.ball(V(0, .002f, .046f), V(.0045f, .0045f, .002f), 10, 6), put(M_LASER);
+    for (int k = 0; k < HURDLES; k++) { // the walls of the testing range
+        for (int i = 0; i < HURDLE[k].n; i++) {
+            const Block& q = HURDLE[k].b[i];
+            f.paint(CONC, MT_CONCRETE), f.box(V(q.x, q.y, q.z), V(q.w, q.h, q.d), .03f);
+        }
+        const Block& q = HURDLE[k].b[0];
+        f.paint(YEL, MT_HAZARD); // its edge, which is what you reach for
+        for (int s = -1; s <= 1; s += 2) f.box(V(q.x, q.y + q.h / 2 - .07f, q.z + s * (q.d / 2 + .004f)), V(k == 2 ? 1.6f : q.w - .08f, .10f, .012f), .004f);
+        put(M_HURDLE0 + k);
+    }
+    for (int m = M_G_RIFLE0; m <= M_G_TUBE; m++) LOG("  %s: %d triangles in your hands, %d and %d further away", BAKED[m] + 4, (int)b.range[m].count / 3, (int)b.low[0][m].count / 3, (int)b.low[1][m].count / 3);
     for (int k = 0; k < P_KINDS; k++) prop(f, k, pak), put(M_PROP0 + k);
     for (int i = 0; i < SITES; i++) b.add(M_SITE0 + i, w.geo[i].f);
     b.sheet = std::move(pak.sheet);

@@ -290,6 +290,10 @@ struct Stage {
             streak(p + V(0, 3.4f, 0), p + V(0, 34, 0), .30f, c * k), streak(p + V(0, 3.4f, 0), p + V(0, 24, 0), 1.3f, c * (k * .45f));
             glow(p + V(0, 3.15f, 0), 1.5f, c * .35f);
         }
+        for (int k = 0; k < HURDLES && g.range; k++) {
+            const vec3 p = g.rangeSpot(HURDLE[k].far_, HURDLE[k].side);
+            if (v->sees(p + V(0, 1, 0), 4)) list = lit(p, 60, 160), put(M_HURDLE0 + k, aimXf(p, g.rangeYaw), NOBODY);
+        }
         for (const Prop& o : W.prop) {
             static const float SIZE[P_KINDS] = { 14, 16, 4, 5, 6, 2.2f, 5, 5 };
             float r = SIZE[o.kind] * o.s, d = len(o.p - v->cam);
@@ -415,7 +419,8 @@ struct Stage {
 };
 // where your weapon is, in front of your eyes
 struct Hold1 {
-    float aim = 0, sway[2] = {}, dip = 0, run = 0, flash = 0, was = 0, punch = 0, turn_ = 0;
+    float aim = 0, sway[2] = {}, dip = 0, run = 0, flash = 0, was = 0, punch = 0, turn_ = 0, slid = 0, hang = 0, lean = 0;
+    vec3 palm = { 0, 0, 0 }; // the left hand, from where it belongs: it glides when a reload begins in the middle or stops there
     struct Spring { // gives way to a blow and swings back
         float p = 0, v = 0;
         void go(float stiff, float damping, float dt) { v += (-stiff * p - damping * v) * dt, p += v * dt; }
@@ -442,7 +447,8 @@ struct Hold1 {
     void draw(Stage& st, const Game& g, const Fighter& q, float dt, float dyaw, float dpitch) {
         View& v = *st.v;
         const int gun = g.gunOf(q, q.slot), mesh = GUN[gun].mesh;
-        const bool sprint = q.c.sprint && q.c.fwd > .3f && q.pace > 5.5f && !q.c.aim && !q.c.fire;
+        const bool sprint = q.c.sprint && q.c.fwd > .3f && q.pace > 5.5f && !q.c.aim && !q.c.fire && g.slideT <= 0;
+        slid = damp(slid, g.slideT > 0 ? 1.0f : 0.0f, 11, dt), hang = damp(hang, g.climbT > 0 ? 1.0f : 0.0f, 13, dt);
         const float heft = weight(gun) * g.tune(q, gun, T_HANDLE);
         aim = damp(aim, q.c.aim && q.reload <= 0 && gun != G_TOOL && q.swap <= 0 ? 1.0f : 0.0f, 1.9f / (g.feel[F_AIM] * heft), dt), run = damp(run, sprint ? 1.0f : 0.0f, q.c.fire || q.c.aim ? tmin(24.0f, 2.6f / tmax(.01f, g.feel[F_READY] * heft)) : 9.0f, dt);
         const float lag = .22f * g.feel[F_SWAY];
@@ -462,9 +468,11 @@ struct Hold1 {
         }
         was = q.cool, punch = damp(punch, 0, 15, dt), flash -= dt;
         // a reload: the gun leans over, the left hand takes the magazine out, fetches the next one, pushes it in and works the bolt
-        const float u = q.reload > 0 ? clampf(1 - q.reload / tmax(g.reloadOf(q, gun), .1f), 0, 1) : 1, rel = q.reload > 0 ? smooth(0, .12f, u) * smooth(1, .88f, u) : 0;
+        const float u = q.reload > 0 ? clampf(1 - q.reload / tmax(g.reloadOf(q, gun), .1f), 0, 1) : 1;
+        lean = damp(lean, q.reload > 0 ? smooth(0, .12f, u) * smooth(1, .88f, u) : 0, 24, dt);
+        const float rel = lean;
         auto knock = [&](float at, float wide) { return u < 1 && u > at ? expf(-(u - at) / wide) * smooth(at, at + wide * .25f, u) : 0.0f; };
-        const float out = knock(.14f, .035f), in = knock(.60f, .04f), bolt = knock(.84f, .04f);
+        const float out = knock(.14f, .035f), in = knock(.60f, .04f), bolt = g.loadEmpty ? knock(.84f, .04f) : 0;
         // a pump or a bolt between two shots
         const float since = g.sinceShot, cy = gun == G_SCATTER ? sinf(PI * clampf((since - .13f) / .26f, 0, 1)) : gun == G_LONG ? sinf(PI * clampf((since - .28f) / .48f, 0, 1)) : 0;
         dip = damp(dip, q.swap > 0 ? 1.0f : 0.0f, q.swap > 0 ? 26.0f : 15 / heft, dt);
@@ -481,7 +489,7 @@ struct Hold1 {
         float yaw = sway[0] * .6f + run * .75f + rel * .30f + side.p * .6f, pitch = tilt.p - sway[1] * .5f - run * .42f - dip * .7f + rel * .16f - out * .07f + in * .08f - bolt * .05f + cy * .05f;
         const float hit = sinf(PI * clampf((q.knife - .42f) / .38f, 0, 1)); // the butt comes round
         o += V(.10f, .04f, .16f) * hit, yaw -= 1.25f * hit, pitch += .25f * hit;
-        Xf cam = { -v.r, v.u, v.f, v.cam }, x = mul(cam, aimXf(o, yaw, pitch, -rel * .42f + run * .15f + roll.p - sway[0] * .8f + (gun == G_LONG ? cy * -.16f * (1 - .5f * aim) : 0)));
+        Xf cam = { -v.r, v.u, v.f, v.cam }, x = mul(cam, aimXf(o, yaw, pitch, -rel * .42f + run * .15f + slid * .20f * (1 - aim) + roll.p - sway[0] * .8f + (gun == G_LONG ? cy * -.16f * (1 - .5f * aim) : 0)));
         const vec3 t = paintCol(q.crew);
         const float cl = q.job == J_RECON && q.active > 0 ? 1.0f : 0;
         st.list = v.hands;
@@ -493,12 +501,14 @@ struct Hold1 {
             if (pis) {
                 static const vec3 P[4] = { { 0, 0, 0 }, { .02f, -.34f, -.06f }, { .02f, -.34f, -.06f }, { 0, 0, 0 } };
                 static const float T[4] = { .06f, .26f, .42f, .60f };
-                st.put(M_HANDP, mul(x, aimXf(u < 1 ? path(u, P, T, 4) : V(0, 0, 0), 0)), models::CLOTHES[q.crew], 1, 0, cl);
+                palm = mix(palm, u < 1 ? path(u, P, T, 4) : V(0, 0, 0), 1 - expf(-dt * 30));
+                st.put(M_HANDP, mul(x, aimXf(palm, 0)), models::CLOTHES[q.crew], 1, 0, cl);
             } else {
                 const vec3 home = FOREGRIP + V(0, mesh == M_G_TUBE ? .012f : .010f, 0);
                 const vec3 P[8] = { home, V(.02f, -.060f, .15f), V(.06f, -.42f, .02f), V(.06f, -.42f, .02f), V(.02f, -.060f, .15f), V(.045f, .040f, .13f), V(.045f, .040f, .08f), home };
                 static const float T[8] = { .02f, .13f, .28f, .44f, .60f, .76f, .86f, .98f };
-                vec3 h = u < 1 ? path(u, P, T, 8) : home;
+                palm = mix(palm, (u < 1 ? path(u, P, T, 8) : home) - home, 1 - expf(-dt * 30));
+                vec3 h = home + palm;
                 if (gun == G_SCATTER) h.z -= .075f * cy;
                 st.put(M_HANDL, mul(x, aimXf(h, 0)), models::CLOTHES[q.crew], 1, 0, cl);
             }

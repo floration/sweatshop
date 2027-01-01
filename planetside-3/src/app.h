@@ -158,16 +158,26 @@ struct App {
     void title() {
         page = PG_TITLE, paused = mapOpen = playing = false, watch = true;
         g.quiet = g.range = false;
+        if (blocks) w->cut(blocks);
         g.start(*w, 777, tmin(cfg.army, 1500), -1); // only scenery: never more than the menu can carry
         newMap = true;
     }
     // ---- the testing range: no war, only targets and every number of how a gun feels
     bool panel = true;
     float copied = 0;
+    size_t blocks = 0; // how many the basin has without the walls of the range
     void openRange() {
         g.quiet = false, g.range = true, g.rangeShoot = false;
         if (g.rangeGun < 0) g.rangeGun = G_RIFLE0 + cfg.crew;
+        if (blocks) w->cut(blocks);
+        blocks = w->box.size();
         g.start(*w, 4242, 24, cfg.crew);
+        for (const Hurdle& o : HURDLE) // the walls to climb are only there while you are
+            for (int i = 0; i < o.n; i++) {
+                const Block& b = o.b[i];
+                const float co = cosf(g.rangeYaw), si = sinf(g.rangeYaw);
+                w->addBox({ g.rangeSpot(o.far_, o.side) + V(b.x * co + b.z * si, b.y, -b.x * si + b.z * co), V(b.w, b.h, b.d) * .5f, g.rangeYaw, co, si, false });
+            }
         arm(), page = PG_PLAY, paused = mapOpen = false, playing = panel = true, watch = false, newMap = true, lives = 1, my = Ctl();
         backToRange();
     }
@@ -237,17 +247,17 @@ struct App {
             u.fit(T_SMALL, bx + bw / 2, by + 5, n ? n + 1 : GUN[MYGUN[i]].name, lit ? Rgba{ .05f, .07f, .08f, 1 } : INK, .5f, bw - 8, !lit);
             if (hit) {
                 Fighter& q = g.f[g.me];
-                g.rangeGun = MYGUN[i], q.slot = 0, q.reload = 0, q.swap = .34f * weight(MYGUN[i]), q.ammo[0] = g.magOf(q, 0);
+                g.rangeGun = MYGUN[i], q.slot = 0, q.reload = 0, g.kept[0] = 0, g.load = false, q.swap = .34f * weight(MYGUN[i]), q.ammo[0] = g.magOf(q, 0);
             }
         }
         y += 82;
         const char* tip = "Drag a number, then shoot: hold the left button beside this panel.";
-        for (int i = 0; i < FEELS; i++, y += 29) {
+        for (int i = 0; i < FEELS; i++, y += 27) {
             const Knob& K = KNOB[i];
             const float sx = in_ + 190, sw = iw - 190 - 84;
-            const bool hot = u.in(in_, y, iw, 29), on = grab == 200 + i;
+            const bool hot = u.in(in_, y, iw, 27), on = grab == 200 + i;
             if (!k.mb[0]) grab = 0;
-            else if (u.in(sx - 10, y, sw + 20, 29) && u.click) grab = 200 + i, u.click = false;
+            else if (u.in(sx - 10, y, sw + 20, 27) && u.click) grab = 200 + i, u.click = false;
             if (grab == 200 + i) {
                 const float step = K.unit == 's' || K.unit == '%' ? .01f : K.unit == 'n' ? .1f : .05f;
                 cfg.feel[i] = clampf(floorf((K.lo + (K.hi - K.lo) * clampf((u.mx - sx) / sw, 0, 1)) / step + .5f) * step, K.lo, K.hi), save = true;
@@ -275,6 +285,7 @@ struct App {
     }
     void play(int crew) {
         g.range = false;
+        if (blocks) w->cut(blocks);
         cfg.crew = crew, save = true;
         g.start(*w, (u32)(time * 1000) * 2654435761u + 17, cfg.army, crew);
         arm(), g.credits = 0, g.xp = cfg.xp;
@@ -429,7 +440,8 @@ struct App {
                 d = aimDir(yaw, pitch);
                 float z = g.zoomOf(q);
                 want = lerpf(want, 2 * atanf(tanf(cfg.fov * PI / 360) / z) * 180 / PI, held.aim);
-                want += 4 * held.run;
+                want += 4 * held.run + 6 * held.slid * (1 - held.aim);
+                roll = .045f * held.slid * (1 - .6f * held.aim) - .05f * held.hang;
             } else { // over your own body, looking past it at whoever did it
                 float t = time * .15f;
                 const bool known = q.killer >= 0 && q.killer != g.me;
@@ -449,7 +461,7 @@ struct App {
             }
             if (g.shake > 0) {
                 float k = g.shake * g.shake * .05f;
-                d = norm(d + V(sinf(time * 61), sinf(time * 73 + 1), sinf(time * 67 + 2)) * k), roll = sinf(time * 53) * k;
+                d = norm(d + V(sinf(time * 61), sinf(time * 73 + 1), sinf(time * 67 + 2)) * k), roll += sinf(time * 53) * k;
             }
         }
         fovNow = damp(fovNow, want, 18, dt);
@@ -1546,6 +1558,11 @@ struct App {
                 snprintf(b, sizeof b, "%s     F1 to F7  change it     %s  %s", p >= 0 ? FPNAME[p] : "YOUR OWN MIX", key(KB_SCORES), panel ? "hide the panel and play" : "all the numbers");
                 u.text(T_TEXT, panel ? (u.W - PANELW) / 2 : u.W / 2, 22, b, INK, .5f);
                 if (panel) rangePanel(k);
+                else {
+                    const std::string j = key(KB_JUMP), c = key(KB_CROUCH);
+                    snprintf(b, sizeof b, "%s at a wall: climb     %s while you run: slide", j.c_str(), c.c_str());
+                    u.text(T_SMALL, u.W / 2, 60, b, DIM, .5f);
+                }
             }
             if (tab) scores();
             else if (g.winner >= 0) campaignEnd();

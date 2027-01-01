@@ -66,10 +66,16 @@ TESTING RANGE (on the first page)
 A flat place with targets at 10, 25, 50, 100 and 200 m, some of them walking, and an APC to shoot at. No war, nothing is earned or lost.
   F1 to F7       seven presets: As it was, Snappy, Weighty, Punchy, Tactical, Smooth, and Standard (halfway between Snappy and Smooth,
                  with a little spread while aiming that the SPREAD upgrade shrinks), which everyone starts with
-  Tab            the panel with all 24 numbers and the ten guns. While it is open, the buttons of the mouse still fire and aim beside it
+  Tab            the panel with all 26 numbers and the ten guns. While it is open, the buttons of the mouse still fire and aim beside it
 The panel can also make the targets shoot back, and copy the numbers as text. They are saved by themselves and count for your own guns
 in the war too, never for the bots. The little line on each bar is the Standard. In the range you hold the plain guns,
-without upgrades. The presets and numbers are in src/feel.h.
+without upgrades. The presets and numbers are in src/feel.h. Four walls on the left are there to climb: 1 m, 1.6 m, a window, and 2.1 m.
+
+MOVING AND RELOADING (you only, bots do not do this yet)
+  Climb    jump at a wall up to 2.2 m high: over it if it is thin, through a window, or onto it. The gun is down meanwhile
+  Slide    crouch while running: about 8 m on flat ground, further downhill. You can shoot and aim; a jump ends it
+  Reload   with a shot left it takes x0.8 of the time. Changing weapons or hitting with the butt keeps what was done, and it goes on from
+           there. The shotgun takes its shells two at a time; pull the trigger to stop and fire
 
 
 CONTROLS

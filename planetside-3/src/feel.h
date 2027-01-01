@@ -5,7 +5,7 @@
 #pragma once
 #include "base.h"
 
-enum { F_DMG, F_RATE, F_HEAD, F_SPEED, F_AIM, F_READY, F_RELOAD, F_LUCK, F_HIP, F_CLIMB, F_SIDE, F_BACK, F_KICK, F_SHAKE, F_FLASH, F_SWAY, F_BOB, F_WALK, F_GRIP, F_STAGGER, F_PITCH, F_BASS, F_ECHO, F_HITS, FEELS };
+enum { F_DMG, F_RATE, F_HEAD, F_SPEED, F_AIM, F_READY, F_RELOAD, F_LUCK, F_HIP, F_CLIMB, F_SIDE, F_BACK, F_KICK, F_SHAKE, F_FLASH, F_SWAY, F_BOB, F_WALK, F_GRIP, F_SLIDE, F_VAULT, F_STAGGER, F_PITCH, F_BASS, F_ECHO, F_HITS, FEELS };
 enum { FP_WAS, FP_SNAPPY, FP_WEIGHTY, FP_PUNCHY, FP_TACTICAL, FP_SMOOTH, FP_STANDARD, FPRESETS };
 static const char* const FPNAME[FPRESETS] = { "AS IT WAS", "SNAPPY", "WEIGHTY", "PUNCHY", "TACTICAL", "SMOOTH", "STANDARD" };
 struct Knob {
@@ -34,6 +34,8 @@ static const Knob KNOB[FEELS] = {
     { "bob", "WALK BOB", "How much the gun moves with your steps", 0, 3, 'x', { 1, .7f, 1.6f, 1.2f, 1.4f, .5f, .6f } },
     { "walk", "MOVE SPEED", "Walking and running", .6f, 1.6f, 'x', { 1, 1.1f, .88f, 1, .85f, 1.1f, 1.1f } },
     { "grip", "QUICK FEET", "How fast you start and stop. Low has weight", 3, 30, 'n', { 13, 18, 6.5f, 11, 8, 20, 19 } },
+    { "slide", "SLIDE LENGTH", "How far you slide when you crouch while running", .3f, 2.5f, 'x', { 1, 1, 1, 1, 1, 1, 1 } },
+    { "vault", "CLIMB TIME", "How long it takes to get over a wall", .4f, 2, 'x', { 1, 1, 1, 1, 1, 1, 1 } },
     { "stagger", "STAGGER", "How hard a hit shoves them back", 0, 4, 'n', { 0, .6f, 1.5f, 2, 1, .3f, .45f } },
     { "pitch", "SHOT PITCH", "Lower sounds bigger", .6f, 1.5f, 'x', { 1, 1.08f, .84f, .92f, .96f, 1.12f, 1.1f } },
     { "bass", "SHOT BASS", "A deep thump under every shot", 0, 2, 'n', { 0, .3f, 1, 1.2f, .6f, .1f, .2f } },
@@ -47,7 +49,21 @@ static void knobText(char* b, size_t n, int k, float v) {
     else if (u == '%') snprintf(b, n, "%.0f%%", v * 100);
     else snprintf(b, n, "%.1f", v);
 }
-// the testing range: who stands where
+// the testing range: walls to climb, in a row on the left. Each is made of blocks: middle (x across, y up, z along) and size
+struct Block { float x, y, z, w, h, d; };
+struct Hurdle {
+    float far_, side;
+    int n;
+    Block b[4];
+};
+static const int HURDLES = 4;
+static const Hurdle HURDLE[HURDLES] = {
+    { 8, -12, 1, { { 0, 0, 0, 3.4f, 2.0f, .5f } } },                                                                                       // 1 m, to get over
+    { 16, -12, 1, { { 0, .3f, 0, 3.4f, 2.6f, .4f } } },                                                                                     // 1.6 m
+    { 24, -12, 4, { { 0, 0, 0, 3.4f, 2.0f, .4f }, { 0, 2.65f, 0, 3.4f, .7f, .4f }, { -1.25f, 1.65f, 0, .9f, 1.3f, .4f }, { 1.25f, 1.65f, 0, .9f, 1.3f, .4f } } }, // a window, its sill 1 m up
+    { 33, -12, 1, { { 0, .55f, 0, 3.4f, 3.1f, 3.4f } } },                                                                                   // 2.1 m, to stand on
+};
+// who stands where
 struct Stand {
     float far_, side, run; // run: walks this far to both sides, 0 stands still
     bool low;              // crouches now and then

@@ -420,6 +420,48 @@ static int testShots(int part) {
         run(.5f, [&](int) { for (const Mark& e : a.g.mark) most = tmax(most, e.n); });
         L.snap("range_fire"), k.mb[0] = k.mb[1] = false;
         LOG("range: preset %d (%d is right), %.0f damage done, mouse %s, credits %.0f", a.presetNow(), FP_STANDARD, most, a.captured() ? "held" : "FREE", a.g.credits);
+        Fighter& q = a.g.f[a.g.me];
+        auto put = [&](float d, float s) { a.g.calmDown(), q.p = q.old = a.g.lastAt = a.g.rangeSpot(d, s), q.v = V(0, 0, 0), q.ground = true, a.yaw = a.g.rangeYaw, a.pitch = 0, run(.5f, nop); };
+        const vec3 fw = aimDir(a.g.rangeYaw, 0);
+        put(3, -12), a.pitch = -.05f, run(.2f, nop), L.snap("range_walls");
+        for (int j = 0; j < HURDLES; j++) { // run at each wall and press jump once
+            const float d = HURDLE[j].far_ - HURDLE[j].b[0].d / 2 - 3;
+            put(d, -12), k.down['W'] = true;
+            const float y0 = q.p.y;
+            int began = -1, took = 0;
+            float high = 0;
+            run(1.5f, [&](int n) {
+                const bool near_ = dot(q.p - a.g.rangeSpot(d, -12), fw) > 2.3f;
+                k.down[VK_SPACE] = near_ && began < 0, k.hit[VK_SPACE] = near_ && began < 0;
+                if (near_ && began < 0) began = n;
+                took += a.g.climbT > 0, high = tmax(high, q.p.y - y0);
+                if (a.g.climbT > 0 && took == 12) { char s[32]; snprintf(s, sizeof s, "range_climb%d", j), L.snap(s); }
+                if (began >= 0 && n > began + 45) k.down['W'] = false;
+            });
+            k.down['W'] = k.down[VK_SPACE] = false;
+            LOG("wall %d: %d ticks of climbing, %.2f m up at most, ended %.1f m past its front and %.2f m up, crouch %.1f", j, took, high, dot(q.p - a.g.rangeSpot(d + 3, -12), fw), q.p.y - a.w->heightAt(q.p.x, q.p.z), q.crouch);
+        }
+        put(0, 0), k.down['W'] = k.down[VK_SHIFT] = true, run(1, nop);
+        const vec3 s0 = q.p;
+        int ticks = 0;
+        k.down[VK_CONTROL] = true;
+        run(2, [&](int n) { ticks += a.g.slideT > 0; if (n == 20) L.snap("range_slide"); if (ticks && a.g.slideT <= 0) k.down['W'] = false; });
+        LOG("slide: %d ticks, %.1f m in 2 s", ticks, flat(q.p - s0));
+        k.down['W'] = k.down[VK_SHIFT] = k.down[VK_CONTROL] = false, run(.5f, nop);
+        auto loaded = [&](float have, int cut) { // ticks until it is full; the butt comes down in between after `cut` ticks
+            a.g.calmDown(), q.reload = 0, q.ammo[0] = have, run(.3f, nop), q.ammo[0] = have, q.reload = 0;
+            const float full = a.g.magOf(q, 0);
+            int n = 0;
+            k.next(), k.hit['R'] = true, a.frame(DT, k, L.R.W, L.R.H);
+            for (; n < 600 && (q.ammo[0] < full || q.reload > 0); n++) k.next(), k.hit['V'] = n == cut, a.frame(DT, k, L.R.W, L.R.H);
+            return n;
+        };
+        for (int z : { (int)G_RIFLE0, (int)G_SCATTER }) {
+            a.g.rangeGun = z;
+            const float full = a.g.magOf(q, 0);
+            const int e = loaded(0, -1), t = loaded(full - 2, -1), c = loaded(0, (int)(e * .7f));
+            LOG("%s: %d ticks from empty, %d with shots left, %d from empty with a stab at 7 tenths", GUN[z].name, e, t, c);
+        }
         a.g.rangeShoot = true;
         int fell = 0, back = 0;
         bool up = true;
