@@ -1,6 +1,7 @@
 // feel.h - how your gun feels: every number the testing range can change, and the presets to begin from.
 // They count for you alone, never for the bots, in the range and in the war. "AS IT WAS" is the game before the range existed.
-// "STANDARD" is what a new player gets: halfway between SNAPPY and SMOOTH, as usbTypeF asked.
+// "STANDARD" is what a new player gets: halfway between SNAPPY and SMOOTH, with a little luck while aiming so that the SPREAD
+// upgrade has something to improve, as usbTypeF asked.
 #pragma once
 #include "base.h"
 
@@ -21,7 +22,7 @@ static const Knob KNOB[FEELS] = {
     { "aim", "AIM TIME", "Until the sight is up. Longer feels heavier", .04f, .6f, 's', { .10f, .13f, .28f, .18f, .24f, .12f, .125f } },
     { "ready", "RUN TO SHOT", "Out of a sprint until the gun can fire", 0, .6f, 's', { 0, .08f, .28f, .14f, .24f, .05f, .065f } },
     { "reload", "RELOAD TIME", "How long a reload takes", .5f, 1.8f, 'x', { 1, .85f, 1.2f, 1, 1.15f, .9f, .875f } },
-    { "luck", "LUCK, AIMING", "Random spread with the sight up. 0: it goes where the dot is", 0, 3, 'x', { 1, 0, 0, 0, 0, 0, 0 } },
+    { "luck2", "LUCK, AIMING", "Random spread with the sight up. The SPREAD upgrade shrinks it", 0, 3, 'x', { 1, 0, 0, 0, 0, 0, .5f } },
     { "hip", "LUCK, HIP", "Random spread without aiming", 0, 3, 'x', { 1, .7f, 1.2f, .9f, 1.5f, .5f, .6f } },
     { "climb", "VIEW CLIMB", "How far a shot pushes your view up", 0, 4, 'x', { 1, .7f, 1.3f, .8f, 1.8f, .25f, .475f } },
     { "side", "VIEW SIDEWAYS", "How far your view wanders left and right", 0, 4, 'x', { 1, .5f, .9f, .7f, 1.4f, .2f, .35f } },

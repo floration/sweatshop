@@ -201,8 +201,8 @@ PLANNED, no answer yet on the details. Not started: waits for usbTypeF's go.
   C. What gets worked on, in this order:
      1. Answer: the shot leaves in the same picture as the click. From sprint to shooting 0.15 s light guns, 0.30 s heavy. Aiming takes 0.18 s light to
         0.40 s heavy (today about 0.10 s times weight, which makes every gun feel weightless).
-     2. Honest aim: standing still and aiming, the shot goes exactly where the dot is. Luck only from the hip, while running and in
-        the air (today there is always a little luck in it).
+     2. Aim: DECIDED by usbTypeF: a little luck stays while aiming, so that an upgrade can improve it. STANDARD has x0.5 of what the gun
+        had before; the SPREAD upgrade brings that down to x0.25 at its maximum. More luck from the hip, while running and in the air.
      3. Recoil: the gun jumps hard, the view only a little. Same learnable path every time, different per gun; stop and it settles back.
      4. Sound: every shot is a crack, a punch, the mechanism and an echo that differs indoors, in the open and in a canyon.
      5. Hitting: shield, body, head and kill each look and sound different. Soldiers flinch, stagger and fall the way the shot pushed them.
@@ -212,8 +212,8 @@ PLANNED, no answer yet on the details. Not started: waits for usbTypeF's go.
      8. Time to kill: about 0.6 s with body hits today. Proposed to keep, quicker with head hits; a slider like the rest.
   BUILT: the range (TESTING RANGE on the first page) with ten guns, 24 numbers on sliders and six presets (src/feel.h), targets at all distances,
   shooting back on a switch, numbers copied as text. In it: 1, 2, 3 and 8, the shove of 5, the weight of 6, pitch, bass and echo of 4.
-  DECIDED by usbTypeF: "something between smooth and snappy is perfect i think". Built as the seventh preset STANDARD (F7), the exact
-  middle of the two, and what everyone starts with. Waits for their word on it. Not built: different echo by place, four kinds of hit, sliding, climbing,
+  DECIDED by usbTypeF: "something between smooth and snappy is perfect i think". Built as the seventh preset STANDARD (F7), the
+  middle of the two plus a little luck while aiming, and what everyone starts with. Waits for their word on it. Not built: different echo by place, four kinds of hit, sliding, climbing,
   reloads that keep their steps.
   D. Being shot: you see and hear from where, the screen stays readable, no shaking that throws off your aim.
   Done when usbTypeF says the one rifle feels right. Bots use the same guns and numbers.
