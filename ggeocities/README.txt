@@ -53,9 +53,17 @@ that), your own words separated by commas, and the tech limits: select boxes for
 weight, colors, palette, dither and speed (click for the list, or scroll). In
 Signatures there is also "Fan of": which sorts of made-up things people are fans
 of.
+Every one of these has an Apply button: it gives that one thing to the wall that is
+there and changes nothing else. Kept ones stay as they are, Undo takes it back.
+"Own size" takes any width and height from 8 to 2000. Only one of the two keeps the
+usual shape. It counts for every roll, and Apply gives it to the wall that is there.
 
 ONE GIF
   R                    reroll it
+  E or Texts           every text in it as a list. Type over any of them, nothing is
+                       rolled again. An empty line takes that text out, "<" brings
+                       back the old one. Tab and Enter go to the next.
+  Own size             width and height of this one only, then Set or Enter
   S                    save it to gifs\
   Ctrl+C               copy the file, then paste it into Discord or a folder
   C or Code            copy its code, a short text starting with GG1-. Whoever pastes
@@ -76,6 +84,11 @@ the wheel.
 "Save page" writes the wall and an index.html to pages\, in the HTML of
 the day. Put your own .ttf or .otf files in fonts\ next to the program and they
 show up in the font list.
+
+HOW THE PICTURES ARE DRAWN
+The "look" of a picture is a technique, done to the whole drawing at once: needle
+and ink, one-ink flash, etching, woodblock print, marker, pencil, pen, airbrush,
+screen print, gouache, cd-rom render, photocopy, and the old fills.
 
 WHAT IS IN IT
   174 styles    homepage 96, construction, acid, brutalist, Y2K, aero, vaporwave,

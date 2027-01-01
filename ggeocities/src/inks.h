@@ -2,9 +2,10 @@
 #pragma once
 
 struct PartPx { C4 a = { 0, 0, 0, 0 }; float h = 0, L = -1, nx = 0, ny = 0; u16 id = 0; u8 on = 0, mk = 0, ln = 0, raw = 0; };   // L >= 0: somebody already lit it (the sculpted figures)
-struct Parts { int w, h; std::vector<PartPx> p; int n = 0; float cap = 20; Parts(int W, int H) : w(W), h(H), p((size_t)W * H) {} PartPx& at(int x, int y) { return p[(size_t)clampv(y, 0, h - 1) * w + clampv(x, 0, w - 1)]; } };
+struct Parts { int w, h; std::vector<PartPx> p; int n = 0; float cap = 20, even = 0; Parts(int W, int H) : w(W), h(H), p((size_t)W * H) {} PartPx& at(int x, int y) { return p[(size_t)clampv(y, 0, h - 1) * w + clampv(x, 0, w - 1)]; } };
 static thread_local Parts* g_parts = nullptr;
-static bool isInkFill(int f) { return f >= F_NEEDLE && f <= F_PENART; }
+static bool g_oldInk = false;   // only the self test sets it, for pictures of before and after
+static bool isInkFill(int f) { return f >= F_NEEDLE && f <= F_ONEINK; }
 
 static void capture(const Reg& r, const Sty& s) {
     Parts& P = *g_parts; const bool mark = s.fill == F_FLAT; if (!mark) P.n++; const float R = std::max(1.f, std::min(r.dmax, P.cap));
@@ -30,9 +31,9 @@ static void inkDraw(Cv& dst, int x0, int y0, Parts& P, const Sty& s, float px, f
         const size_t i = (size_t)y * w + x; const PartPx& a = P.p[i]; if (!a.id) continue; if (a.L >= 0) { tone[i] = a.L; nx_[i] = a.nx; ny_[i] = a.ny; continue; }
         const float gx = hg[(size_t)y * w + std::max(0, x - 1)] - hg[(size_t)y * w + std::min(w - 1, x + 1)], gy = hg[(size_t)std::max(0, y - 1) * w + x] - hg[(size_t)std::min(h - 1, y + 1) * w + x], l = 1 / sqrtf(gx * gx + gy * gy + 1.3f); const float X = gx * l, Y = gy * l, Z = 1.14f * l; nx_[i] = X; ny_[i] = Y;
         float t = sat(.1f + .92f * sat(-X * .5f - Y * .62f + Z * .61f)); for (int k = 1; k <= 2; k++) { const PartPx& b = P.at(x - off * k / 2, y - off * k * 3 / 5); if (b.id > a.id) { t *= .74f; } } tone[i] = t;
-    } boxBlur(tone, w, h, std::max(0, (int)(S * .34f)));
+    } boxBlur(tone, w, h, std::max(0, (int)(S * .34f))); if (P.even > 0) for (float& t : tone) t += (.78f - t) * P.even;   // signs are sheet metal, and people have to read them
     const bool hand_ = f == F_MARKERART || f == F_PENART || f == F_PENCILART, loose = hand_ || f == F_NEEDLE || f == F_KNIFE || f == F_GOUACHE || f == F_ETCHING; const int boil = hand_ ? (int)(s.t * 2.99f) : 0, sd = s.seed * 7 + boil * 131; const float wb = loose ? (f == F_MARKERART ? 1.5f : f == F_PENART ? 1.1f : f == F_KNIFE ? .9f : .6f) * q2 * S : 0;
-    const C4 night = { .07f, .07f, .12f, 1 }, cream = hex(0xF4EAD2), sepia = hex(0x1E1410); const float lw = (f == F_MARKERART ? 2.f : f == F_KNIFE ? 1.5f : f == F_NEEDLE ? 1.35f : f == F_SCREEN ? 1.15f : f == F_CLIP ? 1.05f : f == F_PENART ? .8f : f == F_ETCHING || f == F_XEROX ? .85f : .6f) * S * clampv(q2, .8f, 1.7f) * (s.motif ? 1.f : clampv(px / 90, .4f, 1.f)); if (!s.motif) for (float& t : tone) t = t * .6f + .33f;   // letters are thin: less line, less shade, or nobody can read them
+    const C4 night = { .07f, .07f, .12f, 1 }, cream = hex(0xF4EAD2), sepia = hex(0x1E1410); const float lw = (f == F_MARKERART ? 2.f : f == F_KNIFE ? 1.5f : f == F_NEEDLE || f == F_ONEINK ? 1.35f : f == F_SCREEN ? 1.15f : f == F_CLIP ? 1.05f : f == F_PENART ? .8f : f == F_ETCHING || f == F_XEROX ? .85f : .6f) * S * clampv(q2, .8f, 1.7f) * (s.motif ? 1.f : clampv(px / 90, .4f, 1.f)); if (!s.motif) for (float& t : tone) t = t * .6f + .33f;   // letters are thin: less line, less shade, or nobody can read them
     const int over = (int)(lw * 2 + S * 4);
     for (int y = 0; y < h; y++) for (int x = 0; x < w; x++) {
         const float fx = (x + x0 - ox) / S, fy = (y + y0 - oy) / S; const int X = (int)floorf((x + x0) / S), Y = (int)floorf((y + y0) / S); int sx = x, sy = y;
@@ -67,6 +68,8 @@ static void inkDraw(Cv& dst, int x0, int y0, Parts& P, const Sty& s, float px, f
             const float c = sat((v - .46f) * 2.5f + .5f) + (g1 - .5f) * .55f + (pnoise(fx * .25f, fy * .25f, 512, 512, 41) - .5f) * .5f - (imod(Y, 23) == 7 ? .12f : 0.f); o = c > .5f ? hex(0xEEECE6) : hex(0x131314); if (g1 > .993f) o = hex(0x131314); if (line) o = g1 < .06f ? hex(0xEEECE6) : hex(0x131314); break; }
         case F_PENART: {   // ballpoint in the margin: many thin strokes, pressed harder in the dark, the outline gone over twice
             const float j = (pnoise(fx * .07f, fy * .07f, 512, 512, sd + 4) - .5f) * 3, sp = clampv(2.3f * q2, 2.2f, 4.f); auto ln_ = [&](float c, float d) { return fractf(c / sp + j) < d; }; const C4 k = mixc(hex(0x1A2C9C), a, .06f), pa = mixc(hex(0xF8F6EE), a, .06f); const bool on_ = e > .9f || (e > .22f && ln_(fx * .8f + fy * .6f, .2f + .42f * e)) || (e > .5f && ln_(fx * .95f - fy * .3f + H * .4f, .1f + .45f * (e - .4f))) || (e > .7f && ln_(fx * .2f + fy, .5f * (e - .5f))); o = on_ ? (g1 < .1f ? mixc(k, pa, .4f) : k) : pa; if (line || (rim && fabsf(ed[i] - lw * (1.9f + 1.6f * (n1 - .5f))) < S * .32f && n1 > .42f)) o = k; break; }
+        case F_ONEINK: {   // flash for a T-shirt or an arm: one navy ink, most of it left open, short strokes only where the form turns away, dots where it starts to
+            const C4 k = hex(0x22223C), pa = hex(0xF3F3EF); const float d = 1 - T + (al < .45f ? .1f : 0.f), sp = clampv(2.7f * q2, 2.5f, 4.6f), c = (fx * .25f + fy - H * .9f) / sp + .5f * n1, c2 = (fx * .9f - fy * .4f) / sp; const bool on_ = al < .17f ? T < .86f : d > .93f || (d > .5f && fractf(c) < (d - .42f) * 1.2f) || (d > .74f && fractf(c2) < (d - .66f) * 1.4f) || (d > .24f && d < .66f && g2 < (d - .22f) * .6f); o = on_ || line ? k : pa; if (m.mk && m.id) o = al < .5f ? k : pa; break; }
         default: {   // clip art the way the good discs had it: painted volume, shadows between the pieces, a line with some life in it
             if (m.raw) { o = m.a; if (m.id) o = mulc(o, .82f + .25f * T); } else { const C4 c = vivid(a, 1.06f); o = T < .5f ? mixc(mixc(mulc(c, .34f), { .1f, .06f, .25f, 1 }, .14f), mulc(c, .86f), smooth(.12f, .5f, T)) : mixc(mulc(c, .86f), mixc(c, wt, .2f), smooth(.5f, .86f, T)); if (m.id && !m.mk && T > .9f && al > .12f) o = mixc(o, wt, smooth(.9f, .96f, T) * .7f); if (m.mk) o = m.id ? mixc(a, mulc(a, .45f + .6f * T), al > .12f ? .6f : .1f) : a; o = addc(o, (g1 - .5f) * .028f); } if (line) o = mixc(s.ink, mulc(a, .2f), m.on ? .25f : 0.f); break; }
         }

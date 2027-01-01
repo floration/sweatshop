@@ -134,7 +134,7 @@ static Path stroke(const Path& in, float w, bool closed = false) {
 }
 
 // ------------------------------------------------------------------ a filled piece of canvas with its distance field
-struct Reg { int x0 = 0, y0 = 0, w = 0, h = 0; std::vector<u8> m; std::vector<float> d; float dmax = 1; bool ok() const { return w > 0 && h > 0; } float D(int x, int y) const { return d[(size_t)clampv(y, 0, h - 1) * w + clampv(x, 0, w - 1)]; } };
+struct Reg { int x0 = 0, y0 = 0, w = 0, h = 0; std::vector<u8> m; std::vector<float> d; float dmax = 1; bool ok() const { return w > 0 && h > 0; } float D(int x, int y) const { if (d.empty()) return 0; return d[(size_t)clampv(y, 0, h - 1) * w + clampv(x, 0, w - 1)]; } };
 static void edt(const std::vector<u8>& m, int w, int h, u8 want, std::vector<float>& out) {   // distance to the nearest pixel whose value is `want`
     const float INF = 1e9f; std::vector<float> g((size_t)w * h); out.resize((size_t)w * h);
     for (int x = 0; x < w; x++) { float k = INF; for (int y = 0; y < h; y++) { k = m[(size_t)y * w + x] == want ? 0 : k + 1; g[(size_t)y * w + x] = k; } k = INF; for (int y = h - 1; y >= 0; y--) { k = m[(size_t)y * w + x] == want ? 0 : k + 1; float& q = g[(size_t)y * w + x]; q = std::min(q, k); } }
