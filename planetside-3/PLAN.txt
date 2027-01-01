@@ -126,6 +126,16 @@ vehicle while driving. Medic and Engineer keep their healing and repair tools. G
 quick light one, heavy revolver, machine pistol. Gadgets: frag grenades, smoke, rocket launcher, motion sensor, grappling hook.
 DECIDED: 15 guns per army, 45 in all. The three guns of a kind work the same way, but each army's has its own model, stats, skin and name: 45
 models.
+LIKELY (usbTypeF: "maybe"): every class has a second class weapon, more niche, that has to be unlocked. That makes 15 + 9 = 24 kinds, 72 guns
+instead of 45, 135 models in all with vehicles, giants and soldiers.
+PROPOSED, no answer yet: it takes the place of the first one, you carry one of the two. It opens about 10 levels after the class, your army's
+version free, the others 2,000 once. Good at one thing, bad at the rest:
+  Rifleman: rifle with a grenade tube, smaller magazine. Recon: heavy anti-vehicle rifle, one shot at a time, only steady when lying or resting.
+  Airborne: twin machine pistols that can be fired while flying. Medic: dart rifle, heals friends at range, weak against enemies.
+  Engineer: rivet gun, slow bolts that go through armor and repair vehicles. Heavy: flamethrower, short reach, clears rooms.
+  Saboteur: crossbow, silent, one bolt, bolts can carry a small charge. Shield Bearer: shock baton, close only, stuns.
+  Crewman: guided launcher that locks on to vehicles, useless against soldiers.
+Made after the first 45, as an update of its own.
 DECIDED: every one of the 45 guns is upgraded on its own. At today's prices that is 5,600 a gun, 84,000 for one army, 252,000 for all.
 DECIDED: a level opens a kind of gun. The version of the army you fight for at that moment is free, those of the other two are paid for with credits.
 DECIDED: an unlock fee is paid once, ever. After a prestige the level still has to be reached again, but then every version already paid for
