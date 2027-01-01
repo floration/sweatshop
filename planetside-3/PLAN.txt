@@ -252,7 +252,10 @@ PROPOSED, no answer yet: Armies go after the leader harder; truces between the t
   is the one fort that can fall and lose power; the three forts on the other maps are only landing places and stay safe. If your
   own army is out, the campaign is lost and a new one starts; level, credits, unlocks and skins are never touched.
 - PROPOSED, no answer yet: 6 km and 19 bases each. The center is the basin of today, made bigger. You can only attack a
-  map that touches one you hold. The campaign is won with the center and 4 of the ring. All maps are at war at the same time. The one you
+  map that touches one you hold. DECIDED: the campaign goes on until only one army is left. No surrender, no winning by points.
+  PROPOSED, no answer yet, so that it does end: every map gives its holder supply and soldiers, so the stronger gets stronger; the two weaker
+  armies go after the leader while all three live; once two are left every lost map costs for good: the loser's reserves do not grow
+  back. Wanted length: 15 to 25 map battles, 8 to 12 hours, to be measured with bots only. All maps are at war at the same time. The one you
   are in runs in full. The others are only numbers: per base the owner, soldiers, vehicles and supply; every 10 seconds the fights are worked out from those
   and the general's choices. Costs next to nothing. Traveling: a dropship from the fort, a short flight, then that map is built from its
   numbers and yours turns into numbers. Maps help each other: who holds one sends supply and soldiers on. A map battle stays 30 minutes at
