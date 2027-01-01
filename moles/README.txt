@@ -14,6 +14,8 @@ CONTROLS
   Tab                  score
   Esc                  menu; the match goes on behind it
   F11 or Alt+Enter     full screen
+  Hotkeys, in the main and the pause menu, changes all of them except Esc and F11, with two keys or mouse buttons for each.
+  Settings has the volume of sound and music, and vsync. Both are kept in moles_settings.txt next to the exe.
   The mouse stays inside the window while you play; the menu or alt-tab sets it free.
 
 WEAPONS
@@ -27,20 +29,28 @@ WEAPONS
   Blasts       50 damage in the middle, still 40 at two thirds of the radius, then quickly down to 0 at the edge (blastDmg).
                They reach 53 pixels for a rocket, 59 for a grenade, and throw whoever they hurt hard enough to be hit again in
                the air. Your own only throw you
+  The rod under each weapon at the bottom fills up while it reloads; the weapon stays dark until it is ready.
   The numbers are at the top of src\isleplay.h.
 
 HEALTH
-  You have 100. The centipede in the golden frame is your health: each segment is 5, and it gets shorter one segment at a time.
-  The heart in the middle of every map gives 50, up to 150. At 150 you can still take it, so nobody else gets it. It is back
-  20 seconds later. It sits in the soil in a tiny cave of its own, away from the edge of its island (placeHeart in src\isles.h),
-  and the small map shows it.
+  You have 100, shown by the iron centipede in the upper left. Above 100 it lights up further, up to 200.
+  Heart   in the middle of every map: +100, up to 200. At 200 you can still take it, so nobody else gets it. Back after 20
+          seconds. It sits in a tiny cave of its own, away from the edge of its island (placeHeart in src\isles.h)
+  Vial    five on each map: +50, up to 100. At 100 or more you can't take it. Back after 15 seconds
+  Spur    four on each map: +1 to your highest speed until you die, from x6 up to x10. At x10 you can't take it. Back after 30
+          seconds
+  The small map shows all of them.
   Whoever is killed by a shot flies apart. Falling into the lake drowns you and takes one kill off your score. 1.7 seconds
-  later you start again, far from everybody else, and can't be hurt for the first 1.25 seconds.
+  later you start again, far from everybody else. You always drop in from above the picture, and can't be hurt while you fall
+  and for 1.4 seconds after you land.
+  The pointers around the picture show where the others are, in their colors, always the shorter way around the map.
 
 MOVING
   Eating starts at 1.1 pixels a tick, and every pixel of fresh soil adds to it, up to 6.6 (x6.0) after about 600 pixels of
-  tunnel, 3 seconds. The faster you are, the wider you turn. In a tunnel that is already eaten you slowly lose speed again.
-  Out of the soil you keep all of it; falls can take you past x6.0. Holding eat while you fly into soil goes on eating at the
+  tunnel, 3 seconds. Each spur adds 1.1 (x1.0) to that limit, up to 11 (x10.0). The bar above your health shows the speed, and
+  rusted shut is what you have no spur for yet. The faster you are, the wider you turn. In a tunnel that is already eaten you
+  slowly lose speed again.
+  Out of the soil you keep all of it; falls can take you past your limit. Holding eat while you fly into soil goes on eating at the
   speed you arrive with.
   Soil that is on nobody's screen grows back at once. Tunnels that are cut off by that get round ends (growBack).
   Left and right the map goes around in a circle. Positions just go on, and only looking up the ground wraps (wrapX in
@@ -49,8 +59,8 @@ MOVING
 
 MAPS
     Drowned Vault   4096x2560, about 90 ragged islands under a blood moon. Seven are long stripes for picking up speed
-    The Furnace     4096x2560, nine huge islands with at least 175 pixels of air between them, under a green vortex. The crosses
-                    on the monoliths in the background only show from certain spots
+    The Furnace     4096x2560, nine huge islands and about 30 small ones in the gaps between them, under a green vortex. The
+                    crosses on the monoliths in the background only show from certain spots
   And every level you paint yourself: the Map button goes on to those.
   Three skies: Blood moon, Green vortex, and Ice cavern, where insects and skulls are frozen into the ice (src\icecave.h).
   Soil and Sky in the pause menu change what you see, for you alone; everything that is dug stays.
@@ -102,7 +112,11 @@ THE LOOK
   removed with AND-NOT on whole words. What the ground looks like is kept as ranges, from y to y, in every column
   (src\columns.h). Once a frame the part in view is unrolled from them. Level files hold ranges per column too.
   Nothing is blended: shading, smoke and dimmed menus are dither. Each of the ten soils has 8 colors (PAL8 in src\theme.h), the
-  skies have their own (SKY_PAL), so do the players (HUE_PAL) and the golden frame (GOLD). Bones and skulls are SPIDER_PAL.
+  skies have their own (SKY_PAL), so do the players (HUE_PAL) and the iron (METAL). Bones and skulls are SPIDER_PAL. Text has a hard black shadow.
+  The HUD, the pickups and everything that is fired are small solids, lit pixel by pixel like metal and then kept as pictures
+  (src\forge.h). There are six health bars: Tattoo, Scythe spine, Talons, Reliquary, Saw and Nails. g_bar says which one is
+  used; only Tattoo is for now, the others wait to be unlocked some day.
+  The music (src\music.h) is made by the exe too: 64 seconds that repeat.
   The soil (src\dirt.h) is clods, cracks, stains and grit made from bent noise and lit from the upper left, with roots, bones,
   nerves, mouths, eyes and faces buried in it. Below and to the left of every edge it has a side 7 pixels thick.
   What stands on the islands is lit by the sky, frame by frame (src\moonlight.h): a pale rim on the side of the moon, red light
@@ -113,7 +127,7 @@ THE MOUSE
   A frame first waits until the screen can take one, and only then reads the mouse, so nothing waits in a queue with an old
   mouse position in it (step() in src\main.cpp, vkBegin and vkShow in src\vk.h). The crosshair moves on every frame, at twice
   the rate of the monitor; the game itself runs at 60 ticks a second. Full screen (F11) is the most direct: in a window,
-  Windows may add a frame of its own.
+  Windows may add a frame of its own. Without vsync (Settings) frames don't wait for the monitor and can tear.
 
 BUILDING
   build.bat finds Visual Studio Build Tools (or g++), builds moles.exe and copies it to moles_prebuilt.exe.
@@ -125,7 +139,7 @@ BUILDING
     isles    bot matches, the network           edit    the level editor          serve   the server and its memory
     sky      pictures of the sky                ice     the ice cavern
     pix      fingerprints of the maps' pictures, and how long every step of a frame takes
-    bars     six ideas for another health bar (src\barideas.h), not in the game yet
+    hud      the six health bars, slots, pointers, pickups, dropping in, hotkeys, settings       music   the music
     gpu      pix, the crosshair and the mouse, and the real loop of the game for 3 seconds
   "join" and an address in it joins that server over the internet and plays there for 40 seconds.
 
@@ -142,4 +156,6 @@ FILES
   src\bones.h    graves, trees, fossils             src\moonlight.h the light of the sky on them
   src\sky.h, clouds.h, vortex.h, icecave.h          the skies
   src\draw.h     font, sprites, ground              src\audio.h     synthesized sounds
-  src\vk.h       Vulkan presenter                   src\tests.h, isletest.h, edittest.h   the self-test
+  src\forge.h    the iron: HUD, pickups, shots      src\music.h     synthesized music
+  src\keys.h     hotkeys, settings and their menus
+  src\vk.h       Vulkan presenter                   src\tests.h, isletest.h, edittest.h, hudtest.h   the self-test

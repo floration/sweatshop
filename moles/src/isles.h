@@ -47,7 +47,7 @@ static Isle makeIsle(uint32_t& s, int form, float x, float y, float z) {   // z:
 struct IsleMap { const char* name; uint32_t seed; int soil, sky; };
 static const int ISLEMAPS = 2; static const IsleMap ISLEMAP[ISLEMAPS] = { { "Drowned Vault", 4, 4, 0 }, { "The Furnace", 3, 9, 1 } };
 static int g_isleMap = 0; static const float BIG_GAP = 175, BIG_LEAP = 300;   // the second map: the least air between two islands, and how far apart two may be to still count as neighbors
-// The second map: few islands, all of them huge, with a lot of sky in between. From each of them others can be reached
+// The second map: nine huge islands with a lot of sky in between, and small ones in that. From each of the big ones others can be reached
 static void placeBig(uint32_t seed) {
     uint32_t s = seed * 2246822519u | 1; for (int i = 0; i < 8; i++) xrand(s);
     for (int go = 0; go < 200; go++) {
@@ -55,8 +55,11 @@ static void placeBig(uint32_t seed) {
         for (float z : SIZE) for (int t = 0; t < 500; t++) { Isle e = makeIsle(s, form, frange(s, 0, (float)ISLE_W), frange(s, 300, LAKE - 200.f), z); if (!isleFits(e, BIG_GAP)) continue; g_isle.push_back(e); form = (form + 1 + xrand(s) % 2) % 6; break; }
         if (g_isle.size() < 8) continue;
         std::vector<int> q{ 0 }; std::vector<u8> seen(g_isle.size(), 0); seen[0] = 1; for (size_t i = 0; i < q.size(); i++) for (size_t j = 0; j < g_isle.size(); j++) if (!seen[j] && isleGap(g_isle[q[i]], g_isle[j], BIG_LEAP) < BIG_LEAP) { seen[j] = 1; q.push_back((int)j); }
-        if (q.size() == g_isle.size()) return;
+        if (q.size() == g_isle.size()) break;
     }
+    // smaller ones in the gaps between them, then islets
+    int form = xrand(s) % 6; for (int k = 0; k < 16; k++) for (int t = 0; t < 1500; t++) { Isle e = makeIsle(s, form, frange(s, 0, (float)ISLE_W), frange(s, 200, LAKE - 110.f), frange(s, .42f, .72f)); if (!isleFits(e, 75)) continue; g_isle.push_back(e); form = (form + 1 + xrand(s) % 2) % 6; break; }
+    for (int k = 0; k < 14; k++) for (int t = 0; t < 600; t++) { Isle e = makeIsle(s, 9, frange(s, 0, (float)ISLE_W), frange(s, 200, LAKE - 90.f), 1); if (!isleFits(e, 60)) continue; g_isle.push_back(e); break; }
 }
 static void placeIsles(uint32_t seed) {
     if (g_isleMap == 1) { placeBig(seed); return; }
@@ -138,7 +141,7 @@ static void clearIsles() {
 // For a painted level: where the bots can go, which is every place with soil around it
 static void findIsles() { g_isle.clear(); for (int y = 32; y < LAKE - 40; y += 64) for (int x = 32; x < WW; x += 64) if (g_solid.countBox(x - 12, y - 12, 25, 25) > 500) { Isle e; addRib(e, (float)x, (float)y, (float)x, (float)y, 12, 12); g_isle.push_back(e); } }
 static void findSpots(int y0, int y1) { g_spots.clear(); for (int x = 0; x < WW; x += 6) for (int y = y0; y < y1; y++) if (g_back.get(x, y + 7) && !g_back.get(x, y + 6) && !bodyHit(x, y) && bodyHit(x, y + 1) && !g_solid.countBox(x - 14, y - 50, 29, 42)) g_spots.push_back({ (float)x, (float)y, 0 }); }
-// The heart (isleplay.h: 50 health) has its place as near to the middle of the map as it goes: in a little cave of its own, with so
+// The heart (isleplay.h: 100 health) has its place as near to the middle of the map as it goes: in a little cave of its own, with so
 // much soil on all sides that the cave never shows on the outline of the island, or hovering over the ground in the open
 static Pt g_heart; static bool g_heartCave = false;
 static const int HEART_W = 59, HEART_H = 51;   // all of this has to be soil; the cave takes 30x20 in the middle of it
@@ -150,6 +153,13 @@ static void placeHeart() {
         else if (g_back.countBox(x - 6, y + 14, 13, 8) > 90 && !g_solid.countBox(x - 14, y - 26, 29, 38)) { best = d; g_heart = { (float)x, (float)y, 0 }; g_heartCave = false; }
     }
     if (g_heartCave) { float x = g_heart.x, y = g_heart.y; carveCapsule(x - 5, y, x + 5, y, 9.5f); for (int i = 0; i < 9; i++) { uint32_t h = hash2((int)x + i, (int)y); float a = i * TAU / 9; carveDisc(x + cosf(a) * 11, y + sinf(a) * 7, 2.f + (h & 3) * .6f); } }
+}
+// The other two things to pick up hover over the ground, as far from each other and from the heart as they get. Whole numbers only, so
+// that every PC finds the same places
+enum { IT_HEAL, IT_SPEED }; struct Item { float x, y; int kind, t; bool on; }; static std::vector<Item> g_items; static const int ITEMS = 9, ITEM_GAP = 250;   // t: the host counts until it is back
+static void placeItems() {
+    g_items.clear(); if (g_spots.empty()) return; std::vector<int> far_(g_spots.size(), 1 << 30); int hx = (int)g_heart.x, hy = (int)g_heart.y;
+    for (int n = 0; n < ITEMS; n++) { size_t best = 0; for (size_t i = 0; i < g_spots.size(); i++) { int dx = gapX((int)g_spots[i].x, hx), dy = (int)g_spots[i].y - hy; far_[i] = tmin(far_[i], dx * dx + dy * dy); if (far_[i] > far_[best]) best = i; } if (far_[best] < ITEM_GAP * ITEM_GAP) break; hx = (int)g_spots[best].x; hy = (int)g_spots[best].y; g_items.push_back({ (float)hx, hy - 8.f, n & 1 ? IT_SPEED : IT_HEAL, 0, true }); }
 }
 static Bytes* g_rawGround = 0; // the editor wants the bare ground of a map, without what stands on it
 static void genIsles(uint32_t seed) {
@@ -182,5 +192,5 @@ static void genIsles(uint32_t seed) {
     g_orig = g_solid; if (own) findSpots(60, LAKE - 60); else findSpots(150, LAKE - 260);
     // nobody starts in the little cave of the heart
     if (g_heartCave && g_spots.size() > 1) { std::vector<Pt> far_; for (auto& p : g_spots) if (gapX((int)p.x, (int)g_heart.x) > 40 || fabsf(p.y - g_heart.y) > 40) far_.push_back(p); if (!far_.empty()) g_spots.swap(far_); }
-    if (g_headless) { for (auto& v : g_inside) std::vector<Pt>().swap(v); g_spots.shrink_to_fit(); }
+    placeItems(); if (g_headless) { for (auto& v : g_inside) std::vector<Pt>().swap(v); g_spots.shrink_to_fit(); }
 }

@@ -4,10 +4,10 @@
 // closest to where they want to be without ending in the lake.
 static bool g_still;   // for the self-test: they do nothing
 static float tryOut(const Pl& p, float a, float gx, float gy, int steer = 0) {   // how good it is to go that way; smaller is better
-    float x = p.m.x, y = p.m.y, vx = p.m.vx, vy = p.m.vy, best = 1e9f, sp = speedOf(p.m), dir = sp > .3f ? atan2f(vy, vx) : a; const int STEP = 2;
+    float x = p.m.x, y = p.m.y, vx = p.m.vx, vy = p.m.vy, best = 1e9f, sp = speedOf(p.m), dir = sp > .3f ? atan2f(vy, vx) : a; const float most = eatMax(p); const int STEP = 2;
     bool soil = true; for (int t = 0; t < 150 || (!soil && t < 420); t += STEP) {   // a jump is followed down to where it ends
         soil = g_solid.get(fl(x), fl(y)) || g_solid.get(fl(x) - 9, fl(y)) || g_solid.get(fl(x) + 9, fl(y)) || g_solid.get(fl(x), fl(y) - 9) || g_solid.get(fl(x), fl(y) + 9);
-        if (soil) { sp = tclamp(sqrtf(vx * vx + vy * vy) + .03f * STEP, EAT0, 99.f); if (sp > EATMAX) sp = lerpf(sp, EATMAX, .06f); float turn = tmin(PI, .62f / sp * STEP); dir += tclamp(wrapAngle(a - dir), -turn, turn); vx = cosf(dir) * sp; vy = sinf(dir) * sp; }
+        if (soil) { sp = tclamp(sqrtf(vx * vx + vy * vy) + .03f * STEP, EAT0, 99.f); if (sp > most) sp = lerpf(sp, most, .06f); float turn = tmin(PI, eatTurn(sp) * STEP); dir += tclamp(wrapAngle(a - dir), -turn, turn); vx = cosf(dir) * sp; vy = sinf(dir) * sp; }
         else { if (steer && vx * steer < 2.6f) vx += .09f * STEP * steer; vy = tmin(vy + G_ISLE * STEP, 11.f); dir = atan2f(vy, vx); }
         x += vx * STEP; y += vy * STEP; best = tmin(best, dist(x, y, gx, gy) + t * .6f); if (y > LAKE - 6) return best + 5000 - t * 6.f;
     }
@@ -17,16 +17,18 @@ static int pickWeapon(float d) {   // for somebody that far away
     int r = xrand(g_rng) % 20; if (d < 170) return r < 9 ? W_SHOTGUN : r < 14 ? W_ROCKET : r < 17 ? W_GRENADE : W_RAIL; return r < 11 ? W_ROCKET : r < 17 || d > 230 ? W_RAIL : W_GRENADE;
 }
 static Input think(Pl& p) {
-    Input in; Brain& b = p.b; Mole& m = p.m; uint32_t& r = g_rng; in.tx = m.x + cosf(b.a) * 100; in.ty = m.y + sinf(b.a) * 100; if (m.dead || g_still) { b.since = 0; b.seen = 0; b.heart = false; return in; }
+    Input in; Brain& b = p.b; Mole& m = p.m; uint32_t& r = g_rng; in.tx = m.x + cosf(b.a) * 100; in.ty = m.y + sinf(b.a) * 100; if (m.dead || g_still) { b.since = 0; b.seen = 0; b.heart = false; b.item = 0; return in; }
     int me = (int)(&p - g_pl); if ((g_tick + me * 7) % 20 == 0) {   // who is closest
         b.foe = -1; float bd = 760; for (int i = 0; i < PLAYERS; i++) { Pl& q = g_pl[i]; if (i == me || !q.in || q.m.dead) continue; float d = apart(q.m.x, q.m.y, m.x, m.y); if (d < bd) { bd = d; b.foe = i; } }
     }
     Pl* foe = b.foe >= 0 && b.foe < PLAYERS && g_pl[b.foe].in && !g_pl[b.foe].m.dead ? &g_pl[b.foe] : 0; float fx = 0, fy = 0, fd = 1e9f; if (foe) { fx = nearX(foe->m.x, m.x); fy = foe->m.y; fd = dist(fx, fy, m.x, m.y); }
-    // where to: to the heart, near somebody but not straight at them, or anywhere
-    if (b.heart && !g_heartOn) { b.heart = false; b.since = 0; }
-    if (--b.since <= 0 || (!b.heart && apart(b.gx, b.gy, m.x, m.y) < 70)) {
+    // where to: to the heart, to something else they can use, near somebody but not straight at them, or anywhere
+    auto useful = [&](const Item& q) { return q.on && (q.kind == IT_HEAL ? m.hp < HEALTH : p.boost < BOOST_MAX); };
+    if (b.heart && !g_heartOn) { b.heart = false; b.since = 0; } if (b.item && (b.item > (int)g_items.size() || !useful(g_items[b.item - 1]))) { b.item = 0; b.since = 0; }
+    if (--b.since <= 0 || (!b.heart && !b.item && apart(b.gx, b.gy, m.x, m.y) < 70)) {
         b.since = 150 + xrand(r) % 200; float hd = apart(g_heart.x, g_heart.y, m.x, m.y); b.heart = g_heartOn && hd < 1500 && xrand(r) % 100 < (m.hp <= 50 ? 75u : m.hp <= HEALTH ? 20u : 8u);
-        if (b.heart) { b.since = 420; b.gx = nearX(g_heart.x, m.x); b.gy = g_heart.y; }
+        b.item = 0; if (!b.heart) { float bd = 800; for (size_t i = 0; i < g_items.size(); i++) { const Item& q = g_items[i]; float d = apart(q.x, q.y, m.x, m.y); if (d < bd && useful(q)) { bd = d; b.item = (int)i + 1; } } if (b.item && xrand(r) % 100 >= (m.hp <= 50 && g_items[b.item - 1].kind == IT_HEAL ? 70u : 30u)) b.item = 0; }
+        if (b.heart) { b.since = 420; b.gx = nearX(g_heart.x, m.x); b.gy = g_heart.y; } else if (b.item) { b.since = 300; b.gx = nearX(g_items[b.item - 1].x, m.x); b.gy = g_items[b.item - 1].y; }
         else if (foe && xrand(r) % 4) { b.gx = fx + rnd(-200, 200); b.gy = tclamp(fy + rnd(-170, 60), 150.f, LAKE - 150.f); } else if (!g_isle.empty()) { float bd = 1e9f; for (int k = 0; k < 4; k++) { const Isle& e = g_isle[xrand(r) % g_isle.size()]; const Rib& q = e.p[xrand(r) % e.p.size()]; float x = nearX(q.ax, m.x), d = dist(x, q.ay, m.x, m.y); if (d < bd) { bd = d; b.gx = x; b.gy = q.ay; } } }
     }
     b.gx = nearX(b.gx, m.x);

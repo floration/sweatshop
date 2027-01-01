@@ -47,7 +47,7 @@ static void edIsle(bool add) { const Isle& e = g_edIsle; edShape(e.x0, e.y0, e.x
 // ---- levels in and out ----
 static void edCenter() { g_edVX = WW / 2.f - (EPW + (W - EPW) / 2) * g_edZoom; g_edVY = WH / 2.f - H * g_edZoom / 2.f; }
 static void edOpen(const Level& l, bool fresh) {   // fresh: nothing to undo, nothing to lose
-    g_live = false; g_madeMap = -1; for (int i = 0; i < PLAYERS; i++) clearPl(i); g_self = 0; clearMatch(); g_heartOn = false; g_evq.clear(); g_feed.clear(); g_msgT = 0; g_lap = 0; g_over = 0; makeDirt(); makeRelics(); g_stand.clear(); g_dread.clear();
+    g_live = false; g_madeMap = -1; for (int i = 0; i < PLAYERS; i++) clearPl(i); g_self = 0; clearMatch(); g_heartOn = false; g_items.clear(); g_evq.clear(); g_feed.clear(); g_msgT = 0; g_lap = 0; g_over = 0; makeDirt(); makeRelics(); g_stand.clear(); g_dread.clear();
     WW = 0; g_ed = l; g_ed.ground.clear(); edPut(l); g_isleMap = OWNMAP; g_mode = M_EDIT; g_field = -1; g_edStroke = 0; g_edAsk = ASK_NO; g_edList = g_edSized = g_edPan = false; g_edMsg.clear(); if (!fresh) return; g_undo.clear(); g_redo.clear(); g_edSaved = levelHash(edLevel()); g_edZoom = 4; edCenter();
 }
 static void edNew() {

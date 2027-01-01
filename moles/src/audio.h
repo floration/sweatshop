@@ -1,5 +1,6 @@
 #pragma once
-// Small synth: every sound is a sweep plus filtered noise with a decay, mixed on its own thread through waveOut.
+// Small synth: every sound is a sweep plus filtered noise with a decay, mixed on its own thread through waveOut. The music (music.h) goes on below
+#include "music.h"
 enum { S_BOOM, S_BIGBOOM, S_DIG, S_JUMP, S_LAND, S_SHOOT, S_SHOTGUN, S_BOUNCE, S_ROPE, S_EAT, S_TICK, S_TURN, S_HURT, S_DIE, S_SPLASH, S_CLICK, S_DRILL, S_PACK, S_WIN, S_ALERT, S_SPIT, S_REVEAL, S_RAIL, S_HEAL, SOUNDS };
 struct Snd { float dur, f0, f1, tone, noise, lp0, lp1, vol; int square; };
 static const Snd SND[SOUNDS] = {
@@ -13,10 +14,10 @@ static const Snd SND[SOUNDS] = {
     { .55f, 1900, 70, .7f, .6f, .9f, .05f, .50f, 1 }, { .7f, 90, 360, .8f, .25f, .1f, .3f, .42f, 0 },
 };
 struct Voice { int id = -1; float t = 0, ph = 0, lp = 0, pitch = 1, vol = 1; };
-static struct { HWAVEOUT h = 0; HANDLE ev = 0, th = 0; CRITICAL_SECTION cs; Voice v[24]; WAVEHDR hd[4]; short buf[4][512]; volatile bool on = false; bool mute = false; } A;
+static struct { HWAVEOUT h = 0; HANDLE ev = 0, th = 0; CRITICAL_SECTION cs; Voice v[24]; WAVEHDR hd[4]; short buf[4][512]; volatile bool on = false; volatile float sound = .8f, music = .5f; } A;   // the two sliders in the settings, 0 to 1
 
 static DWORD WINAPI audioThread(void*) {
-    uint32_t r = 0x1234567;
+    uint32_t r = 0x1234567; size_t at = 0; float vs = A.sound, vm = 0;   // vs, vm: the volumes glide, so that nothing crackles
     while (A.on) {
         for (int b = 0; b < 4; b++) {
             if (!(A.hd[b].dwFlags & WHDR_DONE)) continue;
@@ -32,7 +33,8 @@ static DWORD WINAPI audioThread(void*) {
                 }
             }
             LeaveCriticalSection(&A.cs);
-            for (int i = 0; i < 512; i++) A.buf[b][i] = A.mute ? 0 : (short)(tanhf(mix[i]) * 26000);
+            const std::vector<short>* song = g_song; const float ts = A.sound * A.sound * 1.5625f, tm = song ? A.music * A.music * 1.6f : 0;   // squared, because that is how loudness feels; 80% is as loud as it always was
+            for (int i = 0; i < 512; i++) { vs += (ts - vs) * .002f; vm += (tm - vm) * .0001f; float m = 0; if (song) { size_t k = at >> 1, n = song->size(); m = (*song)[k]; if (at & 1) m = (m + (*song)[k + 1 < n ? k + 1 : 0]) * .5f; if (++at >= n * 2) at = 0; } A.buf[b][i] = (short)(tanhf(mix[i] * vs + m / 32768 * vm) * 26000); }
             waveOutWrite(A.h, &A.hd[b], sizeof(WAVEHDR));
         }
         WaitForSingleObject(A.ev, 50);
@@ -44,7 +46,7 @@ static void audioInit() {
     WAVEFORMATEX f = { WAVE_FORMAT_PCM, 1, 44100, 88200, 2, 16, 0 };
     if (waveOutOpen(&A.h, WAVE_MAPPER, &f, (DWORD_PTR)A.ev, 0, CALLBACK_EVENT) != MMSYSERR_NOERROR) return;
     for (int b = 0; b < 4; b++) { A.hd[b] = {}; A.hd[b].lpData = (LPSTR)A.buf[b]; A.hd[b].dwBufferLength = sizeof A.buf[b]; waveOutPrepareHeader(A.h, &A.hd[b], sizeof(WAVEHDR)); A.hd[b].dwFlags |= WHDR_DONE; }
-    A.on = true; A.th = CreateThread(0, 0, audioThread, 0, 0, 0);
+    A.on = true; A.th = CreateThread(0, 0, audioThread, 0, 0, 0); if (HANDLE h = CreateThread(0, 0, songThread, 0, 0, 0)) CloseHandle(h);
 }
 static void audioQuit() { if (!A.on) return; A.on = false; SetEvent(A.ev); WaitForSingleObject(A.th, 500); waveOutReset(A.h); }
 static void sfx(int id, float vol = 1, float pitch = 1) {

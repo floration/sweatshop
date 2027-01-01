@@ -12,12 +12,13 @@
 #include "game.h"
 #include "vk.h"
 
-static HWND g_wnd; static bool g_down[256], g_hit[256], g_lmb, g_rmb, g_mmb, g_lmbHit, g_rmbHit, g_quit, g_full; static int g_wheel, g_curX = W / 2, g_curY = H / 2;   // g_curX, g_curY: the pixel of the 640x360 picture the mouse is on
+static HWND g_wnd; static bool g_down[258], g_hit[258], g_lmb, g_rmb, g_mmb, g_lmbHit, g_rmbHit, g_quit, g_full; static int g_wheel, g_curX = W / 2, g_curY = H / 2;   // g_curX, g_curY: the pixel of the 640x360 picture the mouse is on
 static float g_mouseX = W / 2.f, g_mouseY = H / 2.f; static int g_crossX, g_crossY; static bool g_pin, g_any;   // the same exactly; the real pixel of the window; pin: stay where the click was; any: a key or a button came in
 static WINDOWPLACEMENT g_place = { sizeof(WINDOWPLACEMENT) };
-enum { M_TITLE, M_PLAY, M_PAUSE, M_HELP, M_EDIT };
+enum { M_TITLE, M_PLAY, M_PAUSE, M_HELP, M_EDIT, M_KEYS, M_SETTINGS };
 static int g_mode = M_TITLE, g_back2 = M_TITLE;
 #include "ui.h"
+#include "keys.h"
 
 static void fullscreen() {
     g_full = !g_full; DWORD st = GetWindowLongA(g_wnd, GWL_STYLE);
@@ -42,6 +43,7 @@ static void readMouse(bool crossOnly) {
 static void pump();
 static LRESULT CALLBACK wndProc(HWND h, UINT m, WPARAM w, LPARAM l) {
     switch (m) { case WM_CHAR: case WM_KEYDOWN: case WM_KEYUP: case WM_LBUTTONUP: case WM_MBUTTONDOWN: case WM_MBUTTONUP: case WM_RBUTTONUP: case WM_MOUSEWHEEL: g_any = true; break; case WM_LBUTTONDOWN: case WM_RBUTTONDOWN: g_any = g_pin = true; mouseAt((short)LOWORD(l), (short)HIWORD(l)); break; }
+    auto mouse = [&](int k, bool down) { g_down[k] = down; if (down) { g_hit[k] = true; SetCapture(h); } else if (!g_down[VK_LBUTTON] && !g_down[VK_RBUTTON] && !g_down[VK_MBUTTON] && !g_down[VK_XBUTTON1] && !g_down[VK_XBUTTON2]) ReleaseCapture(); };
     switch (m) {
     case WM_CHAR: typeChar((int)w); return 0;
     case WM_ENTERSIZEMOVE: case WM_ENTERMENULOOP: SetTimer(h, 1, 10, 0); return 0;   // while the window is dragged, the match goes on
@@ -53,12 +55,14 @@ static LRESULT CALLBACK wndProc(HWND h, UINT m, WPARAM w, LPARAM l) {
     case WM_SYSCHAR: return 0;
     case WM_KEYUP: if (w < 256) g_down[w] = false; return 0;
     case WM_KILLFOCUS: memset(g_down, 0, sizeof g_down); g_lmb = g_rmb = g_mmb = false; if (g_mode == M_PLAY) g_mode = M_PAUSE; return 0;
-    case WM_LBUTTONDOWN: g_lmb = g_lmbHit = true; SetCapture(h); return 0;
-    case WM_LBUTTONUP: g_lmb = false; if (!g_rmb) ReleaseCapture(); return 0;
-    case WM_MBUTTONDOWN: g_mmb = true; return 0;
-    case WM_MBUTTONUP: g_mmb = false; return 0;
-    case WM_RBUTTONDOWN: g_rmb = g_rmbHit = true; SetCapture(h); return 0;
-    case WM_RBUTTONUP: g_rmb = false; if (!g_lmb) ReleaseCapture(); return 0;
+    case WM_LBUTTONDOWN: g_lmb = g_lmbHit = true; mouse(VK_LBUTTON, true); return 0;
+    case WM_LBUTTONUP: g_lmb = false; mouse(VK_LBUTTON, false); return 0;
+    case WM_MBUTTONDOWN: g_mmb = true; mouse(VK_MBUTTON, true); return 0;
+    case WM_MBUTTONUP: g_mmb = false; mouse(VK_MBUTTON, false); return 0;
+    case WM_RBUTTONDOWN: g_rmb = g_rmbHit = true; mouse(VK_RBUTTON, true); return 0;
+    case WM_RBUTTONUP: g_rmb = false; mouse(VK_RBUTTON, false); return 0;
+    case WM_XBUTTONDOWN: g_any = true; mouse(HIWORD(w) == 1 ? VK_XBUTTON1 : VK_XBUTTON2, true); return TRUE;
+    case WM_XBUTTONUP: g_any = true; mouse(HIWORD(w) == 1 ? VK_XBUTTON1 : VK_XBUTTON2, false); return TRUE;
     case WM_MOUSEWHEEL: g_wheel += (short)HIWORD(w) > 0 ? -1 : 1; return 0;
     case WM_SETCURSOR: if (LOWORD(l) == HTCLIENT) { SetCursor(0); return TRUE; } break;
     }
@@ -104,9 +108,9 @@ static void drawTitle(float time) {
     typeField(0, B, 114, BW, g_selfName, "Your name", time); typeField(1, B, 138, BW, g_addr, "Address of the host", time);
     if (buttonAt(B, 162, BW, "Join") && g_addr[0]) { tryJoin(g_addr); return; }
     text(B, 194, "Games on this network", TK(7)); int y = 210; for (auto& s : g_seen) { char ip[32] = ""; inet_ntop(AF_INET, &s.a.sin_addr, ip, sizeof ip); if (buttonAt(B, y, BW, fmt("%s, %d of 8", s.name, s.players).c_str())) { tryJoin(fmt("%s:%d", ip, ntohs(s.a.sin_port)).c_str()); return; } y += 23; } if (g_seen.empty()) { barBox(B, y, BW, 22); text(B + 8, y + 7, "None found so far", TK(4)); }
-    if (buttonAt(A, 308, 136, "Level editor")) { netSettings(true); leaveGame(""); scanLevels(); edNew(); g_lmbHit = false; drawEditor(time); return; }
-    if (buttonAt(W / 2 - 68, 308, 136, "How to play")) { g_back2 = M_TITLE; g_mode = M_HELP; g_field = -1; }
-    if (buttonAt(B + BW - 136, 308, 136, "Quit")) { netSettings(true); g_quit = true; }
+    if (buttonAt(80, 308, 104, "Level editor")) { netSettings(true); leaveGame(""); scanLevels(); edNew(); g_lmbHit = false; drawEditor(time); return; }
+    if (buttonAt(188, 308, 80, "Hotkeys")) openMenu(M_KEYS); if (buttonAt(272, 308, 96, "How to play")) openMenu(M_HELP); if (buttonAt(372, 308, 80, "Settings")) openMenu(M_SETTINGS);
+    if (buttonAt(456, 308, 104, "Quit")) { netSettings(true); g_quit = true; }
     if (g_why[0]) textC(W / 2, 338, g_why, TK(7)); if (away && g_lmbHit) g_field = -1; if (g_showAt >= 0 && time > g_showAt) { if (g_shown != g_setMap) showMap(); g_showAt = -1; }
 }
 static void drawPause() {   // the match goes on behind it
@@ -122,19 +126,21 @@ static void drawPause() {   // the match goes on behind it
     if (button(next(), fmt("Soil: %s", ZONE_NAME[g_isleSoil] + 4).c_str())) setSoil((g_isleSoil + 1) % ZONES);   // without "The ". What you see only, nobody else
     if (button(next(), fmt("Sky: %s", SKY_NAME[g_isleSky]).c_str())) g_isleTint = g_isleSky = (g_isleSky + 1) % SKIES;
     if (g_net == NET_HOST) { int r = g_router; if (button(next(), r == 0 ? "Open the port in the router" : r == 1 ? "Asking the router" : r == 2 ? "Router port is open" : "Router said no")) openRouter(); }
-    if (button(next(), "How to play")) { g_back2 = g_mode; g_mode = M_HELP; }
+    { int at = next(); if (buttonAt(W / 2 - 145, at, 94, "Hotkeys")) openMenu(M_KEYS); if (buttonAt(W / 2 - 47, at, 94, "How to play")) openMenu(M_HELP); if (buttonAt(W / 2 + 51, at, 94, "Settings")) openMenu(M_SETTINGS); }
     if (button(next(), g_net == NET_HOST ? "End the game" : host ? "Main menu" : "Leave the game")) { toTitle(); return; }
     if (g_net == NET_HOST) { static std::string ip = netMyAddress(); y += 6; textC(W / 2, y, fmt("Same network: %s", ip.c_str()).c_str(), TK(6)); textC(W / 2, y + 15, g_router == 2 && g_outside[0] ? fmt("Internet: %s", g_outside).c_str() : fmt("From the internet: UDP port %d has to be open", NET_PORT).c_str(), TK(6)); }
 }
 static void drawHelp() {
     rectFill(50, 8, W - 100, 344, TK(0)); rectLine(50, 8, W - 100, 344, TK(2)); textC(W / 2, 18, "How to play", TK(7), 2);
-    static const char* const I[][2] = { { "Space, right mouse", "Hold to eat toward the mouse" }, { "Left mouse", "Shoot" }, { "1 2 3 4, wheel", "Shotgun, rocket, grenade, railgun" }, { "A D", "Walk, steer in the air" }, { "W", "Jump" }, { "Tab", "Score" }, { "Esc", "Menu. The match goes on meanwhile" }, { "F11", "Full screen" } };
-    static const char* const T[] = { "Shotgun: 25 damage, 4 shots a second. Railgun: 50 damage, a shot every 1.5 seconds.", "Rocket and grenade: 50 damage on a direct hit, a shot every second.", "Blasts throw everybody they hurt. Your own shots only push you.", "The heart in the middle of the map gives 50 health, up to 150. It is back after 20 seconds.",
-        "Every bite of fresh soil makes you faster, up to 6 times. In the air you keep that speed.", "Soil that nobody is looking at grows back at once.", "The lake drowns you and takes one kill off your score." };
-    int y = 54; for (auto& r : I) { text(246 - textW(r[0]), y, r[0], TK(7)); text(262, y, r[1], TK(7)); y += 18; } y += 8; for (auto t : T) { textC(W / 2, y, t, TK(7)); y += 15; } if (button(y + 6, "Back")) g_mode = g_back2;
+    std::string w; for (int i = 0; i < WEAPONS; i++) w += (i ? "  " : "") + keyName(g_keys[A_WEAPON + i][0] ? g_keys[A_WEAPON + i][0] : g_keys[A_WEAPON + i][1]);
+    const std::string I[][2] = { { keysOf(A_EAT), "Hold to eat toward the mouse" }, { keysOf(A_SHOOT), "Shoot" }, { w, "Shotgun, rocket, grenade, railgun" }, { keyName(g_keys[A_LEFT][0]) + "  " + keyName(g_keys[A_RIGHT][0]), "Walk, steer in the air" }, { keysOf(A_JUMP), "Jump" }, { keysOf(A_SCORE), "Score" }, { "Esc", "Menu. The match goes on meanwhile" }, { "F11", "Full screen" } };
+    static const char* const T[] = { "Shotgun: 25 damage, 4 shots a second. Railgun: 50 damage, a shot every 1.5 seconds.", "Rocket and grenade: 50 damage on a direct hit, a shot every second.", "Blasts throw everybody they hurt. Your own shots only push you.", "The heart in the middle of the map gives 100 health, up to 200. It is back after 20 seconds.", "A vial of blood gives 50, up to 100. It is back after 15 seconds.",
+        "Every bite of fresh soil makes you faster, up to x6. In the air you keep that speed.", "A spur adds 1 to that limit until you die, up to x10. It is back after 30 seconds.", "Soil that nobody is looking at grows back at once.", "The lake drowns you and takes one kill off your score." };
+    int y = 48; for (auto& r : I) { text(246 - textW(r[0].c_str()), y, r[0].c_str(), TK(7)); text(262, y, r[1].c_str(), TK(7)); y += 17; } y += 6; for (auto t : T) { textC(W / 2, y, t, TK(7)); y += 14; } if (button(y + 4, "Back")) g_mode = g_back2;
 }
 static void drawMenu(float time) {
-    if (g_mode == M_TITLE) drawTitle(time); else if (g_mode == M_EDIT) drawEditor(time); else if (g_mode == M_HELP) { rectBlend(0, 0, W, H, TK(0), .5f); drawHelp(); }
+    if (!g_lmb) g_drag = -1;
+    if (g_mode == M_TITLE) drawTitle(time); else if (g_mode == M_EDIT) drawEditor(time); else if (g_mode == M_HELP || g_mode == M_KEYS || g_mode == M_SETTINGS) { rectBlend(0, 0, W, H, TK(0), .5f); if (g_mode == M_HELP) drawHelp(); else if (g_mode == M_KEYS) drawKeys(time); else drawSettings(); }
     else if (g_mode == M_PAUSE) { rectBlend(0, 0, W, H, TK(0), .5f); titleBars(W / 2, 26, mapName(g_isleMap), 3, time); drawPause(); }
 }
 
@@ -145,7 +151,7 @@ static void runIsles() {
     netPoll(); static bool guest = false; if (g_net == NET_CLIENT && g_joined && g_mode == M_TITLE) { g_mode = M_PLAY; g_field = -1; guest = true; g_acc = 0; }
     if (guest && g_net != NET_CLIENT) { guest = false; if (g_live) { std::string why = g_why; toTitle(); snprintf(g_why, sizeof g_why, "%s", why.c_str()); } }
     if (!g_live) { g_acc = 0; return; } if (g_mode != M_PLAY) { Input n; n.tx = g_mx; n.ty = g_my; g_in = n; }
-    while (g_live && g_acc >= 1 / 60.0) { g_acc -= 1 / 60.0; if (g_mode == M_PLAY) { g_in.tx = g_mouseX - .5f + g_camX; g_in.ty = g_mouseY - .5f + g_camY; } tickIsles(g_in); if (g_in.press) g_in.press = false, g_in.fire = g_lmb; g_in.sel = -1; }
+    while (g_live && g_acc >= 1 / 60.0) { g_acc -= 1 / 60.0; if (g_mode == M_PLAY) { g_in.tx = g_mouseX - .5f + g_camX; g_in.ty = g_mouseY - .5f + g_camY; } tickIsles(g_in); if (g_in.press) g_in.press = false, g_in.fire = held(A_SHOOT); g_in.sel = -1; }
 }
 static void pump() { passed(); if (g_mode != M_EDIT) runIsles(); else g_acc = 0; }
 
@@ -153,19 +159,18 @@ static void pump() { passed(); if (g_mode != M_EDIT) runIsles(); else g_acc = 0;
 // Everything that came in since the last one: keys, clicks, the ticks that are due. Returns whether there is a new picture, which
 // in a match is once per tick
 static bool step() {
-    static bool fromMenu = false; static int shown = -1; Input& in = g_in; const float time = (float)g_time; bool fresh = true;
+    static int shown = -1; Input& in = g_in; const float time = (float)g_time; bool fresh = true;
     if (g_mode == M_TITLE) { lookAround(); if (g_hit[VK_RETURN] && g_field == 1 && g_addr[0] && g_net == NET_OFF) tryJoin(g_addr); if (g_hit[VK_TAB]) g_field = g_field == 0; }
-    if (g_hit[VK_ESCAPE]) { if (g_mode == M_EDIT) edEscape(); else if (g_mode == M_PLAY) g_mode = M_PAUSE; else if (g_mode == M_PAUSE) g_mode = M_PLAY; else if (g_mode == M_HELP) g_mode = g_back2; else { g_field = -1; if (g_net != NET_OFF) leaveGame(""); } }
-    g_showScore = g_down[VK_TAB]; if (g_mode != M_PLAY && g_mode != M_EDIT) runIsles();
+    if (g_hit[VK_ESCAPE]) { if (g_mode == M_EDIT) edEscape(); else if (g_mode == M_PLAY) g_mode = M_PAUSE; else if (g_mode == M_PAUSE) g_mode = M_PLAY; else if (g_mode == M_KEYS && g_bind >= 0) g_bind = -1; else if (g_mode == M_KEYS || g_mode == M_SETTINGS) closeMenu(); else if (g_mode == M_HELP) g_mode = g_back2; else { g_field = -1; if (g_net != NET_OFF) leaveGame(""); } }
+    g_showScore = held(A_SCORE); if (g_mode != M_PLAY && g_mode != M_EDIT) runIsles();
     if (g_mode == M_PLAY) {
-        // a click that closed a menu must not fire the weapon as well
-        if (fromMenu && !g_lmb && !g_rmb) fromMenu = false;
-        if (g_lmbHit && !fromMenu) in.press = true;   // a click that is shorter than a tick counts too
-        in.mx = (g_down['D'] || g_down[VK_RIGHT]) - (g_down['A'] || g_down[VK_LEFT]); in.up = g_down['W'] || g_down[VK_UP]; in.fire = (g_lmb && !fromMenu) || in.press; in.dig = g_down[VK_SPACE] || (g_rmb && !fromMenu);
-        for (int i = 0; i < WEAPONS; i++) if (g_hit['1' + i]) in.sel = i;
-        if (g_wheel) in.sel = ((in.sel >= 0 ? in.sel : g_pl[g_self].wep) + g_wheel % WEAPONS + WEAPONS) % WEAPONS;
+        if (g_clickOld && !g_down[VK_LBUTTON] && !g_down[VK_RBUTTON] && !g_down[VK_MBUTTON] && !g_down[VK_XBUTTON1] && !g_down[VK_XBUTTON2]) g_clickOld = false;
+        if (pressed(A_SHOOT)) in.press = true;   // a click that is shorter than a tick counts too
+        in.mx = held(A_RIGHT) - held(A_LEFT); in.up = held(A_JUMP); in.fire = held(A_SHOOT) || in.press; in.dig = held(A_EAT);
+        for (int i = 0; i < WEAPONS; i++) if (pressed(A_WEAPON + i)) in.sel = i;
+        if (int n = pressed(A_NEXT) - pressed(A_PREV)) in.sel = ((in.sel >= 0 ? in.sel : g_pl[g_self].wep) + n % WEAPONS + WEAPONS) % WEAPONS;
         const int tick = g_tick; runIsles(); if (g_mode == M_PLAY) { fresh = g_tick != tick || shown != M_PLAY; if (fresh) { drawWorld(time); isleHud(); } } else { in = Input(); drawMenu(time); }
-    } else { if (g_mode == M_EDIT) g_acc = 0; in = Input(); if (g_mode != M_TITLE && g_mode != M_EDIT) drawWorld(time); drawMenu(time); fromMenu = true; }
+    } else { if (g_mode == M_EDIT) g_acc = 0; in = Input(); if (g_mode != M_TITLE && g_mode != M_EDIT) drawWorld(time); drawMenu(time); g_clickOld = true; }
     shown = g_mode; if (fresh) paintRest(); memset(g_hit, 0, sizeof g_hit); g_lmbHit = g_rmbHit = g_any = false; g_wheel = 0; g_pin = g_mode == M_PLAY && in.press; return fresh;   // the shot goes where the click was, even if the tick for it is still to come
 }
 static double refreshRate() {   // of the monitor the window is on
@@ -186,7 +191,8 @@ static void runGame() {
         if (g_mode == M_PLAY || g_any || g_mode != shown || g_time - drawn >= 1 / tmin(hz, 144.) - .0005) { shown = g_mode; drawn = g_time; dirty |= step(); } else if (g_mode != M_EDIT) runIsles(); else g_acc = 0;
         if (ready) { readMouse(true); vkShow(dirty, g_crossX, g_crossY); dirty = false; }   // the crosshair goes where the mouse is at the very last moment
         // Otherwise the newest picture always wins (V.mailbox), so there are two for every one the monitor shows, and one as soon as a tick is due
-        if (V.mailbox || !ready) { LARGE_INTEGER t; QueryPerformanceCounter(&t); double late = (double)(t.QuadPart - g_t0.QuadPart) / g_freq.QuadPart, now = g_time + late; next = tmax(next + .5 / hz, now); rest(tmin(next - now, g_live ? tmax(0., 1 / 60. - g_acc - late) : 1.)); }
+        // And four without vsync, so that a new picture never waits long
+        if (V.mailbox || V.tear || !ready) { LARGE_INTEGER t; QueryPerformanceCounter(&t); double late = (double)(t.QuadPart - g_t0.QuadPart) / g_freq.QuadPart, now = g_time + late; next = tmax(next + (V.tear ? .25 : .5) / hz, now); rest(tmin(next - now, g_live ? tmax(0., 1 / 60. - g_acc - late) : 1.)); }
     }
 }
 
@@ -198,9 +204,9 @@ int WINAPI WinMain(HINSTANCE hi, HINSTANCE, LPSTR cmd, int) {
     _set_FMA3_enable(0);   // sinf and its friends give the same result on every processor, and so every PC makes the same map
 #endif
     if (strstr(cmd, "--server")) { initHues(); return runServer(cmd); }
-    initFont(); initHues();
+    initFont(); initHues(); keysReset();
     if (const char* g = strstr(cmd, "--guest")) return runGuest(atoi(g + 7)); if (strstr(cmd, "--test")) return runTests();
-    { char p[MAX_PATH] = ""; GetModuleFileNameA(0, p, MAX_PATH); if (char* e = strrchr(p, '\\')) { e[1] = 0; g_levelDir = std::string(p) + "levels\\"; scanLevels(); g_netPath = std::string(p) + "moles_net.txt"; netSettings(false); } }
+    { char p[MAX_PATH] = ""; GetModuleFileNameA(0, p, MAX_PATH); if (char* e = strrchr(p, '\\')) { e[1] = 0; g_levelDir = std::string(p) + "levels\\"; scanLevels(); g_netPath = std::string(p) + "moles_net.txt"; netSettings(false); g_setPath = std::string(p) + "moles_settings.txt"; settings(false); } }
     SetProcessDPIAware(); timeBeginPeriod(1);
     WNDCLASSA wc = {}; wc.lpfnWndProc = wndProc; wc.hInstance = hi; wc.lpszClassName = "moles"; wc.hIcon = LoadIconA(0, (LPCSTR)IDI_APPLICATION); RegisterClassA(&wc);
     int k = tmax(1, tmin((GetSystemMetrics(SM_CXSCREEN) - 80) / W, (GetSystemMetrics(SM_CYSCREEN) - 120) / H)); RECT r = { 0, 0, W * k, H * k }; AdjustWindowRect(&r, WS_OVERLAPPEDWINDOW, 0);

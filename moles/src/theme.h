@@ -34,7 +34,6 @@ static const uint32_t PURE = 0x00FFFFFF;
 static constexpr uint32_t RAW(uint32_t c) { return HX(c) & 0xFFFFFF; }
 static const uint32_t SPIDER_PAL[12] = { PURE, RAW(0xd6c6ae), RAW(0x8c7266),
     RAW(0x130310), RAW(0x1d0518), RAW(0x270721), RAW(0x3c0921), RAW(0x520b20), RAW(0x7d0f1f), RAW(0xa8141d), RAW(0xd3181c), RAW(0xff252b) };
-static const uint32_t GOLD[8] = { RAW(0x120603), RAW(0x3a1504), RAW(0x722f06), RAW(0xb0560a), RAW(0xe08812), RAW(0xf8ba2c), RAW(0xffe478), RAW(0xfffbe0) };   // the frame of the health bar
 // The centipedes of the archipelago, one palette like SPIDER_PAL for each player, made from
 // one bright color: nine steps of it from nearly black, and bones with a tint of it. The 13th color is for their names.
 static const int PLAYERS = 8;

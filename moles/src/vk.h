@@ -49,6 +49,7 @@ struct Vk {
     bool texInit = false, ok = false, got = false; uint32_t idx = 0; HWND hwnd = 0;   // got: image idx is ours to draw into
     int shows = 0, uploads = 0;   // frames so far, and how many of them had a new picture
     bool queue = false;   // the self-test wants it to be as on PCs without mailbox
+    bool vsync = true, redo = false, tear = false;   // vsync: the setting; redo: it has just been changed. tear: without it, every picture is shown at once, in the middle of another one if need be
     bool mailbox = false; // a newer picture replaces the one that is waiting for the monitor, instead of lining up behind it
     float vpx = 0, vpy = 0, vps = 1;
 };
@@ -81,14 +82,14 @@ static bool vkCreateSwap() {
     if (e.width == 0xFFFFFFFFu) { RECT r; GetClientRect(V.hwnd, &r); e.width = r.right - r.left; e.height = r.bottom - r.top; }
     if (e.width == 0 || e.height == 0) return false;
     uint32_t nm = 0; vkGetPhysicalDeviceSurfacePresentModesKHR(V.pd, V.surf, &nm, 0); std::vector<VkPresentModeKHR> modes(nm); vkGetPhysicalDeviceSurfacePresentModesKHR(V.pd, V.surf, &nm, modes.data());
-    V.mailbox = false; for (auto m : modes) V.mailbox |= m == VK_PRESENT_MODE_MAILBOX_KHR && !V.queue;
+    V.mailbox = V.tear = false; for (auto m : modes) { V.mailbox |= m == VK_PRESENT_MODE_MAILBOX_KHR && !V.queue; V.tear |= m == VK_PRESENT_MODE_IMMEDIATE_KHR && !V.vsync; } if (V.tear) V.mailbox = false;
     uint32_t n = V.mailbox ? tmax(3u, caps.minImageCount + 1) : tmax(2u, caps.minImageCount); if (caps.maxImageCount && n > caps.maxImageCount) n = caps.maxImageCount;
     VkCompositeAlphaFlagBitsKHR ca = VK_COMPOSITE_ALPHA_OPAQUE_BIT_KHR;
     if (!(caps.supportedCompositeAlpha & ca)) { for (int b = 0; b < 4; b++) if (caps.supportedCompositeAlpha & (1u << b)) { ca = (VkCompositeAlphaFlagBitsKHR)(1u << b); break; } }
     VkSwapchainCreateInfoKHR ci = { VK_STRUCTURE_TYPE_SWAPCHAIN_CREATE_INFO_KHR };
     ci.surface = V.surf; ci.minImageCount = n; ci.imageFormat = V.fmt; ci.imageColorSpace = VK_COLOR_SPACE_SRGB_NONLINEAR_KHR; ci.imageExtent = e;
     ci.imageArrayLayers = 1; ci.imageUsage = VK_IMAGE_USAGE_COLOR_ATTACHMENT_BIT; ci.imageSharingMode = VK_SHARING_MODE_EXCLUSIVE;
-    ci.preTransform = caps.currentTransform; ci.compositeAlpha = ca; ci.presentMode = V.mailbox ? VK_PRESENT_MODE_MAILBOX_KHR : VK_PRESENT_MODE_FIFO_KHR; ci.clipped = VK_TRUE; ci.oldSwapchain = V.sc;
+    ci.preTransform = caps.currentTransform; ci.compositeAlpha = ca; ci.presentMode = V.tear ? VK_PRESENT_MODE_IMMEDIATE_KHR : V.mailbox ? VK_PRESENT_MODE_MAILBOX_KHR : VK_PRESENT_MODE_FIFO_KHR; ci.clipped = VK_TRUE; ci.oldSwapchain = V.sc;
     VkSwapchainKHR sc;
     if (vkCreateSwapchainKHR(V.dev, &ci, 0, &sc) != VK_SUCCESS) return false;
     if (V.sc) vkDestroySwapchainKHR(V.dev, V.sc, 0);
@@ -228,7 +229,7 @@ static void vkRecreate() {
 }
 // Waits until there is an image to draw into. false: not right now, because the window is minimized or hidden or has just changed its size
 static bool vkBegin() {
-    if (!V.ok) return false; if (V.got) return true; if (!V.sc || V.imgs.empty()) { vkRecreate(); if (V.imgs.empty()) return false; }
+    if (!V.ok) return false; if (V.redo) { V.redo = false; vkRecreate(); } if (V.got) return true; if (!V.sc || V.imgs.empty()) { vkRecreate(); if (V.imgs.empty()) return false; }
     vkWaitForFences(V.dev, 1, &V.fence, VK_TRUE, UINT64_MAX); VkResult r = vkAcquireNextImageKHR(V.dev, V.sc, 50000000, V.acq, 0, &V.idx);
     if (r == VK_ERROR_OUT_OF_DATE_KHR) { vkRecreate(); return false; } return V.got = r == VK_SUCCESS || r == VK_SUBOPTIMAL_KHR;
 }

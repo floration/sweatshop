@@ -45,11 +45,10 @@ static void glyphs(int x, int y, const char* s, u32 c, int k) {
         x += f.adv[ch] * k;
     }
 }
-// y is the top of the capitals, which are 11 pixels tall. All text has a hard bright red shadow down to the right and never
-// an outline
-static u32 textShadow() { return SPIDER_PAL[11]; }
+// y is the top of the capitals, which are 11 pixels tall. All text has a hard black shadow down to the right and never an outline
+static u32 textShadow() { return 0; }
 static void text(int x, int y, const char* s, u32 c, int k = 1) {
-    if (c >> 24) c = TK(7);   // only a soil's lightest color stands out against the red
+    if (c >> 24) c = TK(tmax(6, shadeOf(c)));   // the darker ones of a soil are hard to read
     glyphs(x + k, y + k, s, textShadow(), k); glyphs(x, y, s, c, k); }
 static void textC(int cx, int y, const char* s, u32 c, int k = 1) { text(cx - textW(s, k) / 2, y, s, c, k); }
 // the big title: the letters are windows onto a stack of color bars that keeps rolling, one color per scanline pair
@@ -66,27 +65,6 @@ static void titleBars(int cx, int y, const char* s, int k, float time) {
 // ---- weapons ----
 enum { W_SHOTGUN, W_ROCKET, W_GRENADE, W_RAIL, WEAPONS };
 static const char* const WNAME[WEAPONS] = { "Shotgun", "Rocket", "Grenade", "Railgun" };
-// About 18 pixels long, pointing along a, in the colors of a player (HUE_PAL): 0 to 2 bone, 3 nearly black, 4 to 11 their color
-// from dark to bright
-static void drawItem(int w, float x, float y, float a, float t, const u32* S) {
-    float c = cosf(a), s = sinf(a);
-    auto L = [&](float a0, float b0, float a1, float b1, float th, int col) { lineThick(x + a0 * c - b0 * s, y + a0 * s + b0 * c, x + a1 * c - b1 * s, y + a1 * s + b1 * c, th, S[col]); };
-    auto O = [&](float a0, float b0, float r, int col) { circleFill(x + a0 * c - b0 * s, y + a0 * s + b0 * c, r, S[col]); };
-    switch (w) {
-    case W_SHOTGUN:   // two sawed-off barrels on a bone
-        L(-3, 2, -9, 5, 5.4f, 3); O(-9, 5, 3.2f, 3); L(-3, 0, 9, 0, 7.6f, 3); L(-3, 2, -9, 5, 3, 1); O(-9, 4.4f, 1.9f, 0); O(-8.4f, 6.4f, 1.5f, 1);
-        L(-2, -1.7f, 8, -1.7f, 2, 10); L(-2, 1.6f, 8, 1.6f, 2, 8); L(-1, -2.4f, 7, -2.4f, .9f, 11); L(3, -2.6f, 3, 2.6f, 1.4f, 5); L(8, -2.5f, 8, 2.5f, 1.2f, 0); break;
-    case W_ROCKET:   // a spine with a drill for a head
-        for (int i = 0; i < 4; i++) O(-6.f + i * 2.8f, 0, 3.4f, 3); for (int i = 0; i < 4; i++) L(-6.f + i * 2.8f, -3, -6.f + i * 2.8f, 3, 1.6f, i & 1 ? 9 : 11); L(-7, 0, 3, 0, 1.6f, 1);
-        for (int i = 0; i < 6; i++) { float h = 3.4f - i * 0.5f; L(4.f + i, -h, 4.f + i, h, 1.3f, ((int)(i + t * 0.6f) % 3) == 0 ? 7 : 11); } break;
-    case W_GRENADE: {   // a tumor full of bone splinters
-        static const float P[7][2] = { { .1f, 7.2f }, { 1.05f, 6.2f }, { 1.8f, 7.6f }, { 2.9f, 6.4f }, { 3.7f, 7.4f }, { 4.6f, 6 }, { 5.5f, 7 } }; for (auto& p : P) L(0, 0, cosf(p[0]) * p[1], sinf(p[0]) * p[1], 2.8f, 3); O(0, 0, 5, 3); O(1.6f, 1, 4.2f, 3);
-        for (auto& p : P) L(cosf(p[0]) * 3, sinf(p[0]) * 3, cosf(p[0]) * p[1], sinf(p[0]) * p[1], 1.2f, p[1] > 7 ? 0 : 1); O(0, 0, 4, 7); O(1.6f, 1, 3, 8); circleFill(x - .6f, y - .8f, 2.9f, S[9]); circleFill(x - 1.1f, y - 1.3f, 1.7f, S[11]); break; }
-    case W_RAIL:   // two long rails with vertebrae between them
-        L(-9, 1, -2, 0, 7, 3); L(-4, -2.4f, 11, -2.4f, 3.6f, 3); L(-4, 2.4f, 11, 2.4f, 3.6f, 3); L(-8, 1, -2, 0, 4.2f, 7); L(-7, -.4f, -2, -1, 1.3f, 10); L(-5, 3, -7, 7, 3.6f, 3); L(-5, 3, -6.6f, 6.4f, 1.6f, 1);
-        L(-3, -2.4f, 10, -2.4f, 1.6f, 0); L(-3, 2.4f, 10, 2.4f, 1.6f, 1); for (int i = 0; i < 4; i++) L(-1.f + i * 3, -1.2f, -1.f + i * 3, 1.4f, 1.5f, ((int)(t * .2f) + i) % 4 == 0 ? 0 : 11); break;
-    }
-}
 
 // What makes the islands thick. Below and to the left of every edge, away from the light, follow a few pixels
 // in the two darkest shades of the soil, over the sky and over the walls of tunnels. They touch the soil itself: an edge that has

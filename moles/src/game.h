@@ -1,5 +1,6 @@
 #pragma once
 // What all parts of a match share: things that fly and glow, the camera, and getting a body around. 60 ticks a second.
+//   forge.h     everything made of metal
 //   isleplay.h  what one centipede can do        bots.h   who plays when nobody else does
 //   match.h     the match and the network        isledraw.h  what it all looks like
 static const float G_SHOT = 0.12f;
@@ -8,10 +9,11 @@ struct Proj { int kind; float x, y, vx, vy, rot; int age, fuse; bool drilling; i
 struct Bit { float x, y, vx, vy; int life; u32 c; int size; };
 struct Boom { float x, y, r; int t, slot; };      // slot: whose it is, for its colors
 struct Beam { float x, y, dx, dy; int t, slot; };   // what a railgun leaves in the air
+struct Nail { float x, y, c, s, len; int t, slot; };   // what a shotgun fires, on its way from x, y: c, s is its direction
 struct Pop { float x, y; int t; u32 c; char s[24]; };
 struct Input { int mx = 0, sel = -1; bool up = false, fire = false, press = false, dig = false; float tx = 0, ty = 0; };   // sel: the weapon to take, or -1
 
-static std::vector<Proj> g_proj; static std::vector<Bit> g_bits; static std::vector<Boom> g_booms; static std::vector<Beam> g_beams; static std::vector<Pop> g_pops;
+static std::vector<Proj> g_proj; static std::vector<Bit> g_bits; static std::vector<Boom> g_booms; static std::vector<Beam> g_beams; static std::vector<Nail> g_nails; static std::vector<Pop> g_pops;
 static int g_tick, g_deadT, g_msgT; static char g_msg[64];
 static float g_camX, g_camY, g_shake, g_mx, g_my;   // g_mx, g_my: where the mouse points, in the world
 
@@ -48,15 +50,16 @@ static void walkMole(Mole& m, int dir) {
 // ---- drawing ----
 static int g_scrX, g_scrY;   // the corner of the picture in the world
 static void barBox(int x, int y, int w, int h) { rectFill(x, y, w, h, TK(0)); rectLine(x, y, w, h, TK(1)); }
+#include "forge.h"
 #include "isleplay.h"
 #include "bots.h"
 #include "match.h"
 #include "isledraw.h"
 static void drawWorld(float time) {
     int sx = fl(g_camX + sinf(time * 71) * g_shake), sy = tmin(fl(g_camY + cosf(time * 83) * g_shake), WH - H); g_scrX = sx; g_scrY = sy;
-    isleSky(sx, sy, time); readSky(); lookAt(sx, sy); par(H / 30, [&](int part) { drawGround(sx, sy, part * 30, part * 30 + 30); moonlight(sx, sy, part * 30, part * 30 + 30); }); drawHeart(sx, sy, time); drawPlayers(sx, sy);
+    isleSky(sx, sy, time); readSky(); lookAt(sx, sy); par(H / 30, [&](int part) { drawGround(sx, sy, part * 30, part * 30 + 30); moonlight(sx, sy, part * 30, part * 30 + 30); }); drawHeart(sx, sy, time); drawItems(sx, sy, time); drawPlayers(sx, sy);
     for (auto& b : g_bits) rectFill(fl(b.x) - sx, fl(b.y) - sy, b.size, b.size, b.c);
-    for (auto& b : g_booms) drawBoom(b, sx, sy); for (auto& b : g_beams) drawBeam(b, sx, sy);
+    for (auto& n : g_nails) drawNail(n, sx, sy); for (auto& b : g_booms) drawBoom(b, sx, sy); for (auto& b : g_beams) drawBeam(b, sx, sy);
     for (auto& p : g_pops) textC(fl(p.x) - sx, fl(p.y) - sy, p.s, p.c);
     drawLake(sx, sy, time); paintWorld();
 }

@@ -43,6 +43,7 @@ if exist obj\autotest (
   del /q test_results\*.png >nul 2>nul
   .\moles.exe --test
   if errorlevel 1 (type test_results\log.txt & echo BUILD FAILED: self test & exit /b 1)
+  if not errorlevel 0 (type test_results\log.txt & echo BUILD FAILED: the self test crashed & exit /b 1)
   type test_results\log.txt
 )
 

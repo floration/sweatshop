@@ -8,7 +8,7 @@
 //   Whoever shoots decides on their own PC whether they hit, by what they see. The host counts the health.
 // A bot match is the same thing with nobody listening.
 #include "net.h"
-enum { EV_JOIN, EV_LEAVE, EV_KILL, EV_SPAWN, EV_OVER, EV_MATCH, EV_HEART, EV_HEARTBACK, EVS }; struct Ev { u8 k = 0, a = 0, b = 0, c = 0; u16 x = 0, y = 0; char name[16] = ""; };
+enum { EV_JOIN, EV_LEAVE, EV_KILL, EV_SPAWN, EV_OVER, EV_MATCH, EV_HEART, EV_HEARTBACK, EV_ITEM, EV_ITEMBACK, EVS }; struct Ev { u8 k = 0, a = 0, b = 0, c = 0; u16 x = 0, y = 0; char name[16] = ""; };
 struct Bundle { u8 in = 0; Part p[PLAYERS]; u8 hp[PLAYERS] = {}; std::vector<Ev> ev; };
 enum { NET_OFF, NET_HOST, NET_JOINING, NET_CLIENT }; enum { C_PART = 1, C_HASH }; enum { H_HELLO = 1, H_DUG, H_BUNDLE, H_BYE, H_LEVEL };
 struct Peer { sockaddr_in a = {}; u32 nonce = 0; Chan c; int slot = -1; bool dead = false, wait = true; char name[16] = ""; std::deque<Part> q; };
@@ -56,10 +56,12 @@ static Part makePart(int i) {   // of somebody who is worked out here
 
 // ---- what a bundle does, the same on every PC ----
 static void clearPl(int i) { Pl& p = g_pl[i]; p = Pl(); g_proj.erase(std::remove_if(g_proj.begin(), g_proj.end(), [&](const Proj& q) { return q.owner == i; }), g_proj.end()); }
-static void startAt(int i, float x, float y, int life) {
-    Pl& p = g_pl[i]; if (p.mine) x = nearX(x, p.m.x); Mole m = {}; m.x = x; m.y = y; m.hp = HEALTH; m.dig = -1; m.face = 1; p.m = m; p.life = (u8)life; p.gone = false; p.deadT = 0; p.safe = SAFE; p.stun = 0; p.idle = 99; p.fx = p.tx = x; p.fy = p.ty = y; p.bt = 9; layBody(p.body, x, y, 1);
+static const float DROP_TOP = 70;   // they fall in from that far above the picture
+static float viewTop(float y) { return tclamp(y - H / 2, 0.f, (float)WH - H); }
+static void startAt(int i, float x, float y, int life, bool drop) {   // drop: falls in from above the picture, and x, y is where it lands. The camera is there already
+    Pl& p = g_pl[i]; const float from = drop ? viewTop(y) - DROP_TOP : y; p.drop = drop ? y : 0; p.boost = 0; if (p.mine) x = nearX(x, p.m.x); Mole m = {}; m.x = x; m.y = from; m.vy = drop ? 2.f : 0; m.hp = HEALTH; m.dig = -1; m.face = 1; p.m = m; p.life = (u8)life; p.gone = false; p.deadT = 0; p.safe = SAFE + (drop ? 45 : 0); p.stun = 0; p.idle = 99; p.fx = p.tx = x; p.fy = p.ty = from; p.bt = 9; layBody(p.body, x, from, 1); if (drop) for (int k = 1; k < SEGS; k++) { Seg& q = p.body.s[k]; q.x = x - k * .4f; q.y = from - k * SEG; q.vy = 2; }   // head first
     u16 seq = p.last.seq; p.last = Part(); p.last.seq = seq; p.last.life = p.life; p.last.x = w16(x); p.last.y = (short)(y * 8); p.last.cx = -W / 2; p.last.cy = (short)tclamp(fl(y) - H / 2, 0, WH - H);   // the same on every PC: what grows back depends on it
-    if (p.mine) { p.b = Brain(); p.b.foe = -1; p.camX = x - W / 2; p.camY = tclamp(y - H / 2, 0.f, (float)WH - H); } if (isMe(i)) { g_camX = p.camX; g_camY = p.camY; g_deadT = 0; }
+    if (p.mine) { p.b = Brain(); p.b.foe = -1; p.camX = x - W / 2; p.camY = viewTop(y); } if (isMe(i)) { g_camX = p.camX; g_camY = p.camY; g_deadT = 0; }
 }
 static u32 g_mapHash;
 static u32 mapHash() { u32 h = 2166136261u; for (int y = 0; y < LAKE; y++) for (int w = 1; w <= WW / 64; w++) { u64 v = g_orig.r[y][w]; h = (h ^ (u32)v) * 16777619u; h = (h ^ (u32)(v >> 32)) * 16777619u; } return h; }
@@ -77,7 +79,7 @@ static void loadIsles(int map, uint32_t seed) {
     clearMatch();
 }
 static void clearMatch() {
-    g_rng = (GetTickCount() * 48271u) | 1; g_proj.clear(); g_bits.clear(); g_booms.clear(); g_beams.clear(); g_pops.clear(); g_gibs.clear(); g_shake = 0; g_heartOn = true; g_heartT = 0;
+    g_rng = (GetTickCount() * 48271u) | 1; g_proj.clear(); g_bits.clear(); g_booms.clear(); g_beams.clear(); g_nails.clear(); g_pops.clear(); g_gibs.clear(); g_shake = 0; g_heartOn = true; g_heartT = 0; for (auto& q : g_items) { q.on = true; q.t = 0; }
 }
 static void applyEv(const Ev& e) {
     static const char* const DID[WEAPONS] = { " shot ", " rocketed ", " blew up ", " railed " }; Pl& p = g_pl[e.a % PLAYERS]; const std::string n = p.name;
@@ -86,13 +88,17 @@ static void applyEv(const Ev& e) {
         g_heartOn = false; g_heartT = HEART_BACK; sfxAt(S_HEAL, 1, e.b ? 1 : .6f, g_heart.x, g_heart.y); if (!inSight(g_heart.x, g_heart.y)) break; float x = nearX(g_heart.x, g_camX + W / 2); pop(x, g_heart.y - 22, HUE_PAL[e.a][12], e.b ? fmt("+%d", e.b).c_str() : "Denied");
         for (int i = 0; i < 26; i++) g_bits.push_back({ x + rnd(-7, 7), g_heart.y + rnd(-7, 7), rnd(-1.7f, 1.7f), rnd(-2.4f, .6f), 30 + (int)rnd(0, 40), SPIDER_PAL[7 + i % 5], i % 3 ? 1 : 2 }); break; }
     case EV_HEARTBACK: g_heartOn = true; g_heartT = 0; sfxAt(S_HEAL, .5f, 1.5f, g_heart.x, g_heart.y); break;
+    case EV_ITEM: {   // c: which one; b: the health somebody got from the vial, or how many spurs they have now
+        if (e.c >= g_items.size()) break; Item& q = g_items[e.c]; bool heal = q.kind == IT_HEAL; q.on = false; q.t = heal ? HEAL_BACK : SPEED_BACK; if (!heal) p.boost = tmin((int)e.b, BOOST_MAX); sfxAt(heal ? S_HEAL : S_ROPE, 1, heal ? 1.3f : .8f, q.x, q.y); if (!inSight(q.x, q.y)) break;
+        float x = nearX(q.x, g_camX + W / 2); const u32* S = heal ? SPIDER_PAL : HUE_PAL[2]; pop(x, q.y - 26, HUE_PAL[e.a][12], heal ? fmt("+%d", e.b).c_str() : fmt("Max speed x%d", 6 + p.boost).c_str()); for (int i = 0; i < 20; i++) g_bits.push_back({ x + rnd(-6, 6), q.y + rnd(-8, 8), rnd(-1.5f, 1.5f), rnd(-2.2f, .5f), 26 + (int)rnd(0, 34), S[7 + i % 5], i % 3 ? 1 : 2 }); break; }
+    case EV_ITEMBACK: if (e.c < g_items.size()) { Item& q = g_items[e.c]; q.on = true; q.t = 0; sfxAt(S_HEAL, .4f, 1.8f, q.x, q.y); } break;
     case EV_JOIN: { bool mine = e.b ? isHost() : isMe(e.a); clearPl(e.a); p.in = true; p.bot = e.b != 0; p.mine = mine; p.m.dead = true; p.how = BY_NOTHING; p.deadT = 999; snprintf(p.name, sizeof p.name, "%s", e.name); if (!p.bot && e.a != g_self) feed(e.a, n.empty() ? std::string(p.name) + " is here" : std::string(p.name) + " is here instead of " + n); break; }
     case EV_LEAVE: if (!p.bot) feed(e.a, n + " has left"); clearPl(e.a); break;
     case EV_KILL: {
         Pl* k = e.b < PLAYERS && e.b != e.a ? &g_pl[e.b] : 0; bool sank = p.m.dead && p.how == BY_LAKE; if (e.c == BY_LAKE) { if (!sank) splash(p.m.x, speedOf(p.m)); } else gib(p, e.x / 1.f, (float)e.y);
-        p.m.dead = true; p.m.hp = 0; p.m.dig = -1; p.how = e.c; p.gone = true; p.deadT = 0; p.deaths++; if (k) k->frags++; else p.frags--; feed(k ? e.b : e.a, k ? std::string(k->name) + DID[tmin((int)e.c, WEAPONS - 1)] + n : n + " drowned");
+        p.m.dead = true; p.m.hp = 0; p.m.dig = -1; p.how = e.c; p.gone = true; p.boost = 0; p.drop = 0; p.deadT = 0; p.deaths++; if (k) k->frags++; else p.frags--; feed(k ? e.b : e.a, k ? std::string(k->name) + DID[tmin((int)e.c, WEAPONS - 1)] + n : n + " drowned");
         if (e.a == g_self) say(k ? fmt("%s got you", k->name).c_str() : "Drowned"); else if (e.b == g_self) { say(fmt("You got %s", n.c_str()).c_str()); sfx(S_WIN, .35f, 1.5f); } break; }
-    case EV_SPAWN: startAt(e.a, e.x, e.y, e.b); break;
+    case EV_SPAWN: startAt(e.a, e.x, e.y, e.b, true); break;
     case EV_OVER: g_winner = e.a; g_over = 480; sfx(S_WIN, .8f); break;
     case EV_MATCH: if (e.a == OWNMAP && !useLevel(e.x | (u32)e.y << 16)) { g_noLevel = true; break; } loadIsles(mapIndex(e.a), mapSeed(mapIndex(e.a))); g_limit = tmax(1, (int)e.b); g_over = 0; g_winner = -1; for (auto& q : g_pl) if (q.in) { q.m.dead = true; q.how = BY_NOTHING; q.gone = true; q.deadT = 999; q.frags = q.deaths = 0; q.ops.clear(); q.shots.clear(); } break;
     }
@@ -115,8 +121,9 @@ static void applyBundle(const Bundle& b) {
 }
 
 // ---- the host ----
-static Pt freeSpot() {   // somewhere on top of an island, far from everybody
-    Pt best = { WW / 2.f, 200, 0 }; float bd = -1; if (g_spots.empty()) return best; for (int k = 0; k < 40; k++) { const Pt& s = g_spots[xrand(g_rng) % g_spots.size()]; float d = 1200; for (auto& p : g_pl) if (p.in && !p.gone && !p.m.dead) d = tmin(d, apart(s.x, s.y, p.m.x, p.m.y)); d += rnd(0, 150); if (d > bd) { bd = d; best = s; } } return best;
+static bool openAbove(const Pt& s) { int y0 = tmax(0, fl(viewTop(s.y))), y1 = fl(s.y) - 20; return y1 <= y0 || !g_solid.countBox(fl(s.x) - 9, y0, 19, y1 - y0); }   // nothing in the way of somebody who falls in
+static Pt freeSpot() {   // somewhere on top of an island, far from everybody, and under the open sky if there is such a place
+    Pt best = { WW / 2.f, 200, 0 }; float bd = -1; if (g_spots.empty()) return best; for (int k = 0; k < 40; k++) { const Pt& s = g_spots[xrand(g_rng) % g_spots.size()]; float d = 1200; for (auto& p : g_pl) if (p.in && !p.gone && !p.m.dead) d = tmin(d, apart(s.x, s.y, p.m.x, p.m.y)); d += rnd(0, 150); if (!openAbove(s)) d *= .1f; if (d > bd) { bd = d; best = s; } } return best;
 }
 static int freeSlot() { for (int i = 0; i < PLAYERS; i++) if (!g_pl[i].in) { bool taken = false; for (auto& e : g_evq) taken |= e.k == EV_JOIN && e.a == i; for (auto& q : g_peers) taken |= q.slot == i; if (!taken) return i; } return -1; }
 static void queueJoin(int slot, bool bot, const char* name) { Ev e; e.k = EV_JOIN; e.a = (u8)slot; e.b = bot; snprintf(e.name, sizeof e.name, "%s", name && name[0] ? name : HUE_NAME[slot]); g_evq.push_back(e); }
@@ -132,8 +139,8 @@ static void keepBots() {   // as many as wanted, as long as there is room
     if (bots > want && last >= 0) { Ev e; e.k = EV_LEAVE; e.a = (u8)last; g_evq.push_back(e); } for (; bots < want; bots++) { int s = freeSlot(); if (s < 0) break; queueJoin(s, true, 0); }
 }
 static void sendHello(Peer& q) {   // everything a PC has to know to join in: the map, who is there, and every pixel that is dug out right now
-    if (g_isleMap == OWNMAP) sendLevel(q, g_level); Writer w; w.put((u8)H_HELLO); w.put((u8)q.slot); w.put((u8)g_isleMap); w.put(g_isleMap == OWNMAP ? levelHash(g_level) : 0u); w.put((u8)g_limit); w.put((short)g_over); w.put((signed char)g_winner); w.put((u8)g_heartOn);
-    for (auto& p : g_pl) { w.put((u8)p.in); if (!p.in) continue; w.put((u8)p.bot); w.str(p.name); w.put((short)p.frags); w.put((short)p.deaths); w.put(p.life); w.put((u8)p.m.dead); w.put((u8)p.how); w.put((u8)tclamp(p.m.hp, 0, 255)); w.put(w16(p.m.x)); w.put((short)(tclamp(p.m.y, -3900.f, 3900.f) * 8)); } q.c.push(w.b);
+    if (g_isleMap == OWNMAP) sendLevel(q, g_level); Writer w; w.put((u8)H_HELLO); w.put((u8)q.slot); w.put((u8)g_isleMap); w.put(g_isleMap == OWNMAP ? levelHash(g_level) : 0u); w.put((u8)g_limit); w.put((short)g_over); w.put((signed char)g_winner); w.put((u8)g_heartOn); { u16 on = 0; for (size_t i = 0; i < g_items.size(); i++) on |= (u16)(g_items[i].on << i); w.put(on); }
+    for (auto& p : g_pl) { w.put((u8)p.in); if (!p.in) continue; w.put((u8)p.bot); w.put((u8)p.boost); w.str(p.name); w.put((short)p.frags); w.put((short)p.deaths); w.put(p.life); w.put((u8)p.m.dead); w.put((u8)p.how); w.put((u8)tclamp(p.m.hp, 0, 255)); w.put(w16(p.m.x)); w.put((short)(tclamp(p.m.y, -3900.f, 3900.f) * 8)); } q.c.push(w.b);
     Writer d; d.put((u8)H_DUG); for (int y = 0; y < LAKE; y++) { int from = -1; for (int x = 0; x <= WW; x++) { if (!(x & 63) && x < WW && from < 0) { while (x < WW && !(g_orig.r[y][(x >> 6) + 1] & ~g_solid.r[y][(x >> 6) + 1])) x += 64; if (x >= WW) break; } bool dug = x < WW && g_orig.get(x, y) && !g_solid.get(x, y); if (dug && from < 0) from = x; if (!dug && from >= 0) { d.put((u16)y); d.put((u16)from); d.put((u16)(x - from)); from = -1; if (d.b.size() > 1100) { q.c.push(d.b); d = Writer(); d.put((u8)H_DUG); } } } } if (d.b.size() > 1) q.c.push(d.b);
 }
 static Part pullPart(Peer& q, const Part& old) {   // one of the parts that have come in. They don't come evenly, so two are kept waiting
@@ -152,8 +159,14 @@ static void hostFrame() {
     // the heart goes to whoever is closest, also to somebody who can't get any healthier
     if (!g_heartOn) { if (!fresh && g_heartT && --g_heartT <= 0) { Ev e; e.k = EV_HEARTBACK; b.ev.push_back(e); } }
     else if (!fresh && !g_over) {
-        int who = -1; float bd = HEART_R; for (int i = 0; i < PLAYERS; i++) { Pl& p = g_pl[i]; if (!p.in || p.gone || p.m.dead || apart(g_heart.x, g_heart.y, p.m.x, p.m.y) > 140) continue; float d = bodyDist(p, g_heart.x, g_heart.y); if (d < bd) { bd = d; who = i; } }
+        int who = -1; float bd = HEART_R; for (int i = 0; i < PLAYERS; i++) { Pl& p = g_pl[i]; if (!p.in || p.gone || p.m.dead || p.drop > 0 || apart(g_heart.x, g_heart.y, p.m.x, p.m.y) > 140) continue; float d = bodyDist(p, g_heart.x, g_heart.y); if (d < bd) { bd = d; who = i; } }
         if (who >= 0) { Pl& p = g_pl[who]; int hp = tmin(HEALTH_MAX, p.hpHost + HEART); Ev e; e.k = EV_HEART; e.a = (u8)who; e.b = (u8)(hp - p.hpHost); p.hpHost = hp; b.ev.push_back(e); }
+    }
+    // the vials and spurs only to somebody who can use them
+    for (size_t k = 0; k < g_items.size() && !fresh; k++) {
+        Item& q = g_items[k]; if (!q.on) { if (q.t && --q.t <= 0) { Ev e; e.k = EV_ITEMBACK; e.c = (u8)k; b.ev.push_back(e); } continue; } if (g_over) continue; int who = -1; float bd = HEART_R;
+        for (int i = 0; i < PLAYERS; i++) { Pl& p = g_pl[i]; if (!p.in || p.gone || p.m.dead || p.drop > 0 || (q.kind == IT_HEAL ? p.hpHost >= HEALTH : p.boost >= BOOST_MAX) || apart(q.x, q.y, p.m.x, p.m.y) > 140) continue; float d = bodyDist(p, q.x, q.y); if (d < bd) { bd = d; who = i; } }
+        if (who < 0) continue; Pl& p = g_pl[who]; Ev e; e.k = EV_ITEM; e.a = (u8)who; e.c = (u8)k; if (q.kind == IT_HEAL) { int hp = tmin(HEALTH, p.hpHost + HEAL); e.b = (u8)(hp - p.hpHost); p.hpHost = hp; } else e.b = (u8)(p.boost + 1); b.ev.push_back(e);
     }
     for (int i = 0; i < PLAYERS; i++) { Pl& p = g_pl[i]; b.hp[i] = (u8)tclamp(p.hpHost, 0, HEALTH_MAX); if (!p.in || !p.gone || fresh) continue; bool leaves = false; for (auto& e : b.ev) leaves |= (e.k == EV_LEAVE || e.k == EV_JOIN) && e.a == i; p.deadT += 2; if (leaves || p.deadT < RESPAWN || (g_over && p.deadT < 9000 && p.how != BY_NOTHING)) continue;
         Pt s = freeSpot(); Ev e; e.k = EV_SPAWN; e.a = (u8)i; e.b = (u8)(p.life + 1); e.x = (u16)wrapX(fl(s.x)); e.y = (u16)fl(s.y); b.ev.push_back(e); p.hpHost = HEALTH; p.gone = false; p.m.dead = false; p.m.x = s.x; p.m.y = s.y; }
@@ -168,8 +181,8 @@ static void leaveGame(const char* why) {
     if (g_sock != INVALID_SOCKET) { Writer w; w.put(NET_MAGIC); w.put((u8)'B'); w.put(g_nonce); for (int k = 0; k < 3; k++) { if (g_net == NET_CLIENT || g_net == NET_JOINING) netSend(g_hostAt, w.b); for (auto& q : g_peers) { Writer v; v.put(NET_MAGIC); v.put((u8)'B'); v.put(q.nonce); netSend(q.a, v.b); } } } closeRouter(); netShut(); g_peers.clear(); g_bundles.clear(); g_seen.clear(); g_net = NET_OFF; g_joined = false; snprintf(g_why, sizeof g_why, "%s", why);
 }
 static void gotHello(Reader& r) {
-    int slot = r.get<u8>() % PLAYERS, map = mapIndex(r.get<u8>()); u32 lv = r.get<u32>(); int limit = r.get<u8>(), over = r.get<short>(), win = r.get<signed char>(); bool heart = r.get<u8>() != 0; if (map == OWNMAP && !useLevel(lv)) { leaveGame("The level of the host didn't arrive in one piece."); return; } g_noLevel = false; g_live = true; for (int i = 0; i < PLAYERS; i++) clearPl(i); g_self = slot; loadIsles(map, mapSeed(map)); g_heartOn = heart; g_limit = tmax(1, limit); g_over = over; g_winner = win; g_feed.clear(); g_msgT = 0; g_lap = 0;
-    for (auto& p : g_pl) { p.in = r.get<u8>() != 0; if (!p.in) continue; p.bot = r.get<u8>() != 0; r.str(p.name); p.frags = r.get<short>(); p.deaths = r.get<short>(); int life = r.get<u8>(); bool dead = r.get<u8>() != 0; int how = r.get<u8>(), hp = r.get<u8>(); float x = r.get<u16>() / 16.f, y = r.get<short>() / 8.f; startAt((int)(&p - g_pl), x, y, life); p.m.dead = dead; p.how = how; p.m.hp = hp; p.gone = dead; }
+    int slot = r.get<u8>() % PLAYERS, map = mapIndex(r.get<u8>()); u32 lv = r.get<u32>(); int limit = r.get<u8>(), over = r.get<short>(), win = r.get<signed char>(); bool heart = r.get<u8>() != 0; u16 on = r.get<u16>(); if (map == OWNMAP && !useLevel(lv)) { leaveGame("The level of the host didn't arrive in one piece."); return; } g_noLevel = false; g_live = true; for (int i = 0; i < PLAYERS; i++) clearPl(i); g_self = slot; loadIsles(map, mapSeed(map)); g_heartOn = heart; for (size_t i = 0; i < g_items.size(); i++) g_items[i].on = on >> i & 1; g_limit = tmax(1, limit); g_over = over; g_winner = win; g_feed.clear(); g_msgT = 0; g_lap = 0;
+    for (auto& p : g_pl) { p.in = r.get<u8>() != 0; if (!p.in) continue; p.bot = r.get<u8>() != 0; int boost = tmin((int)r.get<u8>(), BOOST_MAX); r.str(p.name); p.frags = r.get<short>(); p.deaths = r.get<short>(); int life = r.get<u8>(); bool dead = r.get<u8>() != 0; int how = r.get<u8>(), hp = r.get<u8>(); float x = r.get<u16>() / 16.f, y = r.get<short>() / 8.f; startAt((int)(&p - g_pl), x, y, life, false); p.boost = boost; p.m.dead = dead; p.how = how; p.m.hp = hp; p.gone = dead; }
     Writer w; w.put((u8)C_HASH); w.put((u8)map); w.put(g_madeLevel); w.put(g_mapHash); g_peers[0].c.push(w.b); g_bundles.clear(); g_mine.clear(); g_seq = 0; g_truthOk = false; g_wait = true; g_joined = true; g_camX = WW / 2; g_camY = 400;
 }
 static void fromHost(const Bytes& b) {
@@ -225,22 +238,22 @@ static void lookAround() {   // for games on this network, while the menu is ope
 // ---- a tick ----
 static void shiftIsles(int maps) {   // moves everything by whole maps, which nobody can see
     float d = (float)maps * WW; g_lap -= d; g_camX += d; g_mx += d; for (auto& p : g_pl) { p.m.x += d; p.camX += d; p.mx += d; p.fx += d; p.tx += d; p.b.gx += d; p.b.lx += d; for (auto& q : p.body.s) q.x += d; for (auto& q : p.shots) { q.x += d; q.tx += d; } }
-    for (auto& q : g_proj) q.x += d; for (auto& q : g_bits) q.x += d; for (auto& q : g_booms) q.x += d; for (auto& q : g_beams) q.x += d; for (auto& q : g_pops) q.x += d; for (auto& q : g_gibs) q.x += d;
+    for (auto& q : g_proj) q.x += d; for (auto& q : g_bits) q.x += d; for (auto& q : g_booms) q.x += d; for (auto& q : g_beams) q.x += d; for (auto& q : g_nails) q.x += d; for (auto& q : g_pops) q.x += d; for (auto& q : g_gibs) q.x += d;
 }
 static void comeNear(Pl& p, float x) { float d = nearX(p.m.x, x) - p.m.x; if (!d) return; p.m.x += d; p.camX += d; p.mx += d; p.fx += d; p.tx += d; p.b.gx += d; p.b.lx += d; for (auto& q : p.body.s) q.x += d; }   // everybody at the copy of the map that the picture shows
-static void follow(const Mole& m, float lookX, float lookY, float& cx, float& cy) {   // the camera looks ahead, but never above the top of the map or below its bottom
-    float tx = m.x + lookX * .35f + m.vx * 14, ty = m.y - 6 + lookY * .35f + m.vy * 11; cx += (tx - W / 2 - cx) * .1f; cy = tclamp(cy + (ty - H / 2 - cy) * .1f, 0.f, (float)WH - H);
+static void follow(const Pl& p, float lookX, float lookY, float& cx, float& cy) {   // the camera looks ahead, but never above the top of the map or below its bottom. Whoever falls in is awaited where they land
+    Mole m = p.m; if (p.drop > 0) { m.y = p.drop; m.vy = 0; } float tx = m.x + lookX * .35f + m.vx * 14, ty = m.y - 6 + lookY * .35f + m.vy * 11; cx += (tx - W / 2 - cx) * .1f; cy = tclamp(cy + (ty - H / 2 - cy) * .1f, 0.f, (float)WH - H);
 }
 static void tickIsles(Input in) {
     g_tick++; if (g_msgT) g_msgT--; for (auto& f : g_feed) f.t--; while (!g_feed.empty() && g_feed.front().t <= 0) g_feed.pop_front(); g_mx = in.tx; g_my = in.ty; bool arms = !g_over; if (g_over > 1 || (g_over && !isHost())) g_over--;
-    for (int i = 0; i < PLAYERS; i++) { Pl& p = g_pl[i]; if (!p.in) continue; if (p.mine) { Input k = isMe(i) ? in : think(p); tickPl(p, k, arms); if (!isMe(i) && !p.m.dead) follow(p.m, 0, 0, p.camX, p.camY); } else glidePl(p); comeNear(p, g_camX + W / 2); }
-    tickArms(); gibTick(); fxTick(); g_shake *= .88f; Pl& me = g_pl[g_self]; if (!g_dedicated && (!me.m.dead || me.how == BY_LAKE)) follow(me.m, in.tx - g_camX - W / 2, in.ty - g_camY - H / 2, g_camX, g_camY); if (me.m.dead) g_deadT++;
+    for (int i = 0; i < PLAYERS; i++) { Pl& p = g_pl[i]; if (!p.in) continue; if (p.mine) { Input k = isMe(i) ? in : think(p); tickPl(p, k, arms); if (!isMe(i) && !p.m.dead) follow(p, 0, 0, p.camX, p.camY); } else glidePl(p); comeNear(p, g_camX + W / 2); }
+    tickArms(); gibTick(); fxTick(); g_shake *= .88f; Pl& me = g_pl[g_self]; if (!g_dedicated && (!me.m.dead || me.how == BY_LAKE)) follow(me, in.tx - g_camX - W / 2, in.ty - g_camY - H / 2, g_camX, g_camY); if (me.m.dead) g_deadT++;
     if (g_tick & 1) { if (isHost()) hostFrame(); else clientFrame(); if (g_sock != INVALID_SOCKET) { for (auto& q : g_peers) q.c.send(q.a); netFlush(); } }
     if (!g_dedicated && fabsf(g_pl[g_self].m.x) > WW * 4) shiftIsles(-(int)floorf(g_pl[g_self].m.x / WW));
 }
 static void newIsles(uint32_t seed) {   // a new match on this PC, with nobody in it but you. Bots come in with the next tick
     g_live = true; loadIsles(g_isleMap, seed); for (int i = 0; i < PLAYERS; i++) clearPl(i); g_self = 0; if (g_dedicated) { g_lap = 0; g_over = 0; g_winner = -1; g_evq.clear(); g_feed.clear(); g_camX = WW / 2.f; g_camY = WH / 2.f; return; } Pl& p = g_pl[0]; p.in = p.mine = true; snprintf(p.name, sizeof p.name, "%s", g_selfName[0] ? g_selfName : HUE_NAME[0]);
-    g_lap = 0; g_over = 0; g_winner = -1; g_evq.clear(); g_feed.clear(); g_msgT = 0; Pt s = freeSpot(); startAt(0, s.x, s.y, 1); p.hpHost = HEALTH;
+    g_lap = 0; g_over = 0; g_winner = -1; g_evq.clear(); g_feed.clear(); g_msgT = 0; Pt s = freeSpot(); startAt(0, s.x, s.y, 1, true); p.hpHost = HEALTH;
 }
 static void emptyIsles(int map) {   // a map with nobody on it, for the main menu
     g_live = false; loadIsles(map, mapSeed(map)); for (int i = 0; i < PLAYERS; i++) clearPl(i); g_self = 0; g_bots = 0; g_lap = 0; g_over = 0; g_winner = -1; g_evq.clear(); g_feed.clear(); g_msgT = 0;

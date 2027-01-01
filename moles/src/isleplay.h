@@ -11,8 +11,10 @@ static const float GAIN = (EATMAX - EAT0) / 10400;   // speed for every pixel of
 static const float G_ISLE = .14f, ROCKET_AIR = 14, ROCKET_SOIL = 10, LOB = 8.5f, EAT_R = 8.7f, BORE_R = 5.5f;
 static const int FUSE = 120, SAFE = 75, RESPAWN = 100;   // ticks: until a grenade goes off, nobody can hurt you after a start, dead
 static const int RELOAD[WEAPONS] = { 15, 60, 60, 90 }, DRAW = 9;   // ticks: 250 ms, 1 s, 1 s, 1500 ms; and 150 ms to change to another weapon
-static const int HEALTH = 100, HEALTH_MAX = 150, HEART = 50, HEART_BACK = 600;   // what the heart gives, the most one can have, and after how many frames of the host (30 a second) it is back
-static const float HEART_R = 14;   // how close any part of a body has to come to it
+static const int HEALTH = 100, HEALTH_MAX = 200, HEART = 100, HEART_BACK = 600;   // what the heart gives, the most one can have, and after how many frames of the host (30 a second) it is back
+static const int HEAL = 50, HEAL_BACK = 450, BOOST_MAX = 4, SPEED_BACK = 900;   // the vial: 50 health, but never above HEALTH. The spur: x1 more top speed until death, four times at most, so x10
+static const float HEART_R = 14;   // how close any part of a body has to come to them
+static const float DROP_V = 9, DROP_G = .35f;   // coming in from above the picture: how fast at most, and how much faster every tick
 static const int PELLETS = 5, PELLET = 5, BLAST = 50, RAIL = 50;   // damage: 25 for all five pellets, 50 for a direct hit or the middle of a blast, 50
 static const float PELLET_WAY = 230, RAIL_WAY = 367, RAIL_R = 4.5f;   // the railgun reaches from the middle of the screen to its corner
 static const float BOOM_R[2] = { 28, 32 };   // the radius of the hole a rocket and a grenade make
@@ -33,11 +35,11 @@ static float opY(const Op& o) { return opRays(o.k) ? o.ay / 8.f - 1024 : o.ay / 
 struct ShotW { u8 id, kind; u16 x; short y; u8 ang, fuse; };   // a shot in the air
 struct Part { u8 life = 0, flags = 0, dig = 0; u16 seq = 0, x = 0, aim = 0; short y = 0, vx = 0, vy = 0, cx = 0, cy = 0; std::vector<ShotW> shots; std::vector<Op> ops; };   // what one player says 30 times a second. cx, cy: the corner of their picture
 enum { PF_EAT = 1, PF_DEAD = 2, PF_RIGHT = 4 };
-struct Brain { float gx, gy, a, sa, sd, lx, ly; int since, seen, fireT, still, foe, steer, want; bool sink, heart; };   // want: the weapon it has picked; heart: on the way to it
+struct Brain { float gx, gy, a, sa, sd, lx, ly; int since, seen, fireT, still, foe, steer, want; bool sink, heart; int item; };   // want: the weapon it has picked; heart: on the way to it; item: the same for g_items, counted from 1
 struct Flying { ShotW w; float x, y, tx, ty; };
 struct Pl {
     bool in = false, mine = false, bot = false, gone = true; char name[16] = ""; Mole m = {}; Crawler body = {}; float aim = 0, mx = 0, my = 0, kick = 0, camX = 0, camY = 0, top = 0;   // mine: worked out on this PC. gone: waiting for a new start
-    int wep = W_ROCKET, cool[WEAPONS] = {}, draw = 0, stun = 0, idle = 99, deadT = 0, safe = 0, how = 0, frags = 0, deaths = 0, hpHost = 100; u8 life = 0, nextId = 0; std::vector<Op> ops;   // draw: ticks until the weapon just taken is ready
+    int wep = W_ROCKET, cool[WEAPONS] = {}, draw = 0, stun = 0, idle = 99, deadT = 0, safe = 0, how = 0, frags = 0, deaths = 0, hpHost = 100, boost = 0; float drop = 0; u8 life = 0, nextId = 0; std::vector<Op> ops;   // draw: ticks until the weapon just taken is ready. boost: spurs taken in this life. drop: still falling in, down to this height; 0: landed
     Part last; float fx = 0, fy = 0, tx = 0, ty = 0; int bt = 0; std::vector<Flying> shots;   // somebody else's: on the way from f to t
     Brain b = {};
 };
@@ -47,6 +49,8 @@ enum { BY_LAKE = WEAPONS, BY_NOTHING };   // what killed somebody: one of the we
 static bool g_heartOn = true; static int g_heartT = 0;   // is the heart there; the host counts until it is back
 
 static float speedOf(const Mole& m) { return sqrtf(m.vx * m.vx + m.vy * m.vy); }
+static float eatMax(const Pl& p) { return EATMAX + p.boost * EAT0; }   // the top speed of eating
+static float eatTurn(float sp) { return tmin(PI, .62f / sp * tmax(1.f, sp / EATMAX)); }   // how far it can turn in a tick. Above x6 that doesn't get any less
 static float nearX(float x, float to) { return x + WW * floorf((to - x) / WW + .5f); }   // the copy of x that is closest
 static float apart(float ax, float ay, float bx, float by) { return dist(nearX(ax, bx), ay, bx, by); }
 static u16 w16(float x) { return (u16)(int)floorf(wrapX(fl(x)) * 16 + (x - floorf(x)) * 16); }
@@ -100,7 +104,7 @@ static int doOp(Pl& p, const Op& o, bool fx) {
         n = carveDisc(x, y, r); burnDisc(x, y, r + 4); if (fx) { sfxAt(S_BOOM, 1, 1, x, y); shove(p, o, x, y); } break; }
     case OP_SHOTGUN:
         for (int i = 0; i < PELLETS; i++) {
-            float ex = o.px[i] / 16.f, ey = o.py[i] / 16.f, l = tmax(1.f, dist(0, 0, ex, ey)); if (seen) for (float t = (float)(i * 3); t < l; t += 9) { float u = t / l; g_bits.push_back({ X + ex * u, y + ey * u, ex / l * .6f, ey / l * .6f - .09f, 5 + (int)(u * 7), S[9 + (int)t % 3], t < 20 ? 2 : 1 }); }
+            float ex = o.px[i] / 16.f, ey = o.py[i] / 16.f, l = tmax(1.f, dist(0, 0, ex, ey)); if (seen) g_nails.push_back({ X, y, ex / l, ey / l, l, 0, slot });
             if (o.dug >> i & 1) { if (seen) debris(X + ex, y + ey, 5, 8, 1.6f); n += carveDisc(x + ex, y + ey, 3.5f); burnDisc(x + ex, y + ey, 5); } if (seen) sparks(X + ex, y + ey, 3, S); }
         if (fx) { p.kick = 1; sfxAt(S_SHOTGUN, .8f, 1, x, y); if (&p == &g_pl[g_self]) g_shake = tmax(g_shake, 2.5f); for (int j = 0; j < o.n; j++) { Pl& v = g_pl[o.who[j]]; float l = tmax(1.f, dist(0, 0, o.px[2], o.py[2])), k = o.dmg[j] / (float)(PELLETS * PELLET); fling(v, o.px[2] / l, o.py[2] / l, 2.6f * k, .8f * k, 0); } } break;
     case OP_RAIL: {
@@ -116,10 +120,10 @@ static Op lineOp(int k, float ax, float ay, float bx, float by) { Op o; o.k = (u
 // ---- getting around ----
 static bool gripping(const Mole& m, float s) { return g_solid.countBox(fl(m.x) - 10, fl(m.y) - 10, 21, s < -.3f ? 14 : 21) > 0; }
 static void eatTick(Pl& p) {
-    Mole& m = p.m; float sp = speedOf(m), a = sp > .3f ? atan2f(m.vy, m.vx) : p.aim; if (dist(p.mx, p.my, m.x, m.y) > 8) { float turn = sp < 1.6f ? PI : tmin(PI, .62f / sp); a += tclamp(wrapAngle(p.aim - a), -turn, turn); }
+    Mole& m = p.m; float sp = speedOf(m), a = sp > .3f ? atan2f(m.vy, m.vx) : p.aim; if (dist(p.mx, p.my, m.x, m.y) > 8) { float turn = sp < 1.6f ? PI : eatTurn(sp); a += tclamp(wrapAngle(p.aim - a), -turn, turn); }
     if (sp < EAT0) sp = EAT0; float c = cosf(a), s = sinf(a), ox = m.x, oy = m.y;
     int n = act(p, lineOp(OP_EAT, m.x + c * 2, m.y + s * 2, m.x + c * (sp + 5), m.y + s * (sp + 5)));
-    if (n) { p.idle = 0; sp = sp < EATMAX ? tmin(EATMAX, sp + n * GAIN) : lerpf(sp, EATMAX, .03f); }
+    if (n) { p.idle = 0; const float most = eatMax(p); sp = sp < most ? tmin(most, sp + n * GAIN) : lerpf(sp, most, .03f); }
     else if (++p.idle > 10 && sp > 1.45f) sp = tmax(1.45f, sp * .985f);   // nothing left to eat here: it slowly loses its momentum
     moveMole(m, c * sp, s * sp); float got = dist(ox, oy, m.x, m.y);
     if (got < sp * .4f) { sp = tmax(EAT0, sp * .55f); if (bodyHit(fl(m.x), fl(m.y))) act(p, lineOp(OP_EAT, m.x, m.y, m.x, m.y)); }   // the ground grew over it
@@ -205,13 +209,22 @@ static void tickArms() {
     std::vector<Proj> now; now.swap(g_proj);
     for (auto& q : now) { bool gone = q.kind == W_GRENADE ? flyGrenade(q) : flyRocket(q); if (gone) continue; trail(q.kind, q.owner, q.x, q.y, q.vx, q.vy, q.age); if (q.kind == W_GRENADE && q.fuse % 30 == 0) sfxAt(S_TICK, 1, 1, q.x, q.y); g_proj.push_back(q); }
 }
+static const float NAIL_V = 34;   // pixels a tick, to look at only: they have hit at once
 static void fxTick() {
     size_t n = 0; for (auto& b : g_bits) { b.x += b.vx; b.y += b.vy; if (b.vx || b.vy) b.vy += 0.09f; if (--b.life > 0 && !(b.vy > 0 && b.life < 60 && g_solid.get(fl(b.x), fl(b.y))) && !(b.vy > 0 && b.y > LAKE)) g_bits[n++] = b; } g_bits.resize(n);
     n = 0; for (auto& b : g_booms) if (++b.t < 26) g_booms[n++] = b; g_booms.resize(n);
+    n = 0; for (auto& b : g_nails) if (++b.t * NAIL_V < b.len + NAIL_V) g_nails[n++] = b; g_nails.resize(n);
     n = 0; for (auto& b : g_beams) if (++b.t < 30) g_beams[n++] = b; g_beams.resize(n);
     n = 0; for (auto& p : g_pops) if (++p.t < 70) { p.y -= p.t < 40 ? 0.4f : 0.1f; g_pops[n++] = p; } g_pops.resize(n);
 }
 
+static void landed(Pl& p) {
+    Mole& m = p.m; p.drop = 0; sfxAt(S_LAND, 1, .6f, m.x, m.y); sfxAt(S_BOUNCE, .6f, .5f, m.x, m.y); if (&p == &g_pl[g_self]) g_shake = tmax(g_shake, 6.f); if (!inSight(m.x, m.y)) return;
+    float x = nearX(m.x, g_camX + W / 2); debris(x - 7, m.y + 9, 8, 34, 2.4f); debris(x + 7, m.y + 9, 8, 34, 2.4f); sparks(x, m.y + 4, 16, HUE_PAL[&p - g_pl]);
+}
+static void dropFx(const Pl& p) {   // what comes off somebody who falls in
+    if (!inSight(p.m.x, p.m.y)) return; const u32* S = HUE_PAL[&p - g_pl]; float x = nearX(p.m.x, g_camX + W / 2); for (int i = 0; i < 3; i++) g_bits.push_back({ x + rnd(-6, 6), p.m.y - rnd(0, 16), rnd(-.3f, .3f), -rnd(.2f, 1.2f), 10 + (int)rnd(0, 16), S[7 + xrand(g_rng) % 4], i ? 1 : 2 });
+}
 // One tick of somebody who is worked out on this PC. arms: may they shoot
 static void tickPl(Pl& p, const Input& in, bool arms) {
     Mole& m = p.m; p.kick = p.kick < .05f ? 0 : p.kick * .82f; for (int& c : p.cool) if (c) c--; if (p.draw) p.draw--; if (p.stun) p.stun--; if (p.safe) p.safe--; if (m.flash) m.flash--; p.mx = in.tx; p.my = in.ty; p.aim = atan2f(in.ty - m.y, in.tx - m.x);
@@ -219,13 +232,15 @@ static void tickPl(Pl& p, const Input& in, bool arms) {
     if (m.dead) {   // sinking, or in pieces
         if (p.how != BY_LAKE) return; m.vx *= .97f; m.vy += (.42f - m.vy) * .05f; m.x += m.vx; m.y = tmin(m.y + m.vy, (float)WH); if (g_tick % 9 == 0 && inSight(m.x, LAKE)) g_bits.push_back({ m.x + rnd(-5, 5), LAKE - 1.f, 0, -.25f, 9, lakePal()[7], 1 }); crawl(p.body, m.x, m.y, m.face); return;
     }
+    if (p.drop > 0) {   // straight down through the air, until the place to start from is there. Whoever is already eating goes right on into the ground with that speed
+        m.vx = 0; m.vy = tmin(m.vy + DROP_G, DROP_V); m.dig = -1; m.y += m.vy; dropFx(p); if (m.y >= p.drop) { m.y = p.drop; landed(p); } crawl(p.body, m.x, m.y, m.face); return; }
     float sp = speedOf(m); if (in.dig && !p.stun && (gripping(m, sp > 2 ? m.vy / sp : sinf(p.aim)) || bodyHit(fl(m.x + m.vx), fl(m.y + m.vy)))) eatTick(p); else { m.dig = -1; p.idle = 99; flyTick(p, in); }
     if (arms && in.fire && !p.draw && !p.cool[p.wep]) shoot(p, p.wep, p.bot ? p.b.sa : p.aim);
     if (m.y > LAKE + 3) drown(p); crawl(p.body, m.x, m.y, m.face);
 }
 // Somebody else: between the last two things that were heard of them
 static void glidePl(Pl& p) {
-    Mole& m = p.m; p.kick = p.kick < .05f ? 0 : p.kick * .82f; if (p.safe) p.safe--; if (m.flash) m.flash--; p.bt++; float u = tmin(1.f, p.bt * .5f); m.x = lerpf(p.fx, p.tx, u); m.y = lerpf(p.fy, p.ty, u); if (!m.dead || p.how == BY_LAKE) crawl(p.body, m.x, m.y, m.face);
+    Mole& m = p.m; p.kick = p.kick < .05f ? 0 : p.kick * .82f; if (p.safe) p.safe--; if (m.flash) m.flash--; p.bt++; float u = tmin(1.f, p.bt * .5f); m.x = lerpf(p.fx, p.tx, u); m.y = lerpf(p.fy, p.ty, u); if (p.drop > 0) { dropFx(p); if (m.y >= p.drop - 10) landed(p); } if (!m.dead || p.how == BY_LAKE) crawl(p.body, m.x, m.y, m.face);
     for (auto& f : p.shots) { float ox = f.x, oy = f.y; if (p.bt < 3) { float k = p.bt == 1 ? .5f : 1; f.x += (f.tx - f.x) * k; f.y += (f.ty - f.y) * k; } trail(f.w.kind, (int)(&p - g_pl), f.x, f.y, f.x - ox, f.y - oy, g_tick); }
 }
 
