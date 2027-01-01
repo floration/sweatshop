@@ -142,8 +142,8 @@ struct Forge {
         edge = was;
     }
     // an outline seen from the side (x is forward, y is up), given a width. It may be hollowed as long as its middle sees every corner
-    void side(std::initializer_list<P2> o, float x0, float x1, float bev = .04f) {
-        std::vector<P2> p(o);
+    void side(std::initializer_list<P2> o, float x0, float x1, float bev = .04f) { outline(std::vector<P2>(o), x0, x1, bev); }
+    void outline(const std::vector<P2>& p, float x0, float x1, float bev) {
         const int n = (int)p.size();
         P2 c = { 0, 0 };
         for (P2 q : p) c.x += q.x / n, c.y += q.y / n;

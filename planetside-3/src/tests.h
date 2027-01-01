@@ -147,6 +147,42 @@ static int testModels() {
                 s.machine(m, V(0, 0, 0), 0);
             });
         }
+    for (int k = M_KIT0; k < M_PROP0; k++) {
+        const int n = (int)L.b.range[k].count / 3;
+        if (k < M_PART0 && n > 3000) LOG("TOO MANY triangles: %s has %d", GUN[G_KIT0 + k - M_KIT0].name, n);
+        if (k >= M_PART0 && k < M_HURDLE0) LOG("piece %d: %d triangles", k - M_PART0, n);
+    }
+    for (int ar = 0; ar < 3; ar++) {
+        std::string s;
+        char c[48];
+        for (int k = 0; k < KINDS; k++) snprintf(c, sizeof c, "%s %d, ", KIND[k].gun[ar], (int)L.b.range[M_KIT0 + k * 3 + ar].count / 3), s += c;
+        LOG("%s: %s", CREW[ar], s.c_str());
+    }
+    for (int ar = 0; ar < 3; ar++) // every new gun: each army from both sides, the left one bare, then with every part at 5
+        for (int page = 0; page < 3; page++)
+            for (int v = 0; v < 2; v++) {
+                char n[32];
+                snprintf(n, sizeof n, "kit%d_%d%s", ar, page, v ? "_up" : "");
+                studio(n, V(0, -.03f, .15f), 3.35f, v ? PI / 2 - .25f : -PI / 2 + .25f, -.10f, [&](Stage& s) {
+                    for (int i = 0; i < 9; i++) {
+                        const int kind = page * 9 + i, gun = G_KIT0 + kind * 3 + ar;
+                        const u8 up[TUNES] = { 5, 5, 5, 5, 5, 5, 5 };
+                        Hold1::gear(s, aimXf(V(0, .50f - (i / 3) * .50f, (i % 3 - 1) * 1.02f * (v ? -1 : 1)), 0), gun, kind == KD_MARKSMAN, 0, false, paintCol(ar), 0, v ? up : 0, v != 0);
+                    }
+                });
+            }
+    for (int part = 0; part < 3; part++) { // in a soldier's hands
+        char n[32];
+        snprintf(n, sizeof n, "kithold%d", part);
+        studio(n, V(0, 1.30f, .2f), 5.2f, -PI / 2 - .5f, -.05f, [&](Stage& s) {
+            static const int WHO[3][5] = { { KD_ASSAULT, KD_MACHINE, KD_TWINS, KD_ROCKET, KD_CROSSBOW }, { KD_SNIPER, KD_REVOLVER, KD_FLAME, KD_BATON, KD_GRENADES }, { KD_HEAVY, KD_GUIDED, KD_NAIL, KD_SHOTGUN, KD_MPISTOL } };
+            for (int i = 0; i < 5; i++) {
+                Fighter q;
+                q.crew = part, q.job = i, q.alive = true;
+                s.fighter(q, V(0, 0, (i - 2) * 1.05f), -.5f, GUN[G_KIT0 + WHO[part][i] * 3 + part].mesh, 0);
+            }
+        });
+    }
     for (int v = 0; v < 2; v++) studio(v ? "guns1" : "guns0", V(0, 0, .15f), 2.0f, v ? PI / 2 - .3f : -PI / 2 + .3f, -.12f, [&](Stage& s) {
         for (int k = M_G_RIFLE0; k <= M_G_TOOL; k++) {
             const int i = k - M_G_RIFLE0;
@@ -410,7 +446,42 @@ static int testShots(int part) {
             k.mb[0] = k.mb[1] = false, run(.5f, hold);
         }
     } else if (part == 7) { // the testing range: its panel, then firing at the nearest without it
-        a.openRange(), run(1.5f, nop), L.snap("range_panel");
+        a.openRange(), run(1.5f, nop), L.snap("range_feel_old");
+        { // every new gun once: in the hand, aimed, fired; a picture of each
+            Fighter& q = a.g.f[a.g.me];
+            a.rack = true, a.rackArmy = 1, a.grabGun(G_KIT0 + KD_ASSAULT * 3 + 1);
+            for (int t = 0; t < TUNES; t++) a.g.lvl[a.g.rangeGun][t] = 3;
+            run(1, nop), L.snap("rack");
+            a.rack = false, run(.1f, nop), L.snap("feelpage"), a.rack = true, a.panel = false;
+            for (int j = 0; j < KINDS; j++) {
+                const int id = G_KIT0 + j * 3 + j % 3;
+                char n[32];
+                a.g.calmDown(), q.p = q.old = a.g.lastAt = a.g.rangeSpot(0, 0), q.v = V(0, 0, 0), a.grabGun(id), a.yaw = a.g.rangeYaw + .29f, a.pitch = 0;
+                if (j % 2 && j != KD_BATON) for (int t = 0; t < TUNES; t++) a.g.lvl[id][t] = 5;
+                run(1, nop), snprintf(n, sizeof n, "k%02d_hip", j), L.snap(n);
+                k.mb[1] = true, run(.9f, nop), snprintf(n, sizeof n, "k%02d_aim", j), L.snap(n);
+                const float had = q.ammo[0];
+                float most = 0;
+                k.mb[0] = k.mbHit[0] = true, run(.6f, [&](int) { for (const Mark& e : a.g.mark) most = tmax(most, e.n); }), snprintf(n, sizeof n, "k%02d_fire", j), L.snap(n);
+                k.mb[0] = k.mb[1] = false, run(1.2f, [&](int) { for (const Mark& e : a.g.mark) most = tmax(most, e.n); });
+                LOG("%-20s %-16s fired %.0f, %.0f damage", KIND[j].name, GUN[id].name, had - q.ammo[0], most);
+            }
+            a.grabGun(G_KIT0 + KD_ASSAULT * 3), q.ammo[0] = 3, run(.6f, nop), k.next(), k.hit['R'] = true, a.frame(DT, k, L.R.W, L.R.H), run(a.g.reloadOf(q, a.g.rangeGun) * .45f, nop), L.snap("kit_reload"), run(2, nop);
+            a.grabGun(G_KIT0 + KD_TUBED * 3), run(.8f, nop), k.next(), k.hit['X'] = true, a.frame(DT, k, L.R.W, L.R.H), run(.1f, nop), LOG("grenade tube: %.1f s until the next, %d in the air", q.tube, (int)(a.g.nade.size() + a.g.shot.size())), run(2, nop);
+            for (int t = 0; t < THROWS; t++) {
+                char n[32];
+                q.nades = 2, a.g.toss = t, a.yaw = a.g.rangeYaw + .29f, a.pitch = .05f, run(1, nop), k.next(), k.hit['G'] = true, a.frame(DT, k, L.R.W, L.R.H), run(t == TH_FLASH ? 2.2f : 2.6f, nop);
+                LOG("%s: %d nades, %d clouds, %d traps, blind %.2f", THROW[t].name, (int)a.g.nade.size(), (int)a.g.cloud.size(), (int)a.g.trap.size(), a.g.blind), snprintf(n, sizeof n, "throw%d", t), L.snap(n);
+            }
+            a.g.toss = 0, run(4, nop);
+            LOG("guns on the ground: %d", (int)a.g.drop.size());
+            if (a.g.drop.size()) {
+                q.p = q.old = a.g.lastAt = a.g.drop[0].p + V(.3f, 0, -.9f), a.pitch = -.7f, a.yaw = 0, run(.2f, nop), L.snap("drop");
+                const int want = a.g.drop[0].gun;
+                k.next(), k.hit['E'] = k.hit['F'] = true, a.frame(DT, k, L.R.W, L.R.H), run(.1f, nop), LOG("picked up: %s (%s was there)", GUN[a.g.gunOf(q, 0)].name, GUN[want].name);
+            }
+            a.g.pierce = false, a.openRange(), a.rack = true, a.grabGun(G_RIFLE0 + a.cfg.crew), run(1.5f, nop);
+        }
         k.cx = 300, k.cy = 300, k.mb[0] = true, run(.4f, nop), k.mb[0] = false, k.cx = k.cy = 0;
         LOG("beside the panel: %.0f shots left of %.0f", a.g.f[a.g.me].ammo[0], a.g.magOf(a.g.f[a.g.me], 0));
         k.next(), k.hit[VK_F1 + FP_STANDARD] = true, a.frame(DT, k, L.R.W, L.R.H);

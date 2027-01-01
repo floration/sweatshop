@@ -221,7 +221,7 @@ static void hear(float dt) {
         if (c.here) A.ui(c.id, c.gain, c.rate, c.wait);
         else {
             A.at(c.id, c.p - P.g.ear, P.f.view.r, c.gain * (far_ ? .25f : 1), c.rate);
-            if (c.id <= S_BIGBOOM && len(c.p - P.g.ear) < 110) near_ += .05f;
+            if ((c.id <= S_BIGBOOM || c.id >= S_KIT0) &&len(c.p - P.g.ear) < 110) near_ += .05f;
         }
     }
     P.g.cue.clear();

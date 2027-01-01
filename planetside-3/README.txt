@@ -66,10 +66,14 @@ TESTING RANGE (on the first page)
 A flat place with targets at 10, 25, 50, 100 and 200 m, some of them walking, and an APC to shoot at. No war, nothing is earned or lost.
   F1 to F7       seven presets: As it was, Snappy, Weighty, Punchy, Tactical, Smooth, and Standard (halfway between Snappy and Smooth,
                  with a little spread while aiming that the SPREAD upgrade shrinks), which everyone starts with
-  Tab            the panel with all 26 numbers and the ten guns. While it is open, the buttons of the mouse still fire and aim beside it
-The panel can also make the targets shoot back, and copy the numbers as text. They are saved by themselves and count for your own guns
-in the war too, never for the bots. The little line on each bar is the Standard. In the range you hold the plain guns,
-without upgrades. The presets and numbers are in src/feel.h. Four walls on the left are there to climb: 1 m, 1.6 m, a window, and 2.1 m.
+  Tab            the panel. While it is open, the buttons of the mouse still fire and aim beside it
+GUN RACK, its first page: 27 kinds of gun, each made by all three armies with its own model, name, numbers and sound. That is 81 guns,
+plus the ten old ones. Halden's hit hardest and are slow, Verdant's are quick with big magazines, Accord's are the most exact. Each has five parts
+with five levels (barrel, bolt, magazine, stock, ammo) that you can see on the gun, a red dot or scope, a muzzle and piercing ammo where
+they fit. Below them are five things to throw: frag, smoke, flash and anti-tank grenades, and mines. A gun rests on cover by itself
+when you aim over it. The new guns are only in the range so far; the war still uses the ten old ones.
+GUN FEEL, its second page: all 26 numbers, also to copy as text. They are saved by themselves and count for your own guns
+in the war too, never for the bots. The little line on each bar is the Standard. The targets can be made to shoot back. The presets and numbers are in src/feel.h. Four walls on the left are there to climb: 1 m, 1.6 m, a window, and 2.1 m.
 
 MOVING AND RELOADING (you only, bots do not do this yet)
   Climb    jump at a wall up to 2.2 m high: over it if it is thin, through a window, or onto it. The gun is down meanwhile
@@ -90,7 +94,9 @@ CONTROLS
   F              ability
   G              grenade
   V              hit with the rifle butt
-  E              climb into a vehicle or out of it
+  E              climb into a vehicle or out of it; pick up the gun of a fallen soldier
+  X              fire the grenade tube under the barrel, on the rifle that has one (testing range)
+  B              next kind of grenade (testing range)
   Q              send the fireteam, or call it back
   1 2 3, wheel   weapons
   4 5 6          support
@@ -101,7 +107,7 @@ CONTROLS
   F11            fullscreen
   F12            screenshot, saved next to the exe
 
-Every key from W to Tab can be changed under SETTINGS, KEYS, also to the middle and side mouse buttons. Aiming, running and
+Every key from W to Tab, except C and the wheel, can be changed under SETTINGS, KEYS, also to the middle and side mouse buttons. Aiming, running and
 crouching can be held or pressed once, and the mouse has its own speed for aiming.
 
 A jump still counts up to 0.13 seconds before you land or 0.1 seconds after an edge, and a click while a weapon comes up fires once
@@ -121,7 +127,9 @@ Success prints BUILD OK and copies the exe to lowwater_prebuilt.exe.
   src/keys.h      which key does what
   src/game.h      the war: fighters, bots, vehicles, shots, control points, fireteam, orders, support
   src/feel.h      how the guns feel: the numbers, the presets, and where the range's targets stand
-  src/gang.h     spreads the bots over the processor's cores
+  src/guns.h      the 81 guns: names, numbers, what is special about each
+  src/gunsmith.h  builds their models and parts when the game starts, each under 3,000 triangles
+  src/gang.h    spreads the bots over the processor's cores
   src/world.h     the basin, collision, walking maps
   src/sites.h     the bases
   src/mold.h      the tools the bases and props are made with

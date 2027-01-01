@@ -220,6 +220,12 @@ PLANNED, no answer yet on the details. Not started: waits for usbTypeF's go.
   Done when usbTypeF says the one rifle feels right. Bots use the same guns and numbers.
 
 1. GUNS
+  ORDERED by usbTypeF: "do everything weapon related in the plan", at most 3000 triangles a gun, medium poly with textures, no Blender.
+  BUILT, in the testing range only, waits for their word: 27 kinds x 3 armies = 81 guns (src/guns.h, src/gunsmith.h), each with its own
+  model, name, numbers and sound, at most 2984 triangles; five visible parts with five levels, scope, muzzles, piercing ammo; smoke, flash,
+  anti-tank grenades, mines; resting on cover. Picking up fallen guns works in the range and in the war.
+  NOT BUILT: the new guns in the war (it still uses the old ten, and bots have those), levels, unlocks and prices, skins, WAR score,
+  motion sensor, grappling hook. These hang on the class and progress steps.
 - A full set of guns for each army, pistol and launcher included. Halden slow and heavy, Verdant fast with big magazines, Accord precise.
 - Upgrades are real parts: barrel, bolt, magazine, stock, ammo. Always better, never a downside.
 - Every upgrade and every swap changes the model of the gun.

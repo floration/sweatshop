@@ -293,6 +293,77 @@ struct Audio {
             { S_CANNON, { 1.3f, 1.30f, 1200, .060f, 2.20f, .260f, 2.20f, 130, 32, .280f, .06f, .30f, 1.00f, .90f, 3.4f, 3.00f } },
         };
         for (const auto& e : GUNSHOT) make(e.id, TAKES, [g = e.g](std::vector<float>& o, Dice& d) { shot(o, d, g); });
+        // the 81 guns: what a kind sounds like, then what an army makes of it
+        static const struct { int kind; Shot_ g; } OWN[] = {
+            { KD_ASSAULT, { 1.1f, 1.00f, 2700, .016f, .95f, .052f, 1.10f, 220, 70, .060f, .34f, .042f, .34f, .20f, 2.2f, .66f } },
+            { KD_SNIPER, { 1.7f, 1.45f, 2400, .034f, 1.55f, .125f, 1.55f, 190, 44, .130f, .10f, .070f, .90f, .65f, 3.0f, 1.90f } },
+            { KD_GRENADES, { .35f, .35f, 700, .030f, 1.90f, .060f, 1.70f, 210, 72, .070f, .55f, .090f, .20f, .18f, 2.0f, .55f } },
+            { KD_BURST, { 1.2f, 1.10f, 3100, .013f, .85f, .042f, .95f, 240, 80, .048f, .42f, .034f, .30f, .18f, 2.1f, .56f } },
+            { KD_SHOTGUN, { 1.1f, 1.15f, 1500, .034f, 1.75f, .120f, 1.65f, 150, 46, .120f, .10f, .060f, .64f, .40f, 3.0f, 1.25f } },
+            { KD_MACHINE, { .9f, .92f, 1700, .020f, 1.30f, .066f, 1.45f, 170, 56, .072f, .55f, .038f, .38f, .22f, 2.5f, .66f } },
+            { KD_SILENT, { .20f, .50f, 1050, .022f, .55f, .034f, .45f, 165, 78, .036f, .85f, .026f, .05f, .08f, 1.2f, .34f } },
+            { KD_CANNON, { 1.4f, 1.20f, 1900, .024f, 1.45f, .085f, 1.50f, 190, 54, .090f, .30f, .060f, .55f, .32f, 2.9f, .95f } },
+            { KD_FLAK, { .8f, .80f, 1150, .026f, 1.70f, .085f, 1.70f, 150, 50, .095f, .48f, .060f, .42f, .26f, 2.5f, .80f } },
+            { KD_CARBINE, { 1.1f, 1.00f, 2900, .013f, .85f, .040f, .85f, 235, 82, .046f, .42f, .034f, .26f, .15f, 2.0f, .54f } },
+            { KD_SMG, { .9f, .95f, 2700, .010f, .75f, .030f, .60f, 250, 105, .032f, .48f, .028f, .18f, .11f, 1.9f, .42f } },
+            { KD_MARKSMAN, { 1.4f, 1.20f, 2700, .024f, 1.25f, .085f, 1.30f, 210, 56, .085f, .34f, .060f, .55f, .34f, 2.5f, 1.05f } },
+            { KD_LIGHT, { 1.1f, .95f, 2700, .012f, .75f, .038f, .70f, 270, 95, .040f, .42f, .034f, .22f, .15f, 1.9f, .48f } },
+            { KD_REVOLVER, { 1.5f, 1.25f, 2200, .022f, 1.25f, .075f, 1.25f, 210, 60, .080f, .12f, .090f, .55f, .34f, 2.8f, .95f } },
+            { KD_MPISTOL, { .9f, .95f, 2900, .009f, .62f, .026f, .52f, 270, 112, .028f, .52f, .024f, .16f, .10f, 1.8f, .38f } },
+            { KD_TUBED, { 1.1f, 1.00f, 2550, .016f, 1.00f, .054f, 1.15f, 215, 68, .062f, .40f, .044f, .34f, .20f, 2.2f, .66f } },
+            { KD_HEAVY, { 1.7f, 1.50f, 1700, .048f, 2.00f, .190f, 2.00f, 150, 36, .200f, .10f, .090f, 1.00f, .80f, 3.4f, 2.40f } },
+            { KD_TWINS, { 1.0f, .95f, 2800, .010f, .66f, .030f, .58f, 265, 104, .032f, .46f, .028f, .18f, .12f, 1.8f, .42f } },
+        };
+        auto armyOf = [](Shot_ s, int a) { // Halden low and long, Verdant short and dry, the Accord bright and clean
+            if (a == 0) s.bright *= .82f, s.body *= 1.15f, s.bodyT *= 1.2f, s.thump *= 1.2f, s.hi *= .90f, s.lo *= .86f, s.drive *= 1.1f, s.mech *= 1.15f;
+            else if (a == 1) s.bright *= 1.12f, s.crackT *= .82f, s.bodyT *= .80f, s.thump *= .85f, s.lo *= 1.14f, s.tail *= .75f, s.tailT *= .8f, s.mech *= 1.25f;
+            else s.snap *= 1.2f, s.crack *= 1.12f, s.bright *= 1.32f, s.body *= .85f, s.hi *= 1.12f, s.mech *= .70f, s.drive *= .95f;
+            return s;
+        };
+        for (const auto& e : OWN)
+            for (int a = 0; a < 3; a++) make(S_KIT0 + e.kind * 3 + a, 2, [g = armyOf(e.g, a)](std::vector<float>& o, Dice& d) { shot(o, d, g); });
+        for (int a = 0; a < 3; a++) { // what is driven by gas, a string, a motor or a spark
+            const float p = a == 0 ? .84f : a == 1 ? 1.14f : 1.0f; // its pitch
+            auto id = [a](int kind) { return S_KIT0 + kind * 3 + a; };
+            auto puff = [&](int kind, float len, float tone, float half, float thump, float knock) { // compressed gas lets go, then the action
+                make(id(kind), 2, [=](std::vector<float>& o, Dice& d) {
+                    Filter q, z;
+                    o.assign((size_t)(len * RATE), 0.0f);
+                    for (size_t i = 0; i < o.size(); i++) {
+                        const float t = i / (float)RATE, w = d.n();
+                        q.go(w, (tone * .5f + tone * D(t, half)) * p, .9f), z.go(w, 210 * p, .8f);
+                        o[i] = tanhf((w * D(t, .0016f) * .8f + q.ba * D(t, half) * 1.7f + z.lo * D(t, half * 1.2f) * 3 * thump + S((90 + 110 * D(t, .012f)) * p, t) * D(t, half * 1.3f) * thump) * 1.7f);
+                    }
+                    metal(o, d, { { .004f, 1500 * p, .008f, knock }, { .042f, 950 * p, .012f, knock * .8f } });
+                });
+            };
+            puff(KD_NAIL, .22f, 2600, .016f, .5f, .55f), puff(KD_DART, .32f, 1900, .026f, .35f, .30f), puff(KD_RIVET, .50f, 1300, .040f, 1.3f, .95f);
+            wave(id(KD_CROSSBOW), 2, .50f, [p](float t, Dice& d, Filter* q) { // the string, and the arms that stop it
+                const float w = d.n();
+                q[0].go(w, 420 * p, .9f), q[1].go(w, 3000, .8f);
+                return tanhf((q[0].lo * D(t, .020f) * 4 + S(118 * p * (1 + .10f * D(t, .03f)), t) * D(t, .055f) + .5f * S(243 * p, t) * D(t, .040f) + q[1].ba * D(t, .007f)) * 1.5f) + q[1].ba * .18f * smooth(.01f, .05f, t) * D(t - .04f, .06f);
+            });
+            wave(id(KD_FLAME), 2, .46f, [p](float t, Dice& d, Filter* q) { // one breath of it: they run into each other
+                const float w = d.n(), grain = rnd01(d.s) > .992f ? d.in(.3f, 1) : 0;
+                q[0].go(w, (420 + 160 * S(9, t)) * p, .7f), q[1].go(w, 95 * p, .9f), q[2].go(grain * 7, 1700, 1);
+                return tanhf((q[0].lo * 1.7f + q[1].lo * 2.6f + q[2].ba * .6f) * 1.5f) * sinf(PI * t / .46f);
+            });
+            wave(id(KD_BATON), 2, .30f, [p](float t, Dice& d, Filter* q) { return q[0].go(d.n(), (600 + 1700 * sinf(PI * tmin(1.0f, t / .22f))) * p, 1.6f), q[0].ba * sinf(PI * clampf(t / .24f, 0, 1)) + .10f * S(100 * p, t) * (S(1700, t) > .2f ? 1.0f : 0.0f) * smooth(.28f, .1f, t); });
+            static const struct { int kind; float kick, hiss, low; } TUBE_[3] = { { KD_GUIDED, .7f, 1.2f, 66 }, { KD_BREACH, 1.7f, .55f, 52 }, { KD_ROCKET, 1.2f, 1.1f, 58 } };
+            for (const auto& T : TUBE_)
+                wave(id(T.kind), 2, 1.2f, [T, p](float t, Dice& d, Filter* q) {
+                    const float w = d.n();
+                    q[0].go(w, (500 + 1900 * smooth(.02f, .18f, t) * D(t - .18f, .45f)) * p, .8f), q[1].go(w, 170 * p, .8f);
+                    return tanhf((w * D(t, .003f) + q[1].lo * D(t, .07f) * 5 * T.kick + S((T.low + 90 * D(t, .03f)) * p, t) * D(t, .09f) * T.kick) * 1.8f) + (q[0].lo + q[0].ba) * T.hiss * .85f * smooth(.03f, .10f, t) * D(t - .1f, .30f);
+                });
+        }
+        wave(S_ZAP, 3, .38f, [](float t, Dice& d, Filter* q) { // a spark that bites: it stutters a hundred times a second
+            const float w = d.n(), gate = S(100, t) + .4f * S(37, t) > .1f ? 1.0f : .15f;
+            q[0].go(w, 3600, 1.4f), q[1].go(w * gate, 1300, 1.2f);
+            return tanhf((q[0].hi * D(t, .004f) * 1.5f + (q[0].ba + q[1].ba * 1.4f) * gate * D(t, .11f) + S(100, t) * .5f * D(t, .08f)) * 2);
+        });
+        wave(S_FIZZ, 2, 2.2f, [](float t, Dice& d, Filter* q) { return q[0].go(d.n(), 2400 + 900 * D(t, .3f), .8f), q[1].go(d.n(), 420, .8f), (q[0].ba + q[1].lo * .8f) * smooth(0, .05f, t) * (.35f + .65f * D(t, .5f)) * smooth(2.2f, 1.1f, t); });
+        wave(S_LOCK, 1, .09f, [](float t, Dice&, Filter*) { return (S(1180, t) + .3f * S(2360, t)) * smooth(0, .004f, t) * smooth(.09f, .06f, t); });
         wave(S_TUBE, 2, 1.3f, [](float t, Dice& d, Filter* q) { // the charge kicks it out, then the motor lights
             const float w = d.n();
             q[0].go(w, 500 + 1800 * smooth(.03f, .20f, t) * D(t - .2f, .5f), .8f), q[1].go(w, 160, .8f);
@@ -586,7 +657,8 @@ struct Audio {
     }
     void at(int id, vec3 rel, vec3 right, float gain, float rate = 1) {
         const float d = len(rel);
-        if (id < S_TUBE && d > 95) gain *= id == S_CANNON ? 1.6f : 1.1f, id = S_FAR; // the crack is lost on the way, the thump arrives
+        if (id >= S_KIT0 && GUN[G_KIT0 + id - S_KIT0].trait & (TR_AIR | TR_HUSH)) { if (d > 60) return; } // nobody hears those from far away
+        else if ((id < S_TUBE || id >= S_KIT0) && d > 95) gain *= id == S_CANNON ? 1.6f : 1.1f, id = S_FAR; // the crack is lost on the way, the thump arrives
         if ((id == S_BOOM || id == S_BIGBOOM) && d > 170) id = S_FARBOOM;
         const float g = gain * 13 / (13 + d); // a battle over the next ridge is a rumble
         if (!ok || g < .008f || d > 420) return;

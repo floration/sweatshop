@@ -7,24 +7,11 @@
 #include <set>
 
 static const vec3 NOBODY = { .62f, .60f, .56f };
+static const vec3 GOLDEN = { 1, .75f, .30f };
 static vec3 crewCol(int c) { return c < 0 ? NOBODY : CREWCOL[c]; }
 static vec3 paintCol(int c) { return c < 0 ? V(.42f, .41f, .39f) : c == 0 ? V(.135f, .030f, .024f) : c == 1 ? V(.105f, .150f, .070f) : V(.090f, .140f, .220f); } // what the crews paint their things with
-static vec3 tipOf(int mesh) { // where a weapon's barrel ends, from its grip
-    switch (mesh) {
-    case M_G_RIFLE0: return V(0, .062f, .575f);
-    case M_G_RIFLE1: return V(0, .060f, .500f);
-    case M_G_RIFLE2: return V(0, .062f, .600f);
-    case M_G_SMG: return V(0, .062f, .425f);
-    case M_G_DMR: return V(0, .062f, .720f);
-    case M_G_LONG: return V(0, .072f, .870f);
-    case M_G_HEAVY: return V(0, .064f, .700f);
-    case M_G_SCATTER: return V(0, .074f, .560f);
-    case M_G_PISTOL: return V(0, .057f, .195f);
-    case M_G_TUBE: return V(0, .105f, .60f);
-    }
-    return V(0, .054f, .43f);
-}
-static bool railed(int mesh) { return mesh >= M_G_RIFLE0 && mesh <= M_G_SCATTER && mesh != M_G_LONG; }
+static vec3 tipOf(int mesh) { return FIT[mesh].tip; } // where a weapon's barrel ends, from its grip
+static bool railed(int mesh) { return FIT[mesh].rail; }
 
 struct Stage {
     View* v = 0;
@@ -60,16 +47,28 @@ struct Stage {
         vec3 wrist[2];
         bool held[2] = { false, false }; // right, left
         if (gunMesh && dead <= 0) {
-            const bool tube = gunMesh == M_G_TUBE, handy = gunMesh == M_G_PISTOL;
+            const bool tube = FIT[gunMesh].tube, handy = FIT[gunMesh].handy;
             const float up = clampf(q.pitch, -1.2f, 1.2f) * .45f + .06f, away = q.knife > .5f ? .16f : 0;
             const vec3 at = models::GRIP + V(tube ? -.10f : handy ? .05f : 0, 0, (handy ? .10f : 0) + away);
             Xf g = mul(body, run ? aimXf(models::GRIP + V(.03f, -.20f, -.05f), .80f, -.32f) : aimXf(at, 0, up));
-            put(gunMesh, g, tint, 1, 0, cl);
-            if (railed(gunMesh)) put(q.sharp || gunMesh == M_G_DMR ? M_A_SCOPE : M_A_DOT, mul(g, aimXf(V(0, RAIL, .040f), 0)), tint, 1, 0, cl);
+            const int kind = FIT[gunMesh].made ? (gunMesh - M_KIT0) / 3 : -1;
+            const bool twin = kind == KD_TWINS;
+            put(gunMesh, g, kind >= 0 ? paintCol((gunMesh - M_KIT0) % 3) : tint, 1, 0, cl);
+            if (twin && !run) { // one in each hand
+                const Xf o = mul(body, aimXf(at + V(.26f, 0, 0), 0, up));
+                Xf fist = o;
+                fist.x = -fist.x;
+                put(gunMesh, o, paintCol((gunMesh - M_KIT0) % 3), 1, 0, cl), put(M_GRIPR, g, CLOTHES[q.crew], 1, 0, cl), put(M_GRIPR, fist, CLOTHES[q.crew], 1, 0, cl);
+                held[0] = held[1] = true, wrist[0] = mul(g, WRIST_R), wrist[1] = mul(fist, WRIST_R);
+            }
+            if (railed(gunMesh)) put(q.sharp || gunMesh == M_G_DMR || kind == KD_MARKSMAN ? M_A_SCOPE : M_A_DOT, mul(g, aimXf(V(0, RAIL, .040f), 0)), tint, 1, 0, cl);
+            else if (kind >= 0 && tube) put(M_A_DOT, mul(g, aimXf(V(.067f, FIT[gunMesh].sight - OPTIC, .040f), 0)), tint, 1, 0, cl);
             const Xf l = handy ? g : mul(g, aimXf(FOREGRIP + V(0, .010f, 0), 0));
-            put(M_GRIPR, g, CLOTHES[q.crew], 1, 0, cl), put(handy ? M_GRIPP : M_GRIPL, l, CLOTHES[q.crew], 1, 0, cl);
-            held[0] = held[1] = true;
-            wrist[0] = mul(g, WRIST_R), wrist[1] = mul(l, handy ? WRIST_P : WRIST_L);
+            if (!held[0]) {
+                put(M_GRIPR, g, CLOTHES[q.crew], 1, 0, cl), put(handy ? M_GRIPP : M_GRIPL, l, CLOTHES[q.crew], 1, 0, cl);
+                held[0] = held[1] = true;
+                wrist[0] = mul(g, WRIST_R), wrist[1] = mul(l, handy ? WRIST_P : WRIST_L);
+            }
         }
         for (int s = -1; s <= 1; s += 2) {
             const int k = s > 0;
@@ -351,16 +350,27 @@ struct Stage {
             list = lit(q.p, 16, 50);
             put(M_SENTRY, aimXf(q.p, 0), paintCol(q.crew)), put(M_SENTRYGUN, aimXf(q.p + V(0, .75f, 0), q.yaw, q.pitch), paintCol(q.crew));
         }
+        for (const Drop& q : g.drop) { // guns whose owners fell lie on their side
+            if (!v->sees(q.p, 1)) continue;
+            list = lit(q.p, 15, 30), put(GUN[q.gun].mesh, aimXf(q.p, q.yaw, 0, PI / 2), paintCol(GUN[q.gun].kind >= 0 ? GUN[q.gun].army : 0));
+            glow(q.p + V(0, .12f, 0), .22f, GOLDEN * (.30f + .12f * sinf(time * 4)) * tmin(1.0f, q.t / 4));
+        }
+        for (const Trap& q : g.trap)
+            if (v->sees(q.p, 1)) list = lit(q.p, 20, 50), put(M_THROW0 + TH_MINE, aimXf(q.p + V(0, .03f, 0), 0), NOBODY), glow(q.p + V(0, .07f, 0), .09f, V(1, .12f, .05f) * (q.t < .8f || fmodf(time, 1) < .2f ? 2.5f : .3f));
+        list = v->lod[0];
+        for (const Game::Nade& q : g.nade) put(M_THROW0 + q.kind, aimXf(q.p, time * 9, time * 7), paintCol(q.crew)), glow(q.p, .16f, crewCol(q.crew) * .7f);
         list = v->lod[1];
-        for (const Game::Nade& q : g.nade) put(M_NADE, aimXf(q.p, time * 9, time * 7), paintCol(q.crew)), glow(q.p, .16f, crewCol(q.crew) * .7f);
         for (const Trail& q : g.trail) {
             const float k = 1 - q.t / TRAILTIME;
             ownLine(q.a, q.b, q.gone, q.gun, g.f[g.me].crew, g.f[g.me].ride, k * k);
         }
         for (const Shot& q : g.shot) {
             vec3 d = norm(q.v), c = crewCol(q.crew);
+            const u32 how = GUN[q.gun].trait;
+            if (how & TR_FLAME) continue; // only its fire is seen
+            if (how & TR_AIR && len(q.p - v->cam) < 90 && q.gone > .5f) put(M_DART, aimXf(q.p + (q.owner == hide ? muzzleOff * clampf(1 - q.gone / 45, 0, 1) : V(0, 0, 0)), aimYaw(d), asinf(clampf(d.y, -1, 1))), NOBODY);
             if (g.ownLine(q)) { // yours: a line from the muzzle with a bright head
-                const float l = tmin(q.gone, Game::LINE_);
+                const float l = tmin(q.gone, Game::lineOf(q.gun));
                 const vec3 at = q.p + (q.craft < 0 ? muzzleOff * clampf(1 - q.gone / 45, 0, 1) : V(0, 0, 0));
                 ownLine(q.p - d * l, q.p, q.gone, q.gun, q.crew, q.craft, 1);
                 if (q.gone > 4) glow(at, .05f + len(at - v->cam) * .0048f, mix(c, V(1, 1, .9f), .5f) * 2.4f);
@@ -370,6 +380,11 @@ struct Stage {
             if (q.gone < 3 && q.owner == hide) continue;
             if (len(q.p - v->cam) > 1100) continue;
             if (G.splash > 2) {
+                if (how & TR_LOB) { // a shell, only a small light on it
+                    if (!(how & (TR_FLAK | TR_AIR))) put(M_THROW0 + TH_FRAG, aimXf(q.p, aimYaw(d), q.gone), NOBODY, 1.2f);
+                    glow(q.p, .22f, mix(c, V(1, .8f, .5f), .5f) * 1.5f), streak(q.p, q.p - d * 1.6f, .05f, mix(c, V(1, .8f, .5f), .5f) * 1.2f);
+                    continue;
+                }
                 if (q.gun != G_TANK) put(M_ROCKET, aimXf(q.p, aimYaw(d), asinf(clampf(d.y, -1, 1))), NOBODY, 1.4f);
                 glow(q.p, .8f, mix(c, V(1, .8f, .5f), .5f) * 1.6f), streak(q.p, q.p - d * 5, .16f, mix(c, V(1, .8f, .5f), .5f) * 1.4f);
             } else {
@@ -419,7 +434,7 @@ struct Stage {
 };
 // where your weapon is, in front of your eyes
 struct Hold1 {
-    float aim = 0, sway[2] = {}, dip = 0, run = 0, flash = 0, was = 0, punch = 0, turn_ = 0, slid = 0, hang = 0, lean = 0;
+    float aim = 0, sway[2] = {}, dip = 0, run = 0, flash = 0, was = 0, tubeWas = 0, punch = 0, turn_ = 0, slid = 0, hang = 0, lean = 0;
     vec3 palm = { 0, 0, 0 }; // the left hand, from where it belongs: it glides when a reload begins in the middle or stops there
     struct Spring { // gives way to a blow and swings back
         float p = 0, v = 0;
@@ -427,18 +442,38 @@ struct Hold1 {
     } back, tilt, roll, side, drop; // the gun: toward you, muzzle up, about its barrel, sideways, down
     bool stood = true;
     vec3 off = { 0, 0, 0 }; // where the muzzle was in the last picture, from your eye
-    static float sightOf(int mesh) { return mesh == M_G_PISTOL ? .0825f : mesh == M_G_TUBE ? .163f : RAIL + OPTIC; }
-    static void gear(Stage& st, const Xf& x, int gun, bool scope, int part, bool laser, vec3 t, float cl) { // a gun with everything that is screwed on it
+    static float sightOf(int mesh) { return FIT[mesh].sight; }
+    static void better(Stage& st, const Xf& x, int mesh, const u8* lv, bool ap, vec3 t, float cl) { // the parts that upgrades put on it, bigger with every level
+        const Fit& F = FIT[mesh];
+        const int first = M_PART0 + (mesh - M_KIT0) % 3 * GUNUPS, kind = (mesh - M_KIT0) / 3;
+        auto on = [&](int part, vec3 p, float pitch, vec3 size) {
+            Xf m = aimXf(p, 0, pitch);
+            m.x = m.x * size.x, m.y = m.y * size.y, m.z = m.z * size.z;
+            st.put(part, mul3(x, m), t, 1, 0, cl);
+        };
+        const float a = lv[T_SPREAD], b = lv[T_RATE], c = lv[T_MAG], d = lv[T_KICK];
+        if (a > 0) on(first + UP_BARREL, F.tube ? V(0, .105f, .165f) : F.tip - V(0, 0, kind == KD_CROSSBOW ? .17f : .062f), 0, V(F.bore / .017f, F.bore / .017f, F.handy ? .25f + .09f * a : .5f + .25f * a));
+        if (b > 0) on(first + UP_BOLT, V(-F.side, F.tube ? .105f : F.handy ? .062f : .070f, F.handy ? -.020f : .005f), 0, V(1, 1, 1) * ((F.handy ? .55f : .75f) + .11f * b));
+        if (c > 0) on(first + UP_MAG, F.mag, F.tilt, V(F.wide, .5f + .28f * c, F.deep));
+        if (d > 0 && F.handy) on(first + UP_STOCK, V(0, .016f, F.tip.z - .020f), 0, V(.55f, .22f, .9f + .35f * d));
+        else if (d > 0) on(first + UP_STOCK, F.butt, 0, V(1, 1, .4f + .25f * d));
+        for (int i = 0; i < lv[T_DMG]; i++) on(first + UP_AMMO, V(F.side + .005f, F.handy ? .040f : F.tube ? .052f : .046f, F.handy ? -.018f + i * .0125f : .010f + i * .0155f), 0, V(1, 1, 1) * (F.handy ? .55f : .95f));
+        if (ap) on(M_AP, F.mag, F.tilt, V(F.wide, 1, F.deep));
+    }
+    static Xf mul3(const Xf& a, const Xf& b) { return { a.x * b.x.x + a.y * b.x.y + a.z * b.x.z, a.x * b.y.x + a.y * b.y.y + a.z * b.y.z, a.x * b.z.x + a.y * b.z.y + a.z * b.z.z, mul(a, b.t) }; } // also for what is stretched
+    static void gear(Stage& st, const Xf& x, int gun, bool scope, int part, bool laser, vec3 t, float cl, const u8* lv = 0, bool ap = false) { // a gun with everything that is screwed on it
         const int mesh = GUN[gun].mesh;
         const vec3 end = tipOf(mesh);
         st.put(mesh, x, t, 1, 0, cl);
+        if (FIT[mesh].made && lv) better(st, x, mesh, lv, ap, t, cl);
         if (railed(mesh)) st.put(scope ? M_A_SCOPE : M_A_DOT, mul(x, aimXf(V(0, RAIL, .040f), 0)), t, 1, 0, cl);
+        else if (FIT[mesh].made && FIT[mesh].tube) st.put(M_A_DOT, mul(x, aimXf(V(.067f, FIT[mesh].sight - OPTIC, .040f), 0)), t, 1, 0, cl); // beside a launcher's tube
         if (part == 1 + A_SUPP) st.put(M_A_SUPP, mul(x, aimXf(end - V(0, 0, .02f), 0)), t, 1, 0, cl);
         if (part == 1 + A_COMP) st.put(M_A_SUPP, mul(x, aimXf(end - V(0, 0, .02f), 0)), t, .5f, 0, cl);
         if (part == 1 + A_LONG) st.put(M_A_SUPP, mul(x, Xf{ V(.62f, 0, 0), V(0, .62f, 0), V(0, 0, 1.2f), end + V(0, 0, .02f) }), t, 1, 0, cl);
         if (laser) st.put(M_LASER, mul(x, aimXf(laserAt(mesh), 0)), t, 1, 0, cl);
     }
-    static vec3 laserAt(int mesh) { return mesh == M_G_PISTOL ? V(0, .018f, .12f) : mesh == M_G_TUBE ? V(.055f, .10f, .20f) : V(.034f, .072f, .31f); }
+    static vec3 laserAt(int mesh) { return FIT[mesh].laser; }
     static vec3 path(float u, const vec3* p, const float* t, int n) { // along points, each reached at its time
         for (int i = 1; i < n; i++)
             if (u < t[i]) return mix(p[i - 1], p[i], smooth(t[i - 1], t[i], u));
@@ -447,6 +482,9 @@ struct Hold1 {
     void draw(Stage& st, const Game& g, const Fighter& q, float dt, float dyaw, float dpitch) {
         View& v = *st.v;
         const int gun = g.gunOf(q, q.slot), mesh = GUN[gun].mesh;
+        const Fit& F = FIT[mesh];
+        const u32 how = GUN[gun].trait;
+        const bool pump = (how & TR_PUMP) != 0, bolted = how & TR_BOLT && GUN[gun].mag > 1, twin = (how & TR_TWIN) != 0, baton = (how & TR_BATON) != 0;
         const bool sprint = q.c.sprint && q.c.fwd > .3f && q.pace > 5.5f && !q.c.aim && !q.c.fire && g.slideT <= 0;
         slid = damp(slid, g.slideT > 0 ? 1.0f : 0.0f, 11, dt), hang = damp(hang, g.climbT > 0 ? 1.0f : 0.0f, 13, dt);
         const float heft = weight(gun) * g.tune(q, gun, T_HANDLE);
@@ -454,8 +492,10 @@ struct Hold1 {
         const float lag = .22f * g.feel[F_SWAY];
         sway[0] = damp(sway[0] + clampf(dyaw, -.1f, .1f) * lag, 0, 11, dt), sway[1] = damp(sway[1] + clampf(dpitch, -.1f, .1f) * lag, 0, 11, dt);
         const int part = g.barrelOf(q);
-        if (q.cool > was + .02f && gun != G_TOOL) {
-            const float s = (.62f + GUN[gun].kick * .45f) * (part == 1 + A_COMP ? .7f : 1) * (.4f + .6f * g.tune(q, gun, T_KICK)) * g.feel[F_KICK];
+        if (q.tube > tubeWas + 1) back.v += 2.6f, tilt.v += 3.2f, drop.v += .5f, punch = tmin(1.6f, punch + .5f); // the grenade under the barrel
+        tubeWas = q.tube;
+        if (q.cool > was + .02f && gun != G_TOOL && !baton) {
+            const float s = (how & TR_FLAME ? .18f : 1) * (.62f + GUN[gun].kick * .45f) * (part == 1 + A_COMP ? .7f : 1) * (.4f + .6f * g.tune(q, gun, T_KICK)) * g.feel[F_KICK];
             const float over = tmax(1.0f, g.feel[F_KICK]), k = (1 - .55f * aim) * lerpf(1, (1 + .15f * (over - 1)) / over, aim); // aiming, a hard kick goes straight back: the dot must not leave what you hit
             back.v += 1.7f * s * (1 - .3f * aim), tilt.v += 2.9f * s * k * rnd(.9f, 1.1f), roll.v += rnd(-1, 1) * 3.2f * s * k, side.v += rnd(-1, 1) * 1.1f * s * k, drop.v += .25f * s * k;
             punch = tmin(1.6f, punch + .30f * s), flash = .034f, turn_ = rnd() * PI;
@@ -474,42 +514,61 @@ struct Hold1 {
         auto knock = [&](float at, float wide) { return u < 1 && u > at ? expf(-(u - at) / wide) * smooth(at, at + wide * .25f, u) : 0.0f; };
         const float out = knock(.14f, .035f), in = knock(.60f, .04f), bolt = g.loadEmpty ? knock(.84f, .04f) : 0;
         // a pump or a bolt between two shots
-        const float since = g.sinceShot, cy = gun == G_SCATTER ? sinf(PI * clampf((since - .13f) / .26f, 0, 1)) : gun == G_LONG ? sinf(PI * clampf((since - .28f) / .48f, 0, 1)) : 0;
+        const float since = g.sinceShot, cy = pump ? sinf(PI * clampf((since - .13f) / .26f, 0, 1)) : bolted ? sinf(PI * clampf((since - .28f) / .48f, 0, 1)) : 0;
         dip = damp(dip, q.swap > 0 ? 1.0f : 0.0f, q.swap > 0 ? 26.0f : 15 / heft, dt);
         const float bob = tmin(1.0f, q.pace / 6) * (q.ground ? 1 : 0) * (1 - .85f * aim) * g.feel[F_BOB], b1 = sinf(q.stride) * bob, b2 = fabsf(cosf(q.stride)) * bob;
-        const float pis = mesh == M_G_PISTOL ? 1.0f : 0;
-        vec3 hip = V(-.155f, -.175f, .30f + pis * .12f), ads = V(mesh == M_G_TUBE ? -.058f : 0, -sightOf(mesh), .21f + pis * .15f);
+        const float pis = F.handy ? 1.0f : 0;
+        vec3 hip = V(-.155f, -.175f, .30f + pis * .12f), ads = V(F.tube ? F.made ? -.067f : -.058f : 0, -sightOf(mesh), .21f + pis * .15f);
+        if (twin) hip = V(-.165f, -.170f, .42f), ads = V(-.120f, -.135f, .44f); // no sight for two at once
+        if (baton) hip = V(-.17f, -.19f, .36f), ads = V(-.11f, -.17f, .38f);
         vec3 o = mix(hip, ads, aim);
+        const float fires = twin ? (int)q.ammo[q.slot] & 1 ? 0.0f : 1.0f : 1; // of two pistols only one kicks at a time
         o += V(b1 * .012f - sway[0] * .5f, b2 * .012f - sway[1] * .4f + sinf(st.time * 1.6f) * .0015f, 0) + V(.05f, -.05f, -.02f) * run + V(0, -.26f, -.05f) * dip + V(.035f, -.030f, .02f) * rel + V(side.p, drop.p * .5f, -back.p);
         o += V(0, -.030f, 0) * out + V(0, .026f, .005f) * in + V(0, .006f, -.030f) * bolt;
-        if (gun == G_LONG) o += V(.012f, -.022f, -.015f) * (cy * (1 - .5f * aim));
-        if (gun == G_SCATTER) o += V(0, -.010f, -.012f) * cy;
+        const float jab = baton ? sinf(PI * clampf(since / .26f, 0, 1)) : 0;
+        o += V(.07f, .07f, .20f) * jab;
+        if (bolted) o += V(.012f, -.022f, -.015f) * (cy * (1 - .5f * aim));
+        if (pump) o += V(0, -.010f, -.012f) * cy;
         const float bump = q.ground ? 0 : .012f;
         o.y += clampf(q.v.y * -.004f, -.02f, .02f) + bump;
         float yaw = sway[0] * .6f + run * .75f + rel * .30f + side.p * .6f, pitch = tilt.p - sway[1] * .5f - run * .42f - dip * .7f + rel * .16f - out * .07f + in * .08f - bolt * .05f + cy * .05f;
         const float hit = sinf(PI * clampf((q.knife - .42f) / .38f, 0, 1)); // the butt comes round
         o += V(.10f, .04f, .16f) * hit, yaw -= 1.25f * hit, pitch += .25f * hit;
-        Xf cam = { -v.r, v.u, v.f, v.cam }, x = mul(cam, aimXf(o, yaw, pitch, -rel * .42f + run * .15f + slid * .20f * (1 - aim) + roll.p - sway[0] * .8f + (gun == G_LONG ? cy * -.16f * (1 - .5f * aim) : 0)));
+        if (baton) yaw += .12f - .30f * jab, pitch += .42f - .50f * jab;
+        Xf cam = { -v.r, v.u, v.f, v.cam }, x = mul(cam, aimXf(o, yaw, pitch, -rel * .42f + run * .15f + slid * .20f * (1 - aim) + roll.p - sway[0] * .8f + (bolted ? cy * -.16f * (1 - .5f * aim) : 0)));
         const vec3 t = paintCol(q.crew);
         const float cl = q.job == J_RECON && q.active > 0 ? 1.0f : 0;
         st.list = v.hands;
         const vec3 end = tipOf(mesh);
-        const bool glass = (gun == G_LONG || g.scoped(q)) && aim > .75f, laser = gun != G_TOOL && g.lvl[gun][T_SPREAD] >= 3; // through a scope there is only the picture in it
-        off = mul(x, end) - v.cam;
+        const bool glass = g.glass(q) && aim > .75f, laser = gun != G_TOOL && !F.made && g.lvl[gun][T_SPREAD] >= 3; // through a scope there is only the picture in it
+        static const u8 PLAIN[TUNES] = {};
+        const u8* lv = q.held == gun && q.slot == 0 ? PLAIN : g.lvl[gun];
+        const vec3 paint = F.made ? paintCol(GUN[gun].army) : t;
+        Xf second = x;
+        if (twin) { // the left one, a mirror of the right
+            const Xf off_ = mul(cam, aimXf(V(-o.x, o.y, o.z) + V(sway[0] * -1.0f + b1 * .024f, 0, back.p * .8f * fires), -yaw + sway[0] * 1.2f, pitch - tilt.p * .8f * fires, rel * .42f - run * .15f));
+            second = off_, x.t = x.t + v.f * (back.p * .8f * (1 - fires));
+            if (fires < .5f) second.t = second.t - v.f * (back.p * .3f);
+        }
+        off = mul(twin && fires < .5f ? second : x, end) - v.cam;
         if (!glass) {
-            gear(st, x, gun, g.scoped(q), part, laser, t, cl), st.put(M_HANDR, x, models::CLOTHES[q.crew], 1, 0, cl);
-            if (pis) {
+            gear(st, x, gun, g.scoped(q), part, laser, paint, cl, lv, g.pierce), st.put(M_HANDR, x, models::CLOTHES[q.crew], 1, 0, cl);
+            if (twin) {
+                gear(st, second, gun, false, 0, false, paint, cl, lv, g.pierce);
+                Xf m = second;
+                m.x = -m.x, st.put(M_HANDR, m, models::CLOTHES[q.crew], 1, 0, cl);
+            } else if (pis && !baton) { // the baton needs only one hand
                 static const vec3 P[4] = { { 0, 0, 0 }, { .02f, -.34f, -.06f }, { .02f, -.34f, -.06f }, { 0, 0, 0 } };
                 static const float T[4] = { .06f, .26f, .42f, .60f };
                 palm = mix(palm, u < 1 ? path(u, P, T, 4) : V(0, 0, 0), 1 - expf(-dt * 30));
                 st.put(M_HANDP, mul(x, aimXf(palm, 0)), models::CLOTHES[q.crew], 1, 0, cl);
-            } else {
-                const vec3 home = FOREGRIP + V(0, mesh == M_G_TUBE ? .012f : .010f, 0);
+            } else if (!baton) {
+                const vec3 home = FOREGRIP + V(0, F.tube ? .012f : .010f, 0);
                 const vec3 P[8] = { home, V(.02f, -.060f, .15f), V(.06f, -.42f, .02f), V(.06f, -.42f, .02f), V(.02f, -.060f, .15f), V(.045f, .040f, .13f), V(.045f, .040f, .08f), home };
                 static const float T[8] = { .02f, .13f, .28f, .44f, .60f, .76f, .86f, .98f };
                 palm = mix(palm, (u < 1 ? path(u, P, T, 8) : home) - home, 1 - expf(-dt * 30));
                 vec3 h = home + palm;
-                if (gun == G_SCATTER) h.z -= .075f * cy;
+                if (pump) h.z -= .075f * cy;
                 st.put(M_HANDL, mul(x, aimXf(h, 0)), models::CLOTHES[q.crew], 1, 0, cl);
             }
             if (laser && q.reload <= 0 && run < .3f && dip < .3f) { // its dot, where the barrel points
@@ -517,16 +576,16 @@ struct Hold1 {
                 if (len(at - v.cam) < 110) st.glow(at, .018f + len(at - v.cam) * .0016f, V(1, .08f, .04f) * 2.4f);
             }
         }
-        if (flash > 0 && !glass && g.feel[F_FLASH] > .02f) {
-            const vec3 m = mul(x, end + V(0, 0, part ? .14f : .02f));
-            const float s = (.045f + .035f * rnd()) * (1 + GUN[gun].kick * .30f) * (1 - .40f * aim) * (part == 1 + A_SUPP ? .22f : 1) * g.feel[F_FLASH];
+        if (flash > 0 && !glass && !(how & TR_AIR) && g.feel[F_FLASH] > .02f) {
+            const vec3 m = mul(twin && fires < .5f ? second : x, end + V(0, 0, part ? .14f : .02f));
+            const float s = (how & TR_HUSH ? .25f : 1) * (.045f + .035f * rnd()) * (1 + GUN[gun].kick * .30f) * (1 - .40f * aim) * (part == 1 + A_SUPP ? .22f : 1) * g.feel[F_FLASH];
             st.glow(m, s, V(1, .80f, .45f) * 3.0f), st.glow(m, s * 3.2f, V(1, .5f, .2f) * .40f);
             for (int i = 0; i < 4; i++) { // tongues of fire out of the brake, another star with every shot
                 const float a = turn_ + i * PI / 2 + rnd(-.25f, .25f), l = s * rnd(.7f, 1.3f); // short, or they hide whom you shoot at
                 const vec3 d = v.r * cosf(a) + v.u * sinf(a), n = v.r * -sinf(a) + v.u * cosf(a);
                 st.quad(m + d * (l * .6f), n * (s * .34f), d * l, 4, V(1, .62f, .24f) * 1.8f, 0);
             }
-            v.lights.insert(v.lights.begin(), { v.cam + v.f * 1.2f, 10, V(1, .7f, .35f) * (part == 1 + A_SUPP ? .5f : 2.6f) });
+            v.lights.insert(v.lights.begin(), { v.cam + v.f * 1.2f, 10, V(1, .7f, .35f) * (part == 1 + A_SUPP || how & TR_HUSH ? .5f : 2.6f) });
             if (v.lights.size() > 16) v.lights.pop_back();
         }
     }

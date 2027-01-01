@@ -3,6 +3,7 @@
 #pragma once
 #include "world.h"
 #include "feel.h"
+#include "guns.h"
 #include <array>
 #include "baked.h"
 
@@ -14,7 +15,7 @@ enum Mesh {
     M_HANDR, M_HANDL, M_HANDP, M_GRIPR, M_GRIPL, M_GRIPP, M_FIST,
     M_TANK, M_TANKTUR, M_TANKGUN, M_BUGGY, M_BUGGYGUN, M_SHIP, M_FAN, M_APC, M_RAMP, M_APCGUN, M_WHEELS, M_WHEELB,
     M_POINT, M_SENTRY, M_SENTRYGUN, M_NADE, M_ROCKET, M_POD, M_BAKED,
-    M_DEBRIS = M_BAKED, M_CASE, M_LASER, M_HURDLE0, M_PROP0 = M_HURDLE0 + HURDLES, M_SITE0 = M_PROP0 + P_KINDS, M_COUNT = M_SITE0 + SITES
+    M_DEBRIS = M_BAKED, M_CASE, M_LASER, M_KIT0, M_PART0 = M_KIT0 + KINDS * 3, M_THROW0 = M_PART0 + GUNUPS * 3, M_DART = M_THROW0 + THROWS, M_AP, M_HURDLE0,M_PROP0 = M_HURDLE0 + HURDLES, M_SITE0 = M_PROP0 + P_KINDS, M_COUNT = M_SITE0 + SITES
 };
 static const char* const BAKED[M_BAKED] = { "M_SOLDIER0", "M_SOLDIER1", "M_SOLDIER2",
     "M_PACK0", "M_PACK1", "M_PACK2", "M_PACK3", "M_PACK4",
@@ -30,6 +31,15 @@ struct MeshRange {
 };
 static const vec3 FOREGRIP = { 0, .035f, .27f }; // on every weapon, measured from the grip
 static const float RAIL = .098f, OPTIC = .040f;  // how high the rail is above the grip, and the middle of a sight above the rail
+struct Fit { // what has to be known about a gun's shape to hold it, aim it and screw something on
+    vec3 tip = { 0, .054f, .43f };     // where the barrel ends
+    float sight = RAIL + OPTIC;        // how high the eye is when you aim
+    bool rail = false, handy = false, tube = false, made = false; // takes a sight; a pistol; on the shoulder; from gunsmith.h
+    vec3 laser = { .034f, .072f, .31f };
+    vec3 mag = { 0, -.13f, .11f }, butt = { 0, .033f, -.24f }; // the foot of the magazine, the end of the stock
+    float tilt = 0, deep = .06f, wide = .0125f, side = .019f, bore = .016f;
+};
+static Fit FIT[M_COUNT];
 
 namespace models {
 static const vec3 GUNM = { .050f, .052f, .057f }, STEELC = { .42f, .43f, .45f }, WHITEP = { .62f, .62f, .60f };
@@ -226,7 +236,15 @@ static void prop(Forge& f, int k, const Pak& pak) {
     }
 }
 
+}
+#include "gunsmith.h"
+namespace models {
 static void all(Builder& b, const World& w) {
+    for (int m = M_G_RIFLE0; m <= M_G_SCATTER; m++) FIT[m].rail = m != M_G_LONG; // the ten guns that came first
+    FIT[M_G_RIFLE0].tip = V(0, .062f, .575f), FIT[M_G_RIFLE1].tip = V(0, .060f, .500f), FIT[M_G_RIFLE2].tip = V(0, .062f, .600f), FIT[M_G_SMG].tip = V(0, .062f, .425f), FIT[M_G_DMR].tip = V(0, .062f, .720f);
+    FIT[M_G_LONG].tip = V(0, .072f, .870f), FIT[M_G_HEAVY].tip = V(0, .064f, .700f), FIT[M_G_SCATTER].tip = V(0, .074f, .560f), FIT[M_G_PISTOL].tip = V(0, .057f, .195f), FIT[M_G_TUBE].tip = V(0, .105f, .60f);
+    FIT[M_G_PISTOL].handy = true, FIT[M_G_PISTOL].sight = .0825f, FIT[M_G_PISTOL].laser = V(0, .018f, .12f), FIT[M_G_TUBE].tube = true, FIT[M_G_TUBE].sight = .163f, FIT[M_G_TUBE].laser = V(.055f, .10f, .20f);
+    smithy(b);
     Pak pak;
     pak.open();
     for (int m = 0; m < M_BAKED; m++) {
