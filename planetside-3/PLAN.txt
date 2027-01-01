@@ -19,8 +19,12 @@ per army. With the four there are now that makes 13 for the game, 10 of them sha
 wheels or tracks, lights and add-ons. Halden thick square plates, Verdant open frames and cages, Accord smooth sloped covers.
 DECIDED: vehicles go per army like the guns: the same type, but each army's has its own model, stats and name. 9 types x 3 = 27, plus 9 giants
 = 36 machines. Each is upgraded on its own.
-PROPOSED, no answer yet: unlocked like the guns too: the level opens the type, your army's is free, the other two cost credits once, ever: 3,000
-each. (Before, vehicles were to open for all armies at once.) Classes still do.
+DECIDED: vehicles and classes unlock like the guns: the level opens the type, your army's version is free, the other two are paid for with
+credits, once, ever. Classes you own stay playable after a prestige (see below).
+PROPOSED, no answer yet: a vehicle costs 3,000, a class 3,000 with its class gun included (a class without its gun is no use), a generic gun or
+pistol 2,000. The Rifleman is free in all three armies. In all 54,000 for vehicles, 48,000 for classes, 16,000 for generic guns = 118,000.
+PROPOSED, no answer yet: classes go per army in full: own soldier model (9 x 3 = 27), own name, and the army's touch on the ability: Halden's shields
+and walls take 15% more, Verdant's abilities come back 15% sooner, Accord's reach 15% further.
 PROPOSED, no answer yet: stats against the plain one of the type: Halden armor +15%, speed -10%. Verdant speed +15%, armor -10%. Accord
 turret turning and shot speed +15%, rate of fire -10%. Names, tank as the example: Halden HT-2 Anvil, Verdant V3 Badger, Accord NT-1 Meridian.
 DECIDED: vehicles and giants can be upgraded. The upgrades only count for the ones you spawn yourself.
@@ -121,14 +125,13 @@ vehicle while driving. Medic and Engineer keep their healing and repair tools. G
 quick light one, heavy revolver, machine pistol. Gadgets: frag grenades, smoke, rocket launcher, motion sensor, grappling hook.
 DECIDED: 15 guns per army, 45 in all. The three guns of a kind work the same way, but each army's has its own model, stats, skin and name: 45
 models.
-DECIDED: classes unlock for all three armies at once. Guns: see below. Vehicles: see above. (Skins are per army.)
 DECIDED: every one of the 45 guns is upgraded on its own. At today's prices that is 5,600 a gun, 84,000 for one army, 252,000 for all.
 DECIDED: a level opens a kind of gun. The version of the army you fight for at that moment is free, those of the other two are paid for with credits.
 DECIDED: an unlock fee is paid once, ever. After a prestige the level still has to be reached again, but then every version already paid for
 opens with it at no cost.
-PROPOSED, no answer yet: versions that came free count as owned too. 2,000 credits each, as it is paid only once. The starting guns
-(Rifleman's rifle, one generic gun, one pistol) are free in all three armies, so nobody switches and stands there without a gun. That
-leaves 12 kinds, 24 paid versions, 48,000 credits in all.
+PROPOSED, no answer yet: versions that came free count as owned too. A generic gun or pistol costs 2,000, a class gun comes
+with its class (prices at the vehicles above). The starting guns (Rifleman's rifle, one generic gun, one pistol) are free in all three
+armies, so nobody switches and stands there without a gun.
 PROPOSED, no answer yet: the three of a kind share only what is inside (how it loads, where the hands go, where parts attach), the whole outside is made per army:
 Halden thick, square, riveted; Verdant open frames, curved magazines, wraps; Accord slim, smooth, closed covers. Upgrade parts are
 shaped per army too. Made one kind at a time, all three armies together, starting with the assault rifles that exist already.
