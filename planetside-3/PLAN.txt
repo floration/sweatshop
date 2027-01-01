@@ -7,8 +7,11 @@ DECIDED: 8 classes, the Crewman (vehicles, anti-air) included.
 DECIDED: one general per army, with the smartest AI; commanders of about 100 bots each, smarter than the rest. Few of them, so it costs
 little. By rank the player can take a commander's place, and at the highest rank the general's. It overrides the bot only when the
 player gives an order; nobody has to do it.
+DECIDED: the armies are red (Halden), green (Verdant) and blue (Accord). Built.
+DECIDED: the armies share the kinds of vehicles and how they work, but each army's model is changed a little, not only its color.
 VEHICLES, proposed: quad bike; one truck with three backs (troops, supply, anti-air); dropship; rocket artillery; interceptor; one giant
-per army. With the four there are now that makes 13. Shared between the armies, in their colors; only the giants are their own.
+per army. With the four there are now that makes 13 for the game, 10 of them shared. Per army: the same hull, with its own turret, armor plates,
+wheels or tracks, lights and add-ons. Halden thick square plates, Verdant open frames and cages, Accord smooth sloped covers.
 CLASSES, proposed: one F ability and a choice of two gadgets each. Recon (drone / motion sensor), Airborne (slam / grappling hook),
 Medic (smoke / healing station), Engineer (cover wall / ammo station), Heavy (bipod / ammo belt), Saboteur (disguise; bomb / hacking),
 Shield Bearer (planted shield; charge / flash), maybe Crewman (vehicles). Halden stronger shields, Verdant faster abilities, Accord

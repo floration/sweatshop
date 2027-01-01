@@ -8,7 +8,7 @@ static const float DT = 1 / 60.0f, TIDE = 30 * 60; // a tide ends when somebody 
 static const int WIN = 7;
 static const char* const CREW[CREWS] = { "HALDEN CORPS", "VERDANT LINE", "NORTH ACCORD" };
 static const char* const CREWTEXT[CREWS] = { "The company that drained the basin and means to keep it. Slow rifles, 27 damage a shot.", "Farmers and dockers whose water it was. Fast rifles, 48 shots in a magazine.", "Peacekeepers who stopped keeping the peace. Accurate rifles, no bullet drop." };
-static const vec3 CREWCOL[CREWS] = { { 1.0f, .68f, .14f }, { .24f, .82f, .36f }, { .34f, .62f, 1.0f } };
+static const vec3 CREWCOL[CREWS] = { { 1.0f, .27f, .22f }, { .24f, .82f, .36f }, { .34f, .62f, 1.0f } };
 enum { J_RECON, J_JUMP, J_MEDIC, J_ENGI, J_HEAVY, JOBS };
 static const char* const JOB[JOBS] = { "RECON", "AIRBORNE", "MEDIC", "ENGINEER", "HEAVY" };
 static const char* const JOBTEXT[JOBS] = { "Sniper. F: cloak for 9 seconds. It drops when you fire.", "Jump pack: hold SPACE in the air to fly. F: a dash where you look.", "The tool on 3 heals and revives. F: heals everyone within 9 m by 55.", "The tool on 3 repairs vehicles. F: puts down a sentry gun.", "Machine gun, and a rocket launcher on 2. F: plus 90 shield for 8 seconds." };

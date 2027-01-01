@@ -104,6 +104,13 @@ struct Pak {
                     s.form[k * 4] = g[k], s.form[k * 4 + 1] = g[N + k], s.form[k * 4 + 2] = soft(0), s.form[k * 4 + 3] = soft(1);
                 }
             }
+            if (i < 2) // the Halden soldier was painted orange, and that army is red now. Only the paint is that strong a color, never the cloth
+                for (size_t k = 0; k < N; k++) {
+                    u8* q = &s.color[k * 4];
+                    if (q[0] < 24 || q[0] <= q[1] || q[1] <= q[2]) continue;
+                    const float t = smooth(.58f, .72f, 1 - q[2] / (float)q[0]);
+                    q[1] = (u8)(q[1] + (q[0] * .17f - q[1]) * t), q[2] = (u8)(q[2] + (q[0] * .14f - q[2]) * t), q[0] = (u8)(q[0] * (1 - .12f * t));
+                }
             const int T = Sheet::T, step = n / T;
             float lin[256];
             for (int k = 0; k < 256; k++) lin[k] = linear(k);

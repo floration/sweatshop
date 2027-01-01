@@ -8,7 +8,7 @@
 
 static const vec3 NOBODY = { .62f, .60f, .56f };
 static vec3 crewCol(int c) { return c < 0 ? NOBODY : CREWCOL[c]; }
-static vec3 paintCol(int c) { return c < 0 ? V(.42f, .41f, .39f) : c == 0 ? V(.255f, .165f, .080f) : c == 1 ? V(.105f, .150f, .070f) : V(.090f, .140f, .220f); } // what the crews paint their things with
+static vec3 paintCol(int c) { return c < 0 ? V(.42f, .41f, .39f) : c == 0 ? V(.135f, .030f, .024f) : c == 1 ? V(.105f, .150f, .070f) : V(.090f, .140f, .220f); } // what the crews paint their things with
 static vec3 tipOf(int mesh) { // where a weapon's barrel ends, from its grip
     switch (mesh) {
     case M_G_RIFLE0: return V(0, .062f, .575f);
