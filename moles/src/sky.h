@@ -125,7 +125,7 @@ static int g_skyFull = 1;        // how many white pixels the light of the sky h
 // loop: in the archipelago the world repeats sideways and camx has no limits. The moon, the vortex and the stars stand still
 // there, as far away as they are, and everything else repeats on its own, so there is no place where the picture could jump
 static void drawSkyC(double camx, int camy, float time, int kind, bool loop, int tint = -1) {   // tint: SKYCOL
-    static bool made = false; if (!made) { made = true; makeSky(); makeVortex(); makeFloes(); }
+    static bool made = false; if (!made) { made = true; makeSky(); makeVortex(); makeStones(); }
     const bool vortex = kind == 1, ice = kind == 2; if (ice) makeIce(); const uint32_t* SKY_PAL = SKYCOL[tint < 0 ? kind : tint]; g_sky = SKY_PAL;
     int sx = loop ? 24 : tclamp((int)(camx * 0.03f), 0, SBW - W), sy = tclamp((int)(camy * 0.12f) + 30, 0, SBH - H), mx = (ice ? ICEX : vortex ? VX : MOONX) - sx, my = (ice ? ICEY : vortex ? VY : MOONY) + 30 - sy; g_moonX = mx + (kind ? 0.f : 26.f); g_moonY = my + (kind ? 0.f : 12.f);
     auto rows = [](auto f) { par(6, [&](int part) { f(part * 60, part * 60 + 60); }); };   // in six bands at once
@@ -148,16 +148,15 @@ static void drawSkyC(double camx, int camy, float time, int kind, bool loop, int
     if (vortex) g_skyFull = tmax(1, drawVortex(mx, my, time));
     else { static int full = 0; if (!full) for (auto& r : g_moonPx) for (u8 v : r) full += v == 9; g_skyFull = full; for (int j = 0; j < 2 * MOONR; j++) for (int i = 0; i < 2 * MOONR; i++) if (g_moonPx[j][i] != 255) pset(mx + i - MOONR, my + j - MOONR, SKY_PAL[g_moonPx[j][i]]); }
     lay(g_streaks, 2 - camy * 0.13f, 0.045f, 1.6f, true);   // every cloud is in front of the moon
-    if (vortex) drawFloes(true, camx, camy, time, mx, my);
     lay(g_bankA, 56 - camy * 0.17f, 0.08f, 3.0f, true);
     if (!vortex) lay(g_ridge[0], 78 - camy * 0.22f, 0.12f, 0, false);
-    if (vortex) drawFloes(false, camx, camy, time, mx, my);
     lay(g_bankB, 68 - camy * 0.25f, 0.17f, 6.5f, true);
-    if (!vortex) lay(g_ridge[1], 92 - camy * 0.34f, 0.24f, 0, false);
+    auto stones = [&](int l, float y0) { lay(g_stones[l], y0, STONE_V[l], 0, false); stoneCrosses(l, camx, y0, time); };
+    if (vortex) stones(0, 92 - camy * 0.34f); else lay(g_ridge[1], 92 - camy * 0.34f, 0.24f, 0, false);
     // bats crossing the glow
     for (int i = 0; i < 9; i++) { uint32_t h = hash2(i, 505); float fx = (float)posMod(time * 13. + i * 11 + (h & 15) - camx * 0.2, 900.) - 130; int x = fl0(fx), y = fl0(74 + (h >> 4 & 31) + sinf(time * 1.3f + i) * 7 - camy * 0.18f), f = (int)(time * 7 + i) & 1; for (int s = -1; s <= 1; s += 2) { pset(x + s, y, SKY_PAL[0]); pset(x + s * 2, y - (f ? 1 : 0), SKY_PAL[0]); pset(x + s * 3, y - (f ? 2 : -1), SKY_PAL[0]); pset(x + s * 4, y - (f ? 1 : -2), SKY_PAL[0]); } pset(x, y, SKY_PAL[0]); pset(x, y + 1, SKY_PAL[0]); }
     lay(g_shelf, tmin(-14.f, -14 - camy * 0.30f), 0.33f, 12.f, true);   // never lower: its upper end is a straight cut
-    lay(g_ridge[2], 128 - camy * 0.48f, 0.42f, 0, false);
+    if (vortex) stones(1, 128 - camy * 0.48f); else lay(g_ridge[2], 128 - camy * 0.48f, 0.42f, 0, false);
     // embers, rising
     for (int i = 0; i < 46; i++) { uint32_t h = hash2(i, 606); float sp = 9 + (h & 15), life = 260.f, t = fmodf(time * sp + (h >> 4 & 1023), life); int x = (int)floor(posMod((h >> 9) % 900 + t * 0.55f + sinf(t * 0.05f + i) * 9 - camx * (0.2 + (h & 3) * 0.1), 700.)) - 30, y = fl0(330 - t - camy * 0.4f); if (((h >> 3) + (int)(time * 6)) % 7 == 0) continue; int c = t < 90 ? 8 : t < 180 ? 7 : 5; pset(x, y, SKY_PAL[c]); if ((h >> 20 & 3) == 0) pset(x + 1, y, SKY_PAL[c]); }
 }

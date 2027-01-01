@@ -71,15 +71,20 @@ MOVING
 
 MAPS
     Drowned Vault   4096x2560, about 90 ragged islands under a blood moon. Seven are long stripes for picking up speed
-    The Furnace     4096x2560, nine huge islands and about 30 small ones in the gaps between them, under a green vortex. The
-                    crosses on the monoliths in the background only show from certain spots
+    The Furnace     4096x2560, nine huge islands and about 30 small ones in the gaps between them, under a green vortex.
+                    Dark monoliths lean out of the rock in front of it, and the crosses on them only show from certain spots
   And every level you paint yourself: the Map button goes on to those.
-  Three skies: Blood moon, Green vortex, and Ice cavern, where insects and skulls are frozen into the ice (src\icecave.h).
+  Three skies: Blood moon, Vortex, and Ice cavern, where insects and skulls are frozen into the ice (src\icecave.h).
+  Every sky comes in 16 colors: Blood, Poison, Glacier, Bruise, Sulfur, Ash, Ember, Trench, Midnight, Plague, Nerve, Bone,
+  Eclipse, Gangrene, Hellmouth, Last light (SKYCOL in src\vortex.h). It starts in its own one. Once you pick another color, it
+  stays when you change the sky.
+  18 soils: Graveyard, Catacombs, Rot, Ossuary, Drowned Vault, Crystal Nerve, Ironworks, Sulfur Pits, Marrow, Furnace,
+  Permafrost, Mire, Abyss, Ash Fields, Verdigris, Womb, Abscess, Witchfire.
   What is buried in the soil is a choice of its own, and goes with every soil color and every sky:
     Bones           roots, skulls, mouths, eyes and screaming faces in the dirt (src\dirt.h)
     Flesh           the dirt is torn open over muscle, membrane, brain and packed gut, with coils, umbilical cords, cut arteries,
                     nerves, blisters, maggots, roots and opened bodies in it (src\flesh.h)
-  Soil, Buried and Sky in the pause menu change what you see, for you alone; everything that is dug stays. In a painted level
+  Soil, Buried, Sky and Sky color in the pause menu (< back, > forward) change what you see, for you alone; everything that is dug stays. In a painted level
   they are part of the level, for everybody. Both built-in maps start with Bones.
 
 PLAYING TOGETHER
@@ -110,9 +115,9 @@ LEVEL EDITOR
     Size, edges     how big the brush is, and whether its edge is ragged or smooth
     Width, height   in steps of 128: 1024 to 4096 wide, 640 to 3840 high. The lowest 130 pixels are the lake. Going smaller cuts
                     off the right side and the bottom; going back, or Undo, brings it back
-    Soil            one of the ten colors
+    Soil            one of the 18 soils
     Buried          Bones or Flesh. The editor shows the torn patches, what lies in them comes when you play
-    Sky, color      one of the three skies, in one of six colors: Blood, Poison, Glacier, Bruise, Sulfur, Ash
+    Sky, color      one of the three skies, in one of the 16 colors
     Graves          whether gravestones, trees and bones grow on the islands. They and the fossils show up when you play
   Wheel zooms, Shift + wheel changes the size, middle mouse or W A S D moves the view, 1 to 4 pick a tool, Ctrl+Z and Ctrl+Y undo
   and redo (80 steps), Ctrl+S saves. The dashed line is where the level starts over: what you paint across it goes on there.
@@ -129,7 +134,7 @@ THE LOOK
   The shape of the ground is 1-bit masks with 64 pixels to a word (src\terrain.h): craters and tunnels are one span per row,
   removed with AND-NOT on whole words. What the ground looks like is kept as ranges, from y to y, in every column
   (src\columns.h). Once a frame the part in view is unrolled from them. Level files hold ranges per column too.
-  Nothing is blended: shading, smoke and dimmed menus are dither. Each of the ten soils has 8 colors (PAL8 in src\theme.h), the
+  Nothing is blended: shading, smoke and dimmed menus are dither. Each of the 18 soils has 8 colors (PAL8 in src\theme.h), the
   skies have their own (SKY_PAL), so do the players (HUE_PAL) and the iron (METAL). Bones and skulls are SPIDER_PAL. Text has a hard black shadow.
   The HUD, the pickups and everything that is fired are small solids, lit pixel by pixel like metal and then kept as pictures
   (src\forge.h). There are six health bars: Tattoo, Scythe spine, Talons, Reliquary, Saw and Nails. g_bar says which one is

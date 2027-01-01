@@ -1,14 +1,14 @@
 #pragma once
-// All colors of the game. A map is made of one of ten soils, and each soil has 8 colors.
+// All colors of the game. A map is made of one of eighteen soils, and each soil has 8 colors.
 #include <thread>
 #include <atomic>
 #include <mutex>
 #include <condition_variable>
 
 // The palettes of the soils, each from its darkest color to its lightest. Nothing else decides the colors of a soil, so
-// this table is the only thing to edit. They all belong to the sky (SKY_PAL in sky.h): the dark half starts in its
-// purple black and passes through wine, and only the tint on top of that is different.
-static const int ZONES = 10;
+// this table is the only thing to edit. The first ten belong to the red sky (SKY_PAL in sky.h): the dark half starts in its
+// purple black and passes through wine, and only the tint on top of that is different. The others go further away from it.
+static const int ZONES = 18;
 static const uint32_t PAL8[ZONES][8] = {
     { HX(0x0a0209), HX(0x190a17), HX(0x2b1524), HX(0x442533), HX(0x664045), HX(0x936860), HX(0xc4a08a), HX(0xf0dcc4) },   // grave earth under a red night
     { HX(0x0b0207), HX(0x1d0813), HX(0x33101d), HX(0x4f1d28), HX(0x753635), HX(0xa25f50), HX(0xd0977a), HX(0xf3d6b4) },   // dried blood and old skin
@@ -20,10 +20,19 @@ static const uint32_t PAL8[ZONES][8] = {
     { HX(0x0b0406), HX(0x1c0b0b), HX(0x321a0e), HX(0x4e2f10), HX(0x745014), HX(0xa67c20), HX(0xd4b040), HX(0xf6e69a) },   // bile
     { HX(0x100208), HX(0x240410), HX(0x3c0921), HX(0x5c0b20), HX(0x7d0f1f), HX(0xb4302e), HX(0xec9074), HX(0xfcdcc0) },   // open meat, the reds of the sky
     { HX(0x130310), HX(0x270616), HX(0x4a0a1a), HX(0x7d0f1f), HX(0xb4201a), HX(0xe0501a), HX(0xf49a2a), HX(0xffe66e) },   // embers in the dark
+    { HX(0x04060f), HX(0x0b1122), HX(0x141e36), HX(0x20304e), HX(0x34506e), HX(0x567c94), HX(0x90b4c0), HX(0xdaeef0) },   // frozen through
+    { HX(0x040a08), HX(0x0a1812), HX(0x12281c), HX(0x1c3c28), HX(0x2e5a38), HX(0x4e8450), HX(0x88b47c), HX(0xd4ecbc) },   // moss and pond water
+    { HX(0x020a0e), HX(0x06161c), HX(0x0c262e), HX(0x143a42), HX(0x20585e), HX(0x388486), HX(0x74b8b0), HX(0xcceee0) },   // the bottom of the sea
+    { HX(0x060608), HX(0x101014), HX(0x1c1c22), HX(0x2c2d34), HX(0x46484e), HX(0x6c6e74), HX(0xa0a2a4), HX(0xe2e2de) },   // what is left after a fire
+    { HX(0x0a0506), HX(0x1a0d0c), HX(0x2c1a14), HX(0x3a3022), HX(0x3c5040), HX(0x4c7c66), HX(0x82b49a), HX(0xd6f0d8) },   // rust that turns to copper green
+    { HX(0x10040a), HX(0x240a16), HX(0x3c1424), HX(0x5c2236), HX(0x864050), HX(0xb46c74), HX(0xe0a49c), HX(0xfce0d0) },   // pink and raw
+    { HX(0x07040f), HX(0x130a22), HX(0x231438), HX(0x3c2048), HX(0x5c344e), HX(0x866048), HX(0xb89c52), HX(0xece6a0) },   // a bruise with pus in it
+    { HX(0x04060a), HX(0x0a1012), HX(0x121e1a), HX(0x1c3424), HX(0x2a5a2c), HX(0x48922e), HX(0x8ad040), HX(0xe4ffa0) },   // green fire in black rock
 };
-static const char* const ZONE_NAME[ZONES] = { "The Graveyard", "The Catacombs", "The Rot", "The Ossuary", "The Drowned Vault", "The Crystal Nerve", "The Ironworks", "The Sulfur Pits", "The Marrow", "The Furnace" };
+static const char* const ZONE_NAME[ZONES] = { "The Graveyard", "The Catacombs", "The Rot", "The Ossuary", "The Drowned Vault", "The Crystal Nerve", "The Ironworks", "The Sulfur Pits", "The Marrow", "The Furnace",
+    "The Permafrost", "The Mire", "The Abyss", "The Ash Fields", "The Verdigris", "The Womb", "The Abscess", "The Witchfire" };
 
-// Most things are drawn with shades, 0 (darkest) to 7, instead of colors. Which of the ten palettes a shade is looked up in is decided
+// Most things are drawn with shades, 0 (darkest) to 7, instead of colors. Which of the palettes a shade is looked up in is decided
 // last (paintShades in terrain.h). A pixel that is done has an alpha of 0.
 static constexpr uint32_t TK(int i) { return 0xFE000000u | (uint32_t)i; }
 static inline int shadeOf(uint32_t c) { return (int)(c & 7); }

@@ -13,6 +13,8 @@ static bool buttonAt(int x, int y, int w, const char* s, int h = 22) {
     textC(x + w / 2, y + h / 2 - 4, s, TK(7)); return clicked(x, y, w, h);
 }
 static bool button(int y, const char* s) { return buttonAt(W / 2 - 95, y, 190, s); }
+// One out of many: the left end goes back by one, everything else goes on by one. -1, 0 or 1
+static int stepAt(int x, int y, int w, const char* s) { int r = 0; if (buttonAt(x, y, 20, "<")) r = -1; if (buttonAt(x + w - 20, y, 20, ">")) r = 1; if (buttonAt(x + 21, y, w - 42, s)) r = 1; return r; }
 // The lines one can type into: your name, the address of the host, and in the editor the name of the level
 static int g_field = -1;
 static void typeField(int id, int x, int y, int w, const char* s, const char* empty, float time) {

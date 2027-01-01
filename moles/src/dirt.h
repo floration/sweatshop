@@ -41,6 +41,14 @@ static const Soil SOIL[ZONES] = {
     { .37f, .95f, .00f, .45f, 0.8f, 0.8f, 0.f,  .60f, 8, 0, 24 },    // the sulfur pits: scabs
     { .36f, .45f, .00f, .75f, 0.5f, 1.4f, .85f, .60f, 7, 3, 10 },    // the marrow: sinew
     { .21f, .45f, .80f, .30f, 1.0f, 1.0f, 0.f,  .55f, 9, 6, 26 },  // the furnace: char with embers in the cracks
+    { .36f, .40f, .65f, .35f, 1.0f, 1.5f, .25f, .50f, 8, 0, 30 },    // the permafrost: split plates, ice on them
+    { .34f, .40f, .00f, .90f, 0.5f, 1.2f, 0.f,  .75f, 4, 0, 12 },    // the mire: mud that has settled
+    { .33f, .55f, .00f, .65f, 0.8f, 1.1f, .10f, .65f, 6, 0, 20 },    // the abyss: silt and shells
+    { .37f, .80f, .20f, .45f, 1.5f, 1.3f, 0.f,  .60f, 8, 0, 46 },    // the ash fields: cinders
+    { .37f, .35f, .70f, .55f, 1.3f, 1.0f, 0.f,  .75f, 7, 0, 40 },    // the verdigris: scales of old metal
+    { .35f, .40f, .00f, .85f, 0.5f, 1.3f, .50f, .60f, 6, 3, 10 },    // the womb: folds
+    { .36f, .85f, .00f, .60f, 0.8f, 0.9f, 0.f,  .75f, 7, 5, 18 },    // the abscess: lumps that leak
+    { .23f, .45f, .75f, .35f, 1.0f, 1.0f, .25f, .55f, 9, 6, 24 },    // the witchfire: black rock, green fire in the cracks
 };
 // (sx is rounded to quarters: then everything repeats after 4096 pixels, where the map starts over)
 static inline float relief(const Soil& s, int x, int y) {
@@ -178,13 +186,17 @@ static void lostSkull(int x, int y, int which) {   // half swallowed by the dirt
 // what every layer hides, by how many of each: roots, bones, skulls, holes, mouths, eyes, faces, sinew
 static const short HORROR[ZONES][8] = {
     { 150, 60, 14, 40, 0, 2, 10, 0 }, { 30, 130, 170, 20, 3, 2, 16, 0 }, { 60, 30, 14, 330, 14, 14, 14, 50 }, { 8, 620, 60, 10, 4, 0, 10, 0 }, { 200, 40, 20, 40, 5, 8, 22, 0 },
-    { 0, 16, 10, 30, 5, 30, 16, 170 }, { 0, 40, 26, 50, 5, 3, 14, 120 }, { 14, 40, 20, 420, 10, 6, 14, 20 }, { 0, 50, 14, 60, 34, 40, 24, 260 }, { 20, 90, 44, 40, 12, 6, 30, 20 } };
+    { 0, 16, 10, 30, 5, 30, 16, 170 }, { 0, 40, 26, 50, 5, 3, 14, 120 }, { 14, 40, 20, 420, 10, 6, 14, 20 }, { 0, 50, 14, 60, 34, 40, 24, 260 }, { 20, 90, 44, 40, 12, 6, 30, 20 },
+    { 40, 180, 60, 10, 2, 4, 20, 0 }, { 220, 40, 30, 120, 6, 10, 16, 20 }, { 60, 90, 30, 90, 10, 24, 18, 30 }, { 10, 320, 90, 20, 4, 2, 22, 0 },
+    { 20, 70, 40, 60, 8, 4, 16, 90 }, { 0, 20, 10, 60, 24, 24, 22, 240 }, { 10, 40, 20, 300, 20, 24, 18, 60 }, { 40, 90, 50, 30, 8, 14, 30, 40 } };
 // and the big ones: choirs of screaming skulls, heads torn at by their own hands, reaching arms, flesh full of eyes, round
 // mouths, curled up bodies, winged eyes, entrails
 static const int DREADS = 8;
 static const u8 DREAD[ZONES][DREADS] = {
     { 5, 7, 8, 3, 2, 9, 2, 2 }, { 9, 7, 9, 3, 4, 10, 2, 0 }, { 5, 6, 7, 10, 10, 5, 1, 11 }, { 11, 8, 9, 2, 2, 13, 2, 0 }, { 8, 9, 12, 7, 5, 8, 3, 5 },
-    { 4, 7, 7, 15, 6, 5, 4, 7 }, { 6, 9, 10, 6, 9, 6, 2, 7 }, { 6, 7, 7, 10, 12, 6, 1, 8 }, { 7, 9, 10, 11, 12, 7, 2, 12 }, { 11, 10, 13, 7, 7, 9, 4, 4 } };
+    { 4, 7, 7, 15, 6, 5, 4, 7 }, { 6, 9, 10, 6, 9, 6, 2, 7 }, { 6, 7, 7, 10, 12, 6, 1, 8 }, { 7, 9, 10, 11, 12, 7, 2, 12 }, { 11, 10, 13, 7, 7, 9, 4, 4 },
+    { 9, 9, 10, 4, 3, 12, 3, 1 }, { 6, 6, 9, 9, 8, 8, 1, 8 }, { 6, 6, 8, 13, 9, 6, 3, 8 }, { 12, 9, 11, 3, 3, 11, 3, 0 },
+    { 7, 9, 10, 6, 8, 7, 2, 6 }, { 5, 7, 8, 11, 10, 11, 1, 12 }, { 5, 7, 8, 13, 12, 6, 1, 10 }, { 11, 9, 12, 9, 6, 8, 5, 3 } };
 struct Spot { int kind; float x, y, r; }; static std::vector<Spot> g_dread;   // where they are, so that they leave each other room
 // Places come from lists of points inside the islands
 static std::vector<Pt> g_inside[ZONES]; static const int INSTEP = 6;

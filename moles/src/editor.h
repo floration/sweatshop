@@ -92,8 +92,8 @@ static void edPanel(float time) {
     if (int d = edArrows(y, fmt("Width %d", WW).c_str())) edResize(WW + d * LV_STEP, WH); y += P; if (int d = edArrows(y, fmt("Height %d", WH).c_str())) edResize(WW, WH + d * LV_STEP); y += P;
     if (int d = edArrows(y, edNamed("Soil", ZONE_NAME[g_isleSoil] + 4).c_str())) { begin(); setSoil((g_isleSoil + d + ZONES) % ZONES); } y += P;
     if (edArrows(y, fmt("Buried: %s", DECO_NAME[g_isleDeco]).c_str())) { begin(); useDeco(!g_isleDeco); recolor(0, 0, WW - 1, WH - 1); } y += P;   // patches only: what lies in it comes when the level is played, like the graves
-    if (int d = edArrows(y, edNamed("Sky", SKY_NAME[g_isleSky]).c_str())) { begin(); g_isleSky = (g_isleSky + d + SKIES) % SKIES; g_isleTint = g_isleSky; } y += P;
-    if (int d = edArrows(y, fmt("Color: %s", TINT_NAME[g_isleTint]).c_str())) { begin(); g_isleTint = (g_isleTint + d + TINTS) % TINTS; } y += P;
+    if (int d = edArrows(y, edNamed("Sky", SKY_NAME[g_isleSky]).c_str())) { begin(); nextSky(d); } y += P;
+    if (int d = edArrows(y, fmt("Color: %s", TINT_NAME[g_isleTint]).c_str())) { begin(); nextTint(d); } y += P;
     if (edButton(x, y, w, g_ed.graves ? "Graves and trees: on" : "Graves and trees: off")) { begin(); g_ed.graves ^= 1; } y += P + 4;
     if (edButton(x, y, h2, "Undo")) edStep(g_undo, g_redo); if (edButton(x + h2 + 4, y, h2, "Redo")) edStep(g_redo, g_undo); y += P;
     if (edButton(x, y, h2, "New")) edLeave(ASK_NEW); if (edButton(x + h2 + 4, y, h2, "Load")) { scanLevels(); g_edList = true; g_edPage = 0; } y += P;

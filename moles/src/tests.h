@@ -25,9 +25,15 @@ static void iceTests() {
 }
 // the other two skies: the strips of clouds one by one, then pictures from several places ("sky" in obj\autotest)
 static void skyTests() {
-    double a = nowUs(); drawSkyC(300, -140, 0, 0, true); LOG("sky made in %.0f ms", (nowUs() - a) / 1000); const Strip* S[4] = { &g_streaks, &g_bankA, &g_bankB, &g_shelf };
+    makeDirt(); double a = nowUs(); drawSkyC(300, -140, 0, 0, true); LOG("sky made in %.0f ms", (nowUs() - a) / 1000); const Strip* S[4] = { &g_streaks, &g_bankA, &g_bankB, &g_shelf };
     for (int n = 0; n < 4; n++) for (int part = 0; part < 2; part++) { for (int y = 0; y < H; y++) for (int x = 0; x < W; x++) { int v = S[n]->get(x + part * W, y); FB[y * W + x] = v == 255 ? SKY_PAL[y < 130 ? 2 : 5] : SKY_PAL[v]; } writePNG(fmt("test_results/84_strip%d_%d.png", n, part).c_str(), 0, 0, W, S[n]->h, 2); }
     for (int k = 0; k < 6; k++) { drawSkyC(k * 430, (int)lerpf(-200, 56, (k / 2) * .4f), 8 + k * 5.5f, k & 1, true); int bad = 0; for (u32 c : FB) { bool in = false; for (int i = 0; i < 10; i++) in |= SKYCOL[k & 1][i] == c; bad += !in; } g_offB += bad; writePNG(fmt("test_results/85_sky%d.png", k).c_str(), 0, 0, W, H, 2); }
+    // the monoliths: room between them, rock under every one, and pictures of a walk past them
+    { int close = 0, loose = 0, n = 0; for (int l = 0; l < 2; l++) { for (int y = 0; y < RH; y++) { int last = -999, was = 0, first = -1, one = 0; for (int x = 0; x < SKP; x++) { int k = g_stoneOf[l][y * SKP + x]; if (!k) continue; if (first < 0) { first = x; one = k; } if (was && k != was && x - last < 9) close++; last = x; was = k; } if (first >= 0 && one != was && first + SKP - last < 9) close++; } for (auto& b : g_slab2[l]) { n++; for (int i = -b.w / 2; i <= b.w / 2; i++) { int x = (b.x + i + SKP) % SKP; loose += g_stones[l].get(x, (int)b.y + 50) == 255 || g_stoneOf[l][((int)b.y + 50) * SKP + x]; } } } LOG("%d monoliths, %d places where two are closer than 8 pixels, %d where one isn't in the rock", n, close, loose); expect(!close && !loose, "the monoliths stand in rock, with gaps between them"); }
+    for (int k = 0; k < 6; k++) { drawSkyC(k * 620 + 150, k < 3 ? -60 : 30, 8 + k * 5.5f, 1, true); writePNG(fmt("test_results/87_stones%d.png", k).c_str(), 0, 0, W, H, 2); }
+    // every color, four to a picture
+    for (int p = 0; p * 4 < TINTS; p++) { static u32 four[H * W]; for (int q = 0; q < 4; q++) { const int t = tmin(p * 4 + q, TINTS - 1); drawSkyC(300 + t * 210, -40, 30, (t + p) % SKIES, true, t); for (int y = 0; y < H / 2; y++) for (int x = 0; x < W / 2; x++) four[(y + q / 2 * (H / 2)) * W + x + q % 2 * (W / 2)] = FB[(y + 90) * W + x + 200]; } memcpy(FB, four, sizeof four); writePNG(fmt("test_results/88_tints%d.png", p).c_str(), 0, 0, W, H, 2); }
+    for (auto s : SKYCOL) { int was = -1; bool up = true; for (int i = 0; i < 10; i++) { int v = (s[i] & 255) + (s[i] >> 8 & 255) + (s[i] >> 16 & 255); up &= v > was; was = v; } expect(up, "a sky color goes from dark to light"); }
     iceTests();
 }
 // the font, and the operations on the bitmaps against versions that do one pixel at a time

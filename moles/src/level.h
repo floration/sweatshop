@@ -9,10 +9,12 @@ typedef std::vector<u8> Bytes;
 static const int ISLE_W = 4096, ISLE_H = 2560;   // the built-in maps
 static int LAKE = ISLE_H - 130;                  // where the water starts
 static const int LV_MINW = 1024, LV_MAXW = 4096, LV_MINH = 640, LV_MAXH = 3840, LV_STEP = 128;   // positions go over the network as 16 bits of 1/16 pixel, so 4096 is the limit
-static const int SKIES = 3, TINTS = 6;
-static const char* const SKY_NAME[SKIES] = { "Blood moon", "Green vortex", "Ice cavern" };
-static const char* const TINT_NAME[TINTS] = { "Blood", "Poison", "Glacier", "Bruise", "Sulfur", "Ash" };   // SKYCOL in sky.h. Every sky starts in the color with its own number
+static const int SKIES = 3, TINTS = 16;
+static const char* const SKY_NAME[SKIES] = { "Blood moon", "Vortex", "Ice cavern" };
+static const char* const TINT_NAME[TINTS] = { "Blood", "Poison", "Glacier", "Bruise", "Sulfur", "Ash", "Ember", "Trench", "Midnight", "Plague", "Nerve", "Bone", "Eclipse", "Gangrene", "Hellmouth", "Last light" };   // SKYCOL in vortex.h. Every sky starts in the color with its own number
 static int g_isleTint = 0;
+static void nextSky(int d) { bool own = g_isleTint == g_isleSky; g_isleSky = (g_isleSky + d + SKIES) % SKIES; if (own) g_isleTint = g_isleSky; }   // a color that was picked stays
+static void nextTint(int d) { g_isleTint = (g_isleTint + d + TINTS) % TINTS; }
 static const int OWNMAP = 200;   // the number of a painted level where the built-in maps have 0, 1, ...
 
 struct Level { char name[16] = ""; int w = 0, h = 0, soil = 0, sky = 0, tint = 0, graves = 1, deco = 0; u32 seed = 1; Bytes ground; };
