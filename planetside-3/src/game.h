@@ -183,6 +183,7 @@ struct Fighter {
     float back = 0, back2 = 0;           // until one more of it is there
     int second = 0;                      // a bot: 1 with the second gun of its class
     int errand = 0;                      // a bot: 1 is after the power switch of the base it goes to
+    int via = 0, route = 0;              // a bot: 0 straight in, else the flank it walks to first, plus 1. route: how it came, kept after it got there
     float wall = 0;                      // seconds of building that are still in its hands (bots)
     int gone_ = 0;                       // limbs lost, for the picture: bits of the bones
     vec3 push = { 0, 0, 0 };             // which way the last hit shoved it
@@ -409,6 +410,10 @@ struct Game {
     int burst = 0;                         // shots since you last let go: the recoil follows a path
     int aim_[CREWS][3] = {}; // sites: first choice, second, the one to defend
     int front[CREWS][SQUADS] = {}; // the base each squad is sent to
+    static const int ROUTES = World::FLANKS + 1;
+    float routeWorth[CREWS][SITES][ROUTES] = {}, routeLoss[CREWS][SITES][ROUTES] = {}; // what a commander thinks of every way into a base, and who fell on it lately
+    float planT[CREWS] = {};
+    bool rushed[CREWS] = {}; // somebody else keeps the core: that comes first
     float aimAge[CREWS] = {};
     u32 r = 12345;
     struct Body { // a fighter as the others see it: where it was when the tick began
@@ -602,7 +607,8 @@ struct Game {
         for (int i = 0; i < w->bases; i++) hold[i].store = 2000;
         coreBy = -1, coreT = 0;
         for (size_t b = 0; b < post.size(); b++) post[b] = Post(), post[b].owner = hold[w->beaconSite[b]].owner, post[b].hold = post[b].owner >= 0 ? 1.0f : 0;
-        for (int c = 0; c < CREWS; c++) aimAge[c] = 1e9f;
+        for (int c = 0; c < CREWS; c++) aimAge[c] = planT[c] = 1e9f, rushed[c] = false;
+        memset(routeLoss, 0, sizeof routeLoss), memset(front, 0, sizeof front);
         clock = 0, over = 0, winner = -1;
     }
     int many() const { return tmin(8, 1 + per / 750); } // machines and sentries grow slower than the crews, and not for ever: everybody looks through all of them
@@ -669,7 +675,10 @@ struct Game {
             if (R() > .7f || q.mate) return;
             vec3 p = q.p;
             int n = (int)R(5, 300);
-            for (int k = 0; k < n && flat(p - world.beacon[q.goal]) > 70; k++) p = world.toward(p, q.goal, 3);
+            for (int k = 0; k < n && flat(p - world.beacon[q.goal]) > 70; k++) {
+                if (q.via && flat(p - world.target[viaWay(q)]) < 45) q.via = 0;
+                p = world.toward(p, q.via ? viaWay(q) : q.goal, 3);
+            }
             p += V(R(-1.4f, 1.4f), 0, R(-1.4f, 1.4f));
             p.y = world.heightAt(p.x, p.z);
             q.p = q.old = p;
@@ -857,7 +866,7 @@ struct Game {
         Fighter& q = f[i];
         q.alive = true, q.p = q.old = p, q.v = V(0, 0, 0), q.yaw = q.oldYaw = yaw, q.pitch = 0, q.job = job, q.hp = (float)hpMax(q), q.shield = maxShield(q), q.ride = -1, q.slot = 0, q.chair = 0, q.errand = 0, q.gone_ = 0, q.shown = 0, q.push = V(0, 0, 0);
         q.safe = range || !war() ? 0 : 3.0f;
-        q.calm = 9, q.cool = .4f, q.reload = 0, q.power = 0, q.active = 0, q.fuel = 1, q.body = 0, q.revive = 0, q.bloom = 0, q.flash = 0, q.foe = q.foeCraft = q.friend_ = -1, q.stuck = 0, q.goal = -1, q.markAge = 0, q.fall = 0, q.wedged = q.bail = q.jammed = false, q.killer = -1, q.swap = .3f, q.mine = q.knife = q.lost = 0, q.salvo = 0, q.held = -1, q.stun = q.tube = q.rest = 0;
+        q.calm = 9, q.cool = .4f, q.reload = 0, q.power = 0, q.active = 0, q.fuel = 1, q.body = 0, q.revive = 0, q.bloom = 0, q.flash = 0, q.foe = q.foeCraft = q.friend_ = -1, q.stuck = 0, q.goal = -1, q.via = q.route = 0, q.markAge = 0, q.fall = 0, q.wedged = q.bail = q.jammed = false, q.killer = -1, q.swap = .3f, q.mine = q.knife = q.lost = 0, q.salvo = 0, q.held = -1, q.stun = q.tube = q.rest = 0;
         if (q.person && !range) q.gad = gad[0], q.gad2 = prestige >= 1 ? gad[1] : -1;
         else if (!q.person) q.gad = job == J_HEAVY || job == J_CREWMAN || (q.name & 7) == 0 ? GD_ROCKET : GD_FRAG, q.gad2 = -1;
         q.nades = GADGET[q.gad].many + (q.person && ups[U_POCKETS] && q.gad <= GD_ROCKET ? 2 : 0), q.nades2 = q.gad2 >= 0 ? GADGET[q.gad2].many : 0, q.back = q.back2 = 0;
@@ -934,7 +943,7 @@ struct Game {
         Machine& o = m[q.ride];
         if (o.driver == i) o.driver = -1;
         for (int& s_ : o.seat) if (s_ == i) s_ = -1;
-        q.ride = -1, q.chair = 0;
+        q.ride = -1, q.chair = 0, q.via = q.route = 0;
     }
     int seatsOf(const Machine& o) const { return o.kind == C_TRUCK && o.back_ == BK_SUPPLY ? 2 : o.kind == C_TRUCK && o.back_ == BK_FLAK ? 3 : CRAFT[o.kind].seats; }
     float upg(const Machine& o, int part) const { return 1 + VPART[part].step * o.lvl[part]; }
@@ -1020,6 +1029,39 @@ struct Game {
             if (post[b].owner == q.crew && post[b].hold >= 1) b = st.beacon0 + (int)(R() * st.beacons) % st.beacons;
         return b;
     }
+    int viaWay(const Fighter& q) const { return w->flankWay(w->beaconSite[q.goal], q.via - 1); }
+    // which way into the base: 25 who start at the same place choose the same one, and the next 25 another
+    void wayIn(int i) {
+        Fighter& q = f[i];
+        q.via = q.route = 0;
+        if (q.mate || q.goal < 0 || tutor >= 0) return;
+        const int s_ = w->beaconSite[q.goal], g = i % per / 25;
+        const vec3 c = w->site[s_].p;
+        const float d = flat(q.p - c);
+        if (s_ >= w->bases || hold[s_].owner == q.crew || d < 450) return;
+        float best = routeWorth[q.crew][s_][0] * (.35f + .65f * (hash2(g * 8, s_, 77 + q.crew) % 1000) / 1000.0f);
+        for (int k = 0; k < World::FLANKS; k++) {
+            if (!w->flankOk[(size_t)s_ * World::FLANKS + k]) continue;
+            const int b = w->flankWay(s_, k);
+            const float far_ = (flat(q.p - w->target[b]) + 340) / d; // how much longer than straight in
+            if (far_ > 1.6f || w->way[b][(size_t)World::navAt(q.p.z) * World::NAV + World::navAt(q.p.x)] == 255) continue;
+            const float v = routeWorth[q.crew][s_][k + 1] / far_ * (.35f + .65f * (hash2(g * 8 + k + 1, s_, 77 + q.crew) % 1000) / 1000.0f);
+            if (v > best) best = v, q.via = q.route = k + 1;
+        }
+    }
+    void routes() { // once a second: the more already take a way, and the more fell on it, the less the next ones like it
+        static int on[CREWS][SITES][ROUTES], all[CREWS][SITES];
+        memset(on, 0, sizeof on), memset(all, 0, sizeof all);
+        for (const Fighter& q : f)
+            if (q.alive && q.goal >= 0 && q.ride < 0) { const int s_ = w->beaconSite[q.goal]; on[q.crew][s_][q.route]++, all[q.crew][s_]++; }
+        for (int c = 0; c < CREWS; c++)
+            for (int s_ = 0; s_ < SITES; s_++)
+                for (int k = 0; k < ROUTES; k++) {
+                    float& l = routeLoss[c][s_][k];
+                    l *= .985f;
+                    routeWorth[c][s_][k] = 1 / (1 + 7.0f * on[c][s_][k] / (20.0f + all[c][s_])) / (1 + 1.5f * l / (10.0f + on[c][s_][k]));
+                }
+    }
     // your fireteam: where each belongs, and a quiet way to bring somebody there who is dead or far behind
     vec3 teamAt(int i) const {
         static const P2 PLACE[MATES] = { { -3.4f, -2.4f }, { 3.4f, -2.4f }, { -6.4f, -4.6f }, { 6.4f, -4.6f }, { .2f, -6.4f } };
@@ -1085,12 +1127,15 @@ struct Game {
             break;
         }
         rise(i, p, yaw, job);
-        q.goal = b;
+        q.goal = b, wayIn(i);
         if (site >= 0) transport(i, site, p);
     }
     void command(float dt) { // each crew's own mind: where to push, where to hold
+        routes();
         for (int c = 0; c < CREWS; c++) {
-            aimAge[c] += dt;
+            aimAge[c] += dt, planT[c] += dt;
+            const bool rush = coreBy >= 0 && coreBy != c; // whoever keeps the core wins: get them out of there
+            if (rush != rushed[c]) rushed[c] = rush, aimAge[c] = 1e9f;
             bool bad = hold[aim_[c][0]].owner == c || !reach(c, aim_[c][0]);
             if (!bad && aimAge[c] < 150) continue;
             aimAge[c] = 0;
@@ -1099,6 +1144,8 @@ struct Game {
             for (int i = 0; i < w->bases; i++) {
                 if (hold[i].owner == c || !reach(c, i)) continue;
                 float v = R() * 1.6f + hold[i].timer[c] * 2 + (hold[i].owner < 0 ? .5f : 0) + (w->site[i].kind == K_PLUG || w->site[i].kind == K_HOME ? 3.0f : 0) + (me >= 0 && f[me].crew == c && command_ >= GROUPS && cmd[3].kind == OR_TAKE && cmd[3].site == i ? 100.0f : 0) + (hold[i].owner >= 0 ? .16f * (owned(hold[i].owner) - 3) : 0) + (i == aim_[c][0] ? -.5f : 0);
+                if (hold[i].owner >= 0 && coreBy < 0 && owned(hold[i].owner) >= WIN - 2) v += 1.2f * (owned(hold[i].owner) - WIN + 3);
+                if (rush) v += i == 0 ? 6.0f : i <= 6 && !reach(c, 0) ? 2.5f : 0; // the core itself, or the third base that opens it
                 if (v > best[0]) best[1] = best[0], at[1] = at[0], best[0] = v, at[0] = i;
                 else if (v > best[1]) best[1] = v, at[1] = i;
             }
@@ -1108,7 +1155,7 @@ struct Game {
                     if (hold[i].owner == c && (at[0] >= w->bases || R() < .3f)) at[0] = i;
             }
             if (at[1] < 0) at[1] = at[0];
-            aim_[c][0] = at[0], aim_[c][1] = at[1];
+            aim_[c][0] = at[0], aim_[c][1] = at[1], planT[c] = 1e9f;
             if (me >= 0 && f[me].crew == c && hold[at[0]].owner != c) announce(c, "ORDERS: TAKE %s", w->site[at[0]].name);
         }
         for (int c = 0; c < CREWS; c++) {
@@ -1132,7 +1179,44 @@ struct Game {
                     for (int e = 0; e < CREWS; e++) edge = edge || (e != c && reach(e, i));
                 if (edge) more[n++] = i;
             }
-            for (int q = 0; q < SQUADS; q++) front[c][q] = q < 8 ? aim_[c][0] : q < 13 ? aim_[c][1] : q < 16 || !n ? at : more[q % n];
+            if (tutor >= 0) { for (int q = 0; q < SQUADS; q++) front[c][q] = q < 8 ? aim_[c][0] : q < 13 ? aim_[c][1] : q < 16 || !n ? at : more[q % n]; continue; }
+            // Squads go out one by one, each to where one more is worth the most. A base with enough people on the way is worth little to the next squad
+            if (planT[c] < 10) continue;
+            planT[c] = 0;
+            float worth[SITES] = {}, need[SITES] = {};
+            int sent[SITES] = {};
+            const bool mine = me >= 0 && f[me].crew == c && command_ >= GROUPS;
+            for (int i = 0; i < w->bases; i++) {
+                int foes = 0;
+                float timer = 0;
+                bool edge = false;
+                for (int e = 0; e < CREWS; e++) if (e != c) foes += hold[i].count[e], timer = tmax(timer, hold[i].timer[e]), edge = edge || reach(e, i);
+                if (hold[i].owner == c) {
+                    if (!edge && foes < 3) continue;
+                    worth[i] = .35f + tmin(1.6f, foes * 12.0f / per) + (timer > 0 ? 1.0f : 0) + (i == 0 && coreBy == c ? 1.8f : 0) + (mine && cmd[3].kind == OR_HOLD && cmd[3].site == i ? 8.0f : 0);
+                    need[i] = clampf(1.2f * foes, per * .03f, per * .18f); // a crowd is not answered with a bigger crowd
+                } else if (reach(c, i)) {
+                    const int has_ = hold[i].owner >= 0 ? owned(hold[i].owner) : 0;
+                    worth[i] = 1 + (MAPDEF[w->map].design != D_CORE && MAPDEF[w->map].design != D_HOME && has_ >= WIN - 2 ? .9f * (has_ - WIN + 3) : 0) // somebody is about to win: everyone goes for them
+                        + (rushed[c] && i > 0 && i <= 6 && !reach(c, 0) ? 1.6f : 0) + (i == aim_[c][0] ? 1.2f : i == aim_[c][1] ? .5f : 0) + (rushed[c] && i == 0 ? 2.5f : 0) + (mine && cmd[3].kind == OR_TAKE && cmd[3].site == i ? 8.0f : 0);
+                    need[i] = clampf(1.3f * foes, per * .08f, per * .18f);
+                }
+            }
+            int open_ = 0;
+            for (int i = 0; i < w->bases; i++) open_ += worth[i] > 0;
+            const int cap = tmax(8, (SQUADS + open_ - 1) / tmax(1, open_)); // a third of the army at one base is enough, unless you order more or the core is at stake
+            const float men = per / (float)SQUADS;
+            for (int q = 0; q < SQUADS; q++) {
+                int to = at;
+                float top = 0;
+                for (int i = 0; i < w->bases; i++) {
+                    if (worth[i] <= 0 || sent[i] >= (worth[i] > 8 ? SQUADS : i == 0 && coreBy >= 0 ? cap + 4 : cap)) continue;
+                    const float v = worth[i] / (1 + 1.2f * sent[i] * men / need[i]) * (front[c][q] == i ? 1.6f : 1); // marching to and fro takes nothing
+                    if (v > top) top = v, to = i;
+                }
+                front[c][q] = to;
+                if (to < w->bases) sent[to]++;
+            }
         }
     }
 
@@ -1186,6 +1270,7 @@ struct Game {
         spark(q.p + V(0, 1.1f, 0), V(0, .6f, 0), .7f, .2f, 1.1f, CREWCOL[q.crew], .5f, 3, 0, 3);
         stat[0]++;
         if (by >= 0 && by != i && f[by].crew != q.crew) {
+            if (!q.person && q.goal >= 0) routeLoss[q.crew][w->beaconSite[q.goal]][q.route] += 1; // their commander remembers where
             f[by].kills++;
             earn(by, head_ ? 150.0f : 100.0f, head_ ? "HEAD SHOT" : "KILL");
             if (by == me) {
@@ -2484,8 +2569,10 @@ struct Game {
         q.think = R(.28f, .46f);
         if (q.ride >= 0 && q.chair > 1 && q.goal >= 0) return; // just sits there
         look(i);
+        const int was = q.goal >= 0 ? w->beaconSite[q.goal] : -1;
         if (q.goal < 0 || R() < .03f || (w->beaconSite[q.goal] != front[q.crew][q.squad] && R() < .06f)) q.goal = goalFor(q), q.wander = 0;
         else if (post[q.goal].owner == q.crew && post[q.goal].hold >= 1 && flat(q.p - w->beacon[q.goal]) < 14 && R() < .10f) q.goal = goalFor(q), q.wander = 0;
+        if (w->beaconSite[q.goal] != was) { if (q.ride < 0) wayIn(i); else q.via = q.route = 0; }
         if (q.wander <= 0) {
             float a = R() * 2 * PI, d = R(1.5f, 9), wide = tmin(34.0f, 6 + sqrtf((float)per) * .6f); // a big crowd needs more ground than the ring round the beacon
             q.spot = V(sinf(a) * d, 0, cosf(a) * d), q.wander = R(2, 6);
@@ -2515,7 +2602,8 @@ struct Game {
         Ctl z;
         z.yaw = q.yaw, z.pitch = q.pitch;
         c = z;
-        const int goes = q.errand ? w->powerWay(w->beaconSite[q.goal]) : q.goal;
+        if (q.via && (q.mate || flat(w->target[viaWay(q)] - q.p) < 45 || w->way[viaWay(q)][(size_t)World::navAt(q.p.z) * World::NAV + World::navAt(q.p.x)] == 255)) q.via = 0, q.markAge = 0; // round the side: from here straight in
+        const int goes = q.via ? viaWay(q) : q.errand ? w->powerWay(w->beaconSite[q.goal]) : q.goal;
         vec3 goal = w->target[goes];
         const float away = flat(goal - q.p);
         if (q.wall > 0) { // busy building: down on one knee until it stands
@@ -2526,10 +2614,10 @@ struct Game {
         if (--q.markAge <= 0 || flat(q.mark - q.p) < 1.2f) { // finding the way is the dear part: a few times a second is enough
             const vec3 about = q.errand ? V(0, 0, 0) : q.spot;
             const float sr = flat(about);
-            const bool there = q.errand ? away < 6 : (away < 15 && !q.mate) || (away < sr + 8 && w->lane(q.p, goal + about));
+            const bool there = q.via ? false : q.errand ? away < 6 : (away < 15 && !q.mate) || (away < sr + 8 && w->lane(q.p, goal + about));
             vec3 to = there ? goal + about : w->toward(q.p, goes);
             if (there && flat(to - q.p) > 1 && w->shut[(size_t)World::navAt(to.z) * World::NAV + World::navAt(to.x)]) q.wander = 0, to = w->toward(q.p, goes);
-            if (!there && !q.mate && !q.errand && away > 60) { // nobody marches in single file: everyone swings out to the sides in a rhythm of their own
+            if (!there && !q.mate && (!q.errand || q.via) && away > 60) { // nobody marches in single file: everyone swings out to the sides in a rhythm of their own
                 const float a = aimYaw(to - q.p) + .75f * sinf(tick * DT * .13f + i * 2.4f), l_ = clampf(flat(to - q.p), 6, 14);
                 const vec3 at = q.p + V(sinf(a) * l_, 0, cosf(a) * l_);
                 if (w->way[goes][(size_t)World::navAt(at.z) * World::NAV + World::navAt(at.x)] != 255 && w->openLine(q.p, at) && w->lane(q.p, at)) to = at;

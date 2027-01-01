@@ -68,8 +68,9 @@
             if (o >= 0) { m[o].run = 1, m[o].dest = to; return; }
         }
         vec3 a = p; // on foot, and already a good part of the way: nobody walks across the map
-        for (int k = 0; k < 170 && flat(a - goal) > 420; k++) {
-            const vec3 b = w->toward(a, q.goal, 4);
+        const int way_ = q.via ? viaWay(q) : q.goal;
+        for (int k = 0; k < 170 && flat(a - goal) > 420 && !(q.via && flat(a - w->target[way_]) < 110); k++) {
+            const vec3 b = w->toward(a, way_, 4);
             if (flat(b - a) < .5f) break;
             a = b;
         }

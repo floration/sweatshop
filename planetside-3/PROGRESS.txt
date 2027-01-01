@@ -33,6 +33,14 @@ WHAT THE LAST ROUND FIXED (keep it that way)
 - bot drivers pushed against rocks: Game::around steers past them. "machine jams" of a war test should stay below about 25 in 6 minutes
 - "shots 9" takes two pictures of each map in different weather
 
+SMARTER COMMANDERS (usbTypeF: "having everybody in the same spot is dumb")
+- Game::command sends the 24 squads out one by one to where one more is worth the most; at most a third of an army (8 squads) goes to one base, unless
+  you order it or the core is at stake. Whoever is about to win (WIN - 2 bases, or keeps the core) is attacked first
+- six flanks round every base, 340 m out, each with a walkers' map that keeps off the roads (World::flankWay). Groups of 25 choose one in Game::wayIn;
+  Game::routes makes a way worth less the more take it and the more fell on it. Vehicles still use the roads. The first mission keeps the old plan
+- "shots 11" draws whole battles on THE ASCENT as a map with everybody on it, and prints who goes where. "shots 10" takes pictures of that map
+- measured with 1,000 a side: a ring battle 20 and 7 minutes, the center 8 and 18. usbTypeF has not said yet whether the core needs more than 5 minutes
+
 HOW IT IS BUILT
 - jobs: J_RIFLE J_RECON J_JUMP J_MEDIC J_ENGI J_HEAVY J_SABO J_SHIELD J_CREWMAN J_MASON, in the order of the first ten kinds of guns.h: class gun = job,
   second class gun = KD_TUBED + job. JOBLEVEL = KINDLEVEL[job].

@@ -99,6 +99,9 @@ struct World {
     std::vector<vec3> target;            // everything that ways lead to: first the beacons, then every site's power switch, then every site's dock
     int powerWay(int s) const { return (int)beacon.size() + s; }
     int dockWay(int s) const { return (int)beacon.size() + sites + s; }
+    static const int FLANKS = 6; // places round every base from where an attack can begin, off the roads
+    int flankWay(int s, int k) const { return (int)beacon.size() + 2 * sites + s * FLANKS + k; }
+    std::vector<u8> flankOk; // can one get there at all?
     std::vector<int> free_;              // blocks that were taken away, to be used again
     int raise(const Box& b) { // a block that somebody builds while the war is on
         if (free_.empty()) { addBox(b); return (int)box.size() - 1; }
@@ -367,7 +370,7 @@ struct World {
             }
         });
     }
-    void flow(int b) { // outward from the beacon, ring by ring. Roads are quicker
+    void flow(int b, int far_ = 1 << 29, bool wild = false) { // outward from the beacon, ring by ring. Roads are quicker; the wild ways keep off them
         std::vector<u8>& w = way[b];
         w.assign((size_t)NAV * NAV, 255);
         std::vector<int> cost((size_t)NAV * NAV, 1 << 30);
@@ -387,8 +390,8 @@ struct World {
                     if (!(gate[a] >> k & 1)) continue;
                     const int x = i + dx(k), z = j + dz(k), q = z * NAV + x;
                     if ((k & 1) && (shut[j * NAV + x] || shut[z * NAV + i])) continue;
-                    const int n = c + (k & 1 ? 14 : 10) + tight[q];
-                    if (n >= cost[q]) continue;
+                    const int n = c + (k & 1 ? 14 : 10) + (!wild ? tight[q] : tight[q] >= 5 ? tight[q] - 5 : tight[q] + 5);
+                    if (n >= cost[q] || n > far_) continue;
                     cost[q] = n;
                     w[q] = (u8)((k + 4) & 7);
                     ring[n & 63].push_back(q);
@@ -872,6 +875,25 @@ struct World {
             if (i >= 0) site[i].dock = to;
             else target[b] = was;
         }
+        flankOk.assign((size_t)bases * FLANKS, 0);
+        for (int s = 0; s < bases; s++)
+            for (int k = 0; k < FLANKS; k++) {
+                const float a = (k + .5f) * 2 * PI / FLANKS;
+                const vec3 want = site[s].p + V(sinf(a) * 340, 0, cosf(a) * 340);
+                const int cx = navAt(want.x), cz = navAt(want.z);
+                float best = 1e9f;
+                vec3 to = site[s].p;
+                for (int z = tmax(0, cz - 14); z <= tmin(NAV - 1, cz + 14); z++)
+                    for (int x = tmax(0, cx - 14); x <= tmin(NAV - 1, cx + 14); x++) {
+                        if (way[hub][(size_t)z * NAV + x] == 255 || shut[(size_t)z * NAV + x]) continue;
+                        const vec3 m = navMid(x, z);
+                        const float d = flat(m - want) + tight[(size_t)z * NAV + x];
+                        if (d < best) best = d, to = m;
+                    }
+                to.y = heightAt(to.x, to.z), flankOk[(size_t)s * FLANKS + k] = best < 1e8f, target.push_back(to);
+            }
+        way.resize(target.size());
+        gang().run(bases * FLANKS, 1, [&](int b) { flow(flankWay(0, 0) + b, 6000, true); });
         LOG("map %d %s: land %.0f ms, %d props and %d blocks %.0f ms, ways to %d points %.0f ms", map, MAPDEF[map].name, t1 - t0, (int)prop.size(), (int)box.size(), t2 - t1, (int)beacon.size(), clockMs() - t2);
     }
 };

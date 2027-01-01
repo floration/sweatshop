@@ -768,6 +768,11 @@ static int testShots(int part) {
                 snprintf(b, sizeof b, "%d bases", a.g.owned(c)), u.text(T_TEXT, tx, yy + 46, b, INK);
                 snprintf(b, sizeof b, "%d fighters alive", men), u.text(T_TEXT, tx, yy + 78, b, INK);
                 snprintf(b, sizeof b, "%d vehicles", mach), u.text(T_TEXT, tx, yy + 110, b, INK);
+                int way[7] = {}, at[SITES] = {};
+                for (const Fighter& q : a.g.f) if (q.alive && q.crew == c && q.goal >= 0) way[q.route]++, at[a.w->beaconSite[q.goal]]++;
+                std::string go;
+                for (int i = 0; i < a.w->bases; i++) if (at[i] > 20) go += a.w->site[i].name, go += " " + std::to_string(at[i]) + ", ";
+                LOG("  straight in %d, by the flanks %d %d %d %d %d %d; to %s", way[0], way[1], way[2], way[3], way[4], way[5], way[6], go.c_str());
                 LOG("map at %d min: %s %d bases, %d alive, %d vehicles, winner %d", t / 3600, CREW[c], a.g.owned(c), men, mach, a.g.winner);
             }
             char n[32];
