@@ -1,4 +1,5 @@
 // kombover_art.h - what MORTAL KOMBOVER could look like: two pictures for goochie, there is no game yet. Only the self test includes this.
+// goochie: "that doesn't match what mortal kombat is", so the one that counts is filmed() near the end, kombover_3.png. The first two are older.
 // Word kombover in obj\autotest writes test_results\kombover_1.png (the fight) and kombover_2.png (the end of it).
 // Everybody is a 3D model that is treated like a person who was filmed in front of a wall in 1992. Meters, z is up, the camera looks along +y.
 #pragma once
@@ -207,8 +208,20 @@ static std::vector<u32> finish() {                           // what one can do 
     for (int i = 0; i < 22; i++) q.curve(300 + 50 * g.f(), 72 + 26 * g.f(), -.5f + .4f * g.f(), .2f * (g.f() - .5f), 5 + g.i(8), 0x6C5C64);
     q.word("SCALPION WINS", 200, 50, 108, 17, 0xFFFFFF, 0x90A0D0); q.word("BALDALITY", 200, 240, 210, 40, 0xFF5030, 0x780008, 2); return o;
 }
+static void yell(Sheet& q, int mid, int y) {                 // COMB OVER HERE! The ! of this lettering has no gap when it is so small, so it is made by hand
+    q.word("COMB OVER HERE", mid, y, 170, 25, 0xFFF860, 0xF03808, 2);
+    auto wide = [](int j) { return j < 0 || j > 24 || j == 17 || j == 18 ? 0 : j > 18 ? 6 : j < 8 ? 8 : j < 14 ? 6 : 4; }; const int x = mid + 94;
+    for (int pass = 0; pass < 2; pass++) for (int j = 0; j < 25; j++) if (const int w = wide(j)) { if (pass) q.rect(x - w / 2, y + j, w, 1, mixu(0xFFF860, 0xF03808, floorf(j * 6.f / 25) / 5)); else q.rect(x - w / 2 - 2, y - 2 + j, w + 4, 5, 0x100408); }
+}
+static std::vector<u32> filmed() {                           // the same moment with people who look filmed: tools\kombover_shoot.py does that (word shoot in obj\autotest), here it only gets its lettering
+    std::vector<u32> o; FILE* f = fopen("obj/kombover/fight.rgb", "rb"); if (!f) return o; std::vector<u8> b((size_t)W * H * 3); const size_t n = fread(b.data(), 1, b.size(), f); fclose(f); if (n != b.size()) return o;
+    for (size_t i = 0; i < b.size(); i += 3) o.push_back(b[i] << 16 | b[i + 1] << 8 | b[i + 2]);
+    Sheet q = { o }; q.hud(.86f, .41f, "47"); yell(q, 192, 51); return o;
+}
+static void save(const std::vector<u32>& d, const wchar_t* name) { const int z = 4; std::vector<u32> o((size_t)W * z * H * z); for (int y = 0; y < H * z; y++) for (int x = 0; x < W * z; x++) o[(size_t)y * W * z + x] = d[(size_t)(y / z) * W + x / z]; writePng(name, o.data(), W * z, H * z); }
 } // namespace kb
 
 static void komboverArt() {
+    { const auto d = kb::filmed(); if (d.size()) { kb::save(d, L"test_results\\kombover_3.png"); LOGT("Kombover, the filmed one"); return; } }
     for (int i = 0; i < 2; i++) { const double t0 = nowMs(); const auto d = i ? kb::finish() : kb::fight(); const int z = 4; std::vector<u32> o((size_t)kb::W * z * kb::H * z); for (int y = 0; y < kb::H * z; y++) for (int x = 0; x < kb::W * z; x++) o[(size_t)y * kb::W * z + x] = d[(size_t)(y / z) * kb::W + x / z]; writePng(i ? L"test_results\\kombover_2.png" : L"test_results\\kombover_1.png", o.data(), kb::W * z, kb::H * z); LOGT("Kombover, picture %d: %.0f ms", i + 1, nowMs() - t0); }
 }

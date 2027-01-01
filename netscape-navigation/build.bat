@@ -4,6 +4,9 @@ rem If the Vulkan SDK's glslc is installed, the shaders are recompiled into src\
 setlocal
 cd /d "%~dp0"
 if not exist obj mkdir obj
+rem Concept pictures only, nothing of it is in the game: with the word shoot in obj\autotest, Blender films the fighters of Mortal Kombover.
+rem The people are Microsoft's Rocketbox avatars (MIT license), fetched into obj\rocketbox, which is never committed.
+if exist obj\autotest findstr /c:"shoot" obj\autotest >nul && (call :shoot & exit /b)
 if not exist src\spv mkdir src\spv
 if not exist src\geo mkdir src\geo
 if not exist assets\fonts mkdir assets\fonts
@@ -72,6 +75,13 @@ if exist obj\autotest findstr /c:"music" obj\autotest >nul && obj\midimaker.exe 
 obj\midimaker.exe pack || exit /b 1
 powershell -NoProfile -ExecutionPolicy Bypass -File tools\pack.ps1 -music
 exit /b %errorlevel%
+:shoot
+set "SCRIPT=kombover_shoot"
+findstr /c:"look" obj\autotest >nul && set "SCRIPT=kombover_look"
+start "" /b /wait /low "%ProgramFiles%\Blender Foundation\Blender 5.3\blender.exe" -b -t 8 --factory-startup -P tools\%SCRIPT%.py -- obj\rocketbox obj\kombover > obj\shoot.log 2>&1
+findstr /c:"Error" /c:"line " obj\shoot.log
+echo SHOOT DONE
+exit /b 0
 :unlock
 rem a running copy keeps its exe locked, but Windows still lets it be renamed
 if not exist "%~1" exit /b 0
