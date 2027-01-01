@@ -94,8 +94,11 @@ models.
 DECIDED: vehicles and classes unlock for all three armies at once. Guns: see below. (Skins are per army.)
 DECIDED: every one of the 45 guns is upgraded on its own. At today's prices that is 5,600 a gun, 84,000 for one army, 252,000 for all.
 DECIDED: a level opens a kind of gun. The version of the army you fight for at that moment is free, those of the other two are paid for with credits.
-PROPOSED, no answer yet: 1,000 credits each. The starting guns (Rifleman's rifle, one generic gun, one pistol) are free in all three armies, so
-nobody switches and stands there without a gun. That leaves 12 kinds, 24 paid versions, 24,000 credits. A prestige resets them like all unlocks.
+DECIDED: an unlock fee is paid once, ever. After a prestige the level still has to be reached again, but then every version already paid for
+opens with it at no cost.
+PROPOSED, no answer yet: versions that came free count as owned too. 2,000 credits each, as it is paid only once. The starting guns
+(Rifleman's rifle, one generic gun, one pistol) are free in all three armies, so nobody switches and stands there without a gun. That
+leaves 12 kinds, 24 paid versions, 48,000 credits in all.
 PROPOSED, no answer yet: the three of a kind share only what is inside (how it loads, where the hands go, where parts attach), the whole outside is made per army:
 Halden thick, square, riveted; Verdant open frames, curved magazines, wraps; Accord slim, smooth, closed covers. Upgrade parts are
 shaped per army too. Made one kind at a time, all three armies together, starting with the assault rifles that exist already.
