@@ -27,7 +27,7 @@ struct FrameDesc {
     float hit = 0, sick = 0, tvs = 0;   // what being shot does to your eyes, being nearly dead, and the TV static that comes with it. All 0..1
     int uiK = 0;       // 0: the HUD's units are the small picture's pixels. Otherwise one unit is this many real pixels (the editor)
     float storm = 0;   // murk's sudden death, 0..1: a black, churning, flickering sky
-    bool open = false; int copies = 0; vec3 day = { 1, 1, 1 }, sun = { -.52f, .45f, -.72f }; float sk[SK_N][4] = {};   // a zone without fog: its sky (packSky in skyprops.h), the color of the daylight and where it comes from, and how many more copies of the zone there are on each side of you
+    bool open = false; int copies = 0; vec3 day = { 1, 1, 1 }, sun = { -.52f, .45f, -.72f }; float sk[SK_N][4] = {}, torch[4] = { 0, 0, -1, 1 };   /* torch: where the lamp on your shoulder points, and how wide */   // a zone without fog: its sky (packSky in skyprops.h), the color of the daylight and where it comes from, and how many more copies of the zone there are on each side of you
     float death, flash, black, mosh, zap; int map; float sky;  // sky: lightning lighting up the fog
     float post[8];   // settings: depth view, gradient, dither, cell, contrast, brightness, posterize levels, (spare)
     float tilt, jitter, fogStart; bool noTerrain;   // tilt: the ski run's slope; jitter: PSX vertex snap in pixels; noTerrain: the potark cube has no ground
@@ -67,7 +67,7 @@ struct Renderer {
     static const int FIF = 2, GRASS_G = 112, GRASS_V = 15;
     struct Buf { VkBuffer b; VkDeviceMemory m; u8* p; VkDeviceSize size; };
     struct Img { VkImage i; VkDeviceMemory m; VkImageView v; };
-    struct ViewUbo { float vp[16], cam[4], right[4], up[4], fwd[4], fog[4], lp[16][4], lc[16][4], env[4], ex[4], men[8][4], air[4], day[4], sun[4], sk[SK_N][4]; };
+    struct ViewUbo { float vp[16], cam[4], right[4], up[4], fwd[4], fog[4], lp[16][4], lc[16][4], env[4], ex[4], men[8][4], air[4], day[4], sun[4], sk[SK_N][4], torch[4]; };
 
     HMODULE dll; VkInstance inst; VkDebugUtilsMessengerEXT dbg; VkPhysicalDevice pd; VkDevice dev; VkQueue q; u32 qf; VkSurfaceKHR surf; VkPhysicalDeviceProperties props; VkPhysicalDeviceMemoryProperties mp;
     VkSwapchainKHR sc; VkFormat scFmt; VkExtent2D scExt; std::vector<VkImage> scImg; std::vector<VkSemaphore> semDone; bool vsync, dirty, curVsync; HWND hwnd;
@@ -257,7 +257,7 @@ struct Renderer {
         for (int c = 0; c < 3; c++) { u.vp[c * 4 + 0] = r[c] * ix; u.vp[c * 4 + 1] = up[c] * iy; u.vp[c * 4 + 2] = fw[c] * A; u.vp[c * 4 + 3] = fw[c]; } u.vp[14] = B;
         memcpy(u.cam, &d.cam, 12); u.cam[3] = f.time; memcpy(u.right, &d.r, 12); u.right[3] = d.tx; memcpy(u.up, &d.u, 12); u.up[3] = d.ty; memcpy(u.fwd, &d.f, 12); u.fwd[3] = d.thermal ? 1.0f : 0.0f;
         u.fog[0] = d.thermal ? FOG_THERMAL * WORLD / 512 : g_fogD; u.fog[1] = FOG_EYES; u.env[0] = (float)f.map; u.env[1] = f.sky; u.env[2] = f.tilt; u.env[3] = d.thermal ? 0 : f.jitter; u.ex[0] = d.thermal ? 0 : f.fogStart; u.ex[1] = WORLD; u.ex[2] = (float)(which ? SR * 2 : W); u.ex[3] = (float)(which ? SR * 2 : H); u.fog[2] = d.ty / (H * 0.5f); u.fog[3] = GRASS_G * 0.25f - 1.0f;   // the scope's cold-air fade is murk's, scaled to the map, and no PSX snap in the glass
-        const std::vector<Light>& L = f.lights[which]; for (size_t i = 0; i < L.size() && i < 16; i++) { memcpy(u.lp[i], &L[i].rel, 12); u.lp[i][3] = L[i].radius; memcpy(u.lc[i], &L[i].col, 12); u.lc[i][3] = L[i].spot; } u.lc[0][3] = d.thermal ? 0 : f.storm; /* a spare slot */ memcpy(u.men, f.men, sizeof u.men); memcpy(u.air, &f.air, 12); u.air[3] = f.wind; memcpy(u.day, &f.day, 12); u.day[3] = f.open ? 1.0f : 0.0f; memcpy(u.sun, &f.sun, 12); u.sun[3] = (float)f.copies; if (f.open) memcpy(u.sk, f.sk, sizeof u.sk); memcpy(dst, &u, sizeof u);
+        const std::vector<Light>& L = f.lights[which]; for (size_t i = 0; i < L.size() && i < 16; i++) { memcpy(u.lp[i], &L[i].rel, 12); u.lp[i][3] = L[i].radius; memcpy(u.lc[i], &L[i].col, 12); u.lc[i][3] = L[i].spot; } u.lc[0][3] = d.thermal ? 0 : f.storm; /* a spare slot */ memcpy(u.men, f.men, sizeof u.men); memcpy(u.air, &f.air, 12); u.air[3] = f.wind; memcpy(u.day, &f.day, 12); u.day[3] = f.open ? 1.0f : 0.0f; memcpy(u.sun, &f.sun, 12); u.sun[3] = (float)f.copies; if (f.open) memcpy(u.sk, f.sk, sizeof u.sk); memcpy(u.torch, f.torch, sizeof u.torch); memcpy(dst, &u, sizeof u);
     }
 
     void scenePass(VkCommandBuffer c, const FrameDesc& f, int which, Img& col, Img& dep, int w, int h, u32& instAt, VkDeviceSize& dynAt) {
@@ -346,7 +346,7 @@ struct Renderer {
             size_t nb = f.ui.size() * sizeof(UiV); if (nb && da + nb <= DYN_BYTES) { memcpy(dyn[fr].p + da, f.ui.data(), nb); float res[4] = { f.uiK ? scExt.width / (float)f.uiK : (float)UW, f.uiK ? scExt.height / (float)f.uiK : (float)UH, 0, 0 }; vkCmdBindPipeline(c, VK_PIPELINE_BIND_POINT_GRAPHICS, pUi); { const u32 off = 0; vkCmdBindDescriptorSets(c, VK_PIPELINE_BIND_POINT_GRAPHICS, plUi, 0, 1, &dsScene[fr], 1, &off); } vkCmdPushConstants(c, plUi, VK_SHADER_STAGE_VERTEX_BIT, 0, 16, res); vkCmdBindVertexBuffers(c, 0, 1, &dyn[fr].b, &da); vkCmdDraw(c, (u32)f.ui.size(), 1, 0, 0); }
             vkCmdEndRendering(c);
             bar(c, hud.i, VK_IMAGE_LAYOUT_COLOR_ATTACHMENT_OPTIMAL, VK_IMAGE_LAYOUT_TRANSFER_SRC_OPTIMAL, VK_PIPELINE_STAGE_2_COLOR_ATTACHMENT_OUTPUT_BIT, VK_ACCESS_2_COLOR_ATTACHMENT_WRITE_BIT, VK_PIPELINE_STAGE_2_TRANSFER_BIT, VK_ACCESS_2_TRANSFER_READ_BIT);
-            if (shot && shotHud) { const VkDeviceSize need = (VkDeviceSize)scExt.width * scExt.height * 4; if (!hudBack.b) { hudBack = makeBuf(need, VK_BUFFER_USAGE_TRANSFER_DST_BIT, true); hudBackN = need; }   // self-tests: the picture with the HUD on it
+            if (shot && shotHud) { const VkDeviceSize need = (VkDeviceSize)scExt.width * scExt.height * 4; if (!hudBack.b || need > hudBackN) { if (hudBack.b) { vkDeviceWaitIdle(dev); freeBuf(hudBack); } hudBack = makeBuf(need, VK_BUFFER_USAGE_TRANSFER_DST_BIT, true); hudBackN = need; }   // self-tests: the picture with the HUD on it
                 if (need <= hudBackN) { VkBufferImageCopy bc = {}; bc.imageSubresource.aspectMask = VK_IMAGE_ASPECT_COLOR_BIT; bc.imageSubresource.layerCount = 1; bc.imageExtent.width = scExt.width; bc.imageExtent.height = scExt.height; bc.imageExtent.depth = 1; vkCmdCopyImageToBuffer(c, hud.i, VK_IMAGE_LAYOUT_TRANSFER_SRC_OPTIMAL, hudBack.b, 1, &bc); } }
             bar(c, scImg[im], VK_IMAGE_LAYOUT_UNDEFINED, VK_IMAGE_LAYOUT_TRANSFER_DST_OPTIMAL, VK_PIPELINE_STAGE_2_TRANSFER_BIT, 0, VK_PIPELINE_STAGE_2_TRANSFER_BIT, VK_ACCESS_2_TRANSFER_WRITE_BIT);
             VkImageBlit b = {}; b.srcSubresource.aspectMask = b.dstSubresource.aspectMask = VK_IMAGE_ASPECT_COLOR_BIT; b.srcSubresource.layerCount = b.dstSubresource.layerCount = 1; b.srcOffsets[1].x = b.dstOffsets[1].x = (int)scExt.width; b.srcOffsets[1].y = b.dstOffsets[1].y = (int)scExt.height; b.srcOffsets[1].z = b.dstOffsets[1].z = 1;

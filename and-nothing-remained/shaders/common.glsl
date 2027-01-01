@@ -13,6 +13,7 @@ layout(set=0,binding=0) uniform View {
     vec4 day;           // rgb: what color the daylight is (white where there's fog), w: 1 in a zone without fog, whose sky is in sk
     vec4 sun;           // xyz: where the light on the ground comes from, w: how many more copies of the zone are drawn on each side of you
     vec4 sk[50];        // everything about that sky, only for sky.frag (packSky in skyprops.h)
+    vec4 torch;         // xyz: where the lamp on your shoulder points, w: how wide its beam is, 1 is usual
 } v;
 bool open() { return v.day.w > 0.5; }
 #define WORLD (v.ex.y)
@@ -153,7 +154,8 @@ float menShade(vec3 rel, vec3 L) {   // people: a head on shoulders on legs, sof
 const vec3 DIM = vec3(0.72, 0.90, 1.16);   // the color of the little light there is in the dark corners inside (GameP::amb)
 bool built = false;  // set for the room itself, whose surfaces lie right on the shadow cells; anything else that close to the eye is in your hands, and never sits inside a pillar
 vec3 expose(vec3 c) { float m = max(c.r, max(c.g, c.b)); if (m < 1e-4) return c; float k = 1.25*(1.0 - exp(-m*0.95)); return mix(c*(k/m), vec3(k), 0.35*smoothstep(1.2, 5.0, m)); }   // a flash up close burns out like film, without going neon
-float cone(int i, vec3 rel) { if (i == 0 || v.lc[i].w <= 0.0) return 1.0; float c = dot(normalize(rel - v.lp[i].xyz), v.fwd.xyz); return 0.03 + 0.72*smoothstep(0.80, 0.93, c) + 0.55*smoothstep(0.95, 0.99, c); }   // your flashlight: a wide ring and a bright middle
+vec3 torchOff = vec3(0.0);   // bill.frag: where on your weapon this pixel is, only for the beam
+float cone(int i, vec3 rel) { if (i == 0 || v.lc[i].w <= 0.0) return 1.0; float a = acos(clamp(dot(normalize(rel + torchOff - v.lp[i].xyz), v.torch.xyz), -1.0, 1.0))/v.torch.w; return 0.012 + 0.50*(1.0 - smoothstep(0.25, 0.42, a)) + 0.95*(1.0 - smoothstep(0.07, 0.22, a)); }   // the lamp on your shoulder: a ring, and a bright middle
 vec3 darkLights(vec3 rel, vec3 n, float gl, out vec3 sp) {   // every light with its shadows, a breath of bounce off the walls, and the shine (gl: how tight)
     vec3 s = vec3(0.0), V_ = -normalize(rel), a = v.cam.xyz + rel*(built ? 1.0 : mix(0.15, 1.0, smoothstep(0.6, 1.2, length(rel)))) + n*(built ? 0.08 : 0.04); sp = vec3(0.0);
     for (int i = 0; i < 16; i++) {

@@ -48,11 +48,12 @@ ENFORCER = 'enforcer' in ARGS                   # the big one with the jetpack (
 if ENFORCER: exec(compile(open(os.path.join(ROOT, 'tools', 'enforcer.py'), encoding='utf-8').read(), 'enforcer.py', 'exec')); NS = 192; SPR = os.path.join(OBJ, 'spr_enforcer'); os.makedirs(SPR, exist_ok=True)
 DOGS = 'dog' in ARGS                            # three breeds on one sheet, in a file of their own (tools/dogs.py)
 RATS = 'rat' in ARGS or 'bigrat' in ARGS        # two of the creatures, in a file of their own (tools/rats.py)
-CREATURE = next((w for w in ('torso', 'centipede', 'spider', 'rat', 'bigrat', 'dog') if w in ARGS), '')      # the ones that aren't people, three variants each (tools/creatures.py)
+CREATURE = next((w for w in ('torso', 'centipede', 'spider', 'rat', 'bigrat', 'dog', 'bones') if w in ARGS), ''); BONES = CREATURE == 'bones'      # the ones that aren't people, three variants each (tools/creatures.py), and the old bones lying around (tools/bones.py)
 if CREATURE: exec(compile(open(os.path.join(ROOT, 'tools', 'creatures.py'), encoding='utf-8').read(), 'creatures.py', 'exec'))
 if RATS: exec(compile(open(os.path.join(ROOT, 'tools', 'rats.py'), encoding='utf-8').read(), 'rats.py', 'exec'))
 if DOGS: exec(compile(open(os.path.join(ROOT, 'tools', 'dogs.py'), encoding='utf-8').read(), 'dogs.py', 'exec'))
-if CREATURE: NS = {'torso': 160, 'centipede': 192, 'spider': 144, 'rat': 96, 'bigrat': 192, 'dog': 192}[CREATURE]; SPR = os.path.join(OBJ, 'spr_' + CREATURE); os.makedirs(SPR, exist_ok=True)
+if BONES: exec(compile(open(os.path.join(ROOT, 'tools', 'bones.py'), encoding='utf-8').read(), 'bones.py', 'exec'))
+if CREATURE: NS = {'torso': 160, 'centipede': 192, 'spider': 144, 'rat': 96, 'bigrat': 192, 'dog': 192, 'bones': 96}[CREATURE]; SPR = os.path.join(OBJ, 'spr_' + CREATURE); os.makedirs(SPR, exist_ok=True)
 BURNER = 'burner' in ARGS                       # the one who floats and burns (tools/burner.py)
 if BURNER: exec(compile(open(os.path.join(ROOT, 'tools', 'burner.py'), encoding='utf-8').read(), 'burner.py', 'exec')); NS = 192; SPR = os.path.join(OBJ, 'spr_burner'); os.makedirs(SPR, exist_ok=True)
 DIVER = 'diver' in ARGS                         # the one with the naval mine (tools/diver.py)
@@ -61,7 +62,7 @@ OWN = 'masked' if MASKED else 'warden' if WARDEN else 'enforcer' if ENFORCER els
 for p in POSE: w = body(p)[0]; lo, hi = w.min(0), w.max(0); c = (lo + hi) / 2; p['mid'] = c; p['r'] = np.linalg.norm(w - c, axis=1).max()
 GROUP = {}
 for p in POSE: g = 'low' if p['anim'] in ('drop', 'shoot_prone', 'stun') or p['anim'].startswith('die') else 'up'; p['group'] = g; GROUP[g] = max(GROUP.get(g, 0), p['r'])
-for p in POSE: p['cover'] = 2 * GROUP[p['group']] * NS / (NS - 3)
+for p in POSE: p['cover'] = 2 * (p['r'] if BONES else GROUP[p['group']]) * NS / (NS - 3)
 if VAR:                                           # after the sizes are settled, so the suits can share the soldier's src/soldier.inc
     t = open(os.path.join(ROOT, 'tools', 'masked.py'), encoding='utf-8').read(); exec(t[t.index('v3_ = lambda'):t.index('CLOAK, MANTLE')])      # the shapes the masked man is made of
     exec(compile(open(os.path.join(ROOT, 'tools', 'hazmat.py'), encoding='utf-8').read(), 'hazmat.py', 'exec')); SPR = os.path.join(OBJ, 'spr_' + VAR); os.makedirs(SPR, exist_ok=True)
@@ -72,7 +73,7 @@ def material():
     m = bpy.data.materials.new('clay'); m.use_nodes = True; t = m.node_tree; t.nodes.clear(); N = lambda k, **o: [setattr(x := t.nodes.new(k), a, b) for a, b in o.items()] and x or t.nodes.new(k)
     out = t.nodes.new('ShaderNodeOutputMaterial'); b = t.nodes.new('ShaderNodeBsdfPrincipled'); c = t.nodes.new('ShaderNodeAttribute'); c.attribute_name = 'col'; g = t.nodes.new('ShaderNodeAttribute'); g.attribute_name = 'rough'; q = t.nodes.new('ShaderNodeAttribute'); q.attribute_name = 'lp'
     t.links.new(c.outputs['Color'], b.inputs['Base Color']); t.links.new(g.outputs['Fac'], b.inputs['Roughness'])
-    n = t.nodes.new('ShaderNodeTexNoise'); n.inputs['Scale'].default_value = 38; n.inputs['Detail'].default_value = 3; t.links.new(q.outputs['Vector'], n.inputs['Vector']); u = t.nodes.new('ShaderNodeBump'); u.inputs['Strength'].default_value = .55; u.inputs['Distance'].default_value = .012; t.links.new(n.outputs[0], u.inputs['Height']); t.links.new(u.outputs[0], b.inputs['Normal'])
+    n = t.nodes.new('ShaderNodeTexNoise'); n.inputs['Scale'].default_value = 38; n.inputs['Detail'].default_value = 3; t.links.new(q.outputs['Vector'], n.inputs['Vector']); u = t.nodes.new('ShaderNodeBump'); u.inputs['Strength'].default_value = .55; u.inputs['Distance'].default_value = .0015 if BONES else .012; t.links.new(n.outputs[0], u.inputs['Height']); t.links.new(u.outputs[0], b.inputs['Normal'])
     t.links.new(b.outputs[0], out.inputs[0]); e = bpy.data.materials.new('lamp'); e.use_nodes = True; t = e.node_tree; t.nodes.clear(); out = t.nodes.new('ShaderNodeOutputMaterial'); s = t.nodes.new('ShaderNodeEmission'); s.inputs[0].default_value = (0, 1, 0, 1) if VAR else (1, 0, 0, 1); s.inputs[1].default_value = 1; t.links.new(s.outputs[0], out.inputs[0]); return m, e
 def studio():
     bpy.ops.wm.read_factory_settings(use_empty=True); s = bpy.context.scene; s.render.engine = 'CYCLES'; p = bpy.context.preferences.addons['cycles'].preferences
@@ -195,7 +196,7 @@ if 'pack' in ARGS:                                # one palette of 255 colors fo
         f.write('static const unsigned char SOL_PAL[256][3] = {' + ','.join('{%d,%d,%d}' % tuple(c) for c in p8) + '};\n')
     sheet = np.where(img[..., 3:] > 0, img[..., :3] / 255., BG).reshape(len(POSE), nv, NS, NS, 3).astype(np.float32); half = len(POSE) // 2
     if OWN:                                       # the same table under his own names
-        a_, b_ = {'torso': ('TOR_', 'TA_'), 'centipede': ('CEN_', 'CA_'), 'spider': ('SPI_', 'SA_'), 'rat': ('RAT_', 'RA_'), 'bigrat': ('BRT_', 'GA_'), 'dog': ('DOG_', 'DG_')}[CREATURE] if CREATURE else ('MSK_', 'MA_') if MASKED else ('ENF_', 'EA_') if ENFORCER else ('BUR_', 'BA_') if BURNER else ('DIV_', 'DA_') if DIVER else ('WAR_', 'WA_'); t = open(INC).read().replace('SOL_', a_).replace('AN_', b_).replace('soldier.bin', OWN + '.bin').replace('struct SolPose { float cover; vec3 mid, muzzle, eye, look; bool lit; };', ''); open(INC, 'w', newline='\n').write(t)
+        a_, b_ = {'torso': ('TOR_', 'TA_'), 'centipede': ('CEN_', 'CA_'), 'spider': ('SPI_', 'SA_'), 'rat': ('RAT_', 'RA_'), 'bigrat': ('BRT_', 'GA_'), 'dog': ('DOG_', 'DG_'), 'bones': ('BON_', 'BN_')}[CREATURE] if CREATURE else ('MSK_', 'MA_') if MASKED else ('ENF_', 'EA_') if ENFORCER else ('BUR_', 'BA_') if BURNER else ('DIV_', 'DA_') if DIVER else ('WAR_', 'WA_'); t = open(INC).read().replace('SOL_', a_).replace('AN_', b_).replace('soldier.bin', OWN + '.bin').replace('struct SolPose { float cover; vec3 mid, muzzle, eye, look; bool lit; };', ''); open(INC, 'w', newline='\n').write(t)
         save('sheet_' + OWN, grid([[sheet[k, v] for v in (0, 2, 4, 8, 12, 17, 34)] for k in range(len(POSE))])); print('PACKED', N, flush=True); sys.exit(0)
     save('sheet_around', grid([[sheet[k, e * AROUND + j] for j in range(0, AROUND, 2)] for k in (0, anims[1][1] + 1, half + anims[2][1] + 1, half + anims[4][1] + 0) for e in (0, 1)]))
     for g in (0, 1): save(f'sheet_poses{g}', grid([[sheet[k, v] if k < (g + 1) * half else sheet[0, 0] * 0 for k in range(r, r + 12)] for r in range(g * half, (g + 1) * half, 12) for v in (2, 20)]))

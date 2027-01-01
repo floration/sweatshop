@@ -96,7 +96,8 @@ Rabid dog      doberman (fastest, 70 health), rottweiler (slowest, 140 health, h
                to x0.5, the rottweiler's to x0.4. They are faster than you, so running away doesn't work.
 Giant rat     as big as a person, fast, and jumps at you. Killed, it rolls onto its back, its belly bursts, and 10 to
                20 small ones come charging out.
-Drones         come out of the sky.
+Drones         roam around in a zone and mind their own business until they see you. You hear them buzz by. When one is
+               shot down a new one turns up somewhere far away from you after a while.
 
 A rail shield (worn on the body) stops one rail gun hit and then needs 30 seconds to charge. One lies in the best
 room of the fourth zone's first building.
@@ -115,10 +116,11 @@ Mouse          look
 Space          jump, or up while you're in the acid
 Shift          walk, quieter than running
 Ctrl or C      crouch, silent, or down while you're in the acid
+Z              lie down (takes a third of a second) and get up again, a jump or crouching gets you up too
 Left mouse     shoot
 Right mouse    scope (m24)
 R              reload. The mossberg and the m24 are loaded one by one, shooting stops it
-F              flashlight
+F              shoulder light. It hangs on your shoulder, not on your eyes: it sways when you move and lags behind when you turn
 N              night vision goggles, when you wear them
 1 to 4, wheel  the four weapons you carry
 H              use the best medicine you have
@@ -146,7 +148,9 @@ You have weight: getting going and stopping take a moment, sideways and backward
 is about 40 cm and landing costs you speed. Your head is remi-gaillard's, hung on springs: it moves with every step, and it
 wobbles when you change direction, crouch, land, fire, are shot at or hit, more the closer you are to death. Bullets go
 where the crosshair is, so all of it moves your aim. Recoil goes up and a bit sideways. Most of it comes back down by
-itself, the rest you have to pull down, and it and the spread grow while you keep firing.
+itself, the rest you have to pull down, and it and the spread grow while you keep firing. Crouched there is less recoil,
+lying down least. The crosshair is gone while you move. Stand still and it fades in as a cross that closes into a dot:
+after 1.6 seconds standing, 0.8 crouched, 0.4 lying down.
 
 Every sound is synthesized and then kept the way Half-Life and the first Counter-Strike kept theirs: mono, 22050 Hz,
 8 bit, played back without smoothing. The game page can change that to 16 bit or 11025 Hz. A shot is a pressure
@@ -185,15 +189,23 @@ WORLD EDITOR
 "world editor" in the menu. Everything is saved by itself to world.txt next to the exe, and the game plays
 that world. Delete world.txt to get the first one back.
 
-zone     Where it opens: the map of one zone. Pick something on the right and click the map to place it (with Shift
-         several): buildings, acid, items, every kind of enemy, the start. What's selected is on the left: name,
-         description and everything about it. An enemy that's selected shows what they see and hear on the map.
+zones    Where it opens. On the left what you can put down, in the middle the map of one zone, on the right what you're
+         changing. Pick something on the left: the right side shows what the next one will be like. Click the map to place
+         it (with Shift several). Click something on the map: the right side has its name, description and everything about
+         it. Click nothing: the right side is the zone itself, with its land, weather, dangers, fog or sky.
+         An enemy that's selected shows what they see and hear on the map.
+         "look" (top right of the map) shows the zone itself instead of its map: fly around with W A S D, E and Q. "look
+         at it" goes to what's selected. Everything on the right can be changed in there too.
+         Items, props and single bones have a height above or under the ground. Over an acid tunnel or a hollow "on the cave
+         floor" puts one right down there (again: on the next floor further down).
+         "skull trench" and "loose bones": hold the left button and draw on the map, right click when you're done. Width,
+         depth, how many bones, how many of them skulls, age and size on the right. A selected line can be dragged.
+         "one bone": skulls, jaws, limbs, ribs, ribcages, spines, pelvises, shoulder blades, hands and heaps, one by one.
          "prop" puts something down outside: 24 kinds in four groups (war, ruins, wood, junk), each with a color, a
          size, a height and a direction. The ones that lie around by themselves are the small colored marks on the map.
          "show" (top left of the map) hides whatever you don't need to see while you work: buildings, enemies, items,
          every group of props, trees, rocks, wire and so on. What's hidden can't be clicked either. The game always has
          everything. Building mode has the same button, for its groups of props, enemies and items.
-         With nothing selected the left side is about the zone: size (128 to 4096 m), theme, "different land".
          An orange frame means two buildings or huts are too close together.
          Npcs, quests, quest items and notes are only marks on the map so far, the game doesn't show them.
 the small window, top left
@@ -208,7 +220,8 @@ acid     "acid puddle": a bowl full of it, any size and depth. "hollow": a cave 
          stand down there, and a hut is only its door. Each puddle can have as many tunnels as you like.
 building Click a building or a tunnel on the map or the graph to go into it. Until you change something in there it's
          built by itself out of its seed. Top left are its rooms as boxes and the ways between them as lines. Click a box to work on that room.
-         The big plan is the selected room, 18 x 18 tiles of 3 m. On the right is what you can put there: room 1, 2, 3
+         The big plan is the selected room, 18 x 18 tiles of 3 m. Under the boxes is what you can put there, on the right
+         what's selected, or else the room and the building: room 1, 2, 3
          or 4 tiles high, wall, raised floor, platforms, stairs that climb one tile over one, two or three tiles.
          "floor you work on" is how many tiles up you put things, and every floor can be built separately.
          "concrete floor" is a closed upper floor, "solid block" fills one floor of a tile and leaves what's above and
@@ -231,13 +244,14 @@ building Click a building or a tunnel on the map or the graph to go into it. Unt
          Buildings and tunnels nobody has changed get a mix of the texture sets and props on their own. What they're
          made of, how much stands around in them, how bright their lamps are, how far they reach, how dark the
          corners are, and how many lamps are colored, flicker or are broken is on the game page.
-themes   The land (hills, or a concrete structure in the sky). Then fog or no fog, which decides what the rest of the page is.
-         no fog     weather   the same weather and hazards as with fog, and how far the land goes on
+the zone's look: on the right of its map when nothing is selected. Every zone has its own, changing it changes no other zone.
+         "copy a look" takes over another zone's, or one that "keep this look" put aside. The land (hills, or a concrete
+         structure in the sky). Then fog or no fog, which decides what the rest is.
+         no fog    weather   the same weather and hazards as with fog, and how far the land goes on
                     skies     24 ready-made ones: red whirl, violet storm, moonlit, cloud towers, red moon, pink
                               lightning, blue storm, crimson, black sky, golden hour, pale day, pastel dawn, ash,
                               toxic, rust storm, black sun, distant fires, abyss, aurora, milky way, ringed giant,
-                              three moons, the eye, witch eye. A click puts all of it into the theme. The first nine
-                              also come as themes of their own; for the others copy a theme and click one
+                              three moons, the eye, witch eye. A click gives all of it to the zone
                     top, middle, bottom   three layers of sky, each with its own color, stars and clouds (how many,
                               their bright and dark side, size, flat, torn or heaped, soft, how fast they go)
                     light     where the layers meet and how far they blend, the light in the clouds, the light on the ground
@@ -245,8 +259,8 @@ themes   The land (hills, or a concrete structure in the sky). Then fog or no fo
                     stars, storms   turning, twinkling, falling stars, milky way; a whirling storm, lightning
                     Colors have three short lines for red, green and blue; click the color itself to write the numbers.
          Weather (clear, rain or snow up to 2000%), wind and the direction it blows in, thunder, hazards
-         (barbed wire, how many props stand around outside, lightning strikes, rock hail, deep acid, rats outside and rats inside up to 500%, up to 12 drones hunting you), fog color, how far you see into it and where it starts.
-         Copy murk to make another one.
+         (barbed wire, how many props stand around outside, lightning strikes, rock hail, deep acid, rats outside and rats inside up to 500%, up to 12 drones, and after how many seconds
+         at least and at most a new one comes when one was shot down), fog color, how far you see into it and where it starts.
 enemies  The kinds of enemies. Make as many as you like: the model (soldier, orange hazmat, white hazmat, masked
          man, iron warden, enforcer, flying torso, bone centipede, infant spider, burning man) is only one of their properties, and so is the way they fight (soldier or phasing).
          gear            health, clothes, up to four weapons with a chance for each, what's in their pockets
@@ -288,6 +302,7 @@ The flying torso, the centipede and the spider by tools\creatures.py, each in th
 The two rats by tools\rats.py, each with three coats.
 The three dogs by tools\dogs.py: 11 poses each, 1,584 pictures ("dog render pack" in obj\sprites.req).
 The burning man by tools\burner.py: 9 poses, 432 pictures. His flames are drawn by the game.
+The skulls and bones by tools\bones.py: 34 pieces from 16 sides and three heights, 1,632 pictures ("bones render pack").
 The structure in the sky is made by src\skyzone.h out of the zone's seed.
 The weapons in your hands are 2D sprites. The arms are modeled by tools\arms.py, the guns by tools\weapons.py with
 tools\gunkit.py, and gg3d22d bakes every frame (tools\bake.js drives it, tools\vmpack.cpp packs the frames).
@@ -307,6 +322,8 @@ build.bat finds the Visual Studio Build Tools, or g++. No libraries needed.
   obj\autotest      one word a line, hidden and muted self-tests: check play zones inside guns men screens
                     editor worlds bag hazards thermo masked checkpoint effects kinds suits warden enforcer
                     arms black acid deaths big sky beasts goggles burner rooms diver caves rats dogs pixels
+                    prone (lying down, recoil and crosshair in all stances, the shoulder light, drones) bones (trenches, loose
+                    bones, every piece, climbing out, an item down in an acid tunnel)
                     plans (600 made up buildings and tunnels: can everything in them be reached)
                     sets props (every texture set, every prop close up) lights (shoots out every light there is)
                     yard (every outdoor prop close up) solid (nothing may stop a shot, a look or a body where there is
@@ -325,4 +342,4 @@ Every number of the game is in src\props.h (enemies, weapons, items, recipes, ga
 puts it into the editor, the world file and the layout. The skies' numbers and the ready-made ones are in
 src\skyprops.h, they are drawn by openSky() in shaders\sky.frag out of the noise from src\noise3.h.
 
-Font: Determination. The Vulkan headers in vkheaders\ are Khronos' own.
+Fonts: Digital Numbers for the HUD, the menu and titles, Determination for the editor and item descriptions. The Vulkan headers in vkheaders\ are Khronos' own.

@@ -15,3 +15,6 @@
 113 RCDATA "assets/rat.bin"
 114 RCDATA "assets/bigrat.bin"
 115 RCDATA "assets/dog.bin"
+
+116 RCDATA "assets/digital.ttf"
+117 RCDATA "assets/bones.bin"

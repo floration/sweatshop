@@ -4,7 +4,7 @@
 // What it does to the view is also what it does to your aim: bullets go where the crosshair is.
 struct Head {
     float ang[3] = { 0, 0, 0 }, angV[3] = { 0, 0, 0 }, sw[3] = { 0, 0, 0 }, swV[3] = { 0, 0, 0 }; vec3 off = { 0, 0, 0 }, offV = { 0, 0, 0 }, vel = { 0, 0, 0 }, wish = { 0, 0, 0 };   // yaw, pitch, lean to the right
-    float yaw = 0, gait = 0, run = 0, amp = 1, bank = 0, lean = 0, tired = 0, breath = 0, accT = 1, accK = 0, accS = 1, t = 0, aim = 0; bool first = true, low = false; int n = 0, cur = -1;
+    float yaw = 0, gait = 0, run = 0, amp = 1, bank = 0, lean = 0, tired = 0, breath = 0, accT = 1, accK = 0, accS = 1, t = 0, aim = 0; bool first = true; int low = 0, n = 0, cur = -1;
     float out[6] = { 0, 0, 0, 0, 0, 0 };   // right, up, forward in meters, then yaw, pitch, lean
 } head;
 float headK() const { return GP.wobble * (1 + .75f * GP.wobbleLow * me.sick) * lerpf(1, .35f, head.aim); }   // how much of it there is right now
@@ -18,7 +18,7 @@ void landed(float v) { const float k = clampf(v / 6, 0, 2) * headK(); head.offV.
 void calmHead(float dt) { for (float& o : head.out) o *= expf(-dt * 6); head.first = true; }
 void moveHead(float dt, bool foot, vec3 wish) {   // foot: one just came down. wish: where you want to go, 0..1
     Head& H = head; const float D2 = PI / 180, WR = 2 * PI * 9, ZR = .6f, WP = 2 * PI * 6, ZP = .5f, hurt = GP.wobbleLow * me.sick; const vec3 vel = V(me.vel.x, 0, me.vel.z), F_ = dirFrom(me.yaw, 0); const float sp = len(vel);
-    if (H.first || H.cur != cur) { const float a = H.aim; H = Head(); H.aim = a; H.first = false; H.cur = cur; H.vel = vel; H.yaw = me.yaw; H.wish = wish; H.low = me.crouch; } H.t += dt; H.aim = damp(H.aim, me.zoom ? 1.0f : 0.0f, 9, dt); const float mo = headK();
+    if (H.first || H.cur != cur) { const float a = H.aim; H = Head(); H.aim = a; H.first = false; H.cur = cur; H.vel = vel; H.yaw = me.yaw; H.wish = wish; H.low = stance(); } H.t += dt; H.aim = damp(H.aim, me.zoom ? 1.0f : 0.0f, 9, dt); const float mo = headK();
     float A[3] = { 0, 0, 0 }; vec3 P = V(0, 0, 0); const auto wob = [&](float a, float b, float c, float ph) { return sinf(H.t * a + ph) * .5f + sinf(H.t * b + ph * 1.7f) * .3f + sinf(H.t * c + ph * 2.9f) * .2f; };
 
     // ---- going. Walking the head goes up and over the standing leg, running it sinks into every step and flies in between
@@ -36,12 +36,21 @@ void moveHead(float dt, bool foot, vec3 wish) {   // foot: one just came down. w
 
     // ---- the sway
     const vec3 dw = wish - H.wish; if (len(dw) > .55f) { const float s = dot(dw, right), f = dot(dw, F_), k = me.grounded ? 1.0f : .3f, w = tmin(1.0f, .55f + sp * .09f); sway(s * -.10f * k * w, (-f * .24f - .10f) * k * w, s * -.42f * k * w); head.offV += V(-s, -.35f, -f) * (.13f * k * mo); H.wish = wish; }   // the body goes, the head is late
-    if (H.low != me.crouch) { H.low = me.crouch; const float s = H.n & 1 ? 1.0f : -1.0f; sway(s * .10f, me.crouch ? -.55f : .42f, s * .45f); H.offV += V(s * .10f, me.crouch ? -.35f : .25f, me.crouch ? .12f : -.05f) * mo; }
+    if (H.low != stance()) { const bool dn = stance() > H.low; const float q = abs(stance() - H.low) > 1 || stance() == 2 ? 1.5f : 1.0f, s = H.n & 1 ? 1.0f : -1.0f; H.low = stance(); sway(s * .10f * q, (dn ? -.55f : .42f) * q, s * .45f * q); H.offV += V(s * .10f, dn ? -.35f : .25f, dn ? .12f : -.05f) * (mo * q); }
     const float WS = 2 * PI * 2.1f, ZS = lerpf(.34f, .20f, tmin(1.0f, hurt));
 
     for (int k = 0; k < 4; k++) { const float h = dt / 4; for (int i = 0; i < 3; i++) { H.angV[i] += (WR * WR * (A[i] - H.ang[i]) - 2 * ZR * WR * H.angV[i]) * h; H.ang[i] += H.angV[i] * h; H.swV[i] += (-WS * WS * H.sw[i] - 2 * ZS * WS * H.swV[i]) * h; H.sw[i] = clampf(H.sw[i] + H.swV[i] * h, -.22f, .22f); } H.offV += ((P - H.off) * (WP * WP) - H.offV * (2 * ZP * WP) - la * (.20f * mo)) * h; H.off += H.offV * h; }
     H.off = V(clampf(H.off.x, -.16f, .16f), clampf(H.off.y, -.24f, .14f), clampf(H.off.z, -.16f, .16f)); H.accT += dt; const float x = H.accT / .02f, hit_ = H.accT < .25f ? H.accK * x * expf(1 - x) : 0;   // the knock of the heel, too quick for the springs
     const float o[6] = { H.off.x + hit_ * H.accS * .004f, H.off.y - hit_ * .012f, H.off.z, H.ang[0] + H.sw[0] + hit_ * H.accS * .25f * D2, H.ang[1] + H.sw[1] - hit_ * .7f * D2, H.ang[2] + H.sw[2] + hit_ * H.accS * .5f * D2 }; memcpy(H.out, o, sizeof o); }
+// ---- the lamp on your left shoulder. It points where the shoulder does, not where you look: it stays behind when you turn, swings past, and goes along with every step
+struct Lamp_ { float yaw = 0, pitch = 0, vy = 0, vp = 0; } lamp;   // how far off your view it is, and how fast that changes
+int stance() const { return me.prone ? 2 : me.crouch ? 1 : 0; }
+vec3 lampAt() const { return V(cosf(me.yaw), 0, sinf(me.yaw)) * -.25f - V(0, me.low > 1 ? lerpf(.22f, .10f, me.low - 1) : .22f, 0); }   // from your eye
+vec3 lampDir() const { return dirFrom(me.yaw + .025f + lamp.yaw, clampf(me.pitch + .015f + lamp.pitch, -1.55f, 1.55f)); }   // .025: turned in a little, so the beam crosses your view some way off
+void moveLamp(float dt, float hs) {   // before moveGun, which takes note of where you looked
+    const float ty_ = wrapAngle(me.yaw - me.yawWas), tp_ = me.pitch - me.pitchWas; if (fabsf(ty_) < 1) { lamp.yaw -= ty_ * GP.lightLag; lamp.pitch -= tp_ * GP.lightLag; }
+    const float k = me.bobA * GP.lightSway, run = smooth(3, 6, hs), to = sinf(me.bobT + .4f) * (.07f + .10f * run) * k + head.sw[0] * .8f, tp = (sinf(2 * me.bobT + .9f) * (.035f + .065f * run) - .03f * run) * k + sinf(head.breath) * .006f * GP.lightSway + head.sw[1] * .8f, W_ = 11, Z_ = .42f;
+    for (int i = 0; i < 3; i++) { const float h = dt / 3; lamp.vy += ((to - lamp.yaw) * W_ * W_ - 2 * Z_ * W_ * lamp.vy) * h; lamp.vp += ((tp - lamp.pitch) * W_ * W_ - 2 * Z_ * W_ * lamp.vp) * h; lamp.yaw += lamp.vy * h; lamp.pitch += lamp.vp * h; } lamp.yaw = clampf(lamp.yaw, -.60f, .60f); lamp.pitch = clampf(lamp.pitch, -.45f, .45f); }
 void moveGun(float dt) {   // the weapon in the picture is heavy as well: it stays behind when you turn, is thrown back by a shot and swings back
     const float heft = me.w >= 0 ? WPN[me.w].heft : .3f, W_ = lerpf(17, 11, tmin(1.0f, heft)), Z_ = .52f, dy = clampf(wrapAngle(me.yaw - me.yawWas) / dt, -9, 9), dp = clampf((me.pitch - me.pitchWas) / dt, -6, 6); me.yawWas = me.yaw; me.pitchWas = me.pitch;
     const float side = dot(me.vel, right), tx = clampf(-dy * 7 * heft - side * .9f * heft, -34, 34) + head.sw[2] * 90, ty = clampf(dp * 7 * heft, -5, 30) + fabsf(head.sw[1]) * 60; for (int k = 0; k < 3; k++) { const float h = dt / 3; me.gvx += ((tx - me.gx) * W_ * W_ - 2 * Z_ * W_ * me.gvx) * h; me.gvy += ((ty - me.gy) * W_ * W_ - 2 * Z_ * W_ * me.gvy) * h; me.gx += me.gvx * h; me.gy += me.gvy * h; } me.gx = clampf(me.gx, -44, 44); me.gy = clampf(me.gy, -5, 60); }

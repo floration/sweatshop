@@ -3,7 +3,7 @@
 # the poses of the first, then the same ones of the second and the third. y up, the ground at 0 (the torso: the end of its hoses), facing -z.
 _t = open(os.path.join(ROOT, 'tools', 'masked.py'), encoding='utf-8').read(); exec(_t[_t.index('v3_ = lambda'):_t.index('CLOAK, MANTLE')])      # the shapes the masked man is made of
 _w = open(os.path.join(ROOT, 'tools', 'warden.py'), encoding='utf-8').read(); exec(_w[_w.index('def rotx'):_w.index('# ---- the trunk, upright')])      # and what the iron warden is
-WHO = next(w for w in ('torso', 'centipede', 'spider', 'rat', 'bigrat', 'dog') if w in ARGS)      # the last three are in tools/rats.py and tools/dogs.py
+WHO = next(w for w in ('torso', 'centipede', 'spider', 'rat', 'bigrat', 'dog', 'bones') if w in ARGS)      # the last four are in tools/rats.py, tools/dogs.py and tools/bones.py
 IRON, STEEL, RIVET, BLACK, RUST, BRASS, RUBBER = v3_(.225, .222, .218), v3_(.430, .430, .420), v3_(.520, .505, .470), v3_(.018, .016, .017), v3_(.330, .190, .115), v3_(.420, .300, .150), v3_(.085, .082, .080)
 G1 = lambda x, s: np.exp(-(x / s) ** 2)
 def ramp(a, b, x): t = np.clip((x - a) / (b - a), 0, 1); return t * t * (3 - 2 * t)

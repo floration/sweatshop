@@ -5,7 +5,7 @@ rem The sprites are only made again when asked (the finished ones are in assets\
 rem   obj\sprites.req  the enemies, out of ..\multiplayer64's soldier, with Blender. What it says goes to tools\sprites.py: test, render, pack
 rem                    with "masked" in front it's the masked man instead (tools\masked.py), with "warden" the fat one (tools\warden.py), "enforcer" the huge one (tools\enforcer.py),
 rem                    with "orange" or "white" the soldier in one of the two hazmat suits (tools\hazmat.py)
-rem                    with "torso", "centipede" or "spider" one of the creatures in its three variants (tools\creatures.py), with "rat" or "bigrat" the rats (tools\rats.py), with "dog" the three dogs (tools\dogs.py)
+rem                    with "torso", "centipede" or "spider" one of the creatures in its three variants (tools\creatures.py), with "rat" or "bigrat" the rats (tools\rats.py), with "dog" the three dogs (tools\dogs.py), with "bones" the bones lying around (tools\bones.py)
 rem                    with "burner" the one who floats and burns (tools\burner.py), with "diver" the one with the mine (tools\diver.py)
 rem   obj\guns.req     the guns in first person: modeled by tools\weapons.py (Blender), baked flat by ..\gg3d22d. What it says: "all", or names of guns and then "pack";
 rem                    "test" and names only bakes them to look at (obj\bk\gg\obj\test_bake\output)
@@ -115,6 +115,11 @@ for %%m in (torso centipede spider rat bigrat dog) do if exist obj\pack_%%m.raw 
   start "" /wait /b /low obj\sprpack.exe obj\pack_%%m.raw assets\%%m.bin 1700000 || (echo BUILD FAILED: sprpack & exit /b 1)
   del /q obj\pack_%%m.raw
 )
+if exist obj\pack_bones.raw (
+  %CLT% /Foobj\ /Feobj\sprpack.exe tools\sprpack.cpp || (echo BUILD FAILED: sprpack & exit /b 1)
+  start "" /wait /b /low obj\sprpack.exe obj\pack_bones.raw assets\bones.bin 2600000 || (echo BUILD FAILED: sprpack & exit /b 1)
+  del /q obj\pack_bones.raw
+)
 if not exist obj\pack_burner.raw goto packed5
 %CLT% /Foobj\ /Feobj\sprpack.exe tools\sprpack.cpp || (echo BUILD FAILED: sprpack & exit /b 1)
 start "" /wait /b /low obj\sprpack.exe obj\pack_burner.raw assets\burner.bin 1500000 || (echo BUILD FAILED: sprpack & exit /b 1)
@@ -127,7 +132,7 @@ del /q obj\pack_diver.raw
 :packed6
 if not exist src\main.cpp (echo no src\main.cpp yet & exit /b 1)
 if not exist assets\soldier.bin (echo BUILD FAILED: assets\soldier.bin missing & exit /b 1)
-for %%m in (masked warden enforcer orange white torso centipede spider burner diver rat bigrat dog) do if not exist assets\%%m.bin (echo BUILD FAILED: assets\%%m.bin missing & exit /b 1)
+for %%m in (masked warden enforcer orange white torso centipede spider burner diver rat bigrat dog bones) do if not exist assets\%%m.bin (echo BUILD FAILED: assets\%%m.bin missing & exit /b 1)
 if not exist assets\guns.bin (echo BUILD FAILED: assets\guns.bin missing & exit /b 1)
 if not exist assets\icons.bin (echo BUILD FAILED: assets\icons.bin missing & exit /b 1)
 set "GLSLC="
@@ -171,7 +176,7 @@ for /f "usebackq" %%m in ("obj\autotest") do (
   start "" /wait /b /low obj\%N%.exe --test %%m --log t_%%m.log
   findstr /c:"validation" /c:"TEST" /c:"FATAL" obj\t_%%m.log
 )
-powershell -NoProfile -ExecutionPolicy Bypass -Command "Add-Type -AssemblyName System.Drawing; Get-ChildItem 'obj\t_*.bmp' | Group-Object { $_.BaseName -replace '_\d+$','' } | ForEach-Object { $f=@($_.Group | Sort-Object { $_.Name.Length }, Name); for($i=0;$i -lt $f.Count;$i+=4){ $s=New-Object Drawing.Bitmap 1920,1080; $g=[Drawing.Graphics]::FromImage($s); $g.InterpolationMode='NearestNeighbor'; for($j=0;$j -lt 4 -and $i+$j -lt $f.Count;$j++){ $b=[Drawing.Image]::FromFile($f[$i+$j].FullName); $g.DrawImage($b,960*($j %% 2),540*[int][Math]::Floor($j/2),960,540); $b.Dispose() }; $g.Dispose(); $s.Save((Join-Path (Get-Location) ('obj\sheet_{0}_{1:d2}.png' -f $_.Name,($i/4))),[Drawing.Imaging.ImageFormat]::Png); $s.Dispose() } }; Remove-Item 'obj\t_*.bmp'"
+powershell -NoProfile -ExecutionPolicy Bypass -Command "Add-Type -AssemblyName System.Drawing; Get-ChildItem 'obj\t_*.bmp' | Group-Object { $_.BaseName -replace '_\d+$','' } | ForEach-Object { $f=@($_.Group | Sort-Object { $_.Name.Length }, Name); for($i=0;$i -lt $f.Count;$i+=4){ $s=New-Object Drawing.Bitmap 1920,1080; $g=[Drawing.Graphics]::FromImage($s); $g.InterpolationMode='NearestNeighbor'; for($j=0;$j -lt 4 -and $i+$j -lt $f.Count;$j++){ $b=[Drawing.Image]::FromFile($f[$i+$j].FullName); if($b.Width -gt 1200){ $b.Save((Join-Path (Get-Location) ('obj\big_{0}.png' -f $f[$i+$j].BaseName)),[Drawing.Imaging.ImageFormat]::Png) }; $g.DrawImage($b,960*($j %% 2),540*[int][Math]::Floor($j/2),960,540); $b.Dispose() }; $g.Dispose(); $s.Save((Join-Path (Get-Location) ('obj\sheet_{0}_{1:d2}.png' -f $_.Name,($i/4))),[Drawing.Imaging.ImageFormat]::Png); $s.Dispose() } }; Remove-Item 'obj\t_*.bmp'"
 rem For changes that must not change the look: pictures from before them in obj\before\ get compared with the new ones
 if exist obj\before\*.png powershell -NoProfile -ExecutionPolicy Bypass -File tools\compare.ps1
 rem The word reel films somebody playing (src\reel.h). It has to stay under 20 MB, so how many bits a second it gets depends on how long it is

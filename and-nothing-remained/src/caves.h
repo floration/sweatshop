@@ -22,7 +22,7 @@ float ground(vec3 p) const {   // the ground under p, or the floor of the cave p
     const float top = p.y; for (int i = 0; i < 300 && p.y > top - 120; i++) { const float d = cave(p); if (d > -.01f) break; p.y -= tmax(.02f, -d); } return p.y; }
 void squeeze(vec3& p, vec3& vel, bool swim, float tall) const {   // keeps a body (feet at p) out of the rock: it slides along it
     for (int it = 0; it < 5; it++) { bool hit = false; for (int k = swim ? 0 : 1; k < 3; k++) {
-        const float at = k == 0 ? .30f : k == 1 ? .75f : tall, r = k == 1 ? .34f : .29f; const vec3 q = p + V(0, at, 0); const float d = space(q); if (d >= r) continue; const float e = .06f; const vec3 g = V(space(q + V(e, 0, 0)) - space(q - V(e, 0, 0)), space(q + V(0, e, 0)) - space(q - V(0, e, 0)), space(q + V(0, 0, e)) - space(q - V(0, 0, e))); if (dot(g, g) < 1e-8f) continue; const vec3 n = norm(g); p = p + n * tmin(.4f, r - d + .002f); const float in_ = dot(vel, n); if (in_ < 0) vel = vel - n * in_; hit = true; }
+        const float at = k == 0 ? .30f : k == 1 ? tmin(.75f, tall) : tall, r = k == 1 ? .34f : .29f;   /* tall: where the head is */ const vec3 q = p + V(0, at, 0); const float d = space(q); if (d >= r) continue; const float e = .06f; const vec3 g = V(space(q + V(e, 0, 0)) - space(q - V(e, 0, 0)), space(q + V(0, e, 0)) - space(q - V(0, e, 0)), space(q + V(0, 0, e)) - space(q - V(0, 0, e))); if (dot(g, g) < 1e-8f) continue; const vec3 n = norm(g); p = p + n * tmin(.4f, r - d + .002f); const float in_ = dot(vel, n); if (in_ < 0) vel = vel - n * in_; hit = true; }
         if (!hit) break; } }
 // the walls, as a net of squares half a meter wide: a corner in every cell the surface goes through, pulled onto it
 void makeWalls() {
