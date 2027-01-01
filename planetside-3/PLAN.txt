@@ -22,8 +22,11 @@ DECIDED: command, once earned, is never lost, not by a prestige either.
 DECIDED: the start is the base class with the base weapons and no vehicles. Every gun and vehicle is open by level 50.
 DECIDED: every prestige gives: a gold skin for one weapon or vehicle of your choice, of one army; a small upgrade to everything, like
 +1% fire rate; smarter bots under your own command (all other bots stay as they are); and some of them something huge, like the giants.
-PROPOSED, no answer yet: control by level: 5 bots at level 5, 25 at 15, 100 at 30, the army at 50. 10 prestiges. A prestige sets the level
-back to 1 and locks classes, guns and vehicles again, except what has a gold skin; upgrades, medals and looks are kept.
+PROPOSED, no answer yet: control by level: 5 bots at level 5, 25 at 15, 100 at 30, the army at 50. 10 prestiges.
+DECIDED: a prestige sets the level back to 1 and resets the unlocks and upgrades of all weapons and vehicles. Skins are kept, and so is
+command. A gold skin does not keep its weapon or vehicle open; it is there again once that is unlocked again.
+PROPOSED, no answer yet: classes lock again too, back to the base class. Credits go back to 0, or all upgrades could be bought back at
+once. Medals, the record, the +1% points and the giants are kept.
 DECIDED: the player picks which stat gets the +1% at every prestige. The points can be moved around between wars, never during one.
 PROPOSED, no answer yet: the list to pick from: fire rate, reload, aiming speed, recoil, running speed, shield, ability wait, vehicle armor,
 vehicle guns, supply. The same one can be picked again and adds up, so 10 prestiges are +10% on one stat or +1% on ten.
