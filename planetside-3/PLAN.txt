@@ -199,6 +199,12 @@ PROPOSED, no answer yet: Armies go after the leader harder; truces between the t
 - TRYING (usbTypeF asked to see it): 19 bases. They make an even honeycomb: the Core, 6 around it at 1,250 m, 12 around those, forts at three of the
   outer corners at 2,500 m. Every base is 1,250 m from its neighbors. The 13 of today plus 6 new ones, two beside every fort: proposed 2 in
   the town, 2 in the dry harbor, 2 in the canyons. 10 bases win instead of 7. Real places are nudged to fit the land.
+- DECIDED: bots never walk from one side of the map to the other. They pick a good place to spawn and take a transport, even if they have to wait.
+- PROPOSED, no answer yet: how a bot decides: 1. its sergeant's group has a target; 2. it spawns at the own base or parked carrier closest to
+  that, but not at a base under attack, which takes no spawns; 3. under 450 m it walks, otherwise it waits at the pickup for a ride; 4. a
+  truck leaves when full or after 30 seconds; 5. it gets out in cover short of the fight, and the group spreads out. No ride for 90
+  seconds: the group asks for one, the commander sends it. Shot down on the way: the rest walks on if it is close, or calls a new ride.
+  Waiting bots guard the pickup, they do not stand in a line. To test: how many trucks an army of thousands needs, and whether roads jam.
 - PROPOSED, no answer yet: a walk to the fight is never longer than about 1 minute (450 m sprinting).
   Trucks and dropships leave own bases for the front every minute, driven by bots, also with an empty store. Get in, or pick one on the
   deploy screen and start in its seat. One key calls the nearest bot with a free seat to pick you up. Parked troop carriers stay a place to deploy.
