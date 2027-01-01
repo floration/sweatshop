@@ -358,7 +358,9 @@ DECIDED: it is bonus credits, a "wars won" number on the record, and a log of ev
 - A short first mission that teaches bases, supply and orders.
 
 NOT PLANNED YET
-- The order of building: what is in the first update, the second and so on.
+- The order of building. PROPOSED, no answer yet: 1 safe spawning, spawn and power rooms, new name. 2 one real map (left ring, 12 bases, nature,
+  LODs, bots that ride). 3 ten classes, abilities, first 48 guns. 4 levels, unlocks, credits, prestiges. 5 vehicles and supply. 6 command.
+  7 the other 3 maps and the full war. 8 giants, second class weapons, skins. 9 multiplayer. Playable after every step.
 - The unlock list: what opens at which level, 1 to 50.
 - Exact numbers of guns, vehicles and abilities (damage, range, health).
 - Aircraft: how flying and fights in the air should feel.
