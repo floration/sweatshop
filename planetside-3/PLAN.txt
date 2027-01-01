@@ -260,7 +260,11 @@ PROPOSED, no answer yet: Armies go after the leader harder; truces between the t
   craters big and small, burnt tree trunks, first green coming back. What things are for: plateaus = high ground and landing places;
   pillars = cover from aircraft; rivers = slow on foot, bridges worth holding; lakes = open ground with no cover, hover or go around;
   craters = ready-made trenches; forest = hides soldiers from aircraft, tanks push small trees over. High grass hides from bots too.
-  Flat ground around every base and road so bots and vehicles do not get stuck. To test: how many trees still run fast with big armies.
+  Flat ground around every base and road so bots and vehicles do not get stuck. DECIDED: as much nature as we like, kept fast with LODs (simpler models further away), no holding back in the design because of speed.
+  PROPOSED, no answer yet: trees in four steps: full model to 60 m, simple to 200 m, a flat picture from the right side to 1,500 m, beyond
+  that forest is part of the ground's shape and color. Grass to 80 m, thinning out. Soldiers, vehicles and buildings the same way. Steps
+  blend, nothing pops. Groups out of view or behind hills are skipped as a whole. For bots a forest is one value per 4 m square (how
+  much it hides, how slow it is), never single trees, or looking around would cost too much. Close trees block bullets for real.
 - REJECTED by usbTypeF: the dried up sea, and the name LOW WATER with it ("stupid"). No water theme. The game needs a new name.
   What follows is the old, rejected version:
   a sea that has run dry. All 10 maps are one land: homes on the old coast, the ring on the slope below, the
