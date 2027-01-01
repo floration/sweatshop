@@ -16,6 +16,9 @@ static const int WW0 = 1920, WHMAX = 8192, WWMAX = 4096; static int WW = WW0, WH
 static int RW = WW0 / 64 + 2;   // one always-empty word on either side, so unaligned reads never need a check
 static const size_t AREA = (size_t)WW0 * WHMAX;   // room for this many pixels, however wide the rows are
 static bool g_isles = false;    // the archipelago mode: isles.h and isleplay.h
+// server.h: nobody looks at this process. The big grids with the colors of every pixel stay untouched then, and what was never
+// touched takes no memory. Only the shape of the ground counts, and that has to come out exactly as with pictures
+static bool g_headless = false;
 // The archipelago has no left and right end. Positions of things are never wrapped, they just go on and on; only a look at the
 // ground wraps, here. That way nothing that moves, the camera and the background included, ever jumps
 static inline int wrapX(int x) { if (!g_isles || (unsigned)x < (unsigned)WW) return x; x %= WW; return x < 0 ? x + WW : x; }
@@ -102,7 +105,7 @@ static inline int carveSpan(int y, int x0, int x1) {
 }
 static int carveDisc(float x, float y, float r) { int n = 0; discRows(x, y, r, [&](int j, int a, int b) { n += carveSpan(j, a, b); }); return n; }
 static int carveCapsule(float ax, float ay, float bx, float by, float r) { int n = 0; capsuleRows(ax, ay, bx, by, r, [&](int j, int a, int b) { n += carveSpan(j, a, b); }); return n; }
-static void burnDisc(float x, float y, float r) { discRows(x, y, r, [&](int j, int a, int b) { u64* p = g_burn.r[j]; const u64* h = g_hard.r[j]; spanWords(a, b, [&](int w, u64 m) { p[w] |= m & ~h[w]; }); }); }   // rock shows no damage
+static void burnDisc(float x, float y, float r) { if (g_headless) return; discRows(x, y, r, [&](int j, int a, int b) { u64* p = g_burn.r[j]; const u64* h = g_hard.r[j]; spanWords(a, b, [&](int w, u64 m) { p[w] |= m & ~h[w]; }); }); }   // rock shows no damage
 
 // The soil fog is a line screen, not dots: this orders pixels (0..63) so that slanted lines fill in one after another.
 static inline int grain(int x, int y) { static const int REV[8] = { 0, 4, 2, 6, 1, 5, 3, 7 }; return REV[(x + 2 * y) & 7] * 8 + (bayer8(x, y) >> 3); }

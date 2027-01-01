@@ -120,7 +120,8 @@ static inline void soilPixel(int x, int y, int d) {
 }
 static void setIsleSize(int w, int h) { WW = w; WH = h; RW = WW / 64 + 2; LAKE = WH - 130; g_lith = WH; }
 static void clearIsles() {
-    g_solid.clear(); g_hard.clear(); g_back.clear(); g_burn.clear(); g_occ.clear(); g_fog.clear(); g_dark.clear(); g_hide.clear(); g_art.clear(); g_caves.clear(); g_plants.clear(); memset(g_nrm.p, 0, (size_t)WW * WH * 4); memset(g_lay.p, 0, (size_t)WW * WH); for (int x = 0; x < WW; x++) g_surf[x] = -NOGROUND;
+    g_solid.clear(); g_back.clear(); g_caves.clear(); g_plants.clear(); for (int x = 0; x < WW; x++) g_surf[x] = -NOGROUND; if (g_headless) return;   // the rest was never used there
+    g_hard.clear(); g_burn.clear(); g_occ.clear(); g_fog.clear(); g_dark.clear(); g_hide.clear(); g_art.clear(); memset(g_nrm.p, 0, (size_t)WW * WH * 4); memset(g_lay.p, 0, (size_t)WW * WH);
 }
 // For a painted level: where the bots can go, which is every place with soil around it
 static void findIsles() { g_isle.clear(); for (int y = 32; y < LAKE - 40; y += 64) for (int x = 32; x < WW; x += 64) if (g_solid.countBox(x - 12, y - 12, 25, 25) > 500) { Isle e; addRib(e, (float)x, (float)y, (float)x, (float)y, 12, 12); g_isle.push_back(e); } }
@@ -139,13 +140,13 @@ static void genIsles(uint32_t seed) {
             d += ((loopFbm((float)x, (float)y, 171, 24, seed + 9) - .5f) * 38 + (loopNoise((float)x, (float)y, 819, 7, seed + 13) - .5f) * 7) * (k * .7f + .3f); if (d < 0) g_solid.set(x, y);
         }
     } });
-    // crumbs go
-    if (!own) { std::vector<u8> seen((size_t)WW * WH, 0); std::vector<int> q; for (int y = 1; y < LAKE; y++) for (int x = 0; x < WW; x++) if (!seen[(size_t)y * WW + x] && g_solid.get(x, y)) {
-        q.clear(); q.push_back(y * WW + x); seen[(size_t)y * WW + x] = 1; for (size_t i = 0; i < q.size(); i++) { static const int DX[4] = { 1, -1, 0, 0 }, DY[4] = { 0, 0, 1, -1 }; int a = q[i] % WW, b = q[i] / WW; for (int k = 0; k < 4; k++) { int u = wrapX(a + DX[k]), v = b + DY[k]; if (!g_solid.get(u, v) || seen[(size_t)v * WW + u]) continue; seen[(size_t)v * WW + u] = 1; q.push_back(v * WW + u); } }
+    // crumbs go. g_back is free until then and remembers what has been looked at
+    if (!own) { Mask& seen = g_back; std::vector<int> q; for (int y = 1; y < LAKE; y++) for (int x = 0; x < WW; x++) if (g_solid.get(x, y) && !seen.get(x, y)) {
+        q.clear(); q.push_back(y * WW + x); seen.set(x, y); for (size_t i = 0; i < q.size(); i++) { static const int DX[4] = { 1, -1, 0, 0 }, DY[4] = { 0, 0, 1, -1 }; int a = q[i] % WW, b = q[i] / WW; for (int k = 0; k < 4; k++) { int u = wrapX(a + DX[k]), v = b + DY[k]; if (!g_solid.get(u, v) || seen.get(u, v)) continue; seen.set(u, v); q.push_back(v * WW + u); } }
         if (q.size() < 700) for (int c : q) g_solid.r[c / WW][(c % WW >> 6) + 1] &= ~(1ull << (c % WW & 63)); } }
     g_back = g_solid; if (g_rawRows) *g_rawRows = packRows(g_solid);
     // no rock anywhere: it would only stop you
-    par(WW / 64, [&](int part) { for (int x = part * 64; x < part * 64 + 64; x++) { int d = 0; for (int y = 0; y < LAKE; y++) { if (g_solid.get(x, y)) soilPixel(x, y, d++); else d = 0; } } });
+    if (!g_headless) par(WW / 64, [&](int part) { for (int x = part * 64; x < part * 64 + 64; x++) { int d = 0; for (int y = 0; y < LAKE; y++) { if (g_solid.get(x, y)) soilPixel(x, y, d++); else d = 0; } } });
     for (auto& v : g_inside) v.clear(); for (int y = 0; y < LAKE; y += INSTEP) for (int x = 0; x < WW; x += INSTEP) if (g_solid.get(x, y)) g_inside[zone].push_back({ (float)x, (float)y, 0 });
     uint32_t tops = xrand(s) | 1;   // the graves roll their own dice, so that the soil has no say in where they are
     buryHorrors(s);
@@ -153,4 +154,5 @@ static void genIsles(uint32_t seed) {
     if (!own || g_level.graves) decorate(tops); else g_stand.clear();
     // what grows back: the map as it is now, with everything that stands on it. And where somebody can come in: on top of something, with air above
     g_orig = g_solid; if (own) findSpots(60, LAKE - 60); else findSpots(150, LAKE - 260);
+    if (g_headless) { for (auto& v : g_inside) std::vector<Pt>().swap(v); g_spots.shrink_to_fit(); }
 }

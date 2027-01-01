@@ -145,6 +145,7 @@ static void makeRelics() {
     static bool made = false; if (made) return; made = true;
     par(DEADS + SKULLS + BIGS + TOMBS * 2, [&](int i) {
         if (i < DEADS) {
+            if (g_headless) return;   // they only lie in the soil, where a server draws nothing
             Relief& o = g_dead[i]; uint32_t s = hash2(i, 777) | 1; xrand(s); int k = i; float side = i & 1 ? 1.f : -1.f;
             if (k < SCREAMS) { float r = 10.5f + k * .9f, g = .5f + k * 7 % 5 * .32f; o = bake((int)(r * 2.6f), (int)(r * (3.1f + g)), r * 1.3f, r * 1.35f, r, side * frange(s, .1f, .5f), frange(s, -.1f, .12f), side * frange(s, .04f, .22f), 2, [&](V3 p) { return screamShape(p, k, g, k == 3); }); }
             else if ((k -= SCREAMS) < GRIPS) { float r = 18.f + k * 1.6f; o = bake((int)(r * 3.8f), (int)(r * 4.5f), r * 1.9f, r * 1.4f, r, side * frange(s, .05f, .25f), frange(s, -.05f, .1f), side * frange(s, .05f, .2f), 1, [&](V3 p) { return gripShape(p, k); }); }

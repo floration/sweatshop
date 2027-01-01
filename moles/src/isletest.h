@@ -23,6 +23,7 @@ static int runGuest(int bad) {
 }
 // A real server: moles.exe --server in a process of its own. Joins it, plays, leaves, and joins again after it has gone to sleep
 static void serverTest() {
+    { int theme = g_theme, hero = g_hero; bool isles = g_isles; g_theme = 1; g_hero = 1; g_isles = true; for (int m = 0; m < ISLEMAPS; m++) { double t[2]; u32 h[2], spots[2]; for (int k = 0; k < 2; k++) { g_headless = k == 1; t[k] = nowUs(); isleNew(m); t[k] = (nowUs() - t[k]) / 1000; h[k] = mapHash(); spots[k] = (u32)g_spots.size(); } g_headless = false; LOG("%s without pictures: %08x and %08x, %.0f ms instead of %.0f", ISLEMAP[m].name, h[0], h[1], t[1], t[0]); expect(h[0] == h[1] && spots[0] == spots[1], "the ground is the same without pictures"); } g_madeMap = -1; g_theme = theme; g_hero = hero; g_isles = isles; }
     char exe[MAX_PATH]; GetModuleFileNameA(0, exe, MAX_PATH); std::string cmd = fmt("\"%s\" --server --local --bots 7 --name Test", exe); STARTUPINFOA si = { sizeof si }; PROCESS_INFORMATION pi = {}; if (!CreateProcessA(0, &cmd[0], 0, 0, FALSE, IDLE_PRIORITY_CLASS, 0, 0, &si, &pi)) { expect(false, "the server starts"); return; }
     timeBeginPeriod(1); g_still = false; int in[2] = {}, others[2] = {}, moved[2] = {}; double cpu = 0;
     for (int k = 0; k < 2; k++) {
@@ -31,6 +32,7 @@ static void serverTest() {
         while (netNow() - t0 < 12) { netPoll(); if (g_net == NET_OFF) { LOG("thrown out: %s", g_why); break; } if (!g_joined) { Sleep(5); next = netNow(); continue; } realTime(next); Pl& me = g_pl[g_self]; tickGame(me.in ? botHands(me) : Input()); in[k] += me.in; int n = 0; for (int i = 0; i < PLAYERS; i++) if (i != g_self && g_pl[i].in) { n++; moved[k] += fabsf(g_pl[i].m.x - lx[i]) > .5f; lx[i] = g_pl[i].m.x; } others[k] = tmax(others[k], n); }
         leaveGame("");
     }
+    { typedef BOOL (WINAPI *MemInfo)(HANDLE, void*, DWORD); struct Mem { DWORD cb, faults; SIZE_T peak, now, a, b, c, d, pages, pagesPeak; } m = { sizeof(Mem) }; MemInfo f = (MemInfo)(void*)GetProcAddress(GetModuleHandleA("kernel32.dll"), "K32GetProcessMemoryInfo"); bool ok = f && f(pi.hProcess, &m, sizeof m); LOG("the server's memory: %.1f MB now, %.1f MB at most", m.now / 1048576., m.peak / 1048576.); expect(ok && m.peak < 48 << 20, "a server keeps no pictures in memory"); }
     DWORD code = 0; GetExitCodeProcess(pi.hProcess, &code); TerminateProcess(pi.hProcess, 0); WaitForSingleObject(pi.hProcess, 5000); CloseHandle(pi.hThread); CloseHandle(pi.hProcess); timeEndPeriod(1);
     LOG("a server on its own: in the match for %d and %d ticks, with %d and %d others, who moved %d and %d times; asleep it uses %.1f%% of a core", in[0], in[1], others[0], others[1], moved[0], moved[1], cpu);
     expect(code == STILL_ACTIVE && in[0] > 300 && in[1] > 300 && others[0] == 7 && others[1] == 7 && moved[0] > 500 && moved[1] > 500, "a server without a player can be joined, also after it was empty"); expect(cpu < 3, "an empty server rests");

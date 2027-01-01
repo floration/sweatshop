@@ -11,7 +11,7 @@ static float wrapNoise(float x, float y, int cells, uint32_t seed) {   // x, y i
     return lerpf(lerpf(h(ix, iy), h(ix + 1, iy), fx), lerpf(h(ix, iy + 1), h(ix + 1, iy + 1), fx), fy);
 }
 static void makeDirt() {
-    static bool made = false; if (made) return; made = true;
+    static bool made = false; if (made || g_headless) return; made = true;
     auto fbmW = [](float x, float y, int cells, uint32_t s) { float u = x * cells / DT, v = y * cells / DT; return wrapNoise(u, v, cells, s) * .5f + wrapNoise(u * 2, v * 2, cells * 2, s + 1) * .27f + wrapNoise(u * 4, v * 4, cells * 4, s + 2) * .15f + wrapNoise(u * 8, v * 8, cells * 8, s + 3) * .08f; };
     par(16, [&](int part) { for (int y = part * 64; y < part * 64 + 64; y++) for (int x = 0; x < DT; x++) {
         float c = fbmW((float)x, (float)y, 32, 11), w1 = fbmW((float)x, (float)y, 64, 23) - .5f, w2 = fbmW((float)x, (float)y, 64, 37) - .5f;
@@ -68,10 +68,11 @@ static int rockShade(int x, int y) {   // broken plates, each tilted its own way
 static u32 packedB(int x, int y) { return TK(tclamp(dirtShade(ZONES, x, y), 1, 4)); }
 
 // ---- buried in it ----
-static void put(int x, int y, int k) { if (g_isles) { x = wrapX(x); if (y < 1 || y >= WH - 1 || g_lay[y][x] < L_DEEP || g_lay[y][x] >= L_DEEP + ZONES) return; g_art.set(x, y); g_col[y][x] = TK(tclamp(k, 0, 7)); return; } if (x < 1 || y < 1 || x >= WW - 1 || y >= WH - 1 || y < g_surf[x] + 7) return; int l = g_lay[y][x]; if (l < L_DEEP || l >= L_DEEP + ZONES || g_hard.get(x, y)) return; g_col[y][x] = TK(tclamp(k, 0, 7)); }
+// (without pictures, g_headless, each of these stops once it has thrown its last dice: the bones after them have to fall the same way)
+static void put(int x, int y, int k) { if (g_headless) return; if (g_isles) { x = wrapX(x); if (y < 1 || y >= WH - 1 || g_lay[y][x] < L_DEEP || g_lay[y][x] >= L_DEEP + ZONES) return; g_art.set(x, y); g_col[y][x] = TK(tclamp(k, 0, 7)); return; } if (x < 1 || y < 1 || x >= WW - 1 || y >= WH - 1 || y < g_surf[x] + 7) return; int l = g_lay[y][x]; if (l < L_DEEP || l >= L_DEEP + ZONES || g_hard.get(x, y)) return; g_col[y][x] = TK(tclamp(k, 0, 7)); }
 struct Pt { float x, y, r; };
 static void tube(const std::vector<Pt>& p, int base) {   // a round thing along a line, with a black rim
-    for (int pass = 0; pass < 2; pass++) for (auto& q : p) { float r = q.r + (pass ? 0 : 1.1f); int R = (int)ceilf(r); int cx = (int)floorf(q.x), cy = (int)floorf(q.y);
+    if (g_headless) return; for (int pass = 0; pass < 2; pass++) for (auto& q : p) { float r = q.r + (pass ? 0 : 1.1f); int R = (int)ceilf(r); int cx = (int)floorf(q.x), cy = (int)floorf(q.y);
         for (int j = -R; j <= R; j++) for (int i = -R; i <= R; i++) { if (i * i + j * j > r * r) continue; if (!pass) { put(cx + i, cy + j, 0); continue; } float e = i * .6f + j; int k = base + (e < -q.r * .45f) - (e > q.r * .45f); if ((hash2(cx + i, cy + j) & 7) == 0) k--; put(cx + i, cy + j, tmax(k, 1)); } }
 }
 static void tendril(float x, float y, float a, float len, float r, int base, float curl, int depth, uint32_t& s) {   // roots, nerves, sinew, wire
@@ -93,7 +94,7 @@ static void eyeMass(int x, int y, float R, float big, int n, uint32_t& s) {
         float r = big * (e.empty() ? 1.f : t < 160 ? frange(s, .40f, .85f) : frange(s, .16f, .5f)), a = frange(s, 0, TAU), d = e.empty() ? 0 : sqrtf(frand(s)) * R * .82f, b = frange(s, -.6f, .6f); Eye k = { cosf(a) * d * 1.25f, sinf(a) * d * .8f, tmax(r, 2.f), cosf(b), sinf(b), gx + frange(s, -.08f, .08f), gy + frange(s, -.08f, .08f), frange(s, .62f, .98f) };
         bool ok = true; for (auto& o : e) if (sqrtf((o.x - k.x) * (o.x - k.x) + (o.y - k.y) * (o.y - k.y)) < (o.r + k.r) * 1.18f + 1) ok = false; if (ok) e.push_back(k);
     }
-    int W1 = (int)(R * 1.45f), H1 = (int)(R * 1.05f); uint32_t seed = xrand(s) & 4095;
+    int W1 = (int)(R * 1.45f), H1 = (int)(R * 1.05f); uint32_t seed = xrand(s) & 4095; if (g_headless) return;
     for (int j = -H1; j <= H1; j++) for (int i = -W1; i <= W1; i++) {
         int X = x + i, Y = y + j; float edge = sqrtf(i * i / (R * R * 1.9f) + j * j / (R * R)) + (g_cloud[(Y * 2) & DM][(X * 2) & DM] - 128) / 700.f; if (edge > 1 || (1 - edge) * 4.5f < rough(X, Y)) continue;
         const Eye* k = nullptr; float q = 1e9f; for (auto& o : e) { float d = sqrtf((i - o.x) * (i - o.x) + (j - o.y) * (j - o.y)) - o.r; if (d < q) { q = d; k = &o; } } if (!k) continue;
@@ -110,7 +111,7 @@ static void eyeMass(int x, int y, float R, float big, int n, uint32_t& s) {
 }
 // A round mouth with rows of teeth that all point in, in puckered skin
 static void gullet(int x, int y, float a, float b, float ang, uint32_t& s) {
-    uint32_t h = xrand(s) & 4095; float ca = cosf(ang), sa = sinf(ang), n = floorf((a + b) * PI / 5.2f); int R = (int)(tmax(a, b) * 1.75f);
+    uint32_t h = xrand(s) & 4095; if (g_headless) return; float ca = cosf(ang), sa = sinf(ang), n = floorf((a + b) * PI / 5.2f); int R = (int)(tmax(a, b) * 1.75f);
     for (int j = -R; j <= R; j++) for (int i = -R; i <= R; i++) {
         float u = (i * ca + j * sa) / a, v = (-i * sa + j * ca) / b, an = atan2f(v, u), q = sqrtf(u * u + v * v) * (1 + (vnoise(cosf(an) * 1.6f + 9, sinf(an) * 1.6f + 9, h) - .5f) * .42f), px = tmin(a, b); int X = x + i, Y = y + j; float up = -(i * .6f + j * .8f) / R;
         if (q > 1) { float out = (q - 1) * px; if (q > 1.7f || (1.7f - q) * 2.6f < rough(X, Y)) continue; if (out < 1.2f) { put(X, Y, 1); continue; } float pucker = vnoise(an * n * .35f + 40, q * 1.5f, h + 1); tone(X, Y, .30f + cosf(out * 1.5f + pucker * 2.5f) * .15f + pucker * .16f - up * .22f, 4); continue; }
@@ -124,7 +125,7 @@ static void gullet(int x, int y, float a, float b, float ang, uint32_t& s) {
 }
 // Something modeled in relics.h, half swallowed: shadow all around it, earth washed over it, gone where it goes deeper
 static void bury(const Relief& r, int x, int y, float ang, bool flip, int top, int cover, bool sink) {
-    float ca = cosf(ang), sa = sinf(ang); int R = (int)sqrtf((float)(r.w * r.w + r.h * r.h)) + 6; auto at = [&](int i, int j) { float u = i * ca + j * sa, v = -i * sa + j * ca; if (flip) u = -u; return r.at((int)floorf(u + r.cx + .5f), (int)floorf(v + r.cy + .5f)); };
+    if (g_headless) return; float ca = cosf(ang), sa = sinf(ang); int R = (int)sqrtf((float)(r.w * r.w + r.h * r.h)) + 6; auto at = [&](int i, int j) { float u = i * ca + j * sa, v = -i * sa + j * ca; if (flip) u = -u; return r.at((int)floorf(u + r.cx + .5f), (int)floorf(v + r.cy + .5f)); };
     for (int j = -R; j <= R; j++) for (int i = -R; i <= R; i++) {
         float deep = -i * sa + j * ca + r.cy, side = i * ca + j * sa; if (deep < -7 || deep > r.h + 7 || fabsf(side) > r.w * .5f + 9) continue;
         int X = x + i, Y = y + j; float v = at(i, j), low = sink ? (deep / r.h - .62f) * 2.6f : 0; if (low > 0 && low > rough(X, Y)) continue; bool dirt = g_cloud[(Y * 3 / 2 + 31) & DM][(X * 3 / 2) & DM] < cover;
@@ -143,7 +144,7 @@ static void choir(int x, int y, uint32_t& s) {   // a black pit full of them, al
 static void grasping(int x, int y, uint32_t& s) {   // several reach for the same thing
     int n = 3 + xrand(s) % 4; for (int i = 0; i < n; i++) { float u = n > 1 ? i / (n - 1.f) * 2 - 1 : 0; bury(deadOne(SCREAMS + GRIPS, REACHES, s), x + (int)(u * 34 + frange(s, -6, 6)), y + (int)frange(s, -12, 12) + (int)(fabsf(u) * 10), u * .55f + frange(s, -.25f, .25f), xrand(s) & 1, 5, 58, true); }
 }
-static void feather(float x, float y, float a, float l, float w) { float c = cosf(a), n = sinf(a); for (float t = 0; t < l; t += .6f) { float u = t / l, h = w * sqrtf(sat(u * 5)) * sqrtf(sat((1 - u) * 2.2f)); for (float q = -h - 1; q <= h + 1; q += .6f) { int X = (int)floorf(x + c * t - n * q), Y = (int)floorf(y + n * t + c * q); if (fabsf(q) > h) { put(X, Y, 0); continue; } tone(X, Y, fabsf(q) < .5f ? .85f : (q * (c > 0 ? 1 : -1) < 0 ? .62f : .36f) - (sinf(t * 1.6f + fabsf(q) * 1.8f) > .55f ? .22f : 0) - u * .1f, 5); } } }
+static void feather(float x, float y, float a, float l, float w) { if (g_headless) return; float c = cosf(a), n = sinf(a); for (float t = 0; t < l; t += .6f) { float u = t / l, h = w * sqrtf(sat(u * 5)) * sqrtf(sat((1 - u) * 2.2f)); for (float q = -h - 1; q <= h + 1; q += .6f) { int X = (int)floorf(x + c * t - n * q), Y = (int)floorf(y + n * t + c * q); if (fabsf(q) > h) { put(X, Y, 0); continue; } tone(X, Y, fabsf(q) < .5f ? .85f : (q * (c > 0 ? 1 : -1) < 0 ? .62f : .36f) - (sinf(t * 1.6f + fabsf(q) * 1.8f) > .55f ? .22f : 0) - u * .1f, 5); } } }
 static void seraph(int x, int y, uint32_t& s) {   // six wings and an eye. It fell a long way
     float tilt = frange(s, -.4f, .4f), z = frange(s, .8f, 1.15f); static const float A[3] = { .62f, -.10f, -.85f }, L[3] = { 34, 50, 42 };
     for (int w = 0; w < 3; w++) for (int e = -1; e <= 1; e += 2) { bool broken = !(xrand(s) & 3); float a = tilt + (e > 0 ? A[w] : PI - A[w]), bend = -e * .5f, l = L[w] * z * (broken ? .6f : 1);
@@ -153,7 +154,7 @@ static void seraph(int x, int y, uint32_t& s) {   // six wings and an eye. It fe
 }
 static void entrails(float x, float y, float r, float len, uint32_t& s) {   // thick coils, wet, ringed
     std::vector<Pt> p; float a = frange(s, 0, TAU), c = 0, x0 = x, y0 = y; for (float t = 0; t < len; t += .7f) { c = c * .985f + frange(s, -.022f, .022f); float hx = x0 - x, hy = y0 - y, home = sqrtf(hx * hx + hy * hy); a += tclamp(c, -.13f, .13f); if (home > r * 6) a += .05f * (cosf(a) * hy - sinf(a) * hx > 0 ? 1 : -1); x += cosf(a) * .7f; y += sinf(a) * .7f; p.push_back({ x, y, r * (.86f + .14f * sinf(t * .8f / r)) * tmin(1.f, tmin(t, len - t) / 14 + .25f) }); }
-    // every pixel takes the light of the stretch of tube that is on top of it
+    if (g_headless) return;   // every pixel takes the light of the stretch of tube that is on top of it
     int B = (int)(r * 9) + 14, S = 2 * B + 1; std::vector<float> best(S * S, 9.f); std::vector<int> own(S * S, -9999); std::vector<u8> k(S * S, 255);
     for (int m = 0; m < (int)p.size(); m++) { const Pt& q = p[m]; int cx = (int)floorf(q.x - x0) + B, cy = (int)floorf(q.y - y0) + B, R = (int)q.r + 2; for (int j = -R; j <= R; j++) for (int i = -R; i <= R; i++) {
         int X = cx + i, Y = cy + j; if (X < 0 || Y < 0 || X >= S || Y >= S) continue; float d = sqrtf((float)(i * i + j * j)) / (q.r + .01f); if (d > 1 + 1.4f / q.r) continue; int o = Y * S + X; bool over = m - own[o] > (int)(r * 5); if (!over && d >= best[o]) continue; best[o] = d; own[o] = m;
@@ -162,7 +163,7 @@ static void entrails(float x, float y, float r, float len, uint32_t& s) {   // t
 }
 // A face pushed up from below: sockets, a nose, a mouth pulled open. It has no edge, it fades back into the dirt
 static void face(int x, int y, float r, float ang, bool wall) {
-    uint32_t h = hash2(x, y); float ew = .85f + (h & 7) * .05f, ey = .75f + (h >> 3 & 7) * .07f, mh = .55f + (h >> 6 & 7) * .09f, mx = ((h >> 9 & 7) - 3.5f) * .03f, droop = ((h >> 12 & 7) - 3.5f) * .035f;   // no two alike
+    if (g_headless) return; uint32_t h = hash2(x, y); float ew = .85f + (h & 7) * .05f, ey = .75f + (h >> 3 & 7) * .07f, mh = .55f + (h >> 6 & 7) * .09f, mx = ((h >> 9 & 7) - 3.5f) * .03f, droop = ((h >> 12 & 7) - 3.5f) * .035f;   // no two alike
     float ca = cosf(ang), sa = sinf(ang); int R = (int)(r * 1.5f); auto pit = [](float u, float v, float a, float b) { float q = u * u / (a * a) + v * v / (b * b); return tmax(0.f, 1.35f - q); };
     for (int j = -R; j <= R; j++) for (int i = -R; i <= R; i++) {
         float u = (i * ca + j * sa) / r, v = (-i * sa + j * ca) / r, q = u * u * 1.9f + v * v * .8f; if (q > 1) continue; float in = sat((1 - q) * 2.4f);
@@ -180,7 +181,7 @@ static void wallSkull(int x, int y, float r, float ang) {   // the size of a hou
         g_colBack[Y][X] = TK(a * 1.55f - .06f + (g_cloud[Y & DM][X & DM] - 128) / 420.f > rough(X, Y)); }
 }
 static void lostSkull(int x, int y, int which) {   // half swallowed by the dirt
-    const Relief& r = g_skull[which % SKULLS]; int x0 = x - (int)r.cx, y0 = y - (int)r.cy; for (int p = 0; p < 2; p++) for (int j = -1; j <= r.h; j++) for (int i = -1; i <= r.w; i++) {
+    if (g_headless) return; const Relief& r = g_skull[which % SKULLS]; int x0 = x - (int)r.cx, y0 = y - (int)r.cy; for (int p = 0; p < 2; p++) for (int j = -1; j <= r.h; j++) for (int i = -1; i <= r.w; i++) {
         float v = r.at(i, j); int X = x0 + i, Y = y0 + j; if (X < 0 || Y < 0 || g_cloud[(Y * 2) & DM][(X * 2) & DM] < 84) continue; if (v >= 0) { if (p) put(X, Y, relicShade(v, X, Y, 5, .05f, true)); } else if (!p && (r.at(i - 1, j) >= 0 || r.at(i + 1, j) >= 0 || r.at(i, j - 1) >= 0 || r.at(i, j + 1) >= 0)) put(X, Y, 0); }
 }
 

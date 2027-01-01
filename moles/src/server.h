@@ -1,5 +1,6 @@
 #pragma once
-// moles.exe --server: hosts the archipelago without playing, for a PC that is always on. No window, no Vulkan, no sound, no font.
+// moles.exe --server: hosts the archipelago without playing, for a PC that is always on. No window, no Vulkan, no sound, no font,
+// and no colors: it only keeps the shape of the ground (g_headless in terrain.h).
 // It also runs on Linux under Wine, and has to be this very exe there: only then does it make the same map as everybody else
 // (server\install.sh sets that up). Settings, all optional:
 //   --map 1 or 2     always this map (1 Drowned Vault, 2 The Furnace). Without it they take turns
@@ -15,7 +16,7 @@ static int runServer(const char* cmd) {
     bool local = strstr(cmd, "--local") != 0; strcpy(g_logPath, local ? "test_results/server.txt" : "moles_server.log"); if (strstr(cmd, "--console")) AllocConsole();
     int map = serverArg(cmd, "--map ", 0, 0, ISLEMAPS); g_port = serverArg(cmd, "--port ", NET_PORT, 1, 65535); g_limit = serverArg(cmd, "--kills ", 20, 1, 100); g_bots = serverArg(cmd, "--bots ", 3, 0, PLAYERS - 1);
     strcpy(g_selfName, "Server"); if (const char* p = strstr(cmd, "--name ")) { int n = 0; for (p += 7; *p > 32 && *p < 127 && n < 15; p++) g_selfName[n++] = *p; g_selfName[n] = 0; }
-    g_dedicated = true; g_takeTurns = !map; if (!hostGame(local)) { serverSay(g_why); return 1; }
+    g_headless = g_dedicated = true; g_takeTurns = !map; if (!hostGame(local)) { serverSay(g_why); return 1; }
     timeBeginPeriod(1); g_theme = 1; g_hero = 1; g_isles = true; g_isleMap = tmax(0, map - 1); newGame(ISLEMAP[g_isleMap].seed);
     serverSay(fmt("Server is up on UDP port %d. Map: %s%s, %d kills to win, %d bots", local ? NET_PORT + 7 : g_port, ISLEMAP[g_isleMap].name, map ? "" : ", then the next", g_limit, g_bots));
     double next = netNow(); int before = 0, empty = 0, over_ = 0, on = g_isleMap;

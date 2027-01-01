@@ -47,7 +47,8 @@ Wants=network-online.target
 [Service]
 User=moles
 WorkingDirectory=$DIR/data
-Environment=HOME=$DIR/data WINEPREFIX=$DIR/data/wine WINEDEBUG=-all "WINEDLLOVERRIDES=mscoree=;mshtml=;winemenubuilder.exe="
+# services.exe and the four programs it starts are for devices and drivers. Nothing here needs them, and they take 45 MB
+Environment=HOME=$DIR/data WINEPREFIX=$DIR/data/wine WINEDEBUG=-all "WINEDLLOVERRIDES=mscoree=;mshtml=;winemenubuilder.exe=;services.exe="
 # Wine stops at the start without this folder
 ExecStartPre=+/usr/bin/install -d -o moles -g moles -m700 $RUN
 ExecStart=$WINE $DIR/moles.exe --server $*

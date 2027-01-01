@@ -36,7 +36,7 @@ static float apart(float ax, float ay, float bx, float by) { return dist(nearX(a
 static u16 w16(float x) { return (u16)(int)floorf(wrapX(fl(x)) * 16 + (x - floorf(x)) * 16); }
 static u16 h16(float y) { return (u16)tclamp((int)floorf(y * 16), 0, 65535); }
 static void sfxAt(int id, float vol, float pitch, float x, float y) { float v = vol * tclamp(1.15f - apart(x, y, g_camX + W / 2, g_camY + H / 2) / 650, 0.f, 1.f); if (v > .03f) sfx(id, v, pitch); }
-static bool inSight(float x, float y, float m = 60) { x = nearX(x, g_camX + W / 2); return x > g_camX - m && x < g_camX + W + m && y > g_camY - m && y < g_camY + H + m; }
+static bool inSight(float x, float y, float m = 60) { if (g_headless) return false; x =nearX(x, g_camX + W / 2); return x > g_camX - m && x < g_camX + W + m && y > g_camY - m && y < g_camY + H + m; }
 static const u32* lakePal() { return SKYCOL[g_isleTint]; }
 
 static void splash(float x, float power) {
@@ -197,7 +197,7 @@ static void growBack(const View* v, int n) {
     for (int y = 0; y < LAKE; y++) {
         u64 see[WWMAX / 64 + 2] = {}, in[WWMAX / 64 + 2] = {}; bool any = false; for (int i = 0; i < n; i++) if (abs(y - v[i].y - H / 2) <= H / 2 + VM) { any = true; viewRow(v[i], y, 0, see); viewRow(v[i], y, BAND, in); }
         u64 *s = g_solid.r[y], *b = g_burn.r[y]; const u64* o = g_orig.r[y];
-        for (int w = 1; w <= words; w++) { s[w] |= o[w] & ~see[w]; b[w] &= see[w]; if (any) if (u64 d = o[w] & ~s[w] & ~in[w]) hits.push_back({ y, w, d, 0 }); }
+        for (int w = 1; w <= words; w++) { s[w] |= o[w] & ~see[w]; if (!g_headless) b[w] &= see[w]; if (any) if (u64 d = o[w] & ~s[w] & ~in[w]) hits.push_back({ y, w, d, 0 }); }
     }
     static const int HALF[CUT + 1] = { 7, 7, 7, 6, 6, 5, 4, 2 };
     auto fits = [&](int y, int w) {   // the middles of the discs that fit
