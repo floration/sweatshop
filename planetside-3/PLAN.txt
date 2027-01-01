@@ -59,8 +59,9 @@ PROPOSED, no answer yet: control by level: 5 bots at level 5, 25 at 15, 100 at 3
 DECIDED: a prestige sets the level back to 1 and resets the unlocks and upgrades of all weapons and vehicles. Skins are kept, and so is
 command. A gold skin does not keep its weapon or vehicle open; it is there again once that is unlocked again.
 DECIDED: classes stay open after a prestige, but a class cannot be upgraded until the level at which it first opens. Credits go back to 0.
-PROPOSED, no answer yet: class upgrades are its ability and its two gadgets, which a prestige resets to the plain ability. Until its own guns
-are open again a class carries the base rifle. Medals, the record and the +1% points are kept.
+PROPOSED, no answer yet: class upgrades are its ability and its two gadgets, which a prestige resets to the plain ability.
+DECIDED: unlocking or buying a class gives its class weapon with it.
+PROPOSED, no answer yet: so the class weapon stays with the class after a prestige too, without its upgrades. Medals, the record and the +1% points are kept.
 DECIDED: the giant opens at level 40 without a prestige, and every prestige lowers that by 5: 35 at prestige 1, 30 at 2, 25 at 3, 20 at 4,
 15 at 5, 10 at 6.
 DECIDED: weapons, vehicles and classes (their upgrades) also open sooner with every prestige.
