@@ -120,6 +120,10 @@ BUILDING
                  "-5 60k40 5 f14": 60 seconds each for new rooms of kind 5 and for rooms around trick 14 (src\hunt.h, src\room.h)
                  "-5 q": check every finished room: shortest way, every ladder laid down and lever moved forced, every trick needed
                  "-5 o": turn and mirror every finished room so that its lever and its high racks hide the least, into src\roomlist.inc
+                 "-5 l": list every room: free floor, what is done on the way and by whom, what it can't do without
+                 "-5 W 75 3 4": more floor for rooms 3 and 4, 75 seconds each, without changing the solution (src\spice.h)
+                 "-5 S 60 m5 8": make room 8 more interesting, with no more than five things to do. "-5 N 60 5": rooms that need observation 5
+                 "-5 T": clean up the rooms in obj\pick.txt (number and a line of the lists above) and put them into src\roomlist.inc; then "-5 o" and "-5 q"
                  "-5 w": cut down the outer walls of the rooms in obj\rooms.txt (map;things:needs:keys:name) as far as the puzzle stays the same
     shots.req    also render a tour of the game into shots\ ("--rooms" in it: only the test rooms, "--concepts": only the looks of the warehouse)
 
@@ -134,6 +138,7 @@ FILES
   src\levels.h   the 121 jobs as text; add new ones at the end, since progress is kept by their place in the list.
                  CH below them says which jobs make up a chapter and in what order they are played
   src\room.h     the rules of the test rooms, their proofs and checks; src\rooms.h the rooms, src\hunt.h the search for them,
+                 src\spice.h and src\tidy.h the second search, for more floor and better solutions,
                  src\roomview.h how they look and play, src\roomtour.h their self-test and pictures, src\themes.h the five looks
   src\game.h draw.h screens.h ui.h audio.h render.h    the game
   src\models.h   every model, built in code at start-up with the shapes in src\mold.h

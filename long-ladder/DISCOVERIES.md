@@ -229,6 +229,22 @@ Not found: a room where one man's cage *has to be* the other one's bridge (52,88
 
 The numbers of rooms and "not found" results further up are from before the walls got their heights.
 
+**More floor, fewer dull ways.** goochie found the rooms cramped and some solutions dumb ("raise a platform twice and then walk over to the goals"). A second search (`src/spice.h`, `src/tidy.h`) measured it: 25 of the 39 rooms had at most one spot of two by two open tiles, and some had only one or two things to do before a long walk. Then it did two things.
+
+1. *Wider.* Rows, columns and open ground are added as long as the same ladders are laid at the same heights and the same levers moved in the same order, all still forced, all tricks still needed. Only floor next to the way counts, because at first it just built empty halls next door. Afterwards everything is thrown out that the puzzle doesn't need. 27 rooms have their old solution and more floor; only Dry dock and Ship in a bottle still have no open spot, since nearly every tile more opens a second way there.
+2. *Worth finding.* Twelve rooms have another solution now: Locked in, let out; Under his boots; The floor leaves; Longer arms; Guillotine; The other half is up there; Everything but the sink; and the second ones of One on top of the other, Lock, lift, swing, The floor leaves, Going down and Guillotine. What counted was how often the thing to do changes, how often the men depend on each other and how little is left to walk at the end.
+
+What it taught about the rules, asked as "can it be done if nobody ever does this?":
+
+- **A lever is only interesting when it goes both ways.** In 15 of the 16 rooms with a lever the lift has to go up and also come down. Where up was enough, the rest was walking.
+- **Freight.** A lift can lower a ladder that nobody holds, so that hands on the ground can reach it. Needed in 6 rooms, most clearly in Longer arms: first the ladder comes down to him, then he goes up with it.
+- **Prop.** A raised lift can be all that a ladder rests on, so the lever decides whether the bridge is there. Needed in 4 rooms.
+- **Step stool.** A lying ladder is also a stair: step on it and from it onto a block that was too high. Needed in 2 rooms, Locked in, let out is one.
+- **Taking turns.** Each man has to be carried by the other one once. Needed in 5 rooms, and the rarest to come by: 670 new random rooms had none, all five grew out of finished ones.
+- **From the rungs** and **Roofer.** Taking and laying a ladder while standing on another one. Needed in 2 and 3 rooms.
+
+Not every room took to it: Human crane stayed the short opener it was, and a more elaborate Going down was thrown out because one man ended up standing on the lever.
+
 Proof: each room is searched completely once per trick with that trick forbidden, and once per ladder laid down and lever moved with exactly that forbidden. The self-test repeats it for every room. Walking can still be done in a different order. Whether they are fun or give an aha is for people to say.
 
 *Mistakes found on the way:* a saw and a welder on the same line cut and joined the ladder forever, which is now refused. The search itself sometimes called a trick necessary that wasn't, so only the separate proof counts.
