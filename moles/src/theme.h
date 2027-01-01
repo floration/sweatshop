@@ -2,6 +2,8 @@
 // All colors of the game. A map is made of one of ten soils, and each soil has 8 colors.
 #include <thread>
 #include <atomic>
+#include <mutex>
+#include <condition_variable>
 
 // The palettes of the soils, each from its darkest color to its lightest. Nothing else decides the colors of a soil, so
 // this table is the only thing to edit. They all belong to the sky (SKY_PAL in sky.h): the dark half starts in its
@@ -21,9 +23,11 @@ static const uint32_t PAL8[ZONES][8] = {
 };
 static const char* const ZONE_NAME[ZONES] = { "The Graveyard", "The Catacombs", "The Rot", "The Ossuary", "The Drowned Vault", "The Crystal Nerve", "The Ironworks", "The Sulfur Pits", "The Marrow", "The Furnace" };
 
-// Most things are drawn with shades, 0 (darkest) to 7, instead of colors; the 22 named colors count as shades too. Which of the
-// ten palettes a shade is looked up in is decided last, pixel by pixel. A pixel that is done has an alpha of 0.
+// Most things are drawn with shades, 0 (darkest) to 7, instead of colors. Which of the ten palettes a shade is looked up in is decided
+// last (paintShades in terrain.h). A pixel that is done has an alpha of 0.
 static constexpr uint32_t TK(int i) { return 0xFE000000u | (uint32_t)i; }
+static inline int shadeOf(uint32_t c) { return (int)(c & 7); }
+static inline uint32_t toPal(uint32_t c, int zone) { return c >> 24 ? PAL8[zone][c & 7] & 0xFFFFFF : c; }
 static const uint32_t PURE = 0x00FFFFFF;
 // Bone and blood are the same in every soil: white and two tones of dirty bone, then goochie's nine reds, darkest first.
 // Written as finished pixels (alpha 0), so no layer palette touches them.
@@ -31,7 +35,6 @@ static constexpr uint32_t RAW(uint32_t c) { return HX(c) & 0xFFFFFF; }
 static const uint32_t SPIDER_PAL[12] = { PURE, RAW(0xd6c6ae), RAW(0x8c7266),
     RAW(0x130310), RAW(0x1d0518), RAW(0x270721), RAW(0x3c0921), RAW(0x520b20), RAW(0x7d0f1f), RAW(0xa8141d), RAW(0xd3181c), RAW(0xff252b) };
 static const uint32_t GOLD[8] = { RAW(0x120603), RAW(0x3a1504), RAW(0x722f06), RAW(0xb0560a), RAW(0xe08812), RAW(0xf8ba2c), RAW(0xffe478), RAW(0xfffbe0) };   // the frame of the health bar
-static uint8_t g_shade[64]; static uint32_t g_magic;
 // The centipedes of the archipelago, one palette like SPIDER_PAL for each player, made from
 // one bright color: nine steps of it from nearly black, and bones with a tint of it. The 13th color is for their names.
 static const int PLAYERS = 8;
@@ -42,17 +45,19 @@ static void initHues() {
     auto mix = [](uint32_t a, uint32_t b, float t) { uint32_t o = 0; for (int s = 0; s < 24; s += 8) o |= (uint32_t)((a >> s & 255) * (1 - t) + (b >> s & 255) * t + .5f) << s; return RAW(o); };
     for (int i = 0; i < PLAYERS; i++) { for (int k = 0; k < 12; k++) HUE_PAL[i][k] = SPIDER_PAL[k]; { static const uint32_t B[3] = { 0xffffff, 0xd6c6ae, 0x8c7266 }; for (int k = 0; k < 3; k++) HUE_PAL[i][k] = mix(B[k], C[i], .20f + k * .12f); for (int k = 0; k < 9; k++) HUE_PAL[i][3 + k] = mix(0x0c0410, C[i], STEP[k]); } HUE_PAL[i][12] = mix(0xffffff, C[i], .55f); }
 }
-static void initTheme() {
-    initHues();
-    static const uint8_t S[22] = { 6, 5, 4, 3, 2, 1, 0, 1, 1, 2, 3, 4, 5, 6, 6, 5, 4, 3, 6, 5, 7, 7 };   // in the order of PALETTE
-    for (g_magic = 0x9E3779B1u;; g_magic += 0x6A09E667u * 2) { uint64_t used = 0; bool ok = true; for (uint32_t c : PALETTE) { uint64_t b = 1ull << (c * g_magic >> 26); if (used & b) ok = false; used |= b; } if (ok) break; }
-    for (int i = 0; i < 22; i++) g_shade[PALETTE[i] * g_magic >> 26] = S[i];
-}
-static inline int shadeOf(uint32_t c) { return c >> 24 == 0xFE ? (int)(c & 15) : g_shade[c * g_magic >> 26]; }
-static inline uint32_t toPal(uint32_t c, int zone) { if (!(c >> 24)) return c; return PAL8[zone][shadeOf(c) & 7] & 0xFFFFFF; }
 
-// Runs f(0) .. f(n-1) on up to eight threads.
-template <class F> static void par(int n, F f) {
-    int k = tclamp((int)std::thread::hardware_concurrency() / 2, 1, 8); std::atomic<int> next(0); std::vector<std::thread> t;
-    auto run = [&] { for (int i; (i = next++) < n;) f(i); }; for (int i = 1; i < k; i++) t.emplace_back(run); run(); for (auto& h : t) h.join();
-}
+// Runs f(0) .. f(n-1) on up to eight threads, this one included. The others are made once and then wait for work, so that a frame can
+// hand out pieces of itself many times. Whoever isn't awake before the work is gone doesn't hold anybody up
+struct Crew {
+    std::mutex m; std::condition_variable go, done; void (*work)(void*, int) = 0; void* ctx = 0; int n = 0, inside = 0, hands = 0; bool open = false; std::atomic<int> next{ 0 }; std::atomic<bool> busy{ false };
+    Crew() { hands = tclamp((int)std::thread::hardware_concurrency() / 2, 1, 8) - 1; for (int i = 0; i < hands; i++) std::thread([this] { help(); }).detach(); }
+    void some() { for (int i; (i = next++) < n;) work(ctx, i); }
+    void help() { std::unique_lock<std::mutex> l(m); for (;;) { go.wait(l, [&] { return open && next < n; }); inside++; l.unlock(); some(); l.lock(); if (!--inside) done.notify_one(); } }
+    void run(int count, void (*w)(void*, int), void* c) {
+        if (count < 2 || !hands || busy.exchange(true)) { for (int i = 0; i < count; i++) w(c, i); return; }   // busy: work inside of work, or from a second thread
+        { std::lock_guard<std::mutex> l(m); work = w; ctx = c; n = count; next = 0; open = true; } if (count > hands) go.notify_all(); else for (int i = 1; i < count; i++) go.notify_one();
+        some(); { std::unique_lock<std::mutex> l(m); open = false; done.wait(l, [&] { return !inside; }); } busy = false;
+    }
+};
+static Crew& crew() { static Crew& c = *new Crew; return c; }   // never deleted: its threads are still there when the game ends
+template <class F> static void par(int n, F f) { crew().run(n, [](void* c, int i) { (*(F*)c)(i); }, &f); }

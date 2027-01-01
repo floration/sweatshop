@@ -1,7 +1,7 @@
 #pragma once
-// The ground. Every property of it is a 1-bit-per-pixel mask, 64 pixels to a machine word, and everything that touches
+// The ground. Its shape is a mask of one bit per pixel, 64 pixels to a machine word, and everything that touches
 // it (digging, explosions, collision, drawing) works on whole words: a crater is a handful of AND-NOTs per row and
-// popcount says how much earth came out.
+// popcount says how much earth came out. What it looks like is kept apart from that, as ranges per column (columns.h).
 typedef uint8_t u8; typedef uint16_t u16; typedef uint32_t u32; typedef uint64_t u64;
 #ifdef _MSC_VER
 #include <intrin.h>
@@ -14,20 +14,19 @@ static inline int ctz(u64 v) { return __builtin_ctzll(v); }
 
 static const int WWMAX = 4096, WHMAX = 3840; static int WW = WWMAX, WH = 2560;   // the size depends on the map
 static int RW = WWMAX / 64 + 2;   // a word more on either side of a row
-static const size_t AREA = (size_t)WWMAX * WHMAX;
-// server.h: nobody looks at this process. The big grids with the colors of every pixel stay untouched then, and what was never
-// touched takes no memory. Only the shape of the ground counts, and that has to come out exactly as with pictures
+// server.h: nobody looks at this process. Only the shape of the ground counts then, and that has to come out exactly as with pictures
 static bool g_headless = false;
 // The map has no left and right end. Positions of things are never wrapped, they just go on and on; only a look at the
 // ground wraps, here. That way nothing that moves, the camera and the background included, ever jumps
 static inline int wrapX(int x) { if ((unsigned)x < (unsigned)WW) return x; x %= WW; return x < 0 ? x + WW : x; }
 static inline int gapX(int a, int b) { int d = a > b ? a - b : b - a; d %= WW; return d > WW / 2 ? WW - d : d; }
 
-// rows of pixels, or of words of 64, as long as the map is wide right now
-template <class T, size_t N> struct Grid { T p[N]; T* operator[](int y) { return p + (size_t)y * WW; } const T* operator[](int y) const { return p + (size_t)y * WW; } };
+// Only the rows and words of the size the map has right now are ever cleared and copied
 struct Mask {
     struct Rows { u64 p[(size_t)WHMAX * (WWMAX / 64 + 2)]; u64* operator[](int y) { return p + (size_t)y * RW; } const u64* operator[](int y) const { return p + (size_t)y * RW; } } r;
-    void clear() { memset(r.p, 0, sizeof r.p); }
+    Mask() = default; Mask(const Mask& o) { *this = o; }
+    Mask& operator=(const Mask& o) { if (this != &o) memcpy(r.p, o.r.p, (size_t)WH * RW * 8); return *this; }
+    void clear() { memset(r.p, 0, (size_t)WH * RW * 8); }
     bool get(int x, int y) const { x = wrapX(x); return (unsigned)y < (unsigned)WH && (r[y][(x >> 6) + 1] >> (x & 63) & 1); }
     void set(int x, int y) { x = wrapX(x); if ((unsigned)y < (unsigned)WH) r[y][(x >> 6) + 1] |= 1ull << (x & 63); }
     // the 64 pixels starting at any x
@@ -42,8 +41,7 @@ struct Mask {
 static Mask g_solid;   // there is something here
 static Mask g_back;    // was ground when the map was made: tunnels show an earth wall behind them, not sky
 static Mask g_burn;    // scorched
-static Mask g_art;     // what is drawn into the soil, and stays when the soil is exchanged for another
-static Grid<u32, AREA> g_col, g_colBack;
+#include "columns.h"
 
 // Calls f(word index, mask) for the words covering pixels x0..x1 of a row. Around the back of the map: two pieces
 template <class F> static inline void spanWords(int x0, int x1, F f) {
@@ -89,14 +87,12 @@ static int carveDisc(float x, float y, float r) { int n = 0; discRows(x, y, r, [
 static int carveCapsule(float ax, float ay, float bx, float by, float r) { int n = 0; capsuleRows(ax, ay, bx, by, r, [&](int j, int a, int b) { n += carveSpan(j, a, b); }); return n; }
 static void burnDisc(float x, float y, float r) { if (g_headless) return; discRows(x, y, r, [&](int j, int a, int b) { u64* p = g_burn.r[j]; spanWords(a, b, [&](int w, u64 m) { p[w] |= m; }); }); }
 
-// ---- what a pixel belongs to: one of the ten soils (L_DEEP + its number), something that stands on the ground or lies in it, or grass ----
-static const int L_DEEP = 10, L_PLANT = 22, L_GRASS = 23;
-static Grid<u8, AREA> g_lay;
 static int g_isleSoil = 0, g_isleSky = 0;   // the whole map is made of one soil, and has one of the skies
-// Turns the shades of the finished world picture into colors, each with the palette of the soil
-static void paintWorld() { for (u32& c : FB) c = toPal(c, g_isleSoil); }
-// ...and whatever was drawn on top of it since: the HUD, menus and the cursor
-static void paintRest(int zone = 0) { for (u32& c : FB) c = toPal(c, zone); }
+// Turns the shades in the picture into colors. First the finished world, with the palette of the soil
+static void paintShades(int zone) { par(H / 30, [&](int part) { for (u32 *c = FB + part * 30 * W, *end = c + 30 * W; c < end; c++) *c = toPal(*c, zone); }); }
+static void paintWorld() { paintShades(g_isleSoil); }
+// ...and then whatever was drawn on top of it since: the HUD and menus
+static void paintRest(int zone = 0) { paintShades(zone); }
 
 // ---- the body as a 13x13 bitmap: collision is 13 shifted ANDs ----
 static const int BODY_R = 6;

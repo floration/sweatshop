@@ -12,25 +12,25 @@ static float glowAt(float x, float y) {
 static void readSky() {
     static float bright[768]; static const u32* made = 0; auto sum = [](u32 c) { return (c & 255) + (c >> 8 & 255) + (c >> 16 & 255); };
     if (made != g_sky) { made = g_sky; memset(bright, 0, sizeof bright); static const float B[10] = { 0, 0, .04f, .12f, .20f, .40f, .62f, .82f, 1, 1.3f }; for (int i = 0; i < 10; i++) bright[sum(g_sky[i])] = B[i]; }
-    static float raw[GLH][GLW]; int white = 0;
-    for (int j = 0; j < GLH; j++) for (int i = 0; i < GLW; i++) { float s = 0; for (int y = 0; y < 8; y++) { const u32* p = &FB[(j * 8 + y) * W + i * 8]; for (int x = 0; x < 8; x++) { s += bright[sum(p[x])]; white += p[x] == g_sky[9]; } } raw[j][i] = s / 64; }
+    static float raw[GLH][GLW]; std::atomic<int> whites{ 0 };
+    par(9, [&](int part) { int white = 0; for (int j = part * GLH / 9; j < (part + 1) * GLH / 9; j++) for (int i = 0; i < GLW; i++) { float s = 0; for (int y = 0; y < 8; y++) { const u32* p = &FB[(j * 8 + y) * W + i * 8]; for (int x = 0; x < 8; x++) { s += bright[sum(p[x])]; white += p[x] == g_sky[9]; } } raw[j][i] = s / 64; } whites += white; });
     for (int j = 0; j < GLH; j++) for (int i = 0; i < GLW; i++) { float s = 0; for (int b = -1; b <= 1; b++) for (int a = -1; a <= 1; a++) s += raw[tclamp(j + b, 0, GLH - 1)][tclamp(i + a, 0, GLW - 1)]; g_glow[j][i] = s / 9; }
-    g_moonVis = .35f + .65f * sat(white * 1.1f / g_skyFull);
+    g_moonVis = .35f + .65f * sat(whites * 1.1f / g_skyFull);
 }
-static void moonlight(int sx, int sy) {
+static void moonlight(int sx, int sy, int y0, int y1) {   // for the rows y0 to y1 - 1 of the picture
     static const u32 PALE[3] = { SPIDER_PAL[2], SPIDER_PAL[1], SPIDER_PAL[0] };
     // open sky is wherever there was no island to begin with, and the light creeps around all of it
     auto open = [&](int x, int y) { return !g_solid.get(x, y) && !g_back.get(x, y); };
-    for (int y = 0; y < H; y++) { int wy = y + sy; if (wy < 2 || wy >= WH) continue; u64 skin = 0; for (int x = 0; x < W; x++) {
+    for (int y = y0; y < y1; y++) { int wy = y + sy; if (wy < 2 || wy >= WH) continue; u64 skin = 0; for (int x = 0; x < W; x++) {
         if (!(x & 63)) { int at = (x & ~63) + sx; skin = g_solid.get64(at, wy) & ~(g_back.get64(at - 3, wy) & g_back.get64(at + 3, wy) & g_back.get64(at, wy - 3) & g_back.get64(at, wy + 3)); } if (!(skin >> (x & 63) & 1)) continue;
         int wx = wrapX(x + sx); u32& out = FB[y * W + x]; if (!(out >> 24)) continue;
-        bool thing = !g_back.get(wx, wy) && g_lay[wy][wx] == L_PLANT; if (!thing &&(!g_solid.get(wx, wy + 1) || !g_solid.get(wx - 1, wy) || !g_solid.get(wx - 1, wy + 1))) continue;   // its dark side starts here
+        bool thing = (g_look[y + THICK][x] & G_THING) && !g_back.get(wx, wy); if (!thing && (!g_solid.get(wx, wy + 1) || !g_solid.get(wx - 1, wy) || !g_solid.get(wx - 1, wy + 1))) continue;   // its dark side starts here
         int k = shadeOf(out); u32 h = hash2(wx, wy + 31); float t = .62f * (bayer8(wx, wy) / 64.f) + .38f * ((h & 255) / 255.f) - .5f;
         float dx = g_moonX - (x + .5f), dy = g_moonY - (y + .5f), dist = sqrtf(dx * dx + dy * dy) + .01f, ux = dx / dist, uy = dy / dist, moon = g_moonVis * tclamp(1.25f - dist / 560, .3f, 1.f);
         // its outline: which way the open sky lies
         int ex = 0, ey = 0; for (int j = -1; j <= 1; j++) for (int i = -1; i <= 1; i++) if ((i | j) && open(wx + i, wy + j)) { ex += i; ey += j; }
         bool edge = open(wx - 1, wy) || open(wx + 1, wy) || open(wx, wy - 1) || open(wx, wy + 1);
-        u32 N = thing ? g_nrm[wy][wx] : 0; float nx = 0, ny = 0, nz = 1, ao = 1; if (N) { nx = ((int)(N >> 16 & 255) - 128) / 127.f; ny = ((int)(N >> 8 & 255) - 128) / 127.f; nz = sqrtf(tmax(0.f, 1 - nx * nx - ny * ny)); ao = (N & 255) / 255.f; }
+        const u32* face = thing ? g_things.at(wx, wy) : 0; u32 N = face ? *face & 0xFFFFFF : 0; float nx = 0, ny = 0, nz = 1, ao = 1; if (N) { nx = ((int)(N >> 16 & 255) - 128) / 127.f; ny = ((int)(N >> 8 & 255) - 128) / 127.f; nz = sqrtf(tmax(0.f, 1 - nx * nx - ny * ny)); ao = (N & 255) / 255.f; }
         // the moon: a hard line on the side that faces it, softer one pixel further in
         float rim = open((int)floorf(wx + .5f + ux * 1.5f), (int)floorf(wy + .5f + uy * 1.5f)) ? 1.f : open((int)floorf(wx + .5f + ux * 2.7f), (int)floorf(wy + .5f + uy * 2.7f)) ? .52f : 0.f;
         if (rim > 0) {

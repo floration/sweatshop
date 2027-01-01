@@ -50,12 +50,8 @@ static inline uint32_t hash2(int x, int y) {
 }
 
 // ---- colors (R8G8B8A8 in memory: R is the low byte) ----
-// The whole game is drawn with these 22 and nothing in between: there is no function here that makes any other color.
+// Which colors there are is in theme.h. Nothing is ever blended into one that isn't.
 static constexpr uint32_t HX(uint32_t h) { return 0xFF000000u | (h >> 16 & 255) | (h & 0xFF00) | (h & 255) << 16; }
-static constexpr uint32_t SKY = HX(0x85daeb), AZURE = HX(0x5fc9e7), BLUE = HX(0x5fa1e7), INDIGO = HX(0x5f6ee7), NAVY = HX(0x4c60aa), SLATE = HX(0x444774), INK = HX(0x32313b), PLUM = HX(0x463c5e),
-    GRAPE = HX(0x5d4776), PURPLE = HX(0x855395), ORCHID = HX(0xab58a8), ROSE = HX(0xca60ae), PEACH = HX(0xf3a787), CREAM = HX(0xf5daa7), MINT = HX(0x8dd894), GREEN = HX(0x5dc190), TEAL = HX(0x4ab9a3),
-    SEA = HX(0x4593a5), CYAN = HX(0x5efdf7), PINK = HX(0xff5dcc), YELLOW = HX(0xfdfe89), WHITE = HX(0xffffff);
-static const uint32_t PALETTE[22] = { SKY, AZURE, BLUE, INDIGO, NAVY, SLATE, INK, PLUM, GRAPE, PURPLE, ORCHID, ROSE, PEACH, CREAM, MINT, GREEN, TEAL, SEA, CYAN, PINK, YELLOW, WHITE };
 static inline int CR(uint32_t c) { return c & 255; }
 static inline int CG(uint32_t c) { return (c >> 8) & 255; }
 static inline int CB(uint32_t c) { return (c >> 16) & 255; }
@@ -112,36 +108,25 @@ template <class F> static void rasterQuad(float ax, float ay, float bx, float by
 static void triFill(float x0, float y0, float x1, float y1, float x2, float y2, uint32_t c) {
     rasterTri(x0, y0, x1, y1, x2, y2, [&](int x, int y) { FB[y * W + x] = c; });
 }
-static void triBlend(float x0, float y0, float x1, float y1, float x2, float y2, uint32_t c, float a) {
-    rasterTri(x0, y0, x1, y1, x2, y2, [&](int x, int y) { pblend(x, y, c, a); });
-}
 // a quad given by center, half-length along angle a and half-width across it
-static void boxRot(float cx, float cy, float hl, float hw, float a, uint32_t c, float alpha = 1) {
+static void boxRot(float cx, float cy, float hl, float hw, float a, uint32_t c) {
     float ux = cosf(a), uy = sinf(a), vx = -uy, vy = ux;
     float ax = cx + ux * hl + vx * hw, ay = cy + uy * hl + vy * hw;
     float bx = cx - ux * hl + vx * hw, by = cy - uy * hl + vy * hw;
     float qx = cx - ux * hl - vx * hw, qy = cy - uy * hl - vy * hw;
     float dx = cx + ux * hl - vx * hw, dy = cy + uy * hl - vy * hw;
-    if (alpha >= 1) { triFill(ax, ay, bx, by, qx, qy, c); triFill(ax, ay, qx, qy, dx, dy, c); }
-    else { triBlend(ax, ay, bx, by, qx, qy, c, alpha); triBlend(ax, ay, qx, qy, dx, dy, c, alpha); }
+    triFill(ax, ay, bx, by, qx, qy, c); triFill(ax, ay, qx, qy, dx, dy, c);
 }
-static void lineThick(float x0, float y0, float x1, float y1, float t, uint32_t c, float alpha = 1) {
+static void lineThick(float x0, float y0, float x1, float y1, float t, uint32_t c) {
     float dx = x1 - x0, dy = y1 - y0, l = sqrtf(dx * dx + dy * dy);
     if (l < 0.01f) return;
-    boxRot((x0 + x1) * 0.5f, (y0 + y1) * 0.5f, l * 0.5f, t * 0.5f, atan2f(dy, dx), c, alpha);
+    boxRot((x0 + x1) * 0.5f, (y0 + y1) * 0.5f, l * 0.5f, t * 0.5f, atan2f(dy, dx), c);
 }
 static void circleFill(float cx, float cy, float r, uint32_t c) {
     int x0 = (int)floorf(cx - r), x1 = (int)ceilf(cx + r), y0 = (int)floorf(cy - r), y1 = (int)ceilf(cy + r);
     for (int y = y0; y <= y1; y++) for (int x = x0; x <= x1; x++) {
         float dx = x + 0.5f - cx, dy = y + 0.5f - cy;
         if (dx * dx + dy * dy <= r * r) pset(x, y, c);
-    }
-}
-static void circleBlend(float cx, float cy, float r, uint32_t c, float a) {
-    int x0 = (int)floorf(cx - r), x1 = (int)ceilf(cx + r), y0 = (int)floorf(cy - r), y1 = (int)ceilf(cy + r);
-    for (int y = y0; y <= y1; y++) for (int x = x0; x <= x1; x++) {
-        float dx = x + 0.5f - cx, dy = y + 0.5f - cy;
-        if (dx * dx + dy * dy <= r * r) pblend(x, y, c, a);
     }
 }
 static void ring(float cx, float cy, float r, float t, uint32_t c, float a = 1) {
@@ -169,12 +154,12 @@ static uint32_t crc32buf(const uint8_t* p, size_t n, uint32_t c = 0xFFFFFFFFu) {
     for (size_t i = 0; i < n; i++) c = crcTab[(c ^ p[i]) & 255] ^ (c >> 8);
     return c;
 }
-static void writePNG(const char* path, int sx, int sy, int sw, int sh, int scale) {
+static void writePNG(const char* path, int sx, int sy, int sw, int sh, int scale, const uint32_t* pic = FB, int wide = W) {   // pic: any other picture, wide pixels wide
     int ow = sw * scale, oh = sh * scale;
     std::vector<uint8_t> raw; raw.reserve((size_t)(ow * 3 + 1) * oh);
     for (int y = 0; y < oh; y++) {
         raw.push_back(0);
-        for (int x = 0; x < ow; x++) { uint32_t c = FB[(sy + y / scale) * W + sx + x / scale]; raw.push_back((uint8_t)CR(c)); raw.push_back((uint8_t)CG(c)); raw.push_back((uint8_t)CB(c)); }
+        for (int x = 0; x < ow; x++) { uint32_t c = pic[(sy + y / scale) * wide + sx + x / scale]; raw.push_back((uint8_t)CR(c)); raw.push_back((uint8_t)CG(c)); raw.push_back((uint8_t)CB(c)); }
     }
     std::vector<uint8_t> z; z.push_back(0x78); z.push_back(0x01);
     size_t pos = 0; uint32_t a = 1, b = 0;

@@ -128,18 +128,19 @@ static void drawSkyC(double camx, int camy, float time, int kind, bool loop, int
     static bool made = false; if (!made) { made = true; makeSky(); makeVortex(); makeFloes(); }
     const bool vortex = kind == 1, ice = kind == 2; if (ice) makeIce(); const uint32_t* SKY_PAL = SKYCOL[tint < 0 ? kind : tint]; g_sky = SKY_PAL;
     int sx = loop ? 24 : tclamp((int)(camx * 0.03f), 0, SBW - W), sy = tclamp((int)(camy * 0.12f) + 30, 0, SBH - H), mx = (ice ? ICEX : vortex ? VX : MOONX) - sx, my = (ice ? ICEY : vortex ? VY : MOONY) + 30 - sy; g_moonX = mx + (kind ? 0.f : 26.f); g_moonY = my + (kind ? 0.f : 12.f);
-    for (int y = 0; y < H; y++) { const u8* p = ice ? &g_iceBack[y + sy][sx] : vortex ? &g_vortBack[y + sy][sx] : &g_skyBack[y + sy][sx]; u32* o = &FB[y * W]; for (int x = 0; x < W; x++) o[x] = SKY_PAL[p[x]]; }
+    auto rows = [](auto f) { par(6, [&](int part) { f(part * 60, part * 60 + 60); }); };   // in six bands at once
+    rows([&](int a, int b) { for (int y = a; y < b; y++) { const u8* p = ice ? &g_iceBack[y + sy][sx] : vortex ? &g_vortBack[y + sy][sx] : &g_skyBack[y + sy][sx]; u32* o = &FB[y * W]; for (int x = 0; x < W; x++) o[x] = SKY_PAL[p[x]]; } });
     if (!ice) for (int j = 0; j < 12; j++) for (int i = 0; i < 30; i++) {
         uint32_t h = hash2(i + 70, j + 9); if ((h >> 16 & 3) == 0) continue; int x = i * 24 + (h & 23) - sx, y = j * 14 + (h >> 8 & 15) - sy + 10, dx = x - mx, dy = y - my; if (dx * dx + dy * dy < 80 * 80) continue;
         bool big = (h >> 20 & 15) == 0; int tw = (int)(time * 2 + (h >> 12 & 63)) % 9; pset(x, y, SKY_PAL[tw ? big ? 9 : 7 : 5]); if (big && tw) { pset(x - 1, y, SKY_PAL[7]); pset(x + 1, y, SKY_PAL[7]); pset(x, y - 1, SKY_PAL[7]); pset(x, y + 1, SKY_PAL[7]); }
     }
     // a strip at a speed; light: clouds near the moon catch more of it
-    auto lay = [&](const Strip& s, float y0, float par, float wind, bool light) {
-        int off = (int)floor(posMod(camx * par - time * wind, SKP + 0.)) % SKP; int oy = (int)floorf(y0);
-        for (int y = tmax(0, oy); y < tmin(H, oy + s.h); y++) {
+    auto lay = [&](const Strip& s, float y0, float speed, float wind, bool light) {
+        int off = (int)floor(posMod(camx * speed - time * wind, SKP + 0.)) % SKP; int oy = (int)floorf(y0);
+        rows([&](int a, int b) { for (int y = tmax(a, oy); y < tmin(b, oy + s.h); y++) {
             const u8* p = &s.p[(y - oy) * SKP]; u32* o = &FB[y * W]; int dy = abs(y - my), at = off; const u8* ml = light && dy < LIT ? g_moonlight[dy] : 0;
             for (int x = 0; x < W; x++, at++) { if (at >= SKP) at -= SKP; int v = p[at]; if (v == 255) continue; if (ml) { int dx = abs(x - mx); if (dx < LIT && v < 8 && ml[dx]) v = tmin(8, v + ((ml[dx] * v / 4 + bayer8(at, y - oy)) >> 6)); } o[x] = SKY_PAL[v]; }
-        }
+        } });
     };
     if (ice) {   // the cave, from its back wall to the rocks right in front
         g_skyFull = g_iceWhite; iceShadow(sx, sy, time); for (int l = 0; l < ICEL; l++) { lay(g_ice[l], ICE_Y[l] - camy * ICE_V[l], ICE_H[l], 0, l < 3); if (l == 1) iceGlints(camx, camy, time); } iceDust(camx, camy, time); return;

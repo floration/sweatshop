@@ -63,7 +63,7 @@ static int dirtShade(int z, int x, int y, bool wall = false) {   // wall: the ba
 
 // ---- buried in it ----
 // (without pictures, g_headless, each of these stops once it has thrown its last dice: the bones after them have to fall the same way)
-static void put(int x, int y, int k) { if (g_headless) return; x = wrapX(x); if (y < 1 || y >= WH - 1 || g_lay[y][x] < L_DEEP || g_lay[y][x] >= L_DEEP + ZONES) return; g_art.set(x, y); g_col[y][x] = TK(tclamp(k, 0, 7)); }
+static void put(int x, int y, int k) { if (g_headless || y < 1 || y >= WH - 1) return; u8* s = g_soil.at(x, y); if (s && !(*s & G_GRASS) && !g_things.at(x, y)) *s = (u8)((*s & G_WALL) | G_ART | tclamp(k, 0, 7)); }
 struct Pt { float x, y, r; };
 static void tube(const std::vector<Pt>& p, int base) {   // a round thing along a line, with a black rim
     if (g_headless) return; for (int pass = 0; pass < 2; pass++) for (auto& q : p) { float r = q.r + (pass ? 0 : 1.1f); int R = (int)ceilf(r); int cx = (int)floorf(q.x), cy = (int)floorf(q.y);
@@ -125,7 +125,7 @@ static void bury(const Relief& r, int x, int y, float ang, bool flip, int top, i
         int X = x + i, Y = y + j; float v = at(i, j), low = sink ? (deep / r.h - .62f) * 2.6f : 0; if (low > 0 && low > rough(X, Y)) continue; bool dirt = g_cloud[(Y * 3 / 2 + 31) & DM][(X * 3 / 2) & DM] < cover;
         if (v >= 0 && !dirt) { put(X, Y, relicShade(v, X, Y, top, .045f, true)); continue; }
         if (v >= 0) continue; float shade = 0; for (int k = 1; k <= 3 && !shade; k++) for (int q = 0; q < 8; q++) { static const int DX[8] = { 1, 1, 0, -1, -1, -1, 0, 1 }, DY[8] = { 0, 1, 1, 1, 0, -1, -1, -1 }; if (at(i + DX[q] * k * k * 2 / 3 + DX[q] * (k == 1), j + DY[q] * k * k * 2 / 3 + DY[q] * (k == 1)) >= 0) { shade = 1.25f - k * .30f; break; } }
-        if (shade > rough(X, Y) && Y >= 0 && Y < WH) put(X, Y, shade > .9f ? 0 : tmax(0, shadeOf(g_col[Y][wrapX(X)]) - 2));
+        if (shade > rough(X, Y)) put(X, Y, shade > .9f ? 0 : groundShade(X, Y) - 2);
     }
 }
 static const Relief& deadOne(int from, int n, uint32_t& s) { return g_dead[from + xrand(s) % n]; }

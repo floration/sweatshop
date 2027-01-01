@@ -51,12 +51,46 @@ static void basicTests() {
 #include "isletest.h"
 #include "edittest.h"
 
+// Fingerprints of the world from many places, and how long each step of a frame takes ("pix" in obj\autotest). Run it before and after work
+// on the way the ground is kept or drawn: the numbers have to stay the same
+static u32 picHash() { u32 h = 2166136261u; for (u32 c : FB) h = (h ^ c) * 16777619u; return h; }
+static void pixTests() {
+    LOG("---- fingerprints ----"); double part[7] = {}; int n = 0;
+    for (int m = 0; m < ISLEMAPS; m++) for (int k = 0; k < 2; k++) {
+        g_madeMap = -1; emptyIsles(m); g_tick = 100; if (k) { uint32_t s = 5; for (int i = 0; i < 900; i++) { float x = frange(s, 0, (float)WW), y = frange(s, 100, (float)LAKE), r = frange(s, 5, 40); carveDisc(x, y, r); if (i & 1) burnDisc(x, y, r + 6); } setSoil((g_isleSoil + 3) % ZONES); }
+        std::string l; for (int i = 0; i < 12; i++) { g_shake = 0; g_camX = (float)(i * 1371 % WW - 300); g_camY = (float)(i * 733 % (WH - H)); drawWorld(i * .7f); l += fmt(" %08x", picHash()); } LOG("%s %d:%s", ISLEMAP[m].name, k, l.c_str()); if (!k) { size_t n = 0; for (auto& c : g_soil.c) n += c.runs.size(); LOG("   the soil is %d ranges, %.1f MB, things %.1f MB; a byte for every pixel of the map would be %.1f MB", (int)n, g_soil.bytes() / 1048576., g_things.bytes() / 1048576., WW * (double)WH / 1048576); }
+        for (int i = 0; i < 40; i++) { int sx = i * 97, sy = i * 55; float time = i * .1f; g_scrX = sx; g_scrY = sy; double t[8]; t[0] = nowUs(); isleSky(sx, sy, time); t[1] = nowUs(); readSky(); t[2] = nowUs(); lookAt(sx, sy); t[3] = nowUs(); par(H / 30, [&](int p) { drawGround(sx, sy, p * 30, p * 30 + 30); moonlight(sx, sy, p * 30, p * 30 + 30); }); t[4] = nowUs(); drawHeart(sx, sy, time); drawLake(sx, sy, time); t[5] = nowUs(); paintWorld(); t[6] = nowUs(); isleHud(); paintRest(); t[7] = nowUs(); for (int q = 0; q < 7; q++) part[q] += t[q + 1] - t[q]; n++; }
+    }
+    LOG("a frame in microseconds: sky %.0f, reading the sky %.0f, unrolling the ground %.0f, ground and moonlight %.0f, heart and lake %.0f, colors %.0f, HUD %.0f", part[0] / n, part[1] / n, part[2] / n, part[3] / n, part[4] / n, part[5] / n, part[6] / n);
+    Level a = testLevel(1536, 1280, 3, 2, 5); std::string l; for (int z = 1; z < 9; z *= 2) { g_edZoom = z; edCenter(); edClamp(); if (z == 1) { g_camX = floorf(g_edVX); g_camY = floorf(g_edVY); drawWorld(3); } else edFar(3); l += fmt(" %08x", picHash()); } LOG("painted level:%s", l.c_str()); toTitle();
+}
+
+// The crosshair as the graphics card draws it, against the one in the pixels of the picture, and how long a frame takes from reading the
+// mouse to handing it over. The window for it is never shown ("gpu" in obj\autotest)
+static void gpuTests() {
+    LOG("---- graphics card ----"); WNDCLASSA wc = {}; wc.lpfnWndProc = DefWindowProcA; wc.hInstance = GetModuleHandleA(0); wc.lpszClassName = "molestest"; RegisterClassA(&wc); g_wnd = CreateWindowA("molestest", "", WS_POPUP, 0, 0, 1920, 1080, 0, 0, wc.hInstance, 0);
+    if (!vkInit(wc.hInstance, g_wnd)) { LOG("no Vulkan here, nothing tested: %s", g_vkErr); return; } g_madeMap = -1; emptyIsles(0); g_camX = 1500; g_camY = 900; static u32 bare[W * H], with[W * H]; drawWorld(1); paintRest(); memcpy(bare, FB, sizeof FB); std::vector<u32> pic;
+    for (int k = 0; k < 4; k++) {
+        static const int SIZE[4][2] = { { 1920, 1080 }, { 2560, 1440 }, { 1400, 900 }, { 640, 360 } }; const int w = SIZE[k][0], h = SIZE[k][1], s = tmin(w / W, h / H), ox = (w - W * s) / 2, oy = (h - H * s) / 2, x = 200 + k * 31, y = 120 + k * 17; int bad = 0;
+        drawCursor(x, y); paintRest(); memcpy(with, FB, sizeof FB); memcpy(FB, bare, sizeof FB); if (!vkPicture(w, h, ox + x * s + s / 2, oy + y * s + s / 2, pic)) { expect(false, "a picture from the graphics card"); return; }
+        for (int j = 0; j < H * s; j++) for (int i = 0; i < W * s; i++) bad += pic[(size_t)(oy + j) * w + ox + i] != (with[j / s * W + i / s] & 0xFFFFFF); LOG("%d x %d: %d pixels differ", w, h, bad); expect(!bad, "the crosshair looks the same as in the low resolution picture"); }
+    if (vkPicture(1920, 1080, 701, 400, pic)) writePNG("test_results/10_cross.png", 640, 340, 160, 120, 6, pic.data(), 1920); { V.ext = { 1920, 1080 }; vkComputeViewport(); bool ok = true; for (int x : { 0, 701, 1919 }) { mouseAt(x, 400); ok &= g_crossX == x && fabsf(g_mouseX - (x + .5f) / 3) < .01f && g_curX == x / 3; } mouseAt(5000, -50); ok &= g_crossX == 1919 && g_crossY == 0 && g_curX == W - 1; expect(ok, "every real pixel counts for the mouse, and it stays in the picture"); }
+    int n = 0; double waits = 0, now = 0; for (int i = 0; i < 90; i++) { double a = nowUs(); if (!vkBegin()) continue; double b = nowUs(); if (i % 3 == 0) { drawWorld(i * .1f); paintRest(); } vkShow(i % 3 == 0, i, i); double c = nowUs(); n++; waits += b - a; now += c - b; } vkDeviceWaitIdle(V.dev);
+    LOG("%s, %d images: waiting for an image %.2f ms, which used to come after the mouse was read, and then %.2f ms from the mouse to the end of the frame", V.mailbox ? "the newest picture wins" : "one picture after the other", (int)V.imgs.size(), waits / tmax(1, n) / 1000, now / tmax(1, n) / 1000); expect(n > 60, "frames go out");
+    V.queue = true; vkRecreate(); n = 0; waits = 0; for (int i = 0; i < 60; i++) { double a = nowUs(); bool ok = vkBegin(); waits += nowUs() - a; if (ok) { vkShow(i % 2 == 0, i, i); n++; } } LOG("on PCs that can't do that: %d of 60 frames with %d images, %.2f ms of waiting for each, all of it before the mouse is read", n, (int)V.imgs.size(), waits / 60000); expect(n > 30 && !V.mailbox, "it works there too"); V.queue = false; vkRecreate();
+    // the whole loop of the game for three seconds, with a click in the middle that is pressed and released at once
+    isleNew(0); g_mode = M_PLAY; g_bots = 7; timeBeginPeriod(1); static int timer; static bool shot; timer = 0; shot = g_lmb = false; SetWindowLongPtrA(g_wnd, GWLP_WNDPROC, (LONG_PTR)wndProc);
+    SetTimer(g_wnd, 7, 500, [](HWND h, UINT, UINT_PTR, DWORD) { Pl& me = g_pl[g_self]; timer++; if (timer == 3) { for (int& c : me.cool) c = 0; me.draw = 0; LPARAM at = MAKELPARAM(1400, 200); SendMessageA(h, WM_LBUTTONDOWN, 1, at); SendMessageA(h, WM_LBUTTONUP, 0, at); } if (timer == 4) { shot = me.m.dead; for (int c : me.cool) shot |= c > 0; } if (timer == 6) g_quit = true; });
+    V.shows = V.uploads = 0; const int t0 = g_tick; double a = nowUs(), c = cpuTime(); g_acc = 0; runGame(); a = (nowUs() - a) / 1e6; c = cpuTime() - c; g_quit = false; KillTimer(g_wnd, 7); ReleaseCapture(); timeEndPeriod(1); const int ticks = g_tick - t0;
+    LOG("the game for %.1f s on a monitor with %.0f pictures a second: %d ticks, %d frames, %d of them with a new picture, %.0f%% of a core", a, refreshRate(), ticks, V.shows, V.uploads, c / a * 100); expect(fabs(ticks - a * 60) < 12 && V.uploads <= ticks + 3 && V.uploads > ticks * .8, "60 ticks a second, each of them drawn once"); expect(V.shows > a * refreshRate() * .9 || !V.mailbox, "the crosshair moves as often as the monitor shows something");
+    expect(shot, "a click that is shorter than a tick shoots"); g_mode = M_TITLE; leaveGame("");
+}
 static int runTests() {
     strcpy(g_logPath, "test_results/log.txt"); SetPriorityClass(GetCurrentProcess(), IDLE_PRIORITY_CLASS);
     // a word in obj\autotest runs only a part of it, which takes seconds instead of minutes
     char s[80] = {}; if (FILE* f = fopen("obj/autotest", "rb")) { fread(s, 1, sizeof s - 1, f); fclose(f); s[strcspn(s, "\r\n")] = 0; }
     auto is = [&](const char* w) { return !strncmp(s, w, strlen(w)); }; bool one = true;
-    if (is("join ")) joinTest(s + 5); else if (is("serve")) serverTest(); else if (is("edit")) editTests(); else if (is("ice")) iceTests(); else if (is("sky")) skyTests(); else if (is("look")) { lookTests(); if (strstr(s, "fight")) fightTests(); if (strstr(s, "menu")) menuTests(); } else if (is("fight")) fightTests(); else if (is("menu")) menuTests(); else if (is("isles")) islesTests(); else one = false;
-    if (!one) { basicTests(); skyTests(); lookTests(); fightTests(); menuTests(); islesTests(); editTests(); }
+    if (is("join ")) joinTest(s + 5); else if (is("serve")) serverTest(); else if (is("pix")) pixTests(); else if (is("gpu")) { pixTests(); gpuTests(); } else if (is("edit")) editTests(); else if (is("ice")) iceTests(); else if (is("sky")) skyTests(); else if (is("look")) { lookTests(); if (strstr(s, "fight")) fightTests(); if (strstr(s, "menu")) menuTests(); } else if (is("fight")) fightTests(); else if (is("menu")) menuTests(); else if (is("isles")) islesTests(); else one = false;
+    if (!one) { basicTests(); skyTests(); lookTests(); fightTests(); menuTests(); islesTests(); editTests(); pixTests(); gpuTests(); }
     expect(!g_offB, "no color that isn't in the palettes"); LOG("%d failures%s", g_fails, one ? fmt(" (only a part was tested: %s)", s).c_str() : ""); return g_fails;
 }

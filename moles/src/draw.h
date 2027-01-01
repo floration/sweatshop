@@ -91,29 +91,28 @@ static void drawItem(int w, float x, float y, float a, float t, const u32* S) {
 // What makes the islands thick. Below and to the left of every edge, away from the light, follow a few pixels
 // in the two darkest shades of the soil, over the sky and over the walls of tunnels. They touch the soil itself: an edge that has
 // a side gets no light and no outline (see moonlight.h), because a line between the two looks like a gap. What stands on the ground gets only one.
-static const int THICK = 7;
-static void drawSide(u32* out, int camx, int wy) {
+static void drawSide(u32* out, int camx, int y, int wy) {
     static const int SX[THICK + 1] = { 0, 0, 1, 1, 2, 2, 3, 3 }, SHADE[THICK + 1] = { 0, 1, 1, 1, 1, 1, 0, 0 };
     for (int x = 0; x < W; x += 64) {
         int wx = x + camx; u64 open = ~g_solid.get64(wx, wy);
-        for (int k = 1; k <= THICK && open && wy - k >= 0; k++) for (u64 v = open & g_solid.get64(wx + SX[k], wy - k); v; v &= v - 1) {
-            int i = ctz(v); if (x + i >= W) break; int from = wrapX(wx + i + SX[k]); bool thing = g_lay[wy - k][from] == L_PLANT; if (thing && k > 1) continue;
-            open &= ~(1ull << i); int s = SHADE[k]; if (s && k > 2 && (hash2(from, wy >> 2) & 3) == 0) s--; out[x + i] = TK(thing ? 0 : s);
-        }
+        for (int k = 1; k <= THICK && open && wy - k >= 0; k++) { const u8* look = &g_look[y + THICK - k][x + SX[k]]; for (u64 v = open & g_solid.get64(wx + SX[k], wy - k); v; v &= v - 1) {
+            int i = ctz(v); if (x + i >= W) break; bool thing = (look[i] & G_THING) != 0; if (thing && k > 1) continue;
+            open &= ~(1ull << i); int s = SHADE[k]; if (s && k > 2 && (hash2(wrapX(wx + i + SX[k]), wy >> 2) & 3) == 0) s--; out[x + i] = TK(thing ? 0 : s);
+        } }
     }
 }
-// The ground, 64 pixels at a time. Shadows are the masks shifted by a few pixels and combined
-static void drawGround(int camx, int camy) {
-    for (int y = 0; y < H; y++) {
-        int wy = y + camy; if (wy < 0) continue; if (wy >= WH) break; u32* out = &FB[y * W]; const u32 *colRow = g_col[wy], *bkRow = g_colBack[wy];
+// The rows y0 to y1 - 1 of the ground, 64 pixels at a time, after lookAt. Shadows are the masks shifted by a few pixels and combined
+static void drawGround(int camx, int camy, int y0, int y1) {
+    for (int y = y0; y < y1; y++) {
+        int wy = y + camy; if (wy < 0) continue; if (wy >= WH) break; u32* out = &FB[y * W]; const u8* look = g_look[y + THICK];
         for (int x = 0; x < W; x += 64) {
             int wx = x + camx; u64 s = g_solid.get64(wx, wy), b = g_back.get64(wx, wy) & ~s; if (!(s | b)) continue; u64 burn = g_burn.get64(wx, wy);
             u64 sh = b & (g_solid.get64(wx - 1, wy - 1) | g_solid.get64(wx - 3, wy - 3) | g_solid.get64(wx - 5, wy - 5));
             // scorched earth is a mask too: black wherever this row of the char pattern has a bit
             static const u64 CHAR[4] = { 0x7777777777777777ull, 0x5555555555555555ull, 0xDDDDDDDDDDDDDDDDull, 0x5555555555555555ull }; int rot = wx & 3; u64 ch = CHAR[wy & 3]; if (rot) ch = ch >> rot | ch << (64 - rot); u64 ink = burn & ch;
-            for (u64 v = s; v; v &= v - 1) { int i = ctz(v); if (x + i >= W) break; out[x + i] = ink >> i & 1 ? INK : colRow[wrapX(wx + i)]; }
-            for (u64 v = b; v; v &= v - 1) { int i = ctz(v); if (x + i >= W) break; out[x + i] = (sh | burn) >> i & 1 ? INK : bkRow[wrapX(wx + i)]; }
+            for (u64 v = s; v; v &= v - 1) { int i = ctz(v); if (x + i >= W) break; out[x + i] = TK(ink >> i & 1 ? 0 : look[x + i] & G_SHADE); }
+            for (u64 v = b; v; v &= v - 1) { int i = ctz(v); if (x + i >= W) break; out[x + i] = TK(!((sh | burn) >> i & 1) && look[x + i] & G_WALL); }
         }
-        drawSide(out, camx, wy);
+        drawSide(out, camx, y, wy);
     }
 }

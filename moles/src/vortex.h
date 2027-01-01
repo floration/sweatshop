@@ -25,16 +25,16 @@ static void makeVortex() {
     }
 }
 static int drawVortex(int cx, int cy, float time) {   // returns how many of its brightest pixels there are
-    int white = 0, t1 = (int)(time * 74), t2 = (int)(time * 190), in = (int)(time * 26); static float glow[300], fade[300]; if (!glow[0]) for (int i = 0; i < 300; i++) { glow[i] = 1.3f + 6.4f * expf(-i / 62.f); fade[i] = 1 - smooth01(95, 250, (float)i); }
-    for (int j = tmax(0, VRY - cy); j < 2 * VRY && j + cy - VRY < H; j++) { u32* o = &FB[(j + cy - VRY) * W]; for (int i = tmax(0, VRX - cx); i < 2 * VRX && i + cx - VRX < W; i++) {
+    std::atomic<int> whites{ 0 }; const int t1 = (int)(time * 74), t2 = (int)(time * 190), in = (int)(time * 26); static float glow[300], fade[300]; if (!glow[0]) for (int i = 0; i < 300; i++) { glow[i] = 1.3f + 6.4f * expf(-i / 62.f); fade[i] = 1 - smooth01(95, 250, (float)i); }
+    par(12, [&](int part) { int white = 0; for (int y = tmax(part * 30, cy - VRY); y < tmin(part * 30 + 30, cy + VRY); y++) { const int j = y - cy + VRY; u32* o = &FB[y * W]; for (int i = tmax(0, VRX - cx); i < 2 * VRX && i + cx - VRX < W; i++) {
         float r = g_vortR[j][i]; if (r >= 250) continue; int a = g_vortA[j][i], l = g_vortL[j][i], s = a + l * 5 / 2;   // s is constant along an arm
         int n0 = g_cloud[(l + in) & DM][(s - t1) & DM]; float n = (n0 - 128) / 255.f, lit = (n0 - g_cloud[(l + in) & DM][(s - t1 + 14) & DM]) / 255.f, f = (g_cloud[(l * 2 + in * 3) & DM][(s * 3 - t2) & DM] - 128) / 255.f, b = bayer8(i, j) / 64.f;
         if (fade[(int)r] + n * .9f * (r > 60) < .06f + b * .8f) continue;
         float v = glow[(int)r] + g_sine[(s * 3 - t1 * 3) & 1023] * 1.25f + n * 4.2f + lit * 5 + f * 1.6f; int k = tclamp((int)floorf(v + b), 0, 8);
         float e = r + n * 7; if (e < 13) k = 0; else if (e < 18) { k = 9; white++; } else if (e < 21) k = 8;   // the eye of it
         o[i + cx - VRX] = g_sky[k];
-    } }
-    return white;
+    } } whites += white; });
+    return whites;
 }
 
 // The floating land: flat shapes with a few cracks. Their edges are marked by the way they face, and the ones that face the vortex light up

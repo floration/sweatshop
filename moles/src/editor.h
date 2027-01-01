@@ -12,18 +12,18 @@ static void edSay(const std::string& s) { g_edMsg = s; g_edMsgT = -1; }   // the
 // ---- the ground ----
 static void recolor(int x0, int y0, int x1, int y1) {   // and y0 - 1 is known to be right. x may lie outside of the map
     y0 = tmax(0, y0); y1 = tmin(WH - 1, y1); if (x1 - x0 >= WW) { x0 = 0; x1 = WW - 1; } for (int y = y0; y <= y1; y++) memcpy(g_back.r[y], g_solid.r[y], RW * 8);
-    par((x1 - x0) / 64 + 1, [&](int part) { for (int X = x0 + part * 64; X <= tmin(x1, x0 + part * 64 + 63); X++) { int x = wrapX(X), d = 0; while (d < 8 && y0 - 1 - d >= 0 && g_solid.get(x, y0 - 1 - d)) d++; for (int y = y0; y <= y1; y++) { if (g_solid.get(x, y)) soilPixel(x, y, d++); else { g_lay[y][x] = 0; d = 0; } } } });
+    makeSoil(x0, x1, y0, y1);
 }
-static Level edLevel() { Level l = g_ed; l.w = WW; l.h = WH; l.soil = g_isleSoil; l.sky = g_isleSky; l.tint = g_isleTint; l.rows = packRows(g_solid); return l; }
+static Level edLevel() { Level l = g_ed; l.w = WW; l.h = WH; l.soil = g_isleSoil; l.sky = g_isleSky; l.tint = g_isleTint; l.ground = packGround(g_solid); return l; }
 static void edPut(const Level& l) {   // the level on the table
-    bool same = WW == l.w && WH == l.h; static Mask was; if (same) was = g_solid; else { setIsleSize(l.w, l.h); clearIsles(); } bool soil = !same || g_isleSoil != l.soil; g_isleSoil = l.soil; g_isleSky = l.sky; g_isleTint = l.tint; unpackRows(l, g_solid); g_ed.w = l.w; g_ed.h = l.h; g_ed.graves = l.graves; g_ed.seed = l.seed;
+    bool same = WW == l.w && WH == l.h; static Mask was; if (same) was = g_solid; else { setIsleSize(l.w, l.h); clearIsles(); } bool soil = !same || g_isleSoil != l.soil; g_isleSoil = l.soil; g_isleSky = l.sky; g_isleTint = l.tint; unpackGround(l, g_solid); g_ed.w = l.w; g_ed.h = l.h; g_ed.graves = l.graves; g_ed.seed = l.seed;
     int x0 = 0, x1 = WW - 1, y0 = 0, y1 = WH - 1; if (!soil) { x0 = WW; x1 = -1; y0 = WH; y1 = -1; for (int y = 0; y < WH; y++) for (int w = 1; w <= WW / 64; w++) if (was.r[y][w] != g_solid.r[y][w]) { x0 = tmin(x0, w * 64 - 64); x1 = tmax(x1, w * 64 - 1); y0 = tmin(y0, y); y1 = tmax(y1, y); } if (y1 < 0) return; } recolor(x0, y0, x1, y1 + 8);
 }
 static void begin() { g_undo.push_back(edLevel()); if (g_undo.size() > 80) g_undo.erase(g_undo.begin()); g_redo.clear(); g_edSized = false; }
 static void edStep(std::vector<Level>& from, std::vector<Level>& to) { if (from.empty()) return; to.push_back(edLevel()); Level l = from.back(); from.pop_back(); edPut(l); g_edSized = false; }
 static void edResize(int w, int h) {
     w = tclamp(w, LV_MINW, LV_MAXW); h = tclamp(h, LV_MINH, LV_MAXH); if (w == WW && h == WH) return; if (!g_edSized) { begin(); g_edBase = g_undo.back(); g_edSized = true; }   // smaller and then bigger again brings back what was cut off
-    setIsleSize(w, h); clearIsles(); unpackRows(g_edBase, g_solid); g_ed.w = w; g_ed.h = h; recolor(0, 0, WW - 1, WH - 1);
+    setIsleSize(w, h); clearIsles(); unpackGround(g_edBase, g_solid); g_ed.w = w; g_ed.h = h; recolor(0, 0, WW - 1, WH - 1);
 }
 static float torn(int x, int y) { int u = texX(x, y); return (g_cloud[(y * 3) & DM][(u * 3) & DM] - 128) / 128.f * .7f + (g_cloud[(y * 11 + 300) & DM][(u * 11) & DM] - 128) / 128.f * .3f; }   // -1..1, the same at the same place
 // Everything inside of a shape. dist(x, y): how far outside a point is. rough: how many pixels the edge wanders
@@ -48,13 +48,13 @@ static void edIsle(bool add) { const Isle& e = g_edIsle; edShape(e.x0, e.y0, e.x
 static void edCenter() { g_edVX = WW / 2.f - (EPW + (W - EPW) / 2) * g_edZoom; g_edVY = WH / 2.f - H * g_edZoom / 2.f; }
 static void edOpen(const Level& l, bool fresh) {   // fresh: nothing to undo, nothing to lose
     g_live = false; g_madeMap = -1; for (int i = 0; i < PLAYERS; i++) clearPl(i); g_self = 0; clearMatch(); g_heartOn = false; g_evq.clear(); g_feed.clear(); g_msgT = 0; g_lap = 0; g_over = 0; makeDirt(); makeRelics(); g_stand.clear(); g_dread.clear();
-    WW = 0; g_ed = l; g_ed.rows.clear(); edPut(l); g_isleMap = OWNMAP; g_mode = M_EDIT; g_field = -1; g_edStroke = 0; g_edAsk = ASK_NO; g_edList = g_edSized = g_edPan = false; g_edMsg.clear(); if (!fresh) return; g_undo.clear(); g_redo.clear(); g_edSaved = levelHash(edLevel()); g_edZoom = 4; edCenter();
+    WW = 0; g_ed = l; g_ed.ground.clear(); edPut(l); g_isleMap = OWNMAP; g_mode = M_EDIT; g_field = -1; g_edStroke = 0; g_edAsk = ASK_NO; g_edList = g_edSized = g_edPan = false; g_edMsg.clear(); if (!fresh) return; g_undo.clear(); g_redo.clear(); g_edSaved = levelHash(edLevel()); g_edZoom = 4; edCenter();
 }
 static void edNew() {
     Level l; l.w = 2048; l.h = 1536; l.soil = 1; l.sky = 2; l.tint = 2; l.seed = GetTickCount() | 1; edOpen(l, true); float cx = WW / 2.f, cy = LAKE / 2.f; edShape(cx - 250, cy - 70, cx + 250, cy + 70, 15, true, [&](float x, float y) { return capDist(x, y, cx - 170, cy, cx + 170, cy + 8, 52); }); g_edFile.clear(); g_edSaved = levelHash(edLevel());
 }
 static Level copyOf(int m) {   // a built-in map, without its graves: those come back by themselves
-    Level l; snprintf(l.name, sizeof l.name, "%s 2", ISLEMAP[m].name); l.seed = ISLEMAP[m].seed; g_rawRows = &l.rows; g_madeMap = -1; loadIsles(m, l.seed); g_rawRows = 0; g_madeMap = -1; l.w = WW; l.h = WH; l.soil = g_isleSoil; l.sky = g_isleSky; l.tint = g_isleTint; return l;
+    Level l; snprintf(l.name, sizeof l.name, "%s 2", ISLEMAP[m].name); l.seed = ISLEMAP[m].seed; g_rawGround = &l.ground; g_madeMap = -1; loadIsles(m, l.seed); g_rawGround = 0; g_madeMap = -1; l.w = WW; l.h = WH; l.soil = g_isleSoil; l.sky = g_isleSky; l.tint = g_isleTint; return l;
 }
 static void edLoad(int i) { if (i < 0 || i >= mapCount()) return; if (i < ISLEMAPS) { edOpen(copyOf(i), true); g_edFile.clear(); } else { Level l = g_levels[i - ISLEMAPS]; edOpen(l, true); g_edFile = l.name; } }
 static bool edDirty() { return levelHash(edLevel()) != g_edSaved; }
@@ -74,7 +74,7 @@ static void edFar(float time) {   // from further away: one pixel stands for 4, 
     const int z = g_edZoom, vx = fl(g_edVX), vy = fl(g_edVY); isleSky(vx / z, tclamp((int)((WH - H) * tclamp((vy + H * z / 2 - H / 2) / (float)tmax(1, WH - H), 0.f, 1.f)), 0, WH - H), time);
     for (int j = 0; j < H; j++) { int wy = vy + j * z + z / 2; u32* out = &FB[j * W]; if (wy < 0 || wy >= WH) { for (int i = 0; i < W; i++) out[i] = (i + j) & 7 ? TK(0) : TK(1); continue; }
         for (int i = EPW; i < W; i++) { int wx = wrapX(vx + i * z + z / 2); if (wy >= LAKE) { float v = 1.3f + (wy - LAKE < z) * 4 + (g_cloud[(wy * 3 + (int)(time * 9)) & DM][(wx + (int)(time * 14)) & DM] - 128) / 70.f; out[i] = g_sky[tclamp(skyDither(v, i, j, .8f), 0, 6)]; continue; } if (!g_solid.get(wx, wy)) continue;
-            int k = tclamp((int)(shadeOf(g_col[wy][wx]) & 7), 0, 5); if (!g_solid.get(wx, wy - z)) k = 6; else if (!g_solid.get(wx, wy + z)) k = 0; out[i] = toPal(TK(k), g_isleSoil); } }
+            int k = tmin(groundShade(wx, wy), 5); if (!g_solid.get(wx, wy - z)) k = 6; else if (!g_solid.get(wx, wy + z)) k = 0; out[i] = toPal(TK(k), g_isleSoil); } }
 }
 static int edSX(float x) { return fl((x - g_edVX) / g_edZoom); } static int edSY(float y) { return fl((y - g_edVY) / g_edZoom); }
 template <class F> static void edGhost(float x0, float y0, float x1, float y1, u32 c, F dist) {   // the outline of a shape, in dots
@@ -115,7 +115,8 @@ static void drawEditor(float time) {
     if (g_wheel && !off && !g_edStroke) { if (g_down[VK_SHIFT]) g_edR = tclamp(g_edR * (g_wheel < 0 ? 1.18f : 1 / 1.18f) + (g_wheel < 0 ? .5f : -.5f), 3.f, 140.f); else { float wx = g_edVX + g_curX * z, wy = g_edVY + g_curY * z; g_edZoom = g_wheel < 0 ? tmax(1, g_edZoom / 2) : tmin(8, g_edZoom * 2); g_edVX = wx - g_curX * (float)g_edZoom; g_edVY = wy - g_curY * (float)g_edZoom; } }
     if (g_mmb) { if (g_edPan) { g_edVX -= (g_curX - px) * z; g_edVY -= (g_curY - py) * z; } g_edPan = !busy; } else g_edPan = false; px = g_curX; py = g_curY;
     if (g_field < 0 && !busy) {
-        float v = 7 * z; if (!ctrl) { g_edVX += v * ((g_down['D'] || g_down[VK_RIGHT]) - (g_down['A'] || g_down[VK_LEFT])); g_edVY += v * ((g_down['S'] || g_down[VK_DOWN]) - (g_down['W'] || g_down[VK_UP])); for (int i = 0; i < ETS; i++) if (g_hit['1' + i]) g_edTool = i; }
+        static float last = 0; float v = 420 * z * tclamp(time - last, 0.f, .05f); last = time; if (!ctrl) {   // as fast on every monitor
+ g_edVX += v * ((g_down['D'] || g_down[VK_RIGHT]) - (g_down['A'] || g_down[VK_LEFT])); g_edVY += v * ((g_down['S'] || g_down[VK_DOWN]) - (g_down['W'] || g_down[VK_UP])); for (int i = 0; i < ETS; i++) if (g_hit['1' + i]) g_edTool = i; }
         else if (!g_edStroke) { if (g_hit['Z']) { if (g_down[VK_SHIFT]) edStep(g_redo, g_undo); else edStep(g_undo, g_redo); } if (g_hit['Y']) edStep(g_redo, g_undo); } }
     if (ctrl && g_hit['S'] && !busy && !g_edStroke) edSave();
     edClamp(); const float mx = g_edVX + (g_curX + .5f) * g_edZoom, my = g_edVY + (g_curY + .5f) * g_edZoom; if (g_edTool == ET_ISLE) edForm(mx, my);

@@ -173,6 +173,6 @@ static int relicShade(float v, int X, int Y, int top, float crack, bool small = 
 // x, y: where its origin goes. It stands on the ground, which covers the rest; close to the ground it is dirty
 static void standRelic(const Relief& r, int x, int y, int top, float crack) {
     Canvas a(r.w + 2, r.h + 2); int x0 = x - (int)r.cx, y0 = y - (int)r.cy;
-    for (int j = 0; j < r.h; j++) for (int i = 0; i < r.w; i++) { float v = r.at(i, j); if (v < 0) continue; int X = x0 + i, Y = y0 + j, up = g_surf[wrapX(X)] - Y; v *= .64f; if (up < 13) v *= .58f + .032f * tmax(up, 0); a.face(i + 1, j + 1, r.n[j * r.w + i]); a.set(i + 1, j + 1, TK(relicShade(v, X, Y, top, crack, r.size < 18 && &r < g_skull + SKULLS && &r >= g_skull)), L_PLANT); }
-    a.outline(L_PLANT, TK(0)); a.stamp(x0 - 1, y0 - 1, true);
+    for (int j = 0; j < r.h; j++) for (int i = 0; i < r.w; i++) { float v = r.at(i, j); if (v < 0) continue; int X = x0 + i, Y = y0 + j, up = g_surf[wrapX(X)] - Y; v *= .64f; if (up < 13) v *= .58f + .032f * tmax(up, 0); a.face(i + 1, j + 1, r.n[j * r.w + i]); a.set(i + 1, j + 1, TK(relicShade(v, X, Y, top, crack, r.size < 18 && &r < g_skull + SKULLS && &r >= g_skull))); }
+    a.outline(TK(0)); a.stamp(x0 - 1, y0 - 1, true);
 }

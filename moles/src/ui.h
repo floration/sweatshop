@@ -9,8 +9,8 @@ static bool slider(int id, int x, int y, int w, float& v, float hi, u32 c) {   /
     int k = (int)(v / hi * (w - 1) + .5f); rectFill(x, y - 1, w, 3, TK(2)); rectFill(x, y - 1, k, 3, c); rectFill(x + k - 2, y - 5, 5, 11, TK(0)); rectFill(x + k - 1, y - 4, 3, 9, on || over(x - 4, y - 6, w + 8, 13) ? TK(7) : TK(5)); return moved;
 }
 static bool buttonAt(int x, int y, int w, const char* s) {
-    bool h = over(x, y, w, 22); barBox(x, y, w, 22); if (h) { rectFill(x + 1, y + 1, w - 2, 20, PURPLE); rectBlend(x + 1, y + 1, w - 2, 20, GRAPE, 0.5f); rectLine(x, y, w, 22, YELLOW); }
-    textC(x + w / 2, y + 7, s, h ? YELLOW : WHITE); return clicked(x, y, w, 22);
+    bool h = over(x, y, w, 22); barBox(x, y, w, 22); if (h) { rectFill(x + 1, y + 1, w - 2, 20, TK(2)); rectBlend(x + 1, y + 1, w - 2, 20, TK(1), 0.5f); rectLine(x, y, w, 22, TK(7)); }
+    textC(x + w / 2, y + 7, s, TK(7)); return clicked(x, y, w, 22);
 }
 static bool button(int y, const char* s) { return buttonAt(W / 2 - 95, y, 190, s); }
 // The lines one can type into: your name, the address of the host, and in the editor the name of the level

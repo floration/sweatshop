@@ -22,7 +22,7 @@ static void pop(float x, float y, u32 c, const char* s) { Pop p = { x, y, 0, c, 
 static void debris(float x, float y, float r, int n, float sp) {
     for (int i = 0; i < n && g_bits.size() < 900; i++) {
         float a = rnd(0, TAU), d = sqrtf(rnd()) * r; int px = fl(x + cosf(a) * d), py = fl(y + sinf(a) * d); if (!g_solid.get(px, py)) continue;
-        float v = rnd(0.3f, 1) * sp; g_bits.push_back({ (float)px, (float)py, cosf(a) * v, sinf(a) * v - sp * 0.5f, 40 + (int)rnd(0, 50), g_col[py][wrapX(px)], rnd() < 0.3f ? 2 : 1 });
+        float v = rnd(0.3f, 1) * sp; g_bits.push_back({ (float)px, (float)py, cosf(a) * v, sinf(a) * v - sp * 0.5f, 40 + (int)rnd(0, 50), TK(groundShade(px, py)), rnd() < 0.3f ? 2 : 1 });
     }
 }
 static void sparks(float x, float y, int n, const u32* S) { for (int i = 0; i < n; i++) g_bits.push_back({ x, y, rnd(-1.6f, 1.6f), rnd(-2.2f, 0.4f), 12 + (int)rnd(0, 14), S[9 + i % 3], 1 }); }
@@ -47,19 +47,21 @@ static void walkMole(Mole& m, int dir) {
 
 // ---- drawing ----
 static int g_scrX, g_scrY;   // the corner of the picture in the world
-static void barBox(int x, int y, int w, int h) { rectFill(x, y, w, h, INK); rectLine(x, y, w, h, GRAPE); }
+static void barBox(int x, int y, int w, int h) { rectFill(x, y, w, h, TK(0)); rectLine(x, y, w, h, TK(1)); }
 #include "isleplay.h"
 #include "bots.h"
 #include "match.h"
 #include "isledraw.h"
 static void drawWorld(float time) {
     int sx = fl(g_camX + sinf(time * 71) * g_shake), sy = tmin(fl(g_camY + cosf(time * 83) * g_shake), WH - H); g_scrX = sx; g_scrY = sy;
-    isleSky(sx, sy, time); readSky(); drawGround(sx, sy); moonlight(sx, sy); drawHeart(sx, sy, time); drawPlayers(sx, sy);
+    isleSky(sx, sy, time); readSky(); lookAt(sx, sy); par(H / 30, [&](int part) { drawGround(sx, sy, part * 30, part * 30 + 30); moonlight(sx, sy, part * 30, part * 30 + 30); }); drawHeart(sx, sy, time); drawPlayers(sx, sy);
     for (auto& b : g_bits) rectFill(fl(b.x) - sx, fl(b.y) - sy, b.size, b.size, b.c);
     for (auto& b : g_booms) drawBoom(b, sx, sy); for (auto& b : g_beams) drawBeam(b, sx, sy);
     for (auto& p : g_pops) textC(fl(p.x) - sx, fl(p.y) - sy, p.s, p.c);
     drawLake(sx, sy, time); paintWorld();
 }
+// The crosshair in the pixels of this picture, for the pictures of the self-test. The game draws the same shape in real pixels of the
+// screen, where the mouse really is: shaders\cross.frag
 static void drawCursor(int x, int y) {
-    for (int p = 0; p < 2; p++) { u32 c = p ? WHITE : INK; int o = p ? 0 : 1; rectFill(x - 7 - o, y - o, 5 + 2 * o, 1 + 2 * o, c); rectFill(x + 3 - o, y - o, 5 + 2 * o, 1 + 2 * o, c); rectFill(x - o, y - 7 - o, 1 + 2 * o, 5 + 2 * o, c); rectFill(x - o, y + 3 - o, 1 + 2 * o, 5 + 2 * o, c); }
+    for (int p = 0; p < 2; p++) { u32 c = TK(p ? 7 : 0); int o = p ? 0 : 1; rectFill(x - 7 - o, y - o, 5 + 2 * o, 1 + 2 * o, c); rectFill(x + 3 - o, y - o, 5 + 2 * o, 1 + 2 * o, c); rectFill(x - o, y - 7 - o, 1 + 2 * o, 5 + 2 * o, c); rectFill(x - o, y + 3 - o, 1 + 2 * o, 5 + 2 * o, c); }
 }

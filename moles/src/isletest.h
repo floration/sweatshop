@@ -5,7 +5,6 @@ static void isleCam() { g_camX = g_me.x - W / 2; g_camY = tclamp(g_me.y - H / 2,
 static void islePut(int i, float x, float y, float vx, float vy) { Pl& p = g_pl[i]; p.gone = false; p.m.dead = false; p.m.hp = p.hpHost = HEALTH; p.safe = 0; p.m.x = x; p.m.y = y; p.m.vx = vx; p.m.vy = vy; p.m.dig = -1; p.fx = p.tx = x; p.fy = p.ty = y; g_proj.clear(); layBody(p.body, x, y, vx < 0 ? -1 : 1); }
 static void isleNew(int map) { g_isleMap = map; g_madeMap = -1; newGame(ISLEMAP[map].seed); }
 static Input botHands(Pl& p) { p.b.sa = p.aim; Input k = think(p); if (k.fire) { k.tx = p.m.x + cosf(p.b.sa) * 200; k.ty = p.m.y + sinf(p.b.sa) * 200; } return k; }   // a bot plays for whoever sits at this PC
-static u32 pixHash(const Mask& m) { u32 h = 2166136261u; for (int y = 0; y < LAKE; y++) for (int w = 1; w <= WW / 64; w++) { h = (h ^ (u32)m.r[y][w]) * 16777619u; h = (h ^ (u32)(m.r[y][w] >> 32)) * 16777619u; } return h; }
 static void saveWorld(const char* path) { if (FILE* f = fopen(path, "wb")) { for (int y = 0; y < LAKE; y++) fwrite(&g_solid.r[y][1], 8, WW / 64, f); for (auto& p : g_pl) { int v[4] = { p.in, p.frags, p.deaths, p.bot }; fwrite(v, sizeof v, 1, f); } fclose(f); } }
 static bool exists(const char* p) { return GetFileAttributesA(p) != INVALID_FILE_ATTRIBUTES; }
 static void realTime(double& next) { next += 1 / 60.0; double w = next - netNow(); if (w < -.25) next = netNow(); else if (w > 0) Sleep((DWORD)(w * 1000)); }
@@ -68,7 +67,7 @@ static void netTest(int bad, bool alone = false) {   // alone: the host is a ser
     expect(stop && !code && diff >= 0 && diff < 400 && !scores, "host and guest see the same match"); if (g_ownTest) expect(WW == two.w && levelHash(g_level) == levelHash(two), "and the guest got both painted levels"); for (int i = 0; i < 30; i++) { netPoll(); tickGame(Input()); Sleep(10); } expect(guest >= (alone ? 0 : 1) && (!g_pl[guest].in || g_pl[guest].bot) && g_peers.empty(), "the guest has left, a bot may have the place"); leaveGame(""); g_dedicated = false; g_bots = 0; g_still = false; timeEndPeriod(1);
 }
 
-static void soilBlock(int x0, int y0, int x1, int y1) { for (int y = y0; y < y1; y++) for (int x = x0; x < x1; x++) { g_solid.set(x, y); g_back.set(x, y); g_lay[y][x] = L_DEEP; g_col[y][x] = TK(3 + (hash2(x, y) & 1)); g_colBack[y][x] = TK(1); } }
+static void soilBlock(int x0, int y0, int x1, int y1) { for (int x = x0; x < x1; x++) { g_things.c[x] = {}; g_soil.c[x].cover(y0, y1 - 1); for (int y = y0; y < y1; y++) { g_solid.set(x, y); g_back.set(x, y); *g_soil.at(x, y) = (u8)(G_WALL | (3 + (hash2(x, y) & 1))); } } }
 // What is new to look at, up close ("look" in obj\autotest): the health bar, the weapons, the heart
 static void lookTests() {
     LOG("---- up close ----"); isleNew(0); auto back = [] { for (int y = 0; y < H; y++) for (int x = 0; x < W; x++) FB[y * W + x] = TK(1 + (hash2(x / 3, y / 3) % 3 == 0)); };

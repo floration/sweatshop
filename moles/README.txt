@@ -96,8 +96,11 @@ LEVEL EDITOR
   The format and the limits are in src\level.h, the editor in src\editor.h.
 
 THE LOOK
-  640x360, drawn on the CPU, uploaded to a Vulkan texture and scaled up by whole numbers. The ground is 1-bit masks with 64
-  pixels to a word (src\terrain.h): craters and tunnels are one span per row, removed with AND-NOT on whole words.
+  640x360, drawn on the CPU, uploaded to a Vulkan texture and scaled up by whole numbers. Only the crosshair is not part of
+  that picture: the graphics card draws it on top in real pixels (shaders\cross.frag), looking the same as before.
+  The shape of the ground is 1-bit masks with 64 pixels to a word (src\terrain.h): craters and tunnels are one span per row,
+  removed with AND-NOT on whole words. What the ground looks like is kept as ranges, from y to y, in every column
+  (src\columns.h). Once a frame the part in view is unrolled from them. Level files hold ranges per column too.
   Nothing is blended: shading, smoke and dimmed menus are dither. Each of the ten soils has 8 colors (PAL8 in src\theme.h), the
   skies have their own (SKY_PAL), so do the players (HUE_PAL) and the golden frame (GOLD). Bones and skulls are SPIDER_PAL.
   The soil (src\dirt.h) is clods, cracks, stains and grit made from bent noise and lit from the upper left, with roots, bones,
@@ -106,13 +109,23 @@ THE LOOK
   on whatever is in front of a burning cloud.
   The font is Double Homicide, 16px without smoothing, baked in from assets\ by build.bat; delete src\font_*.inc to bake it again.
 
+THE MOUSE
+  A frame first waits until the screen can take one, and only then reads the mouse, so nothing waits in a queue with an old
+  mouse position in it (step() in src\main.cpp, vkBegin and vkShow in src\vk.h). The crosshair moves on every frame, at twice
+  the rate of the monitor; the game itself runs at 60 ticks a second. Full screen (F11) is the most direct: in a window,
+  Windows may add a frame of its own.
+
 BUILDING
   build.bat finds Visual Studio Build Tools (or g++), builds moles.exe and copies it to moles_prebuilt.exe.
+  Every PC makes the map itself, and g++ rounds some numbers differently: an exe built with g++ makes other maps, so it can't
+  play together with the prebuilt one.
   With a file called obj\autotest present it also runs moles.exe --test, which plays without a window and writes pictures and
   log.txt to test_results\. All of it takes minutes; one of these words in the file runs only a part:
     look     the HUD, weapons and the heart     fight   damage, throws, times     menu    every menu
     isles    bot matches, the network           edit    the level editor          serve   the server and its memory
     sky      pictures of the sky                ice     the ice cavern
+    pix      fingerprints of the maps' pictures, and how long every step of a frame takes
+    gpu      pix, the crosshair and the mouse, and the real loop of the game for 3 seconds
   "join" and an address in it joins that server over the internet and plays there for 40 seconds.
 
 FILES
@@ -122,7 +135,8 @@ FILES
   src\isles.h    the maps                           src\isledraw.h  players, weapons, effects, lake, HUD, score
   src\centipede.h  the body and how it crawls       src\server.h    the server without a player; server\ has its scripts
   src\level.h    painted levels as bytes and files  src\editor.h    the level editor
-  src\terrain.h  masks and carving                  src\theme.h     all colors
+  src\terrain.h  masks and carving                  src\columns.h   ranges per column
+  src\canvas.h   drawing into the ground            src\theme.h     all colors, work on several threads
   src\dirt.h     the soil and the horrors in it     src\relics.h    skulls, headstones, crosses, hands
   src\bones.h    graves, trees, fossils             src\moonlight.h the light of the sky on them
   src\sky.h, clouds.h, vortex.h, icecave.h          the skies
