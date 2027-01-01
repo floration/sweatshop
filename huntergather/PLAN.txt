@@ -142,10 +142,13 @@ RULES THAT DO NOT CHANGE
     src\deserttests.h, "desert" in obj\autotest. concept.req draws quick pictures
 [x] No island: 800 x 800 m that loop around at the edges, tall smooth dunes with
     sharp tops, bad visibility, sand storms, dust devils
-[x] Slower, heavier walking, and sand that slides you back where it is too steep
+[x] Normal walking speed (goochie, second round), and sand that slides you back
+    where it is too steep
 [x] Crater, fossil, sundial with the real time, face of a statue, oasis with a
     locked trap door, obelisk, tomb
-[x] Four random signs per new game. The obelisk shows the next one at every edge
+[x] Second round: smoother, apathetic stone face, soft ripples that run along with
+    the dunes, oasis in a hollow half closed in by a dune, bare sand, no grass
+[x] Three random signs per new game (were four). The obelisk shows the next one at every edge
     crossed and starts over when one leaves. Eight plates around a shut eye at the
     tomb. A wrong order only brings the plates up again, nothing else tells
 [x] Picked by Claude, goochie may change it: a golden mask in the tomb, distances,

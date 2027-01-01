@@ -1,10 +1,10 @@
 // desert.inc - included inside struct Game: what happens in the desert (the land itself is made in desertland.h).
-// It has no edge: whoever walks out of it on one side comes back in on the other without noticing. Every time that happens the obelisk shows the next of four signs.
-// Those four, in that order, have to be walked over in front of the tomb, where eight of them lie around an eye that is shut. Leaving the desert starts the obelisk over.
+// It has no edge: whoever walks out of it on one side comes back in on the other without noticing. Every time that happens the obelisk shows the next of three signs.
+// Those three, in that order, have to be walked over in front of the tomb, where eight of them lie around an eye that is shut. Leaving the desert starts the obelisk over.
 // Every new game draws signs of its own. When they were wrong the game says nothing, the plates only come up again.
 enum { DS_TRAP, DS_DIAL, DS_DOOR, DS_LOOT }; static constexpr int DEVILS = 6, BLOWS = 26; static constexpr float SLIP0 = 0.50f, SLIP1 = 0.66f /* from this slope on the sand gives way, and from this one it takes one all the way down */, TOMB_T = 7.0f /* seconds the door takes */;
 // saved
-int dsCode[4] = { 0, 1, 2, 3 }; bool tombOpen = false, tombTaken = false;
+static constexpr int SIGNS = 3; /* how many the tomb wants */ int dsCode[4] = { 0, 1, 2, 3 } /* the first three of them. The fourth is from when it were four, and older games still have it in their file */; bool tombOpen = false, tombTaken = false;
 // not saved
 int dsLoops = 0 /* edges crossed since one came */, dsDown = 0 /* plates that are pressed, one bit each */, dsOn = -1 /* the one under the feet */, dsSeq[4] = {}, dsSteps = 0; float plateK[8] = {}, dsWait = 0, tombK = 0 /* 0 shut, 1 gone */, eyeT = 0, dsDriftX = 0, dsDriftZ = 0, stormNow = 0, stormTo = 0, stormFor = 50, slideK = 0, slidePuff = 0, plumeT = 0; vec3 sandV = { 0, 0, 0 }, trapAt = { 0, 0, 0 }, dialAt = { 0, 0, 0 }, ringAt_ = { 0, 0, 0 }, plateAt[8] = {}; bool dsSet = false, dsHere = false; Mat tombM = {}, tombInv = {};
 struct Devil { vec3 p; float yaw, turn, size, age, life; }; Devil devils[DEVILS] = {}; struct Blow { vec3 p; float size, off; }; std::vector<Blow> blows;
@@ -12,7 +12,7 @@ void drawCode() { static u32 drawn = 0; LARGE_INTEGER now; QueryPerformanceCount
 void resetPlates() { dsDown = dsSteps = 0; dsWait = 0; dsOn = -1; }
 void clearDesert() { drawCode(); tombOpen = tombTaken = false; tombK = eyeT = 0; dsLoops = 0; resetPlates(); stormNow = stormTo = 0; stormFor = 50; }
 void arriveDesert() { dsLoops = 0; resetPlates(); sandV = V(0, 0, 0); stormNow = stormTo = 0; stormFor = rnd(35, 70); dsDriftX = dsDriftZ = 0; for (auto& q : devils) q.life = 0; }
-int dsSign() const { return dsCode[dsLoops & 3]; }      // what the obelisk shows
+int dsSign() const { return dsCode[dsLoops % SIGNS]; }      // what the obelisk shows
 void desertInit() {
     dsSet = true; using namespace dsl; tombM = tombMat(*P); for (int i = 0; i < 8; i++) plateAt[i] = buttonAt(*P, i); ringAt_ = mPt(tombM, dsl::RING); ringAt_.y = P->ground(ringAt_.x, ringAt_.z); trapAt = V(PO[OASIS].x + TRAP.x, 0, PO[OASIS].z + TRAP.z + Z0); trapAt.y = P->ground(trapAt.x, trapAt.z); dialAt = V(PO[DIAL].x, P->ground(PO[DIAL].x, PO[DIAL].z + Z0), PO[DIAL].z + Z0);
     // where sand flies off the tops: points on crests, found by looking for the edge between the long side and the steep one
@@ -28,12 +28,12 @@ vec3 inTombOf(vec3 p) const { const vec3 d = p - tombM.t; return V(dot(d, tombM.
 // How steep the sand is under somebody, and which way is down. Measured over a step, so that the edge of a crest is not steep in itself
 vec3 downhill(vec3 p, float* steep) const { const float e = 0.9f, dx = P->ground(p.x + e, p.z) - P->ground(p.x - e, p.z), dz = P->ground(p.x, p.z + e) - P->ground(p.x, p.z - e), s = hypotf(dx, dz) / (2 * e); *steep = s; return s < 1e-4f ? V(0, 0, 0) : V(-dx, 0, -dz) * (1 / hypotf(dx, dz)); }
 
-// ------------------------------------------------------------------ walking in deep sand
-// d: where one wants to go, v: how fast on hard ground. Slow to get going and slow to stop, slower the steeper it goes up, and where it is too steep one slides down again
+// ------------------------------------------------------------------ walking on sand
+// d: where one wants to go, v: how fast. On sand it is as fast as anywhere else, only a little slower where it goes up, and where it is too steep one slides down again
 void sandWalk(vec3 d, float l, float v, float dt) {
-    const bool sand = onSand(pos); float steep = 0; const vec3 down = downhill(pos, &steep); const float slip = sand ? smooth(SLIP0, SLIP1, steep) : 0; vec3 want = l > 0.12f ? norm(d) * v : V(0, 0, 0); const bool rides = biking; if (rides && !hover) want = want * 0.62f; if (sand && !rides) want = want * 0.72f;
-    if (sand && !(rides && hover)) { const float up = -dot(want, down); if (len(want) > 0.01f) { const float grade = up / len(want) * steep; want = want * (grade > 0 ? 1 - 1.15f * tmin(grade, 0.55f) : 1 + 0.25f * tmin(-grade, 0.6f)); } const float u2 = -dot(want, down); if (u2 > 0) want += down * (u2 * slip * 0.9f); }      // what goes up is lost
-    slideK = damp(slideK, slip, 8, dt); want += down * (6.2f * slip * (rides && hover ? 0.4f : 1.0f)); const float k = !sand ? 14.0f : slip > 0.1f ? 3.2f : len(want) > len(sandV) ? 4.2f : 6.5f; sandV = sandV + (want - sandV) * (1 - expf(-k * dt)); const vec3 was = pos; const float go = len(sandV); if (go > 0.02f) { const int n = 1 + (int)(go * dt / 0.12f); for (int i = 0; i < n; i++) step(pos, sandV * (dt / n), false); } const float did = dist2(was, pos) / tmax(dt, 1e-4f); if (did < go * 0.5f) sandV = sandV * (did / tmax(go, 0.01f));
+    const bool sand = onSand(pos); float steep = 0; const vec3 down = downhill(pos, &steep); const float slip = sand ? smooth(SLIP0, SLIP1, steep) : 0; vec3 want = l > 0.12f ? norm(d) * v : V(0, 0, 0); const bool rides = biking;
+    if (sand && !(rides && hover)) { const float up = -dot(want, down); if (len(want) > 0.01f) { const float grade = up / len(want) * steep; want = want * (grade > 0 ? 1 - 0.45f * tmin(grade, 0.55f) : 1 + 0.15f * tmin(-grade, 0.6f)); } const float u2 = -dot(want, down); if (u2 > 0) want += down * (u2 * slip * 0.9f); }      // what goes up is lost
+    slideK = damp(slideK, slip, 8, dt); want += down * (6.2f * slip * (rides && hover ? 0.4f : 1.0f)); const float k = sand && slip > 0.1f ? 3.2f : 14.0f; sandV = sandV + (want - sandV) * (1 - expf(-k * dt)); const vec3 was = pos; const float go = len(sandV); if (go > 0.02f) { const int n = 1 + (int)(go * dt / 0.12f); for (int i = 0; i < n; i++) step(pos, sandV * (dt / n), false); } const float did = dist2(was, pos) / tmax(dt, 1e-4f); if (did < go * 0.5f) sandV = sandV * (did / tmax(go, 0.01f));
     const float legs = l > 0.12f ? tmin(did + 0.25f * v * l, v) * (1 - 0.45f * slideK) : did * (1 - slideK) * 0.5f; speed = damp(speed, legs, 12, dt); if (l <= 0.12f && speed < 0.05f) speed = 0;
     if (slideK > 0.3f && did > 1.2f && (slidePuff -= dt) < 0) { slidePuff = 0.09f; puff(pos + V(rnd(-0.2f, 0.2f), 0.08f, rnd(-0.2f, 0.2f)), V(0.93f, 0.70f, 0.46f), 2, 0.8f, 9); if (rnd() < 0.30f) play(S_SAND, 0.30f, rnd(0.55f, 0.8f)); }
 }
@@ -45,11 +45,11 @@ void crossEdge() {
 
 // ------------------------------------------------------------------ the tomb
 void pressPlate(int i) {
-    dsDown |= 1 << i; play(S_WOOD, 0.5f, 0.55f); play(S_SAND, 0.4f, 0.7f); puff(plateAt[i] + V(0, 0.1f, 0), V(0.93f, 0.72f, 0.50f), 8, 0.6f, 6); if (dsSteps < 4) dsSeq[dsSteps++] = i; if (dsSteps == 4) dsWait = 0.9f; }
-bool rightOrder() const { for (int i = 0; i < 4; i++) if (dsSeq[i] != dsCode[i]) return false; return true; }
+    dsDown |= 1 << i; play(S_WOOD, 0.5f, 0.55f); play(S_SAND, 0.4f, 0.7f); puff(plateAt[i] + V(0, 0.1f, 0), V(0.93f, 0.72f, 0.50f), 8, 0.6f, 6); if (dsSteps < SIGNS) dsSeq[dsSteps++] = i; if (dsSteps == SIGNS) dsWait = 0.9f; }
+bool rightOrder() const { for (int i = 0; i < SIGNS; i++) if (dsSeq[i] != dsCode[i]) return false; return true; }
 void updateTomb(float dt) {
     const bool here = inDesert(); int on_ = -1; if (here) for (int i = 0; i < 8; i++) if (dist2(pos, plateAt[i]) < dsl::BUTTON_R + 0.06f && pos.y < plateAt[i].y + 0.6f) on_ = i;
-    if (on_ != dsOn) { dsOn = on_; if (on_ >= 0 && !tombOpen && dsSteps < 4 && !(dsDown >> on_ & 1)) pressPlate(on_); }
+    if (on_ != dsOn) { dsOn = on_; if (on_ >= 0 && !tombOpen && dsSteps < SIGNS && !(dsDown >> on_ & 1)) pressPlate(on_); }
     if (dsWait > 0 && (dsWait -= dt) <= 0) { const bool yes = rightOrder(); dsDown = dsSteps = 0; dsWait = 0; play(S_WOOD, 0.45f, 0.45f); if (yes && !tombOpen) { tombOpen = true; eyeT = 0; play(S_CRACK, 0.7f, 0.5f); save(); } }
     for (int i = 0; i < 8; i++) plateK[i] = damp(plateK[i], dsDown >> i & 1 ? 1.0f : 0.0f, dsDown >> i & 1 ? 16.0f : 5.0f, dt); if (!tombOpen) { eyeT = tombK = 0; return; } eyeT += dt; if (eyeT < 1.3f || tombK >= 1) return;
     const float was = tombK; tombK = tmin(1.0f, tombK + dt / TOMB_T); if (!here) return; if ((int)(was * TOMB_T / 0.55f) != (int)(tombK * TOMB_T / 0.55f)) { playAt(S_THUNDER, tombM.t, 0.55f, rnd(0.42f, 0.55f)); playAt(S_CRACK, tombM.t, 0.25f, rnd(0.35f, 0.5f)); }    if (tombK >= 1) { play(S_DOOR, 0.5f, 0.5f); saveWait = tmin(saveWait, 1.0f); }
@@ -85,7 +85,7 @@ void surveyDesert() {
 // ------------------------------------------------------------------ in the picture
 Mat faceMat() const { using namespace dsl; return poiMat(*P, FACE, FACE_YAW, 4.9f) * mZ(0.30f) * mX(-0.62f); }
 void drawDesert(FrameDesc& f, float pulse) const {
-    using namespace dsl; auto& d = f.draws; auto put = [&](int m, Mat M, float glow = 0) { const vec3 p = nearer(M.t, pos); M.t.x = p.x; M.t.z = p.z; d.push_back({ m, M, glow, 0, 0, 0 }); }; put(mFace, faceMat()); d.back().fade = 1;
+    using namespace dsl; auto& d = f.draws; auto put = [&](int m, Mat M, float glow = 0) { const vec3 p = nearer(M.t, pos); M.t.x = p.x; M.t.z = p.z; d.push_back({ m, M, glow, 0, 0, 0 }); }; for (int m : { mFace[0], mFace[1], mCrag }) { put(m, faceMat()); d.back().fade = 1; }
     { const float y = 2.02f, lean = 0.30f / 9.72f, z = 0.80f - lean * (y - 0.68f) + 0.012f; const int s = dsSign(); for (int k = 0; k < 4; k++) { Mat S = mS(0.47f); S.y = norm(V(0, 1, -lean)) * 0.47f; put(mSign[s], poiMat(*P, OBELISK, 0.30f, -0.05f) * mY(k * PI / 2) * mT(0, y, z) * S); } }
     const float sh = rumble() * 0.018f; put(mDoor, tombM * mT(sh * sinf(time * 61), -3.95f * smooth(0, 1, tombK) * 0.5f - 3.95f * tombK * 0.5f, sh * sinf(time * 53 + 1)), target.kind == G_DESERT && target.i == DS_DOOR ? pulse * 0.3f : 0); for (int i = 0; i < 8; i++) { const float a = 2 * PI * (i + 0.5f) / 8; const Mat M = mT(plateAt[i] - V(0, 0.115f * plateK[i], 0)) * mY(TOMB_YAW + a); put(mPlate, M); put(mSign[i], M * mT(0, 0.162f, 0) * mX(-PI / 2) * mS(0.42f)); } put(mEye[tombOpen ? 1 : 0], mT(ringAt_) * mY(TOMB_YAW), tombOpen ? 0.25f * smooth(0, 0.5f, eyeT) * (tombK < 1 ? 1.0f : 0.25f) : 0);
     if (tombOpen && !tombTaken && tombK > 0.05f) { const Mat M = tombM * mT(0, 0.80f, -5.0f); put(rModel[MASK], M * standing(MASK, 0.62f, 0.70f), target.kind == G_DESERT && target.i == DS_LOOT ? pulse : 0.05f); twinkle(f, M.t + V(0, 0.4f, 0.2f), 0.6f, 2.2f, 1, 0xffe9a0); }

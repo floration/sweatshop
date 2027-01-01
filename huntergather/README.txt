@@ -95,14 +95,15 @@ THE DESERT
 Dunes, 800 by 800 meters of them, and no edge: whoever walks out on one side
 comes back in on the other without noticing. The air is full of dust, every
 minute or so a sand storm takes the rest of the view, and dust devils pull at you.
-Sand is heavy: you walk at 0.72 times the usual speed, slower uphill, and where a
-dune is too steep you slide back down. Look for the gentler side.
-Few things stand out there, one to three minutes apart: a camp where you arrive,
-a sundial whose shadow shows the time, an oasis with a locked trap door, ribs
-of something huge, the head of a statue, a crater, an obelisk and a tomb.
+You walk at your usual speed, slower uphill, and where a dune is too steep you
+slide back down. Look for the gentler side.
+Few things stand out there, far apart: a camp where you arrive, a sundial whose
+shadow shows the time, an oasis in a hollow behind a curved dune, with palms, a
+pond and a locked trap door, ribs of something huge, the head of a statue, a
+crater, an obelisk and a tomb.
   The tomb        eight round plates with signs lie in front of it around a shut
-                  eye. The four plates you walk over stay down. Then they come up
-                  again, and if it was the right four in the right order, the eye
+                  eye. The three plates you walk over stay down. Then they come up
+                  again, and if it was the right three in the right order, the eye
                   opens and so does the door
   The obelisk     shows one sign. Cross an edge of the desert and it shows another
 Every new game draws other signs. Leaving the desert starts the obelisk over.
