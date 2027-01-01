@@ -243,7 +243,11 @@ PROPOSED, no answer yet: Armies go after the leader harder; truces between the t
 - PROPOSED, no answer yet: the three copies share the shape of the land and the places of the bases, but not the look: each has the ground,
   plants, sky, weather and buildings of the army it lies next to (Halden red rock and dust storms, Verdant jungle and rain, Accord snow and
   fog). Left ring: canyons and a town. Right ring: a coast with a dry harbor.
-- PROPOSED, no answer yet: THE THEME: a sea that has run dry. All 10 maps are one land: homes on the old coast, the ring on the slope below, the
+- REJECTED by usbTypeF: the dried up sea, and the name LOW WATER with it ("stupid"). No water theme. The game needs a new theme and a new name.
+  PROPOSED instead, no answer yet: 1. a broken space elevator, its stump in the center map, seen from all 10 maps, the fallen cable across
+  the land (recommended); 2. a giant impact crater full of rare metal; 3. a mining colony on another planet, abandoned by its owners.
+  The idea of a middle and three sections per map that each fight differently can stay. What follows is the old, rejected version:
+  a sea that has run dry. All 10 maps are one land: homes on the old coast, the ring on the slope below, the
   center at the deepest point, where the last water is. The closer to the center, the lower the ground. The armies fight over that water.
   Every map is a middle and three sections of 6 bases. Each section fights differently:
   HOME, the old coast: middle the fortress on the cliff. Factories (tight, indoors), open pit mine (high and low), pipeline fields (open, vehicles).
