@@ -23,8 +23,10 @@ DECIDED: the start is the base class with the base weapons and no vehicles. Ever
 DECIDED: every prestige gives: a gold skin for one weapon or vehicle of your choice, of one army; a small upgrade to everything, like
 +1% fire rate; smarter bots under your own command (all other bots stay as they are); and some of them something huge, like the giants.
 PROPOSED, no answer yet: control by level: 5 bots at level 5, 25 at 15, 100 at 30, the army at 50. 10 prestiges. A prestige sets the level
-back to 1 and locks classes, guns and vehicles again, except what has a gold skin; upgrades, medals and looks are kept. The small upgrades, one per
-prestige: fire rate, reload, aiming speed, recoil, running speed, shield, ability wait, vehicle armor, vehicle guns, supply; +1% each.
+back to 1 and locks classes, guns and vehicles again, except what has a gold skin; upgrades, medals and looks are kept.
+DECIDED: the player picks which stat gets the +1% at every prestige.
+PROPOSED, no answer yet: the list to pick from: fire rate, reload, aiming speed, recoil, running speed, shield, ability wait, vehicle armor,
+vehicle guns, supply. The same one can be picked again and adds up, so 10 prestiges are +10% on one stat or +1% on ten.
 Huge ones: 2 Verdant's drilling machine, 4 Halden's land battleship, 6 Accord's flying carrier, 8 a veteran company of 25 with own armor,
 10 a one-off gold general's armor and all three giants at half the price. Before that only bots bring the giants.
 DECIDED: level 50 takes about 10 hours of play for a really good player, 15 for an average one, 20 for a bad one (20, 30 and 40 full wars).
