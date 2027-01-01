@@ -258,7 +258,8 @@ PROPOSED, no answer yet: Armies go after the leader harder; truces between the t
   PROPOSED, no answer yet, how that looks step by step (also inside each map: the side facing the tower is always the worse one):
   homes = wild nature, small simple bases, dirt roads; ring = nature with scars, a fallen cable across it, tower pieces stuck in the
   ground, paved roads, pipes, bigger bases; center = no living nature, ash and craters, huge machines, half buried tower halls, cables
-  and lights still powered, metal floor instead of ground near the stump.
+  and lights still powered, mostly rocky ground.
+  DECIDED: metal floor only at the very center, right at the foot of the tower; the rest of the center map stays rock and the like.
 - PROPOSED, no answer yet: what each land has: Halden: red rock desert, plateaus, rock pillars, dunes, dry bushes, few trees. Verdant: forest and jungle, rivers,
   lakes, waterfalls, high grass. Accord: snow, pines, a frozen lake to walk and drive on, ice cliffs. Center: gray ash and bare rock,
   craters big and small, burnt tree trunks. What things are for: plateaus = high ground and landing places;
