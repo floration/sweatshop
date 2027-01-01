@@ -1,0 +1,50 @@
+LOW WATER: THE PLAN
+===================
+Everything agreed on with usbTypeF so far. Nothing in here is built yet.
+
+1. GUNS
+- A full set of guns for each army, pistol and launcher included. Halden slow and heavy, Verdant fast with big magazines, Accord precise.
+- Upgrades are real parts: barrel, bolt, magazine, stock, ammo. Always better, never a downside.
+- Every upgrade and every swap changes the model of the gun.
+- Optional swaps (suppressor, scope, special ammo) may have a downside. Each gets its own model.
+- More to throw: smoke, flash, anti-tank grenades, mines.
+- Firing range in the armory.
+- Guns can rest on cover for less recoil.
+- WAR score: how many average bots of your class you are worth. Bots have one too, with a leaderboard.
+
+2. SOLDIERS
+- New classes: Saboteur, Commander, Shield Bearer.
+- Climb over low walls and through windows; slide out of a sprint.
+- Being revived: see the medic reach you, hold on or give up.
+- Optional: take over a bot of your squad when you die.
+- Gore: blood, limbs lost to big guns, bodies that stay. With an off switch.
+- Your own look: camo, helmets, patches, earned with medals and rank.
+
+3. THE WAR
+- Commanding: the higher your rank, the more of your army you control. Squad, then platoon, then a whole push, drawn on the map.
+- Bases that matter: refineries make tanks cheaper, relays show enemies, depots bring fighters back faster.
+- Supply lines: trucks drive between bases; a base that is cut off runs out of vehicles.
+- Jobs behind the lines: bridges, convoys, stealing a tank, taking out a commander.
+- Smarter bots: flank, use cover, throw smoke, fall back, ride together.
+- Spotting: mark an enemy and your army goes after it.
+- Radio chatter, as text and radio sounds.
+
+4. THE WORLD
+- Bigger, better terrain: about 6 km across instead of 3, with canyons, a dry harbor and a town.
+- Time of day and weather: night, dust storms.
+- Vehicles with seats for the fireteam, others on the guns.
+- Transport: troop truck, dropship, quad bike.
+- Rare giants an army saves up for: Halden's land battleship, Verdant's drilling machine, Accord's flying carrier. Destroyed piece by piece.
+
+5. AROUND IT
+- Medals, kept on the record.
+- War report after each war: WAR score, best gun, medals, the moment that turned it.
+- A short first mission that teaches bases, supply and orders.
+
+SAVED FOR LATER
+- A region of several basins with a moving front.
+- Destruction: walls, towers, bridges; engineers build cover.
+- Rivals who hunt you from war to war (lukewarm).
+
+DROPPED
+- Battle replay. Random environmental events (the giants take their place).
