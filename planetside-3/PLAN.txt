@@ -2,7 +2,11 @@ LOW WATER: THE PLAN
 ===================
 Everything agreed on with usbTypeF so far. Nothing in here is built yet.
 
-DECIDED: three armies.
+DECIDED: three armies. Commander is a role, not a class, and bots get it too, so that armies stop running in single file.
+CLASSES, proposed: one F ability and a choice of two gadgets each. Recon (drone / motion sensor), Airborne (slam / grappling hook),
+Medic (smoke / healing station), Engineer (cover wall / ammo station), Heavy (bipod / ammo belt), Saboteur (disguise; bomb / hacking),
+Shield Bearer (planted shield; charge / flash), maybe Crewman (vehicles). Halden stronger shields, Verdant faster abilities, Accord
+longer range gadgets.
 PROPOSED, no answer yet: 7 classes (Commander is a role any class earns by rank), 8 kinds of gun, one of each kind per army = 24 guns,
 14 of them new; enemy guns can be picked up until you die. Armies go after the leader harder; truces between the two that are losing.
 
