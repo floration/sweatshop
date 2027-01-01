@@ -2,6 +2,10 @@
 // The wood is one skin over many bones. Every bone is a piece of a strand that runs from the tip of a root up through the trunk and out into a limb,
 // and where strands come close they melt into each other, the way old willows are made of many stems. The leaves hang in cascades from the real branches.
 #pragma once
+#include <atomic>
+#include <thread>
+// does f(0) to f(n - 1), shared between up to eight threads
+template<class F> static void inThreads(int n, F f) { const int h = tmax(1, tmin(8, (int)std::thread::hardware_concurrency() - 1)); std::atomic<int> next(0); std::vector<std::thread> t; for (int i = 0; i < h; i++) t.emplace_back([&] { for (int k; (k = next++) < n;) f(k); }); for (auto& q : t) q.join(); }
 
 struct BarkSkin {
     struct Bone { vec3 a, b, x; float ra, rb, la, lb; }; struct Strand { int from, to; float k, ridge; int id; }; struct Pit { vec3 c, r; }; std::vector<Bone> bones; std::vector<Strand> strands; std::vector<Pit> pits;
@@ -23,9 +27,9 @@ struct BarkSkin {
     template<class C> void skin(HabKit& K, float s, C color) {
         SlMesh& M = K.M; vec3 hi = V(-1e9f, -1e9f, -1e9f); lo = V(1e9f, 1e9f, 1e9f); for (auto& b : bones) for (int e = 0; e < 2; e++) { const vec3 p = e ? b.b : b.a; const float r = tmax(b.ra, b.rb) + 0.6f; lo = V(tmin(lo.x, p.x - r), tmin(lo.y, p.y - r), tmin(lo.z, p.z - r)); hi = V(tmax(hi.x, p.x + r), tmax(hi.y, p.y + r), tmax(hi.z, p.z + r)); }
         lo.y = tmax(lo.y, -2.2f); bx = (int)((hi.x - lo.x) / cell / BL) + 1; by = (int)((hi.y - lo.y) / cell / BL) + 1; bz = (int)((hi.z - lo.z) / cell / BL) + 1; nx = bx * BL; ny = by * BL; nz = bz * BL; near_.assign((size_t)bx * by * bz, {}); std::vector<float> f((size_t)nx * ny * nz, 9.0f); const float half = BL * cell / 2;
-        for (int k = 0; k < bz; k++) for (int j = 0; j < by; j++) for (int i = 0; i < bx; i++) {
+        inThreads(bz * by, [&](int kj) { const int k = kj / by, j = kj % by; for (int i = 0; i < bx; i++) {
             auto& L = near_[((size_t)k * by + j) * bx + i]; const vec3 c = lo + V(i + 0.5f, j + 0.5f, k + 0.5f) * (2 * half); for (size_t n = 0; n < strands.size(); n++) for (int q = strands[n].from; q < strands[n].to; q++) { const Bone& b = bones[q]; const vec3 e = b.b - b.a, o = c - b.a; const float t = clampf(dot(o, e) / dot(e, e), 0, 1); if (len(o - e * t) < tmax(b.ra, b.rb) + half * 1.74f + strands[n].k + 0.2f) { L.push_back((u16)n); break; } }
-            if (L.empty()) continue; for (int z = 0; z < BL; z++) for (int y = 0; y < BL; y++) for (int x = 0; x < BL; x++) { const int a = i * BL + x, b = j * BL + y, g = k * BL + z; f[((size_t)g * ny + b) * nx + a] = at(lo + V((float)a, (float)b, (float)g) * cell, L); } }
+            if (L.empty()) continue; for (int z = 0; z < BL; z++) for (int y = 0; y < BL; y++) for (int x = 0; x < BL; x++) { const int a = i * BL + x, b = j * BL + y, g = k * BL + z; f[((size_t)g * ny + b) * nx + a] = at(lo + V((float)a, (float)b, (float)g) * cell, L); } } });
         std::vector<int> id(f.size(), -1); auto I = [&](int x, int y, int z) { return ((size_t)z * ny + y) * nx + x; }; const size_t v0 = M.v.size(), i0 = M.ix.size(); std::vector<vec3> ps;
         for (int z = 0; z + 1 < nz; z++) for (int y = 0; y + 1 < ny; y++) for (int x = 0; x + 1 < nx; x++) {
             float c[8]; int in = 0; for (int e = 0; e < 8; e++) { c[e] = f[I(x + (e & 1), y + (e >> 1 & 1), z + (e >> 2))]; in += c[e] < 0; } if (!in || in == 8) continue;
@@ -35,7 +39,7 @@ struct BarkSkin {
             const float a = f[I(x, y, z)]; for (int ax = 0; ax < 3; ax++) { const float b = f[ax == 0 ? I(x + 1, y, z) : ax == 1 ? I(x, y + 1, z) : I(x, y, z + 1)]; if ((a < 0) == (b < 0)) continue;
                 const int p0 = ax == 0 ? id[I(x, y - 1, z - 1)] : ax == 1 ? id[I(x - 1, y, z - 1)] : id[I(x - 1, y - 1, z)], p1 = ax == 0 ? id[I(x, y, z - 1)] : ax == 1 ? id[I(x - 1, y, z)] : id[I(x, y - 1, z)], p2 = ax == 0 ? id[I(x, y - 1, z)] : ax == 1 ? id[I(x, y, z - 1)] : id[I(x - 1, y, z)], p3 = id[I(x, y, z)]; if (p0 < 0 || p1 < 0 || p2 < 0 || p3 < 0) continue; if (a < 0) M.tri2((u16)p0, (u16)p1, (u16)p2, (u16)p3); else M.tri2((u16)p0, (u16)p2, (u16)p1, (u16)p3); } }
         if (M.v.size() > 65000) fatal("A willow has too much bark: %d", (int)M.v.size()); K.smoothOut(v0, i0);
-        for (size_t i = 0; i < ps.size(); i++) { Vtx& o = M.v[v0 + i]; const vec3 n = norm(V((float)o.n[0], (float)o.n[1], (float)o.n[2])); float rid = 0; at(ps[i], listAt(ps[i]), &rid); float open = 1; for (float d : { 0.35f, 0.9f, 1.8f }) { const vec3 q = ps[i] + n * d; open = tmin(open, 0.25f + 0.75f * clampf(at(q, listAt(q)) / (d * 0.9f), 0, 1)); } const SlPaint c = color(ps[i], n, rid, open); o.c[0] = c.c >> 16 & 255; o.c[1] = c.c >> 8 & 255; o.c[2] = c.c & 255; o.m[0] = (u8)c.tex; o.m[2] = (u8)(c.gloss * 255); o.m[3] = (u8)(255 * clampf(open * (0.80f + 0.20f * rid), 0.12f, 1)); }
+        inThreads((int)(ps.size() / 500) + 1, [&](int part) { for (size_t i = part * 500; i < tmin(ps.size(), (size_t)(part + 1) * 500); i++) { Vtx& o = M.v[v0 + i]; const vec3 n = norm(V((float)o.n[0], (float)o.n[1], (float)o.n[2])); float rid = 0; at(ps[i], listAt(ps[i]), &rid); float open = 1; for (float d : { 0.35f, 0.9f, 1.8f }) { const vec3 q = ps[i] + n * d; open = tmin(open, 0.25f + 0.75f * clampf(at(q, listAt(q)) / (d * 0.9f), 0, 1)); } const SlPaint c = color(ps[i], n, rid, open); o.c[0] = c.c >> 16 & 255; o.c[1] = c.c >> 8 & 255; o.c[2] = c.c & 255; o.m[0] = (u8)c.tex; o.m[2] = (u8)(c.gloss * 255); o.m[3] = (u8)(255 * clampf(open * (0.80f + 0.20f * rid), 0.12f, 1)); } });
     }
 };
 
