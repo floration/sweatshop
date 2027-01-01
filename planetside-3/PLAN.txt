@@ -29,13 +29,15 @@ DECIDED: classes stay open after a prestige, but a class cannot be upgraded unti
 PROPOSED, no answer yet: class upgrades are its ability and its two gadgets, which a prestige resets to the plain ability. Until its own guns
 are open again a class carries the base rifle. Medals, the record and the +1% points are kept.
 DECIDED: no giants at a low level, prestige or not.
-PROPOSED, no answer yet: a prestige earns the right to a giant for good, but it only opens at level 45 of each round, as the last big vehicle.
-On top of that it costs the army's saved up supplies, comes at most once a war, and can be destroyed piece by piece.
+DECIDED: every prestige lowers the level at which the giant opens: 40, 35, 30, 25, 20, 15, 10 and so on.
+PROPOSED, no answer yet: 40 is for prestige 1 (without a prestige the player cannot call one), so 10 at prestige 7, 5 at prestige 8, and 5
+stays the lowest. The giant is the one of the army you fight for, so all three are open from prestige 1.
+It costs the army's saved up supplies, comes at most once a war, and can be destroyed piece by piece.
 DECIDED: the player picks which stat gets the +1% at every prestige. The points can be moved around between wars, never during one.
 PROPOSED, no answer yet: the list to pick from: fire rate, reload, aiming speed, recoil, running speed, shield, ability wait, vehicle armor,
 vehicle guns, supply. The same one can be picked again and adds up, so 10 prestiges are +10% on one stat or +1% on ten.
-Huge ones: 2 Verdant's drilling machine, 4 Halden's land battleship, 6 Accord's flying carrier, 8 a veteran company of 25 with own armor,
-10 a one-off gold general's armor and all three giants at half the price. Before that only bots bring the giants.
+Huge ones: 1 the giants, 2 an own command vehicle your fireteam comes back at, 4 a second giant in the same war, 6 own look for the
+giants, 8 a veteran company of 25 with own armor, 10 a one-off gold general's armor and giants at half the price.
 DECIDED: level 50 takes about 10 hours of play for a really good player, 15 for an average one, 20 for a bad one (20, 30 and 40 full wars).
 PROPOSED, no answer yet: the first war ends at about level 6, 5 or 4 for the three; after that about 2, 1.5 and 1 levels a war. So that
 a bad player gets half of a good one's points and not a tenth, about half of the points come from playing the war (orders, bases, reviving,
