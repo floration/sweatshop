@@ -63,13 +63,28 @@ static void mouthAt(float x, float y, float aim, float& ox, float& oy) { headPos
 // Every shot is spat out. The head tips back, the fangs fly open, and each weapon does it in its own way:
 //   shotgun   a short bark, and a fan of sparks          grenade   the whole head is thrown up, as if it was sick
 //   rocket    wide open, held, and snapped shut; smoke   railgun   the fangs stretch out into prongs, with lightning between them
-static void drawHead(float x, float y, float aim, float open, float kick, int spit, bool blink, bool flash, float time) {
-    const u32* S = g_hue; const u32 K0 = S[3]; const float t = kick > .045f ? logf(kick) / logf(.82f) : 99; float gape = 0, back = 0, toss = 0, reach = 0;   // t: ticks since the shot
-    if (t < 20) switch (spit) {
+struct Spit { float t, gape, back, toss, reach; };   // t: ticks since the shot
+static Spit spitOf(float kick, int spit) {
+    const float t = kick > .045f ? logf(kick) / logf(.82f) : 99; float gape = 0, back = 0, toss = 0, reach = 0; if (t < 20) switch (spit) {
         case W_SHOTGUN: gape = expf(-t * .2f); back = 2.5f * expf(-t * .35f); break;
         case W_ROCKET: gape = 1.3f * sat(1 - (t - 6) / 3); back = 4.5f * expf(-t * .25f); break;
         case W_GRENADE: gape = .9f * sat(1 - (t - 4) / 7); toss = .75f * sinf(PI * sat((t + 2) / 16)); break;
         default: gape = 1.1f * sat(1 - (t - 9) / 5); reach = 6 * sat(1 - (t - 8) / 6); back = 3 * expf(-t * .2f); break; }
+    return { t, gape, back, toss, reach };
+}
+static void spitFx(const HeadPose& m, const HeadPose& h, float kick, int spit, const Spit& q, float time) {   // what comes out with the shot. m: the head as it aims, h: as it is thrown about
+    const u32* S = g_hue; const float t = q.t, gape = q.gape, reach = q.reach; if (t >= 20) return; auto L = [&](float a0, float b0, float a1, float b1, float th, u32 c) { float px, py, qx, qy; h.at(a0, b0, px, py); h.at(a1, b1, qx, qy); lineThick(px, py, qx, qy, th, c); };
+    float mx, my; m.at(11, 6, mx, my); auto M = [&](float a0, float b0, float a1, float b1, float th, u32 c) { float px, py, qx, qy; m.at(a0, b0, px, py); m.at(a1, b1, qx, qy); lineThick(px, py, qx, qy, th, c); };
+    const float r = 1.2f + 3.6f * kick; if (kick > .2f && spit != W_GRENADE) { circleFill(mx, my, r, S[11]); circleFill(mx, my, r * .55f, S[0]); }
+    switch (spit) {
+    case W_SHOTGUN: if (t < 5) for (int i = -2; i <= 2; i++) { float a = i * .2f, c = cosf(a), s = sinf(a), l = 17 - t * 2.5f, d = 2 + t * 2; M(11 + c * d, 6 + s * d, 11 + c * (d + l), 6 + s * (d + l), t < 2 ? 1.8f : 1.1f, i & 1 ? S[11] : S[0]); } break;
+    case W_ROCKET: if (t < 9) { ring(mx, my, 4 + t * 1.5f, t < 4 ? 2.f : 1.2f, S[10], .95f - t * .1f); if (kick > .45f) M(11, 6, 15 + 9 * kick, 6, 2, S[0]); } for (int k = -1; k <= 1; k += 2) if (float q = 3.4f - t * .25f; q > .6f) { float px, py; m.at(9 - t * .5f, 6 + k * (4 + t * 1.1f), px, py); circleFill(px, py, q, S[7]); circleFill(px, py, q * .5f, S[8]); } break;
+    case W_GRENADE: for (int i = 0; i < 7; i++) { float u = t - i * .7f; if (u < 0 || u > 11) continue; float px, py; m.at(11 + u * (1.1f + i * .16f), 4 - i * .7f, px, py); py += u * u * .09f - u * .5f; circleFill(px, py, 1.9f - u * .12f, S[i & 1 ? 9 : 11]); } break;
+    default: if (t < 13) for (int k = 0; k < 2; k++) { const int n = (int)(time * 30) * 2 + k; float ax = 11, ay = 3, o = gape * 6.5f, bx = 12 + reach, by = 5 + o * 1.2f, u = ax, v = ay; for (int i = 1; i <= 5; i++) { float q = i / 5.f, j = i < 5 ? ((hash2(n * 9 + i, 77) & 255) / 255.f - .5f) * 7 : 0, e = lerpf(ax, bx, q) + j + 2, g = lerpf(ay, by, q); L(u, v, e, g, k ? 1.f : 1.8f, k ? S[0] : S[11]); u = e; v = g; } }
+        if (kick > .45f) M(11, 6, 15 + 9 * kick, 6, 1.6f, S[0]); break; }
+}
+static void drawHead(float x, float y, float aim, float open, float kick, int spit, bool blink, bool flash, float time) {
+    const u32* S = g_hue; const u32 K0 = S[3]; const Spit sp = spitOf(kick, spit); const float gape = sp.gape, back = sp.back, toss = sp.toss, reach = sp.reach;
     const HeadPose m = headPose(x, y, aim); HeadPose h = headPose(x - m.c * back, y - m.s * back, aim - m.up * (gape * .26f + toss)); h.up = m.up;
     auto L = [&](float a0, float b0, float a1, float b1, float th, u32 c) { float px, py, qx, qy; h.at(a0, b0, px, py); h.at(a1, b1, qx, qy); lineThick(px, py, qx, qy, th, c); };
     auto feeler = [&](float u, float v, float a, float ph, u32 c) { float bend = sinf(time * 2.3f + ph) * .035f; for (int i = 0; i < 9; i++) { float nu = u + cosf(a) * 2, nv = v + sinf(a) * 2; L(u, v, nu, nv, i < 3 ? 1.6f : 1.f, i & 1 ? S[8] : c); u = nu; v = nv; a += .10f + bend + i * .008f; } };
@@ -83,15 +98,7 @@ static void drawHead(float x, float y, float aim, float open, float kick, int sp
         pset(ix + i, iy + j, flash && ch != 'k' ? (ch == 'W' ? S[11] : S[9]) : skullColor(ch));
     }
     if (!blink) { float ex, ey; h.at(5.5f, -.5f, ex, ey); int a = (int)floorf(ex + .5f), b = (int)floorf(ey + .5f); pset(a + 1, b, S[8]); pset(a - 1, b, S[8]); pset(a, b + 1, S[8]); pset(a, b - 1, S[8]); pset(a, b, S[11]); }
-    fang(-.5f, 4.5f, flash ? S[11] : S[9], flash ? S[11] : S[8], S[0]); feeler(4, -6, -1.25f, 1.7f, S[9]);
-    if (t >= 20) return; float mx, my; m.at(11, 6, mx, my); auto M = [&](float a0, float b0, float a1, float b1, float th, u32 c) { float px, py, qx, qy; m.at(a0, b0, px, py); m.at(a1, b1, qx, qy); lineThick(px, py, qx, qy, th, c); };
-    const float r = 1.2f + 3.6f * kick; if (kick > .2f && spit != W_GRENADE) { circleFill(mx, my, r, S[11]); circleFill(mx, my, r * .55f, S[0]); }
-    switch (spit) {
-    case W_SHOTGUN: if (t < 5) for (int i = -2; i <= 2; i++) { float a = i * .2f, c = cosf(a), s = sinf(a), l = 17 - t * 2.5f, d = 2 + t * 2; M(11 + c * d, 6 + s * d, 11 + c * (d + l), 6 + s * (d + l), t < 2 ? 1.8f : 1.1f, i & 1 ? S[11] : S[0]); } break;
-    case W_ROCKET: if (t < 9) { ring(mx, my, 4 + t * 1.5f, t < 4 ? 2.f : 1.2f, S[10], .95f - t * .1f); if (kick > .45f) M(11, 6, 15 + 9 * kick, 6, 2, S[0]); } for (int k = -1; k <= 1; k += 2) if (float q = 3.4f - t * .25f; q > .6f) { float px, py; m.at(9 - t * .5f, 6 + k * (4 + t * 1.1f), px, py); circleFill(px, py, q, S[7]); circleFill(px, py, q * .5f, S[8]); } break;
-    case W_GRENADE: for (int i = 0; i < 7; i++) { float u = t - i * .7f; if (u < 0 || u > 11) continue; float px, py; m.at(11 + u * (1.1f + i * .16f), 4 - i * .7f, px, py); py += u * u * .09f - u * .5f; circleFill(px, py, 1.9f - u * .12f, S[i & 1 ? 9 : 11]); } break;
-    default: if (t < 13) for (int k = 0; k < 2; k++) { const int n = (int)(time * 30) * 2 + k; float ax = 11, ay = 3, o = gape * 6.5f, bx = 12 + reach, by = 5 + o * 1.2f, u = ax, v = ay; for (int i = 1; i <= 5; i++) { float q = i / 5.f, j = i < 5 ? ((hash2(n * 9 + i, 77) & 255) / 255.f - .5f) * 7 : 0, e = lerpf(ax, bx, q) + j + 2, g = lerpf(ay, by, q); L(u, v, e, g, k ? 1.f : 1.8f, k ? S[0] : S[11]); u = e; v = g; } }
-        if (kick > .45f) M(11, 6, 15 + 9 * kick, 6, 1.6f, S[0]); break; }
+    fang(-.5f, 4.5f, flash ? S[11] : S[9], flash ? S[11] : S[8], S[0]); feeler(4, -6, -1.25f, 1.7f, S[9]); spitFx(m, h, kick, spit, sp, time);
 }
 // How hot a leg is, 0 to 1. It starts at the tail, and the faster, the further it gets to the head; at x10 all of them glow. heat: see Pl
 static float hotLeg(int i, float heat, float time) { float k = sat((heat - 1.6f) / 8), e = sat((i / (SEGS - 1.f) - 1 + k * 1.15f) / .4f); return e > .05f ? sat(e + .07f * sinf(time * 23 + i * 1.3f)) : 0; }

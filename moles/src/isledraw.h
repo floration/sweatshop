@@ -27,8 +27,9 @@ static void drawLake(int sx, int sy, float time) {
 
 // ---- the players ----
 static void drawGib(const Gib& g, int sx, int sy) {   // in the colors of whoever it was. In the last moments it falls to dust
-    float x = nearX(g.x, sx + W / 2.f) - sx, y = g.y - sy, c = cosf(g.rot), s = sinf(g.rot), k = tmin(1.f, g.life / 45.f); if (x < -20 || x > W + 20 || y < -20 || y > H + 20) return; const u32* S = HUE_PAL[g.slot]; g_hue = S;
-    switch (g.kind) {
+    float x = nearX(g.x, sx + W / 2.f) - sx, y = g.y - sy, c = cosf(g.rot), s = sinf(g.rot), k = tmin(1.f, g.life / 45.f); if (x < -20 || x > W + 20 || y < -20 || y > H + 20) return; const u32* S = HUE_PAL[g.slot];
+    if (g.style && g.kind != GIB_MEAT) { drawPiece(g.style, g.kind == GIB_SKULL ? -1 : g.kind == GIB_RIB ? -2 : g.part, g.slot, x, y, g.rot, g.r, k); return; }
+    g_hue = S; switch (g.kind) {
     case GIB_SKULL: {   // turns all the way around
         auto at = [&](int i, int j) { int a = (int)floorf(i * c + j * s + 8.5f), b = (int)floorf(-i * s + j * c + 7.5f); return a < 0 || a >= CHW || b < 0 || b >= CHH ? '.' : PROFILE_ART[b][a]; }; int ix = fl(x), iy = fl(y);
         for (int j = -14; j <= 14; j++) for (int i = -14; i <= 14; i++) { char h = at(i, j); if (h == '.') { if (at(i - 1, j) == '.' && at(i + 1, j) == '.' && at(i, j - 1) == '.' && at(i, j + 1) == '.') continue; h = 'k'; } if (bayer8(ix + i, iy + j) < k * 64) pset(ix + i, iy + j, skullColor(h)); } break; }
@@ -96,7 +97,7 @@ static void drawPlayers(int sx, int sy) {
     for (auto& p : g_proj) if (p.age > 1) drawArm(p.kind, p.owner, p.x, p.y, p.kind == W_GRENADE ? p.rot : atan2f(p.vy, p.vx), p.fuse, sx, sy);
     for (int k = 1; k <= PLAYERS; k++) {   // yourself last, so that you are in front
         int i = (g_self + k) % PLAYERS; Pl& p = g_pl[i]; Mole& m = p.m; if (!p.in || (m.dead && p.how != BY_LAKE) || (p.safe && p.drop <= 0 && (p.safe / 4 & 1))) continue; float x = m.x - sx, y = m.y - sy; if (x < -170 || x > W + 170 || y < -170 || y > H + 170) continue;
-        float aim = p.bot && p.mine ? (p.kick > .1f ? p.b.sa : p.b.a) : p.aim; g_hue = HUE_PAL[i]; drawCentipede(p.body, (float)sx, (float)sy, true, aim, m.dig >= 0 ? .5f + .5f * sinf(m.dig * TAU) : 0.f, p.kick, p.spit, p.heat, (g_tick + i * 37) % 190 < 6, m.flash > 4, g_tick / 60.f + i); g_hue = SPIDER_PAL;
+        float aim = p.bot && p.mine ? (p.kick > .1f ? p.b.sa : p.b.a) : p.aim; g_hue = HUE_PAL[i]; drawBody(styleOf(p), p.body, (float)sx, (float)sy, true, aim, m.dig >= 0 ? .5f + .5f * sinf(m.dig * TAU) : 0.f, p.kick, p.spit, p.heat, (g_tick + i * 37) % 190 < 6, m.flash > 4, g_tick / 60.f + i); g_hue = SPIDER_PAL;
         if (i == g_self || m.dead) continue; if (!p.bot) textC(fl(x), fl(y) - 34, p.name, HUE_PAL[i][12]); if (m.hp != HEALTH) { int w = tmax(HEALTH, m.hp) * 22 / HEALTH; rectFill(fl(x) - w / 2 - 1, fl(y) - 20, w + 2, 4, HUE_PAL[i][3]); rectFill(fl(x) - w / 2, fl(y) - 19, tmax(1, m.hp * 22 / HEALTH), 2, HUE_PAL[i][12]); }
     }
 }

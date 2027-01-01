@@ -140,7 +140,7 @@ static void drawHelp() {
 }
 static void drawMenu(float time) {
     if (!g_lmb) g_drag = -1;
-    if (g_mode == M_TITLE) drawTitle(time); else if (g_mode == M_EDIT) drawEditor(time); else if (g_mode == M_HELP || g_mode == M_KEYS || g_mode == M_SETTINGS) { rectBlend(0, 0, W, H, TK(0), .5f); if (g_mode == M_HELP) drawHelp(); else if (g_mode == M_KEYS) drawKeys(time); else drawSettings(); }
+    if (g_mode == M_TITLE) drawTitle(time); else if (g_mode == M_EDIT) drawEditor(time); else if (g_mode == M_HELP || g_mode == M_KEYS || g_mode == M_SETTINGS) { rectBlend(0, 0, W, H, TK(0), .5f); if (g_mode == M_HELP) drawHelp(); else if (g_mode == M_KEYS) drawKeys(time); else drawSettings(time); }
     else if (g_mode == M_PAUSE) { rectBlend(0, 0, W, H, TK(0), .5f); titleBars(W / 2, 26, mapName(g_isleMap), 3, time); drawPause(); }
 }
 
@@ -207,7 +207,7 @@ int WINAPI WinMain(HINSTANCE hi, HINSTANCE, LPSTR cmd, int) {
     initFont(); initHues(); keysReset();
     if (const char* g = strstr(cmd, "--guest")) return runGuest(atoi(g + 7)); if (strstr(cmd, "--test")) return runTests();
     { char p[MAX_PATH] = ""; GetModuleFileNameA(0, p, MAX_PATH); if (char* e = strrchr(p, '\\')) { e[1] = 0; g_levelDir = std::string(p) + "levels\\"; scanLevels(); g_netPath = std::string(p) + "moles_net.txt"; netSettings(false); g_setPath = std::string(p) + "moles_settings.txt"; settings(false); } }
-    SetProcessDPIAware(); timeBeginPeriod(1);
+    styleStart(); SetProcessDPIAware(); timeBeginPeriod(1);
     WNDCLASSA wc = {}; wc.lpfnWndProc = wndProc; wc.hInstance = hi; wc.lpszClassName = "moles"; wc.hIcon = LoadIconA(0, (LPCSTR)IDI_APPLICATION); RegisterClassA(&wc);
     int k = tmax(1, tmin((GetSystemMetrics(SM_CXSCREEN) - 80) / W, (GetSystemMetrics(SM_CYSCREEN) - 120) / H)); RECT r = { 0, 0, W * k, H * k }; AdjustWindowRect(&r, WS_OVERLAPPEDWINDOW, 0);
     int ww = r.right - r.left, wh = r.bottom - r.top; g_wnd = CreateWindowA("moles", "Moles", WS_OVERLAPPEDWINDOW, (GetSystemMetrics(SM_CXSCREEN) - ww) / 2, tmax(0, (GetSystemMetrics(SM_CYSCREEN) - wh) / 2 - 16), ww, wh, 0, 0, hi, 0);

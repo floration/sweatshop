@@ -41,8 +41,9 @@ struct Pl {
     bool in = false, mine = false, bot = false, gone = true; char name[16] = ""; Mole m = {}; Crawler body = {}; float aim = 0, mx = 0, my = 0, kick = 0, camX = 0, camY = 0, top = 0;   // mine: worked out on this PC. gone: waiting for a new start
     int wep = W_ROCKET, cool[WEAPONS] = {}, draw = 0, stun = 0, idle = 99, deadT = 0, safe = 0, how = 0, frags = 0, deaths = 0, hpHost = 100, boost = 0, spit = 0; float drop = 0, heat = 0; u8 life = 0, nextId = 0; std::vector<Op> ops;   // draw: ticks until the weapon just taken is ready. boost: spurs taken in this life. drop: still falling in, down to this height; 0: landed. spit: the weapon of the last shot. heat: the speed, in times the slowest, as its legs show it
     Part last; float fx = 0, fy = 0, tx = 0, ty = 0; int bt = 0; std::vector<Flying> shots;   // somebody else's: on the way from f to t
-    Brain b = {};
+    Brain b = {}; u8 style = ST_BONE;   // style: what they have picked, as the host says
 };
+static int styleOf(const Pl& p) { return p.style < STYLES ? p.style : ST_BONE; }   // the only place that decides what somebody looks like. A map with a style of its own would go in here
 static Pl g_pl[PLAYERS]; static int g_self = 0; static bool g_regen = true;   // g_regen: the self-test can keep the ground from growing back
 static double g_lap;   // what has been taken off every position so far, so that the numbers stay small: always whole maps. The background counts it in
 enum { BY_LAKE = WEAPONS, BY_NOTHING };   // what killed somebody: one of the weapons, or these
@@ -64,12 +65,12 @@ static void splash(float x, float power) {
     for (int i = 0; i < n; i++) g_bits.push_back({ x + rnd(-7, 7), LAKE - 2.f, rnd(-1.f, 1.f) * (.5f + power * .16f), -rnd(.6f, 1.6f + power * .5f), 40 + (int)rnd(0, 50), lakePal()[i % 7 == 0 ? 9 : 5 + i % 4], i % 4 ? 1 : 2 });
 }
 // ---- what is left of somebody ----
-enum { GIB_SKULL, GIB_BONE, GIB_RIB, GIB_MEAT }; struct Gib { float x, y, vx, vy, rot, vr, r; int kind, slot, life; }; static std::vector<Gib> g_gibs;
+enum { GIB_SKULL, GIB_BONE, GIB_RIB, GIB_MEAT }; struct Gib { float x, y, vx, vy, rot, vr, r; int kind, slot, life, style = ST_BONE, part = 0; }; static std::vector<Gib> g_gibs;   // part: which segment it was
 static void gib(Pl& p, float fromX, float fromY) {   // flies apart, away from the blast
     if (!inSight(p.m.x, p.m.y, 200)) return; sfxAt(S_DIE, 1, .7f, p.m.x, p.m.y); int slot = (int)(&p - g_pl); fromX = nearX(fromX, p.m.x); const u32* S = HUE_PAL[slot];
     for (int i = 0; i < SEGS; i++) {
         const Seg& q = p.body.s[i]; float dx = q.x - fromX, dy = q.y - fromY, d = tmax(6.f, sqrtf(dx * dx + dy * dy)), k = 5.5f * (1 - tmin(d, 90.f) / 130);
-        auto fly = [&](int kind, float r, float sp) { Gib g = { q.x, q.y, p.m.vx * .45f + dx / d * k * sp + rnd(-1.5f, 1.5f), p.m.vy * .45f + dy / d * k * sp - rnd(.4f, 2.8f), rnd(0, TAU), rnd(-.35f, .35f), r, kind, slot, 260 + (int)rnd(0, 160) }; g_gibs.push_back(g); };
+        auto fly = [&](int kind, float r, float sp) { Gib g = { q.x, q.y, p.m.vx * .45f + dx / d * k * sp + rnd(-1.5f, 1.5f), p.m.vy * .45f + dy / d * k * sp - rnd(.4f, 2.8f), rnd(0, TAU), rnd(-.35f, .35f), r, kind, slot, 260 + (int)rnd(0, 160) }; g.style = styleReady(styleOf(p)) ? styleOf(p) : ST_BONE; g.part = i - 1; if (kind != GIB_BONE || !g.style || g.part < STN[g.style]) g_gibs.push_back(g); };
         if (!i) fly(GIB_SKULL, 7, .8f); else { fly(GIB_BONE, 4.2f - 1.9f * i * i * i / 4913.f, 1); if (i % 2) fly(GIB_RIB, rnd(3, 5), 1.3f); if (i % 3 == 0) fly(GIB_MEAT, rnd(1.6f, 3), 1.2f); }
         for (int n = 0; n < 7; n++) g_bits.push_back({ q.x + rnd(-3, 3), q.y + rnd(-3, 3), p.m.vx * .3f + dx / d * k * .7f + rnd(-1.8f, 1.8f), p.m.vy * .3f + dy / d * k * .7f - rnd(0, 2.6f), 50 + (int)rnd(0, 70), S[7 + n % 4], n % 3 ? 1 : 2 });
     }

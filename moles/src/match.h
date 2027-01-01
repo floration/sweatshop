@@ -8,10 +8,10 @@
 //   Whoever shoots decides on their own PC whether they hit, by what they see. The host counts the health.
 // A bot match is the same thing with nobody listening.
 #include "net.h"
-enum { EV_JOIN, EV_LEAVE, EV_KILL, EV_SPAWN, EV_OVER, EV_MATCH, EV_HEART, EV_HEARTBACK, EV_ITEM, EV_ITEMBACK, EVS }; struct Ev { u8 k = 0, a = 0, b = 0, c = 0; u16 x = 0, y = 0; char name[16] = ""; };
+enum { EV_JOIN, EV_LEAVE, EV_KILL, EV_SPAWN, EV_OVER, EV_MATCH, EV_HEART, EV_HEARTBACK, EV_ITEM, EV_ITEMBACK, EV_STYLE, EVS }; struct Ev { u8 k = 0, a = 0, b = 0, c = 0; u16 x = 0, y = 0; char name[16] = ""; };
 struct Bundle { u8 in = 0; Part p[PLAYERS]; u8 hp[PLAYERS] = {}; std::vector<Ev> ev; };
-enum { NET_OFF, NET_HOST, NET_JOINING, NET_CLIENT }; enum { C_PART = 1, C_HASH }; enum { H_HELLO = 1, H_DUG, H_BUNDLE, H_BYE, H_LEVEL };
-struct Peer { sockaddr_in a = {}; u32 nonce = 0; Chan c; int slot = -1; bool dead = false, wait = true; char name[16] = ""; std::deque<Part> q; };
+enum { NET_OFF, NET_HOST, NET_JOINING, NET_CLIENT }; enum { C_PART = 1, C_HASH, C_STYLE }; enum { H_HELLO = 1, H_DUG, H_BUNDLE, H_BYE, H_LEVEL };
+struct Peer { sockaddr_in a = {}; u32 nonce = 0; Chan c; int slot = -1; bool dead = false, wait = true; char name[16] = ""; u8 style = 0; std::deque<Part> q; };   // style: the one they want
 struct Seen { sockaddr_in a; char name[16]; int map, players; double heard; };   // a game on this network
 static int g_net = NET_OFF, g_limit = 20, g_bots = 0, g_over = 0, g_winner = -1; static std::vector<Peer> g_peers; static std::deque<Bytes> g_bundles; static bool g_wait = true, g_joined = false, g_onlyHere = false; static char g_why[96] = "", g_selfName[16] = "";
 static std::vector<Ev> g_evq; static std::vector<Seen> g_seen; static sockaddr_in g_hostAt; static int g_room;   // for so many frames one place is kept free for somebody who has asked to come in
@@ -92,7 +92,8 @@ static void applyEv(const Ev& e) {
         if (e.c >= g_items.size()) break; Item& q = g_items[e.c]; bool heal = q.kind == IT_HEAL; q.on = false; q.t = heal ? HEAL_BACK : SPEED_BACK; if (!heal) p.boost = tmin((int)e.b, BOOST_MAX); sfxAt(heal ? S_HEAL : S_ROPE, 1, heal ? 1.3f : .8f, q.x, q.y); if (!inSight(q.x, q.y)) break;
         float x = nearX(q.x, g_camX + W / 2); const u32* S = heal ? SPIDER_PAL : HUE_PAL[2]; pop(x, q.y - 26, HUE_PAL[e.a][12], heal ? fmt("+%d", e.b).c_str() : fmt("Max speed x%d", 6 + p.boost).c_str()); for (int i = 0; i < 20; i++) g_bits.push_back({ x + rnd(-6, 6), q.y + rnd(-8, 8), rnd(-1.5f, 1.5f), rnd(-2.2f, .5f), 26 + (int)rnd(0, 34), S[7 + i % 5], i % 3 ? 1 : 2 }); break; }
     case EV_ITEMBACK: if (e.c < g_items.size()) { Item& q = g_items[e.c]; q.on = true; q.t = 0; sfxAt(S_HEAL, .4f, 1.8f, q.x, q.y); } break;
-    case EV_JOIN: { bool mine = e.b ? isHost() : isMe(e.a); clearPl(e.a); p.in = true; p.bot = e.b != 0; p.mine = mine; p.m.dead = true; p.how = BY_NOTHING; p.deadT = 999; snprintf(p.name, sizeof p.name, "%s", e.name); if (!p.bot && e.a != g_self) feed(e.a, n.empty() ? std::string(p.name) + " is here" : std::string(p.name) + " is here instead of " + n); break; }
+    case EV_JOIN: { bool mine = e.b ? isHost() : isMe(e.a); clearPl(e.a); p.in = true; p.bot = e.b != 0; p.mine = mine; p.m.dead = true; p.how = BY_NOTHING; p.deadT = 999; p.style = e.c; snprintf(p.name, sizeof p.name, "%s", e.name); if (!p.bot && e.a != g_self) feed(e.a, n.empty() ? std::string(p.name) + " is here" : std::string(p.name) + " is here instead of " + n); break; }
+    case EV_STYLE: p.style = e.c; break;
     case EV_LEAVE: if (!p.bot) feed(e.a, n + " has left"); clearPl(e.a); break;
     case EV_KILL: {
         Pl* k = e.b < PLAYERS && e.b != e.a ? &g_pl[e.b] : 0; bool sank = p.m.dead && p.how == BY_LAKE; if (e.c == BY_LAKE) { if (!sank) splash(p.m.x, speedOf(p.m)); } else gib(p, e.x / 1.f, (float)e.y);
@@ -126,7 +127,7 @@ static Pt freeSpot() {   // somewhere on top of an island, far from everybody, a
     Pt best = { WW / 2.f, 200, 0 }; float bd = -1; if (g_spots.empty()) return best; for (int k = 0; k < 40; k++) { const Pt& s = g_spots[xrand(g_rng) % g_spots.size()]; float d = 1200; for (auto& p : g_pl) if (p.in && !p.gone && !p.m.dead) d = tmin(d, apart(s.x, s.y, p.m.x, p.m.y)); d += rnd(0, 150); if (!openAbove(s)) d *= .1f; if (d > bd) { bd = d; best = s; } } return best;
 }
 static int freeSlot() { for (int i = 0; i < PLAYERS; i++) if (!g_pl[i].in) { bool taken = false; for (auto& e : g_evq) taken |= e.k == EV_JOIN && e.a == i; for (auto& q : g_peers) taken |= q.slot == i; if (!taken) return i; } return -1; }
-static void queueJoin(int slot, bool bot, const char* name) { Ev e; e.k = EV_JOIN; e.a = (u8)slot; e.b = bot; snprintf(e.name, sizeof e.name, "%s", name && name[0] ? name : HUE_NAME[slot]); g_evq.push_back(e); }
+static void queueJoin(int slot, bool bot, const char* name, int style) { Ev e; e.k = EV_JOIN; e.a = (u8)slot; e.b = bot; e.c = (u8)style; snprintf(e.name, sizeof e.name, "%s", name && name[0] ? name : HUE_NAME[slot]); g_evq.push_back(e); }
 static void queueMatch(int map, int limit, const Level* l = 0) {   // l: a painted level, otherwise the one that is there already
     Ev e; e.k = EV_MATCH; e.a = (u8)map; e.b = (u8)limit; if (map == OWNMAP) { if (!l) l = &g_level; if (packLevel(*l).size() > LEVEL_MOST) { feed(g_self, "That level is too big to send"); return; } u32 h = keepLevel(*l); e.x = (u16)h; e.y = (u16)(h >> 16); } g_evq.push_back(e);
 }
@@ -136,11 +137,11 @@ static void gotLevel(Reader& r) {   // a piece of one, in order
 }
 static void keepBots() {   // as many as wanted, as long as there is room
     if (g_room) g_room--; int people = g_room > 0, bots = 0, last = -1; for (int i = 0; i < PLAYERS; i++) { if (g_pl[i].in && g_pl[i].bot) { bots++; last = i; } else people += g_pl[i].in; } int want = tmin(g_bots, PLAYERS - people); for (auto& q : g_peers) if (q.slot >= 0 && !g_pl[q.slot].in) want--;
-    if (bots > want && last >= 0) { Ev e; e.k = EV_LEAVE; e.a = (u8)last; g_evq.push_back(e); } for (; bots < want; bots++) { int s = freeSlot(); if (s < 0) break; queueJoin(s, true, 0); }
+    if (bots > want && last >= 0) { Ev e; e.k = EV_LEAVE; e.a = (u8)last; g_evq.push_back(e); } for (; bots < want; bots++) { int s = freeSlot(); if (s < 0) break; queueJoin(s, true, 0, s % STYLES); }   // one of each among the bots
 }
 static void sendHello(Peer& q) {   // everything a PC has to know to join in: the map, who is there, and every pixel that is dug out right now
     if (g_isleMap == OWNMAP) sendLevel(q, g_level); Writer w; w.put((u8)H_HELLO); w.put((u8)q.slot); w.put((u8)g_isleMap); w.put(g_isleMap == OWNMAP ? levelHash(g_level) : 0u); w.put((u8)g_limit); w.put((short)g_over); w.put((signed char)g_winner); w.put((u8)g_heartOn); { u16 on = 0; for (size_t i = 0; i < g_items.size(); i++) on |= (u16)(g_items[i].on << i); w.put(on); }
-    for (auto& p : g_pl) { w.put((u8)p.in); if (!p.in) continue; w.put((u8)p.bot); w.put((u8)p.boost); w.str(p.name); w.put((short)p.frags); w.put((short)p.deaths); w.put(p.life); w.put((u8)p.m.dead); w.put((u8)p.how); w.put((u8)tclamp(p.m.hp, 0, 255)); w.put(w16(p.m.x)); w.put((short)(tclamp(p.m.y, -3900.f, 3900.f) * 8)); } q.c.push(w.b);
+    for (auto& p : g_pl) { w.put((u8)p.in); if (!p.in) continue; w.put((u8)p.bot); w.put((u8)p.boost); w.put(p.style); w.str(p.name); w.put((short)p.frags); w.put((short)p.deaths); w.put(p.life); w.put((u8)p.m.dead); w.put((u8)p.how); w.put((u8)tclamp(p.m.hp, 0, 255)); w.put(w16(p.m.x)); w.put((short)(tclamp(p.m.y, -3900.f, 3900.f) * 8)); } q.c.push(w.b);
     Writer d; d.put((u8)H_DUG); for (int y = 0; y < LAKE; y++) { int from = -1; for (int x = 0; x <= WW; x++) { if (!(x & 63) && x < WW && from < 0) { while (x < WW && !(g_orig.r[y][(x >> 6) + 1] & ~g_solid.r[y][(x >> 6) + 1])) x += 64; if (x >= WW) break; } bool dug = x < WW && g_orig.get(x, y) && !g_solid.get(x, y); if (dug && from < 0) from = x; if (!dug && from >= 0) { d.put((u16)y); d.put((u16)from); d.put((u16)(x - from)); from = -1; if (d.b.size() > 1100) { q.c.push(d.b); d = Writer(); d.put((u8)H_DUG); } } } } if (d.b.size() > 1) q.c.push(d.b);
 }
 static Part pullPart(Peer& q, const Part& old) {   // one of the parts that have come in. They don't come evenly, so two are kept waiting
@@ -148,8 +149,8 @@ static Part pullPart(Peer& q, const Part& old) {   // one of the parts that have
     for (int k = q.q.size() > 4 ? 2 : 1; k > 0 && !q.q.empty(); k--) { std::vector<Op> was; was.swap(p.ops); p = q.q.front(); q.q.pop_front(); p.ops.insert(p.ops.begin(), was.begin(), was.end()); } return p;
 }
 static void hostFrame() {
-    keepBots(); Bundle b; for (auto& q : g_peers) if (q.slot >= 0 && !g_pl[q.slot].in) { bool known = false; for (auto& e : g_evq) known |= e.k == EV_JOIN && e.a == q.slot; if (!known) { sendHello(q); queueJoin(q.slot, false, q.name); } }
-    b.ev.swap(g_evq); for (int i = 0; i < PLAYERS; i++) if (g_pl[i].in) { b.in |= 1 << i; if (g_pl[i].mine) b.p[i] = makePart(i); else { b.p[i] = g_pl[i].last; b.p[i].ops.clear(); for (auto& q : g_peers) if (q.slot == i) b.p[i] = pullPart(q, g_pl[i].last); } }
+    keepBots(); Bundle b; for (auto& q : g_peers) if (q.slot >= 0 && !g_pl[q.slot].in) { bool known = false; for (auto& e : g_evq) known |= e.k == EV_JOIN && e.a == q.slot; if (!known) { sendHello(q); queueJoin(q.slot, false, q.name, q.style); } }
+    b.ev.swap(g_evq); auto restyle = [&](int i, int want) { if (!g_pl[i].in || g_pl[i].bot || g_pl[i].style == want) return; Ev e; e.k = EV_STYLE; e.a = (u8)i; e.c = (u8)want; b.ev.push_back(e); }; if (!g_dedicated) restyle(g_self, g_style); for (auto& q : g_peers) if (q.slot >= 0) restyle(q.slot, q.style); for (int i = 0; i < PLAYERS; i++) if (g_pl[i].in) { b.in |= 1 << i; if (g_pl[i].mine) b.p[i] = makePart(i); else { b.p[i] = g_pl[i].last; b.p[i].ops.clear(); for (auto& q : g_peers) if (q.slot == i) b.p[i] = pullPart(q, g_pl[i].last); } }
     auto kill = [&](int who, int by, int how, const Op& o) { Pl& v = g_pl[who]; v.gone = true; v.deadT = 0; Ev e; e.k = EV_KILL; e.a = (u8)who; e.b = (u8)by; e.c = (u8)how; e.x = o.ax >> 4; e.y = (u16)tmax(0.f, opY(o)); b.ev.push_back(e); };
     bool fresh = false; for (auto& e : b.ev) fresh |= e.k == EV_MATCH;
     if (!fresh && !g_over) for (int i = 0; i < PLAYERS; i++) if (b.in >> i & 1) for (auto& o : b.p[i].ops) {
@@ -182,7 +183,7 @@ static void leaveGame(const char* why) {
 }
 static void gotHello(Reader& r) {
     int slot = r.get<u8>() % PLAYERS, map = mapIndex(r.get<u8>()); u32 lv = r.get<u32>(); int limit = r.get<u8>(), over = r.get<short>(), win = r.get<signed char>(); bool heart = r.get<u8>() != 0; u16 on = r.get<u16>(); if (map == OWNMAP && !useLevel(lv)) { leaveGame("The level of the host didn't arrive in one piece."); return; } g_noLevel = false; g_live = true; for (int i = 0; i < PLAYERS; i++) clearPl(i); g_self = slot; loadIsles(map, mapSeed(map)); g_heartOn = heart; for (size_t i = 0; i < g_items.size(); i++) g_items[i].on = on >> i & 1; g_limit = tmax(1, limit); g_over = over; g_winner = win; g_feed.clear(); g_msgT = 0; g_lap = 0;
-    for (auto& p : g_pl) { p.in = r.get<u8>() != 0; if (!p.in) continue; p.bot = r.get<u8>() != 0; int boost = tmin((int)r.get<u8>(), BOOST_MAX); r.str(p.name); p.frags = r.get<short>(); p.deaths = r.get<short>(); int life = r.get<u8>(); bool dead = r.get<u8>() != 0; int how = r.get<u8>(), hp = r.get<u8>(); float x = r.get<u16>() / 16.f, y = r.get<short>() / 8.f; startAt((int)(&p - g_pl), x, y, life, false); p.boost = boost; p.m.dead = dead; p.how = how; p.m.hp = hp; p.gone = dead; }
+    for (auto& p : g_pl) { p.in = r.get<u8>() != 0; if (!p.in) continue; p.bot = r.get<u8>() != 0; int boost = tmin((int)r.get<u8>(), BOOST_MAX); p.style = r.get<u8>(); r.str(p.name); p.frags = r.get<short>(); p.deaths = r.get<short>(); int life = r.get<u8>(); bool dead = r.get<u8>() != 0; int how = r.get<u8>(), hp = r.get<u8>(); float x = r.get<u16>() / 16.f, y = r.get<short>() / 8.f; startAt((int)(&p - g_pl), x, y, life, false); p.boost = boost; p.m.dead = dead; p.how = how; p.m.hp = hp; p.gone = dead; }
     Writer w; w.put((u8)C_HASH); w.put((u8)map); w.put(g_madeLevel); w.put(g_mapHash); g_peers[0].c.push(w.b); g_bundles.clear(); g_mine.clear(); g_seq = 0; g_truthOk = false; g_wait = true; g_joined = true; g_camX = WW / 2; g_camY = 400;
 }
 static void fromHost(const Bytes& b) {
@@ -194,6 +195,7 @@ static void fromHost(const Bytes& b) {
     case H_BYE: { char s[16]; r.str(s); leaveGame(!strcmp(s, "map") ? "This PC makes a different map than the host. Use the same exe." : "The host has ended the game."); break; } }
 }
 static void clientFrame() {
+    static int asked = -1; if (g_pl[g_self].in && g_pl[g_self].style == g_style) asked = -1; else if (g_pl[g_self].in && asked != g_style) { asked = g_style; Writer w; w.put((u8)C_STYLE); w.put((u8)g_style); g_peers[0].c.push(w.b); }   // picked another one while playing
     if (g_pl[g_self].in) { Writer w; w.put((u8)C_PART); Part q = makePart(g_self); q.seq = ++g_seq; putPart(w, q); g_peers[0].c.push(w.b); g_mine.push_back({ q.seq, q.ops }); }
     if (g_wait) { if (g_bundles.size() < 3) return; g_wait = false; } if (g_bundles.empty()) { g_wait = true; return; }   // they don't come evenly, so a few are kept waiting: a tenth of a second
     int n = g_bundles.size() > 20 ? (int)g_bundles.size() - 3 : g_bundles.size() > 5 ? 2 : 1; while (n-- > 0 && !g_bundles.empty()) { Bytes b; b.swap(g_bundles.front()); g_bundles.pop_front(); Reader r(b.data() + 1, b.size() - 1); Bundle u; if (readBundle(r, u)) applyBundle(u); }
@@ -207,7 +209,7 @@ static bool joinGame(const char* where, bool onlyHere = false) {
 // Everything that has come in. Call it often
 static void netPoll() {
     if (g_sock == INVALID_SOCKET) return; double t = netNow(); static u8 buf[65536]; sockaddr_in a; int al = sizeof a, n;
-    if (g_net == NET_JOINING && t - g_asked > .3) { g_asked = t; Writer w; w.put(NET_MAGIC); w.put((u8)'J'); w.put(NET_VERSION); w.put(g_nonce); w.str(g_selfName); w.put(g_cookie); netSend(g_hostAt, w.b); if (t - g_began > 6) { leaveGame("Nobody answered there. Has the host opened UDP port 47620?"); return; } }
+    if (g_net == NET_JOINING && t - g_asked > .3) { g_asked = t; Writer w; w.put(NET_MAGIC); w.put((u8)'J'); w.put(NET_VERSION); w.put(g_nonce); w.str(g_selfName); w.put(g_cookie); w.put((u8)g_style); netSend(g_hostAt, w.b); if (t - g_began > 6) { leaveGame("Nobody answered there. Has the host opened UDP port 47620?"); return; } }
     while (g_sock != INVALID_SOCKET && (n = recvfrom(g_sock, (char*)buf, sizeof buf, 0, (sockaddr*)&a, &al)) != SOCKET_ERROR) {
         al = sizeof a; Reader r(buf, n); if (r.get<u32>() != NET_MAGIC) continue; u8 k = r.get<u8>(); if (r.bad) continue;
         if (k == 'I' && g_net == NET_OFF) { Seen s = {}; s.a = a; r.str(s.name); s.map = r.get<u8>() % ISLEMAPS; s.players = r.get<u8>(); s.heard = t; if (r.bad) continue; bool old = false; for (auto& o : g_seen) if (sameAddr(o.a, a)) { o = s; old = true; } if (!old && g_seen.size() < 4) g_seen.push_back(s); }
@@ -216,9 +218,9 @@ static void netPoll() {
             if (k == 'Q') { Writer w; w.put(NET_MAGIC); w.put((u8)'I'); w.str(g_dedicated ? g_selfName : g_pl[g_self].name); w.put((u8)g_isleMap); int c = 0; for (auto& p : g_pl) c += p.in && !p.bot; w.put((u8)c); netSend(a, w.b); continue; }
             Peer* q = 0; for (auto& p : g_peers) if (sameAddr(p.a, a)) q = &p;
             if (k == 'J') { u32 ver = r.get<u32>(), nonce = r.get<u32>(); char name[16]; r.str(name); if (r.bad || (q && q->nonce == nonce)) continue; if (ver == NET_VERSION && r.get<u32>() != cookie(a, nonce)) { Writer c; c.put(NET_MAGIC); c.put((u8)'C'); c.put(nonce); c.put(cookie(a, nonce)); netSend(a, c.b); continue; } if (q) { q->dead = true; continue; } Writer w; w.put(NET_MAGIC); w.put((u8)'R'); w.put(nonce); int s = -1; if (ver == NET_VERSION) { s = freeSlot(); if (s < 0) for (auto& p : g_pl) if (p.in && p.bot) { s = -2; g_room = 30; break; } } if (s == -2) continue; if (s < 0) { w.put((u8)(ver != NET_VERSION)); netSend(a, w.b); continue; }   // a bot makes room; they ask again in a moment
-                Peer p; p.a = a; p.nonce = nonce; p.slot = s; p.c.heard = t; memcpy(p.name, name, 16); g_peers.push_back(p); LOG("somebody joins as number %d", s); continue; }
+                Peer p; p.a = a; p.nonce = nonce; p.slot = s; p.c.heard = t; memcpy(p.name, name, 16); p.style = r.get<u8>(); if (r.bad || p.style >= STYLES) p.style = ST_BONE; g_peers.push_back(p); LOG("somebody joins as number %d", s); continue; }
             if (!q) continue; if (k == 'B') { if (r.get<u32>() == q->nonce) q->dead = true; continue; }
-            if (k == 'D') q->c.read(r, [&](const Bytes& b) { Reader m(b.data() + 1, b.size() - 1); int c = b.empty() ? 0 : b[0]; if (c == C_PART) { Part p = getPart(m); if (!m.bad && q->q.size() < 200) q->q.push_back(p); } if (c == C_HASH && m.get<u8>() == g_isleMap && m.get<u32>() == g_madeLevel && m.get<u32>() != g_mapHash) { LOG("number %d has another map", q->slot); Writer w; w.put((u8)H_BYE); w.str("map"); q->c.push(w.b); } });
+            if (k == 'D') q->c.read(r, [&](const Bytes& b) { Reader m(b.data() + 1, b.size() - 1); int c = b.empty() ? 0 : b[0]; if (c == C_PART) { Part p = getPart(m); if (!m.bad && q->q.size() < 200) q->q.push_back(p); } if (c == C_STYLE) { u8 s = m.get<u8>(); if (!m.bad && s < STYLES) q->style = s; } if (c == C_HASH && m.get<u8>() == g_isleMap && m.get<u32>() == g_madeLevel && m.get<u32>() != g_mapHash) { LOG("number %d has another map", q->slot); Writer w; w.put((u8)H_BYE); w.str("map"); q->c.push(w.b); } });
         } else if ((g_net == NET_JOINING || g_net == NET_CLIENT) && sameAddr(a, g_hostAt)) {
             if (k == 'C') { if (g_net == NET_JOINING && r.get<u32>() == g_nonce) { u32 c = r.get<u32>(); if (!r.bad && c != g_cookie) { g_cookie = c; g_asked = 0; } } continue; }
             if (k == 'R') { if (g_net == NET_JOINING && r.get<u32>() == g_nonce) { leaveGame(r.get<u8>() ? "The host has another version of the game." : "That game is full."); return; } continue; } if (k == 'B') { if (r.get<u32>() == g_nonce) { leaveGame("The host has ended the game."); return; } continue; }
@@ -252,7 +254,7 @@ static void tickIsles(Input in) {
     if (!g_dedicated && fabsf(g_pl[g_self].m.x) > WW * 4) shiftIsles(-(int)floorf(g_pl[g_self].m.x / WW));
 }
 static void newIsles(uint32_t seed) {   // a new match on this PC, with nobody in it but you. Bots come in with the next tick
-    g_live = true; loadIsles(g_isleMap, seed); for (int i = 0; i < PLAYERS; i++) clearPl(i); g_self = 0; if (g_dedicated) { g_lap = 0; g_over = 0; g_winner = -1; g_evq.clear(); g_feed.clear(); g_camX = WW / 2.f; g_camY = WH / 2.f; return; } Pl& p = g_pl[0]; p.in = p.mine = true; snprintf(p.name, sizeof p.name, "%s", g_selfName[0] ? g_selfName : HUE_NAME[0]);
+    g_live = true; loadIsles(g_isleMap, seed); for (int i = 0; i < PLAYERS; i++) clearPl(i); g_self = 0; if (g_dedicated) { g_lap = 0; g_over = 0; g_winner = -1; g_evq.clear(); g_feed.clear(); g_camX = WW / 2.f; g_camY = WH / 2.f; return; } Pl& p = g_pl[0]; p.in = p.mine = true; p.style = (u8)g_style; snprintf(p.name, sizeof p.name, "%s", g_selfName[0] ? g_selfName : HUE_NAME[0]);
     g_lap = 0; g_over = 0; g_winner = -1; g_evq.clear(); g_feed.clear(); g_msgT = 0; Pt s = freeSpot(); startAt(0, s.x, s.y, 1, true); p.hpHost = HEALTH;
 }
 static void emptyIsles(int map) {   // a map with nobody on it, for the main menu

@@ -12,7 +12,7 @@ static Input aimAt(float x, float y) { Input in; in.tx = x; in.ty = y; return in
 static int count(const Mask& m) { int n = 0; for (int y = 0; y < WH; y++) for (int w = 1; w <= WW / 64; w++) n += popc(m.r[y][w]); return n; }
 // A picture. Every pixel of the world must come from the palette of the soil or the sky, or be bone, blood or a player's color
 static void shotB(const char* name, bool hud = true, int scale = 2) {
-    g_shake = 0; drawWorld(g_tick / 60.f); auto in = [](u32 c) { if (!c) return true; for (auto& p : METAL) for (u32 s : p) if (s == c) return true; for (u32 p : PAL8[g_isleSoil]) if ((p & 0xFFFFFF) == c) return c != 0; for (u32 s : SPIDER_PAL) if (s == c) return true; for (int i = 0; i < 10; i++) if (SKYCOL[g_isleTint][i] == c) return true; for (auto& p : HUE_PAL) for (u32 s : p) if (s == c) return true; return false; };
+    g_shake = 0; drawWorld(g_tick / 60.f); auto in = [](u32 c) { if (!c || g_styleHas.count(c)) return true; for (auto& p : METAL) for (u32 s : p) if (s == c) return true; for (u32 p : PAL8[g_isleSoil]) if ((p & 0xFFFFFF) == c) return c != 0; for (u32 s : SPIDER_PAL) if (s == c) return true; for (int i = 0; i < 10; i++) if (SKYCOL[g_isleTint][i] == c) return true; for (auto& p : HUE_PAL) for (u32 s : p) if (s == c) return true; return false; };
     int was = g_offB; u32 odd = 0; for (u32 c : FB) if (c >> 24 || !in(c)) { g_offB++; odd = c; } if (g_offB > was) LOG("%s: %d pixels in colors that aren't in the palettes, such as %08x", name, g_offB - was, odd);
     if (hud) { isleHud(); drawCursor(fl(g_mx) - g_scrX, fl(g_my) - g_scrY); paintRest(); for (u32 c : FB) if (c >> 24) g_offB++; } writePNG(fmt("test_results/%s.png", name).c_str(), 0, 0, W, H, scale);
 }
@@ -51,6 +51,7 @@ static void basicTests() {
 #include "isletest.h"
 #include "edittest.h"
 #include "hudtest.h"
+#include "styletest.h"
 #include "styleideas.h"
 
 // Fingerprints of the world from many places, and how long each step of a frame takes ("pix" in obj\autotest). Run it before and after work
@@ -91,8 +92,8 @@ static int runTests() {
     strcpy(g_logPath, "test_results/log.txt"); SetPriorityClass(GetCurrentProcess(), IDLE_PRIORITY_CLASS);
     // a word in obj\autotest runs only a part of it, which takes seconds instead of minutes
     char s[80] = {}; if (FILE* f = fopen("obj/autotest", "rb")) { fread(s, 1, sizeof s - 1, f); fclose(f); s[strcspn(s, "\r\n")] = 0; }
-    auto is = [&](const char* w) { return !strncmp(s, w, strlen(w)); }; bool one = true;
-    if (is("join ")) joinTest(s + 5); else if (is("serve")) serverTest(); else if (is("pix")) pixTests(); else if (is("hud")) hudTests(); else if (is("music")) musicTests(); else if (is("styles")) styleTests(); else if (is("gpu")) { pixTests(); gpuTests(); } else if (is("edit")) editTests(); else if (is("ice")) iceTests(); else if (is("sky")) skyTests(); else if (is("look")) { lookTests(); if (strstr(s, "fight")) fightTests(); if (strstr(s, "menu")) menuTests(); } else if (is("fight")) fightTests(); else if (is("menu")) menuTests(); else if (is("isles")) islesTests(); else one = false;
-    if (!one) { basicTests(); skyTests(); hudTests(); lookTests(); fightTests(); menuTests(); islesTests(); editTests(); pixTests(); gpuTests(); }
+    styleStart(); auto is = [&](const char* w) { return !strncmp(s, w, strlen(w)); }; bool one = true;
+    if (is("join ")) joinTest(s + 5); else if (is("serve")) serverTest(); else if (is("pix")) pixTests(); else if (is("hud")) hudTests(); else if (is("music")) musicTests(); else if (is("styles")) styleTests(); else if (is("ideas")) ideaTests(); else if (is("gpu")) { pixTests(); gpuTests(); } else if (is("edit")) editTests(); else if (is("ice")) iceTests(); else if (is("sky")) skyTests(); else if (is("look")) { lookTests(); if (strstr(s, "fight")) fightTests(); if (strstr(s, "menu")) menuTests(); } else if (is("fight")) fightTests(); else if (is("menu")) menuTests(); else if (is("isles")) islesTests(); else one = false;
+    if (!one) { basicTests(); skyTests(); styleTests(); hudTests(); lookTests(); fightTests(); menuTests(); islesTests(); editTests(); pixTests(); gpuTests(); }
     expect(!g_offB, "no color that isn't in the palettes"); LOG("%d failures%s", g_fails, one ? fmt(" (only a part was tested: %s)", s).c_str() : ""); return g_fails;
 }

@@ -51,6 +51,7 @@ static void walkMole(Mole& m, int dir) {
 static int g_scrX, g_scrY;   // the corner of the picture in the world
 static void barBox(int x, int y, int w, int h) { rectFill(x, y, w, h, TK(0)); rectLine(x, y, w, h, TK(1)); }
 #include "forge.h"
+#include "styles.h"
 #include "isleplay.h"
 #include "bots.h"
 #include "match.h"

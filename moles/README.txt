@@ -15,8 +15,16 @@ CONTROLS
   Esc                  menu; the match goes on behind it
   F11 or Alt+Enter     full screen
   Hotkeys, in the main and the pause menu, changes all of them except Esc and F11, with two keys or mouse buttons for each.
-  Settings has the volume of sound and music, and vsync. Both are kept in moles_settings.txt next to the exe.
+  Settings has what your centipede looks like, the volume of sound and music, and vsync. All of it is kept in
+  moles_settings.txt next to the exe.
   The mouse stays inside the window while you play; the menu or alt-tab sets it free.
+
+STYLES
+  Five looks for your centipede, in the settings, also during a match: Bone, Forged (riveted plates), Flayed (muscle, its ribs are
+  the legs), Choir (screaming faces) and Saw (a chain with teeth). The host passes the choice on, so everybody sees everybody in
+  the style they picked. Only the picture is different. The bots wear all five.
+  They are in src\styles.h. styleOf in src\isleplay.h is the only place that decides who looks like what, so that is where a
+  style that belongs to a map would go.
 
 WEAPONS
   They never run out. Changing to another one takes 150 ms. Everything a player fires has that player's color.
@@ -144,7 +152,7 @@ BUILDING
     sky      pictures of the sky                ice     the ice cavern
     pix      fingerprints of the maps' pictures, and how long every step of a frame takes
     hud      the six health bars, slots, pointers, pickups, dropping in, hotkeys, settings       music   the music
-    styles   eight ideas for other centipedes (src\styleideas.h), only pictures, not in the game
+    styles   the styles of the centipedes       ideas    four more ideas for them (src\styleideas.h), only a picture
     gpu      pix, the crosshair and the mouse, and the real loop of the game for 3 seconds
   "join" and an address in it joins that server over the internet and plays there for 40 seconds.
 
@@ -162,5 +170,5 @@ FILES
   src\sky.h, clouds.h, vortex.h, icecave.h          the skies
   src\draw.h     font, sprites, ground              src\audio.h     synthesized sounds
   src\forge.h    the iron: HUD, pickups, shots      src\music.h     synthesized music
-  src\keys.h     hotkeys, settings and their menus
+  src\keys.h     hotkeys, settings and their menus  src\styles.h   what centipedes can look like
   src\vk.h       Vulkan presenter                   src\tests.h, isletest.h, edittest.h, hudtest.h   the self-test
