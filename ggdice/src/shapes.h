@@ -53,8 +53,8 @@ static void spinFaces(Shape& s, bool zero) {   // spindown: one walk over all si
     if ((int)path.size() == n) for (int i = 0; i < n; i++) s.spin[path[i]] = n - 1 - i + (zero ? 0 : 1);
 }
 // how big each foot of an odd die is. No odd number of spots spreads evenly over a ball, so the feet of those with few sides are
-// trimmed until real throws come out even: the self test "tune" measures that and writes odd.h
-#include "odd.h"
+// trimmed until real throws come out even: the self test "tune" measures that and writes feet.h
+#include "feet.h"
 static std::vector<float> g_trim;   // while tuning: these instead
 static int g_layout = -1;   // and this layout of the spots
 static int layoutOf(int n) { if (g_layout >= 0) return g_layout; for (auto& t : ODD_FEET) if (t.n == n) return t.layout; return 0; }

@@ -6,10 +6,13 @@ A .dice file can also be dropped on the window or on the exe.
 WHAT IT DOES
   23 shapes: D4 to D30, a D2 coin, D3, D5, D7, D14, D16, D18, D24, D48, D60, D120, rhombic D12, crystal D6 and D8, and the
   hundred-sided zocchihedron. And any other number: type D17 or 4d33 at "Any die at all" on the Table page, or turn the
-  Sides dial of a die. D1 to D125, and even ones up to D250. An odd die (D9, D17...) has every number twice, on opposite
-  sides, so that one always lies on top. Up to 12 dice and 256 sides in a set, each from 5 to 80 mm. Everything is ray traced: light
-  bends through the resin, bounces off flakes of glitter and gold leaf, and throws colored light on the table. The picture
-  gets cleaner the longer you leave it alone, then the graphics card goes idle.
+  Sides dial of a die. Everything from D1 to D250. An odd die (D3, D9, D17...) has every number exactly once. Nothing lies
+  opposite a side on such a die, so there it has a small blank foot, a blunted corner, and the numbered sides are a little
+  domed: it always comes to rest on a foot, with a number straight up. D3, D5 and D7 are bars with pointed ends, the others
+  balls. The feet of D9 to D63 are trimmed by many thousand throws until all numbers come up nearly
+  alike. Up to 12 dice and 256 sides in a set, each from 5 to 80 mm. Everything is ray traced: light bends through the
+  resin, bounces off flakes of glitter and gold leaf, and throws colored light on the table. The picture gets cleaner the
+  longer you leave it alone, then the graphics card goes idle.
 
   Dice      Body: clear, cloudy or solid resin, or solid metal; twelve patterns, among them circuit, rings, hex mesh and
             data; soft or razor edges; a liquid surface (with metal: liquid chrome); frosting; shimmer; brilliance up to
@@ -83,7 +86,9 @@ BUILDING
   build.bat uses Visual Studio Build Tools (found with vswhere) or g++. Raw C++17 and Vulkan, no external libraries;
   vulkan-1.dll is loaded at runtime. Shaders are recompiled if the Vulkan SDK is installed, otherwise src\spv is used.
   If obj\autotest exists the build also runs the self test (pictures and logs in test_results\), only one part if the
-  file says "theme", "looks", "shapes", "cam" (camera, throws, any-number dice), "matter" (how materials behave) or "even" (fairness), all but the pictures if it says "short".
+  file says "theme", "looks", "shapes", "cam" (camera, throws, any-number dice), "matter" (how materials behave), "odd"
+  and "oddroll" (odd dice), "tune" (trims their feet again and writes src\feet.h; takes an hour, and is needed after
+  changing how dice roll; "tune D13 D19 ." does only those) or "even" (fairness), all but the pictures if it says "short".
 
   src\model.h  dice, lights, props, save format          src\props.h  building towers, cups and trays, placing them
   src\art.h    letters, symbols, engraving               src\phys.h   rolling
