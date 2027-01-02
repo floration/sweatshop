@@ -59,7 +59,7 @@ typedef ForgeT<300, 58> Forge;
 static Forge g_forge;
 static float barR(int i, int k) { return (hash2(i * 31 + 7, k * 17 + 3) & 1023) / 1023.f; }
 // Small pictures that are needed again and again, each made the first time somebody asks for it. What: one of these, everything else is up to it
-enum { ST_ROCKET, ST_GRENADE, ST_ICON, ST_SLOT, ST_POINT, ST_PHIAL, ST_SPUR };
+enum { ST_ROCKET, ST_GRENADE, ST_ICON, ST_SLOT, ST_POINT, ST_PHIAL, ST_SPUR, ST_HEAD, ST_FRAME };
 static std::map<u32, Stamp> g_stamps;
 template <class F> static const Stamp& stamp(int what, int slot, int a, int b, F make) { Stamp& s = g_stamps[(u32)(what << 24 | slot << 20 | a << 10 | b)]; if (!s.w) make(s); return s; }
 
@@ -190,3 +190,56 @@ static void drawSpur(float x, float y, float time) {   // the wheel of a spur, a
     int n = (int)(time * 14) % 8; const Stamp& s = stamp(ST_SPUR, 2, n, 0, [&](Stamp& o) {
         Forge& f = g_forge; f.begin(40, 40, 20, 20, n * TAU / 8 / 7); for (int i = 0; i < 7; i++) { float a = i * TAU / 7, c = cosf(a), s = sinf(a), c1 = cosf(a + .5f), s1 = sinf(a + .5f), c2 = cosf(a + .95f), s2 = sinf(a + .95f); f.hook(c * 7, s * 7, c1 * 15, s1 * 15, c2 * 17, s2 * 17, 3.2f, .2f, 3, i & 1 ? MT_BRASS : MT_IRON, true); }
         f.dome(0, 0, 9, 9, 4, 3, MT_IRON); f.dome(0, 0, 6, 6, 7.6f, .2f, MT_VOID); f.dome(0, 0, 4.8f, 4.8f, 8, 2.4f, MT_LIFE); f.dome(0, 0, 2.2f, 2.2f, 10.5f, 1, MT_OVER); f.shade(o, 2, 11); }); s.draw((int)floorf(x) - 20, (int)floorf(y) - 20); }
+
+// ---- the head of what a railgun shoots: plated, with two big fangs that close in front of it, and feelers that lie back. dim: going out ----
+static const float RAIL_HEAD = 1.35f;   // how big it is; the hole it burns into the ground has the same measure (doOp)
+static void drawRailHead(float x, float y, float a, int slot, int dim) {
+    const int A = 48; int q = ((int)floorf(a / TAU * A + .5f) % A + A) % A;
+    const Stamp& s = stamp(ST_HEAD, slot, q, dim, [&](Stamp& o) {
+        const float K = RAIL_HEAD; Forge& f = g_forge; f.begin(58, 58, 29, 29, q * TAU / A); f.dome(-7 * K, 0, 5 * K, 5.5f * K, 5, 2.5f, MT_IRON);
+        f.plate({ { -5 * K, -6 * K }, { 2 * K, -7.5f * K }, { 7 * K, -4.5f * K }, { 9 * K, 0 }, { 7 * K, 4.5f * K }, { 2 * K, 7.5f * K }, { -5 * K, 6 * K } }, 8, 2.8f, MT_IRON, .6f); f.cone(-5 * K, 0, 1.8f, 5 * K, 0, .4f, 11, MT_IRON, true);
+        for (int sd = -1; sd <= 1; sd += 2) {
+            f.hook(3 * K, sd * 6 * K, 13 * K, sd * 13 * K, 18.5f * K, sd * 2 * K, 3.1f * K, .3f, 6, MT_IRON, true, 9); f.hook(6 * K, sd * 7.5f * K, 12.5f * K, sd * 10.8f * K, 16.5f * K, sd * 3.6f * K, 1.2f, .3f, 10, MT_LIFE, false, 7);
+            f.hook(7 * K, sd * 2.4f * K, 11 * K, sd * 4.2f * K, 13 * K, sd * K, 1.8f, .2f, 7, MT_IRON, true, 5); f.hook(0, sd * 6 * K, -4 * K, sd * 15 * K, -15 * K, sd * 18 * K, 1.5f, .2f, 4, MT_IRON, true, 7);
+            f.dome(3.5f * K, sd * 3.5f * K, 2.3f, 2, 12, 1.5f, MT_LIFE); }
+        f.shade(o, slot, 23, dim * .9f - .4f); }); s.draw((int)floorf(x) - 29, (int)floorf(y) - 29); }
+
+// ---- the frame around everything that can be picked up: a ring of polished iron with spikes to the outside and to the inside, the
+// longest ones up, down, left and right. It turns slowly, and two lights run around it like around the slot of the weapon in use ----
+typedef ForgeT<84, 84> RingForge;
+static void drawFrame(float x, float y, float time, float ph) {
+    const int A = 24, q = (((int)floorf(time * 5 + ph * 7)) % A + A) % A; static RingForge* f = new RingForge;
+    const Stamp& s = stamp(ST_FRAME, 0, q, 0, [&](Stamp& o) {
+        f->begin(84, 84, 42, 42, q * (TAU / 4) / A); f->clean = true; const float R = 24;
+        for (int i = 0; i < 48; i++) { const float a0 = i * TAU / 48, a1 = (i + 1) * TAU / 48; f->cone(cosf(a0) * R, sinf(a0) * R, 2.5f, cosf(a1) * R, sinf(a1) * R, 2.5f, 5, MT_IRON); }
+        for (int i = 0; i < 16; i++) { const float a = i * TAU / 16, c = cosf(a), sn = sinf(a); const int kind = i % 4 == 0 ? 0 : i % 2 == 0 ? 1 : 2; static const float LEN[3] = { 15.5f, 9.5f, 5.5f }, WID[3] = { 3, 2.4f, 1.7f };
+            f->cone(c * (R + .5f), sn * (R + .5f), WID[kind], c * (R + LEN[kind]), sn * (R + LEN[kind]), .2f, 7, MT_IRON, true);
+            if (kind < 2) { const float in = kind ? 4.5f : 7; f->cone(c * (R - .5f), sn * (R - .5f), kind ? 1.8f : 2.3f, c * (R - in), sn * (R - in), .2f, 7, MT_IRON, true); f->dome(c * R, sn * R, kind ? 2.8f : 3.6f, kind ? 2.8f : 3.6f, 7, 2.2f, MT_IRON); } }
+        f->shade(o, 0, 19, -.6f); });
+    const int X = (int)floorf(x) - 42, Y = (int)floorf(y) - 42; const float at = time * .45f + ph;
+    for (int j = 0; j < 84; j++) for (int i = 0; i < 84; i++) { u32 c = s.px[j * 84 + i]; if (c == CLEAR) continue; float u = atan2f(j - 41.5f, i - 41.5f) / PI - at; u = fabsf(u - floorf(u + .5f)); const int up = (int)(4.4f * sat(1 - u / .16f) + bayer8(i, j) / 64.f * .8f);
+        if (up) for (int k = 2; k < 8; k++) if (c == METAL[0][k]) { c = METAL[0][tmin(7, k + up)]; break; } pset(X + i, Y + j, c); } }
+
+// ---- what flares up where something was picked up: a thin dotted ring that is thrown open, spikes that burst out of it, most of them
+// to the upper right, and stars with long dotted rays that light up one after the other, with small crosses and dots between them ----
+static void drawStar(float cx, float cy, float r, const u32* S, int rays) {   // four points with hollow sides; rays: 0 none, 1 four dotted ones, 2 eight
+    const int X = (int)floorf(cx), Y = (int)floorf(cy), R = (int)ceilf(r); if (r < .8f) return;
+    for (int j = -R; j <= R; j++) for (int i = -R; i <= R; i++) { const float d = powf(abs(i) / r, .62f) + powf(abs(j) / r, .62f); if (d >= 1) continue; const bool ch = (X + i + Y + j) & 1;
+        pset(X + i, Y + j, d < .5f ? S[0] : d < .78f ? (ch ? S[0] : S[11]) : j > 0 ? (ch ? S[9] : S[11]) : S[11]); }
+    if (!rays) return; static const int DX[8] = { 1, 0, -1, 0, 1, -1, -1, 1 }, DY[8] = { 0, 1, 0, -1, 1, 1, -1, -1 };
+    for (int k = 0; k < (rays > 1 ? 8 : 4); k++) { const int from = k < 4 ? R : (int)(r * .45f), to = k < 4 ? (int)(r * 2.5f) : (int)(r * 1.1f); for (int q = from; q <= to; q++) { const float u = (q - from) / (float)tmax(1, to - from); if (q % (u < .35f ? 1 : u < .7f ? 2 : 3)) continue; pset(X + DX[k] * q, Y + DY[k] * q, u < .5f ? S[0] : S[11]); } }
+}
+static void drawFlash(float x, float y, int t, int kind) {
+    const u32* S = kind == FL_SPEED ? HUE_PAL[2] : SPIDER_PAL; const bool dud = kind == FL_DENIED; const int X = (int)floorf(x), Y = (int)floorf(y), seed = kind * 7 + 3; const float big = kind == FL_HEART ? 1.3f : 1; auto h01 = [](u32 h) { return (h & 0xFFFF) / 65535.f; };
+    if (t < 22) { const float u = t / 22.f, rr = (6 + 26 * (1 - (1 - u) * (1 - u))) * big; const int N = 22, Q = (int)(rr + 24 * big) + 2;
+        for (int j = -Q; j <= Q; j++) for (int i = -Q; i <= Q; i++) { const float d = sqrtf((float)(i * i + j * j)); if (d < rr - 1 || d > Q) continue; const float a = atan2f((float)j, (float)i), by = bayer8(X + i, Y + j) / 64.f;
+            if (d < rr + .6f) { if ((hash2((int)(a * 40), seed) & 3) && by > u * 1.1f - .3f) pset(X + i, Y + j, dud ? S[8] : S[0]); continue; }
+            if (dud) continue; const float sa = (a / TAU + .5f) * N; const int si = (int)floorf(sa) % N; const float f = fabsf(sa - floorf(sa) - .5f) * 2, aim = .45f + .75f * tmax(0.f, cosf(a + .785f)), L = (5 + 19 * h01(hash2(si, seed + 1))) * aim * big * sinf(tmin(1.f, u * 2.2f) * PI * .5f), e = (d - rr) / tmax(L, .01f);
+            if (e >= 1 || f > .85f * (1 - e)) continue; if (by < u * 1.5f - .5f) continue; pset(X + i, Y + j, e > .6f ? S[0] : by < .5f ? S[11] : S[10]); } }
+    if (dud) return; if (t < 3) circleFill(x, y, (7 - t * 2) * big, S[0]);
+    if (t >= 3 && t < 40) { const float u = (t - 3) / 37.f; drawStar(x, y, 12 * big * powf(sinf(u * PI), .55f), S, 2); }
+    for (int i = 0; i < 6; i++) { const u32 h = hash2(i, seed + 5); const int t0 = 5 + i * 4, life = 16 + (int)(h & 7); if (t < t0 || t >= t0 + life) continue; const float a = i * TAU / 6 + h01(h >> 3) * .9f, d = (13 + 17 * h01(h >> 9)) * big, u = (t - t0) / (float)life;
+        drawStar(x + cosf(a) * d, y + sinf(a) * d, (3.2f + 3.3f * h01(h >> 14)) * sinf(u * PI), S, i & 1); }
+    for (int i = 0; i < 14; i++) { const u32 h = hash2(i, seed + 9); const int t0 = 2 + (int)(h & 31), life = 5 + (int)(h >> 5 & 7); if (t < t0 || t >= t0 + life) continue; const float a = h01(h >> 8) * TAU, d = (8 + 30 * h01(h >> 16)) * big; const int px = X + (int)(cosf(a) * d), py = Y + (int)(sinf(a) * d);
+        pset(px, py, S[0]); if (i % 3 == 0) { pset(px - 1, py, S[11]); pset(px + 1, py, S[11]); pset(px, py - 1, S[11]); pset(px, py + 1, S[11]); } }
+}

@@ -16,7 +16,7 @@
 #endif
 #undef PURE   // a Windows word, and a color here
 typedef std::vector<u8> Bytes;
-static const int NET_PORT = 47620, NET_MTU = 1200; static const u32 NET_MAGIC = 0x454C4F4D, NET_VERSION = 7;   // "MOLE"
+static const int NET_PORT = 47620, NET_MTU = 1200; static const u32 NET_MAGIC = 0x454C4F4D, NET_VERSION = 8;   // "MOLE"
 static int g_port = NET_PORT;   // where this PC hosts
 
 struct Writer { Bytes b; template <class T> void put(T v) { size_t n = b.size(); b.resize(n + sizeof v); memcpy(&b[n], &v, sizeof v); } void str(const char* s) { u8 n = (u8)tmin(strlen(s), (size_t)15); put(n); b.insert(b.end(), (const u8*)s, (const u8*)s + n); } };

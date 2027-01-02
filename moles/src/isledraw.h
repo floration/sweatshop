@@ -73,13 +73,16 @@ static void drawBoom(const Boom& b, int sx, int sy) {
 // What a railgun leaves behind: a white core that is gone at once, and along it the spine of a centipede, whose iron legs spread out. Then its segments go out in order, starting at the mouth
 static void drawBeam(const Beam& b, int sx, int sy) {
     const u32* S = HUE_PAL[b.slot]; float x = b.x - sx, y = b.y - sy, l = tmax(1.f, sqrtf(b.dx * b.dx + b.dy * b.dy)), c = b.dx / l, s = b.dy / l, k = b.t / 30.f;
-    if (b.t < 16) { float w = 1 - b.t / 16.f; lineThick(x, y, x + b.dx, y + b.dy, 7.5f * w, S[8]); circleFill(x + b.dx, y + b.dy, 3.7f * w, S[8]); lineThick(x, y, x + b.dx, y + b.dy, 5 * w, S[11]); circleFill(x + b.dx, y + b.dy, 2.5f * w, S[11]); if (w > .25f) lineThick(x, y, x + b.dx, y + b.dy, 2.6f * w, S[0]); }
+    auto at = [&](float u, float v, float& X, float& Y) { v += railOff(u, b.ph); X = x + c * u - s * v; Y = y + s * u + c * v; };   // it winds: the same wave that is burned into the ground
+    if (b.t < 16) { float w = 1 - b.t / 16.f; for (int pass = 0; pass < 3; pass++) { if (pass == 2 && w <= .25f) break; float ax, ay; at(0, 0, ax, ay); for (float u = 6;; u += 6) { float bx, by; at(tmin(u, l), 0, bx, by); lineThick(ax, ay, bx, by, (pass == 0 ? 7.5f : pass == 1 ? 5 : 2.6f) * w, pass == 0 ? S[8] : pass == 1 ? S[11] : S[0]); ax = bx; ay = by; if (u >= l) break; } } }
     // the segments go one after the other, from the mouth to the far end
     const float grow = tmin(1.f, .55f + b.t * .07f); const int n = (int)((l - 8) / 9); for (int i = 0; i < n; i++) {
-        float d = 10 + i * 9.f; if (i + .5f < (k * 1.25f - .25f) * n) continue; auto at = [&](float u, float v, float& X, float& Y) { X = x + c * u - s * v; Y = y + s * u + c * v; };
+        float d = 10 + i * 9.f; if (i + .5f < (k * 1.25f - .25f) * n) continue;
         for (int side = -1; side <= 1; side += 2) { float w = sinf(i * .9f + b.t * .35f + side) * 1.4f, r = grow * (1 + .25f * k), ax, ay, bx, by, ex, ey; at(d, side * 1.5f, ax, ay); at(d + 3 + w, side * 6.5f * r, bx, by); at(d - 3.5f + w, side * 12.5f * r, ex, ey); for (int pass = 0; pass < 2; pass++) { lineThick(ax, ay, bx, by, pass ? 1.5f : 3.4f, pass ? METAL[0][k < .4f ? 5 : 4] : METAL[0][0]); lineThick(bx, by, ex, ey, pass ? 1.1f : 2.8f, pass ? S[k < .3f ? 11 : k < .6f ? 9 : 8] : METAL[0][0]); } }
         if (b.t > 4) { float ax, ay, bx, by; at(d - 3, 0, ax, ay); at(d + 3, 0, bx, by); lineThick(ax, ay, bx, by, 5, METAL[0][0]); lineThick(ax, ay, bx, by, 3, METAL[0][k < .5f ? 5 : 3]); at(d + 1, 0, ax, ay); circleFill(ax, ay, 1.3f, S[k < .4f ? 11 : 8]); }
     }
+    // its head at the far end, fangs first; it is the last thing to go
+    { float hx, hy, ax, ay; at(l + 3 * RAIL_HEAD, 0, hx, hy); at(l - 4, 0, ax, ay); if (hx > -30 && hx < W + 30 && hy > -30 && hy < H + 30) drawRailHead(hx, hy, atan2f(hy - ay, hx - ax), b.slot, k < .6f ? 0 : k < .85f ? 1 : 2); }
 }
 // ---- the heart in the middle of the map ----
 // A real one, torn out, still beating: two chambers that lean to one side, fat along the grooves, and the stumps of the big vessels
@@ -101,9 +104,9 @@ static void drawHeartAt(float X, float Y, float time, float z, bool shine = true
         else if (q == 2) v = v * .8f + .30f;
         u32 c; if (v >= 1) c = v > 1.18f ? S[1] : S[2]; else c = S[tclamp(4 + (int)(v * 7.2f + bayer8(cx + i, cy + j) / 64.f * .9f), 4, 11)]; if (!q && in > .25f) { float hx = x + 4.4f, hy = y + .8f; if (hx * hx * 1.6f + hy * hy < 1.1f) c = S[0]; } pset(cx + i, cy + j, c); }
 }
-static void drawHeart(int sx, int sy, float time) { if (!g_heartOn) return; float x = nearX(g_heart.x, sx + W / 2.f) - sx, y = g_heart.y - sy; if (x < -40 || x > W + 40 || y < -40 || y > H + 40) return; drawHeartAt(x, y + 1 + (g_heartCave ? 0 : sinf(time * 1.7f) * 2), time, .86f); }
+static void drawHeart(int sx, int sy, float time) { if (!g_heartOn) return; float x = nearX(g_heart.x, sx + W / 2.f) - sx, y = g_heart.y - sy; if (x < -50 || x > W + 50 || y < -50 || y > H + 50) return; y += 1 + (g_heartCave ? 0 : sinf(time * 1.7f) * 2); drawFrame(x, y, time, .4f); drawHeartAt(x, y, time, .86f); }
 static void drawItems(int sx, int sy, float time) {
-    for (auto& q : g_items) { if (!q.on) continue; float x = nearX(q.x, sx + W / 2.f) - sx, y = q.y - sy + sinf(time * 2 + q.x) * 2; if (x < -30 || x > W + 30 || y < -30 || y > H + 30) continue; bool heal = q.kind == IT_HEAL; glow(x, y, 24, heal ? SPIDER_PAL[10] : HUE_PAL[2][10], .34f + .12f * sinf(time * 3 + q.x)); if (heal) drawPhial(x, y, time); else drawSpur(x, y, time); }
+    for (auto& q : g_items) { if (!q.on) continue; float x = nearX(q.x, sx + W / 2.f) - sx, y = q.y - sy + sinf(time * 2 + q.x) * 2; if (x < -50 || x > W + 50 || y < -50 || y > H + 50) continue; bool heal = q.kind == IT_HEAL; glow(x, y, 24, heal ? SPIDER_PAL[10] : HUE_PAL[2][10], .34f + .12f * sinf(time * 3 + q.x)); drawFrame(x, y, time, q.x * .013f); if (heal) drawPhial(x, y, time); else drawSpur(x, y, time); }
 }
 static void drawPlayers(int sx, int sy) {
     for (auto& g : g_gibs) drawGib(g, sx, sy);
@@ -160,5 +163,6 @@ static void isleHud() {
     if (g_msgT && !g_over) textC(W / 2, 92, g_msg, g_msgT > 140 && (g_msgT & 2) ? TK(7) : TK(6));
     if (g_over) { if (g_winner >= 0 && g_winner < PLAYERS) titleBars(W / 2, 46, g_winner == g_self ? "You win" : fmt("%s wins", g_pl[g_winner].name).c_str(), 3, g_tick / 60.f); scoreBoard(); return; }
     if (g_showScore) scoreBoard(); if (m.dead) return; int up = g_scrY - fl(m.y);
-    if (up > 14 && me.drop <= 0) { int u = tclamp(fl(m.x) - g_scrX, 14, W - 15), v = u < 285 ? 64 : 4; for (int j = 0; j < 6; j++) rectFill(u - j, v + j, 2 * j + 1, 1, j == 5 ? TK(0) : PURE); textC(u, v + 9, fmt("%d", up).c_str(), TK(7)); }   // above the picture
+    // above the picture: one of the pointers in your own color shows where you are. The higher you are, the smaller and darker it is
+    static int lv = -1; if (up > 14 && me.drop <= 0) { const int u = tclamp(fl(m.x) - g_scrX, 25, W - 26); lv = pointLevel(NEAR_BY + up * 2.5f, lv); drawPointer((float)u, u < 285 ? 82.f : 25.f, -PI / 2, g_self, lv); } else lv = -1;
 }

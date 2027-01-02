@@ -142,6 +142,17 @@ static void ffForge(BigForge& f, const std::vector<FGlyph>& G, const std::vector
 static void ffSheen(Stamp& s, float at) {
     for (int y = 0; y < s.h; y++) for (int x = 0; x < s.w; x++) { u32& c = s.px[y * s.w + x]; if (c == CLEAR) continue; float u = (x + y * .8f) / 310.f - at; u = fabsf(u - floorf(u + .5f)); const int up = (int)(3.4f * sat(1 - u / .05f) + bayer8(x, y) / 64.f * .8f); if (up) for (int i = 2; i < 8; i++) if (c == METAL[0][i]) { c = METAL[0][tmin(7, i + up)]; break; } }
 }
+// The design that was picked (D) goes into the game as a picture, src\logodata.h: the font itself isn't shipped. Without the light
+// that lies on it, which the title screen lets run across it. Cut to what is in it; a byte for every pixel, 255 and a count for empty ones
+static void ffBake(const Stamp& s) {
+    int x0 = s.w, x1 = -1, y0 = s.h, y1 = -1; for (int y = 0; y < s.h; y++) for (int x = 0; x < s.w; x++) if (s.px[y * s.w + x] != CLEAR) { x0 = tmin(x0, x); x1 = tmax(x1, x); y0 = tmin(y0, y); y1 = tmax(y1, y); } if (x1 < 0) return;
+    std::vector<u32> pal; std::vector<u8> out; int run = 0; auto flush = [&] { while (run > 0) { const int n = tmin(run, 255); out.push_back(255); out.push_back((u8)n); run -= n; } };
+    for (int y = y0; y <= y1; y++) for (int x = x0; x <= x1; x++) { const u32 c = s.px[y * s.w + x]; if (c == CLEAR) { run++; continue; } flush(); size_t k = 0; while (k < pal.size() && pal[k] != c) k++; if (k == pal.size()) pal.push_back(c); out.push_back((u8)tmin(k, (size_t)254)); } flush();
+    expect(pal.size() < 255, "the logo has few enough colors to be kept"); FILE* fp = fopen("src/logodata.h", "wb"); if (!fp) { LOG("src\\logodata.h could not be written"); return; }
+    fprintf(fp, "// The title logo as a picture: design D of the forged GRAVECRAWLER. Written by the self-test (\"fonts\" in obj\\autotest), not by hand.\nstatic const int LOGO_W = %d, LOGO_H = %d;\nstatic const u32 LOGO_PAL[] = {", x1 - x0 + 1, y1 - y0 + 1);
+    for (u32 c : pal) fprintf(fp, " 0x%08xu,", c); fprintf(fp, " };\nstatic const u8 LOGO_PX[] = {"); for (size_t i = 0; i < out.size(); i++) fprintf(fp, i % 64 ? "%d," : "\n%d,", out[i]); fprintf(fp, "\n};\n"); fclose(fp);
+    LOG("the logo for the title: %d x %d pixels, %d colors, %d bytes", x1 - x0 + 1, y1 - y0 + 1, (int)pal.size(), (int)out.size());
+}
 struct FConcept { const char* label; const char* file; const wchar_t* face; int weight; const char* word; int layout; float track; };
 static void fontTests() {
     LOG("---- the forged logo in ten fonts ----");
@@ -164,7 +175,7 @@ static void fontTests() {
         float adv = 0; int top = 0, bot = 0; for (auto& g : G) { adv += g.adv; top = tmin(top, g.oy); bot = tmax(bot, g.oy + g.h); } const bool two = c.layout == 2; int rowAdv = 0, a2 = 0; for (size_t i = 0; i < G.size(); i++) (i < 5 ? rowAdv : a2) += G[i].adv; if (two) adv = (float)tmax(rowAdv, a2); else adv *= c.layout == 3 ? 1.06f : c.layout == 4 ? 1.14f : c.layout >= 5 ? 1.1f : 1;
         const float k1 = tmin((two ? 430.f : 455.f) / (adv * c.track), (two ? 60.f : c.layout == 4 ? 66.f : c.layout == 3 ? 62.f : c.layout >= 5 ? 72.f : 84.f) / tmax(1, bot - top)); const int px = tclamp((int)(120 * k1 * SS), 24, 420);
         if (!ffGlyphs(face.c_str(), c.weight, px, c.word, G)) continue; if (g_ff.on) ffCloseCut(G); std::vector<FPut> P; const u32 seed = 100 + made * 37; ffLayout(G, 1.f / SS, c.layout, seed, c.track, P); ffForge(*f, G, P, 1.f / SS, seed);
-        static Stamp s; f->shade(s, 0, 41 + made, -.55f); ffSheen(s, .18f + made * .07f);
+        static Stamp s; f->shade(s, 0, 41 + made, -.55f); if (made == 3) ffBake(s); ffSheen(s, .18f + made * .07f);
         if (made % 2 == 0) for (u32& q : FB) q = METAL[0][1]; const int y = made % 2 * 180; s.draw(40, y + 8); text(6, y + 4, fmt("%d  %s", made + 1, c.label).c_str(), METAL[0][6]); LOG("%d %s: %d pixels high", made + 1, c.label, px / SS);
         if (made % 2 == 1) writePNG(fmt("test_results/fonts_%d.png", made / 2 + 1).c_str(), 0, 0, W, H, 2); made++;
     }

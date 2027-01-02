@@ -21,13 +21,17 @@ CONTROLS
 
 MAIN MENU
   First only a blinking "Press start": any key or click goes on to the title with Play game, Options and Quit.
+  The title is the forged GRAVECRAWLER logo with a light that runs across its iron. It is a picture (src\logodata.h) that the
+  self-test makes from the design in src\forgefonts.h ("fonts" in obj\autotest); the font it was made with is not shipped.
   Play game       map, kills to win, a bot match, hosting, joining, and the games found on this network
   Options         hotkeys, settings, how to play, and the level editor
   Esc goes back a page. Behind it all is a throat of flesh that never ends (src\tunnel.h): rings that come closer and
   squeeze, each made of something else: fat folded lobes, plated tentacles, ribs with thin teeth of bone, balls full of
   pustules, eyes that weep long drips, limbs with hands that reach into the opening, stitched tubes. Eyes blink and follow
-  the mouse, there are maws and threads of slime, and something at the far end looks back. Every ring is a layer of its
-  own and shifts with the mouse by as much as it is near. The near rings are dark, the middle ones are lit from the upper left, the far ones sink into a dull glow.
+  the mouse, there are maws and threads of slime. We fly down it, and it winds: the rings lie along a path that bends to all
+  sides and are turned against each other, so the far end swings behind the walls. Every ring is a layer of its own and
+  shifts with the mouse by as much as it is near. The rings in front have the light; every ring behind has six sevenths of
+  the one before it, so the steps get finer and finer, and the far end is black. Nothing waits there.
 
 STYLES
   Five looks for your centipede, in the settings, also during a match: Bone, Forged (riveted plates), Flayed (muscle, its ribs are
@@ -39,13 +43,16 @@ STYLES
 WEAPONS
   They never run out. Changing to another one takes 150 ms. Everything a player fires has that player's color.
   1 Shotgun    25 damage to everybody who is hit by at least one of its five spines, no matter which or how many. One shot
-               every 250 ms. The spines fly 230 pixels
+               every 250 ms. The spines fly 230 pixels. In soil each one cuts a hole 11 pixels wide and 11 deeper than
+               where it hit
   2 Rocket     50 damage on a direct hit, one every second. Flies at 14 pixels a tick and bores through soil at 10
   3 Grenade    50 damage on a direct hit, one every second. Bounces, blinks and goes off after 2 seconds, or at once when it
                touches somebody
   4 Railgun    50 damage, one shot every 1500 ms. Hits at once, goes through soil and everybody in the way, 367 pixels far:
-               from the middle of the screen to its corner, so straight up it leaves the picture. Its tunnel has a round end.
-               The spine it leaves in the air goes out segment by segment, from the mouth to the far end
+               from the middle of the screen to its corner, so straight up it leaves the picture. Whom it hits is decided
+               on the straight line. What flies is a centipede with a fanged head: it winds 4.5 pixels to each side, and
+               that shape, head and fangs too, is what it burns into the ground (railOff in src\isleplay.h).
+               It goes out segment by segment, from the mouth to the far end, the head last
   Rockets and grenades leave smoke in the color of whoever fired them: small bubbles that grow together, painted like the
   clouds of the sky, with the light on their upper edge (drawSmoke in src\isledraw.h).
   Blasts       50 damage in the middle, still 40 at two thirds of the radius, then quickly down to 0 at the edge (blastDmg).
@@ -64,12 +71,15 @@ HEALTH
   Vial    five on each map: +50, up to 100. At 100 or more you can't take it. Back after 15 seconds
   Spur    four on each map: +1 to your highest speed until you die, from x6 up to x10. At x10 you can't take it. Back after 30
           seconds
+  All three sit in a spiked ring of polished iron that turns slowly, with lights running around it. Taking one sets off a
+  bang and stars in its color (drawFrame, drawFlash in src\forge.h); no text says what you got.
   Whoever is killed by a shot flies apart. Falling into the lake drowns you and takes one kill off your score. 1.7 seconds
   later you start again, far from everybody else. You always drop in from above the picture, and can't be hurt while you fall
   and for 1.4 seconds after you land.
   The pointers around the picture show where the others are, in their colors, always the shorter way around the map, and the one
   with a heart in it where the heart is, while it can be taken. Closer than 450 pixels they have their full size; from there to
-  1700 pixels they get smaller and darker.
+  1700 pixels they get smaller and darker. When you are above the top of the picture yourself, one of them in your own color
+  stands at the upper edge where you are, and gets smaller and darker the higher you go.
 
 MOVING
   Eating starts at 1.1 pixels a tick, and every pixel of fresh soil adds to it, up to 6.6 (x6.0) after about 600 pixels of

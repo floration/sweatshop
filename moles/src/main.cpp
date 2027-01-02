@@ -23,6 +23,15 @@ static int g_mode = M_TITLE, g_back2 = M_TITLE;
 // The main menu has pages: first only "Press start", then the title with three buttons, and behind those playing and the options
 enum { P_START, P_MAIN, P_PLAY, P_OPTIONS };
 static int g_page = P_START;
+#include "logodata.h"
+// The title: the forged logo (forgefonts.h made it, logodata.h keeps it as a picture), and a light that runs across its iron
+static bool drawLogo(int cx, int cy, float time) {
+    static Stamp s; static const int LW = LOGO_W; if (LW < 8) return false;
+    if (!s.w) { s.w = LOGO_W; s.h = LOGO_H; s.px.assign((size_t)LOGO_W * LOGO_H, CLEAR); size_t at = 0; for (size_t i = 0; i < sizeof LOGO_PX && at < s.px.size(); i++) { if (LOGO_PX[i] == 255) { if (i + 1 < sizeof LOGO_PX) at += LOGO_PX[++i]; } else s.px[at++] = LOGO_PAL[LOGO_PX[i]]; } }
+    const int X = cx - s.w / 2, Y = cy - s.h / 2; const float at = time * .16f;
+    for (int y = 0; y < s.h; y++) for (int x = 0; x < s.w; x++) { u32 c = s.px[y * s.w + x]; if (c == CLEAR) continue; float u = (x + y * .8f) / 620.f - at; u = fabsf(u - floorf(u + .5f)); const int up = (int)(3.6f * sat(1 - u / .035f) + bayer8(x, y) / 64.f * .8f); if (up) for (int i = 2; i < 8; i++) if (c == METAL[0][i]) { c = METAL[0][tmin(7, i + up)]; break; } pset(X + x, Y + y, c); }
+    return true;
+}
 static void titleBack(float time) { drawTunnel(time, tclamp((g_mouseX - W / 2) / (W / 2), -1.f, 1.f), tclamp((g_mouseY - H / 2) / (H / 2), -1.f, 1.f)); }
 
 static void fullscreen() {
@@ -110,7 +119,7 @@ static void drawTitle(float time) {
         if (go) { g_page = P_MAIN; g_lmbHit = false; sfx(S_CLICK); } return;
     }
     if (g_page == P_MAIN) {
-        titleBars(W / 2, 74, "MOLES", 4, time);
+        if (!drawLogo(W / 2, 90, time)) titleBars(W / 2, 74, "GRAVECRAWLER", 3, time);
         if (button(176, "Play game")) g_page = P_PLAY; if (button(200, "Options")) g_page = P_OPTIONS; if (button(224, "Quit")) { netSettings(true); g_quit = true; } return;
     }
     titleBars(W / 2, 26, "MOLES", 3, time);

@@ -18,6 +18,11 @@ static const float DROP_V = 9, DROP_G = .35f;   // coming in from above the pict
 static const int PELLETS = 5, SHOTGUN = 25, BLAST = 50, RAIL = 50;   // damage: 25 for everybody at least one of the five spines hits, no matter which or how many; 50 for a direct hit or the middle of a blast; 50
 static int g_spines;   // how many of the last shotgun's spines hit somebody, for the self-test
 static const float PELLET_WAY = 230, RAIL_WAY = 367, RAIL_R = 4.5f;   // the railgun reaches from the middle of the screen to its corner
+static const float PELLET_DEEP = 11, PELLET_R = 5.5f;   // the hole a spine cuts into soil: that many pixels further in, and that wide
+// What the railgun shoots is a centipede: it winds a little, 4.5 pixels to each side, a wave every 58, and it starts straight at the
+// mouth. That is the shape it burns into the ground and the one that is drawn; whom it hits is decided on the straight line. ph: where the wave starts
+static float railOff(float t, float ph) { return 4.5f * sinf(t * (TAU / 58) + ph) * sat(t / 18); }
+static void railAt(float x, float y, float c, float s, float t, float ph, float& X, float& Y) { const float o = railOff(t, ph); X = x + c * t - s * o; Y = y + s * t + c * o; }
 static const float BOOM_R[2] = { 28, 32 };   // the radius of the hole a rocket and a grenade make
 static const float KNOCK = 7.5f, KNOCK_UP = 3.5f; static const int STUN = 18;   // what a full hit by a blast does to the speed, and for how long nobody can hold on to soil after it
 static float blastR(int kind) { return BOOM_R[kind] * 1.6f + 8; }   // how far it hurts
@@ -107,11 +112,16 @@ static int doOp(Pl& p, const Op& o, bool fx) {
     case OP_SHOTGUN:
         for (int i = 0; i < PELLETS; i++) {
             float ex = o.px[i] / 16.f, ey = o.py[i] / 16.f, l = tmax(1.f, dist(0, 0, ex, ey)); if (seen) g_nails.push_back({ X, y, ex / l, ey / l, l, 0, slot });
-            if (o.dug >> i & 1) { if (seen) debris(X + ex, y + ey, 5, 8, 1.6f); n += carveDisc(x + ex, y + ey, 3.5f); burnDisc(x + ex, y + ey, 5); } if (seen) sparks(X + ex, y + ey, 3, S); }
+            if (o.dug >> i & 1) { if (seen) debris(X + ex, y + ey, 7, 14, 1.8f); const float cx = ex / l, cy = ey / l; n += carveCapsule(x + ex, y + ey, x + ex + cx * PELLET_DEEP, y + ey + cy * PELLET_DEEP, PELLET_R); for (int q = 0; q < 3; q++) burnDisc(x + ex + cx * PELLET_DEEP * q / 2, y + ey + cy * PELLET_DEEP * q / 2, PELLET_R + 2.5f); } if (seen) sparks(X + ex, y + ey, 3, S); }
         if (fx) { p.kick = 1; p.spit = W_SHOTGUN; sfxAt(S_SHOTGUN, .8f, 1, x, y); if (&p == &g_pl[g_self]) g_shake = tmax(g_shake, 2.5f); for (int j = 0; j < o.n; j++) { Pl& v = g_pl[o.who[j]]; float l = tmax(1.f, dist(0, 0, o.px[2], o.py[2])), k = o.dmg[j] / (float)SHOTGUN; fling(v, o.px[2] / l, o.py[2] / l, 2.6f * k, .8f * k, 0); } } break;
     case OP_RAIL: {
         float ex = o.px[0] / 16.f, ey = o.py[0] / 16.f, l = tmax(1.f, dist(0, 0, ex, ey)); if (fx) for (float t = 0; t < l; t += 6) if (inSight(x + ex * t / l, y + ey * t / l, 10)) debris(X + ex * t / l, y + ey * t / l, 4, 2, 1.4f);
-        n = carveCapsule(x, y, x + ex, y + ey, RAIL_R); if (!fx) break; if (!g_headless) g_beams.push_back({ X, y, ex, ey, 0, slot }); p.kick = 1; p.spit = W_RAIL; sfxAt(S_RAIL, 1, 1, x, y); if (&p == &g_pl[g_self]) g_shake = tmax(g_shake, 4.f); for (int j = 0; j < o.n; j++) fling(g_pl[o.who[j]], ex / l, ey / l, 3.5f, .8f, 0); break; }
+        // the hole has the shape of what flew: its winding body, and at the far end the head with its two fangs
+        const float c = ex / l, s = ey / l, ph = (hash2(o.ax, o.px[0] * 31 + o.py[0]) & 255) / 255.f * TAU; float ax = x, ay = y;
+        for (float t = 5;; t += 5) { const float u = tmin(t, l); float bx, by; railAt(x, y, c, s, u, ph, bx, by); n += carveCapsule(ax, ay, bx, by, RAIL_R); burnDisc(bx, by, RAIL_R + 2.5f); ax = bx; ay = by; if (u >= l) break; }
+        const float K = RAIL_HEAD; n += carveDisc(ax + c * 3 * K, ay + s * 3 * K, 7 * K); burnDisc(ax + c * 4 * K, ay + s * 4 * K, 10 * K);
+        for (int sd = -1; sd <= 1; sd += 2) { const float fx0 = ax + c * 6 * K - s * sd * 6 * K, fy0 = ay + s * 6 * K + c * sd * 6 * K, gx = ax + c * 14.5f * K - s * sd * 9.5f * K, gy = ay + s * 14.5f * K + c * sd * 9.5f * K, hx = ax + c * 21 * K - s * sd * 2.5f * K, hy = ay + s * 21 * K + c * sd * 2.5f * K; n += carveCapsule(fx0, fy0, gx, gy, 2.6f); n += carveCapsule(gx, gy, hx, hy, 1.8f); }
+        if (!fx) break; if (!g_headless) g_beams.push_back({ X, y, ex, ey, 0, slot, ph }); p.kick = 1; p.spit = W_RAIL; sfxAt(S_RAIL, 1, 1, x, y); if (&p == &g_pl[g_self]) g_shake = tmax(g_shake, 4.f); for (int j = 0; j < o.n; j++) fling(g_pl[o.who[j]], ex / l, ey / l, 3.5f, .8f, 0); break; }
     case OP_SHOOT: case OP_LOB: if (fx) { p.kick = 1; p.spit = o.k == OP_LOB ? W_GRENADE : W_ROCKET; sfxAt(S_SHOOT, 1, o.k == OP_LOB ? .55f : .8f, x, y); } break;
     }
     return n;
@@ -225,7 +235,7 @@ static void fxTick() {
     n = 0; for (auto& b : g_booms) if (++b.t < 26) g_booms[n++] = b; g_booms.resize(n);
     n = 0; for (auto& b : g_nails) if (++b.t * NAIL_V < b.len + NAIL_V) g_nails[n++] = b; g_nails.resize(n);
     n = 0; for (auto& b : g_beams) if (++b.t < 30) g_beams[n++] = b; g_beams.resize(n);
-    n = 0; for (auto& p : g_pops) if (++p.t < 70) { p.y -= p.t < 40 ? 0.4f : 0.1f; g_pops[n++] = p; } g_pops.resize(n);
+    n = 0; for (auto& p : g_flashes) if (++p.t < FLASH_LIFE) g_flashes[n++] = p; g_flashes.resize(n);
 }
 
 static void landed(Pl& p) {

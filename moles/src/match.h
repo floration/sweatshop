@@ -79,18 +79,18 @@ static void loadIsles(int map, uint32_t seed) {
     clearMatch();
 }
 static void clearMatch() {
-    g_rng = (GetTickCount() * 48271u) | 1; g_proj.clear(); g_bits.clear(); g_booms.clear(); g_beams.clear(); g_nails.clear(); g_pops.clear(); g_puffs.clear(); g_gibs.clear(); g_shake = 0; g_heartOn = true; g_heartT = 0; for (auto& q : g_items) { q.on = true; q.t = 0; }
+    g_rng = (GetTickCount() * 48271u) | 1; g_proj.clear(); g_bits.clear(); g_booms.clear(); g_beams.clear(); g_nails.clear(); g_flashes.clear(); g_puffs.clear(); g_gibs.clear(); g_shake = 0; g_heartOn = true; g_heartT = 0; for (auto& q : g_items) { q.on = true; q.t = 0; }
 }
 static void applyEv(const Ev& e) {
     static const char* const DID[WEAPONS] = { " shot ", " rocketed ", " blew up ", " railed " }; Pl& p = g_pl[e.a % PLAYERS]; const std::string n = p.name;
     switch (e.k) {
     case EV_HEART: {   // b: how much health that was. 0: somebody who had it all took it away from the others
-        g_heartOn = false; g_heartT = HEART_BACK; sfxAt(S_HEAL, 1, e.b ? 1 : .6f, g_heart.x, g_heart.y); if (!inSight(g_heart.x, g_heart.y)) break; float x = nearX(g_heart.x, g_camX + W / 2); pop(x, g_heart.y - 22, HUE_PAL[e.a][12], e.b ? fmt("+%d", e.b).c_str() : "Denied");
+        g_heartOn = false; g_heartT = HEART_BACK; sfxAt(S_HEAL, 1, e.b ? 1 : .6f, g_heart.x, g_heart.y); if (!inSight(g_heart.x, g_heart.y)) break; float x = nearX(g_heart.x, g_camX + W / 2); g_flashes.push_back({ x, g_heart.y, 0, e.b ? FL_HEART : FL_DENIED });
         for (int i = 0; i < 26; i++) g_bits.push_back({ x + rnd(-7, 7), g_heart.y + rnd(-7, 7), rnd(-1.7f, 1.7f), rnd(-2.4f, .6f), 30 + (int)rnd(0, 40), SPIDER_PAL[7 + i % 5], i % 3 ? 1 : 2 }); break; }
     case EV_HEARTBACK: g_heartOn = true; g_heartT = 0; sfxAt(S_HEAL, .5f, 1.5f, g_heart.x, g_heart.y); break;
     case EV_ITEM: {   // c: which one; b: the health somebody got from the vial, or how many spurs they have now
         if (e.c >= g_items.size()) break; Item& q = g_items[e.c]; bool heal = q.kind == IT_HEAL; q.on = false; q.t = heal ? HEAL_BACK : SPEED_BACK; if (!heal) p.boost = tmin((int)e.b, BOOST_MAX); sfxAt(heal ? S_HEAL : S_ROPE, 1, heal ? 1.3f : .8f, q.x, q.y); if (!inSight(q.x, q.y)) break;
-        float x = nearX(q.x, g_camX + W / 2); const u32* S = heal ? SPIDER_PAL : HUE_PAL[2]; pop(x, q.y - 26, HUE_PAL[e.a][12], heal ? fmt("+%d", e.b).c_str() : fmt("Max speed x%d", 6 + p.boost).c_str()); for (int i = 0; i < 20; i++) g_bits.push_back({ x + rnd(-6, 6), q.y + rnd(-8, 8), rnd(-1.5f, 1.5f), rnd(-2.2f, .5f), 26 + (int)rnd(0, 34), S[7 + i % 5], i % 3 ? 1 : 2 }); break; }
+        float x = nearX(q.x, g_camX + W / 2); const u32* S = heal ? SPIDER_PAL : HUE_PAL[2]; g_flashes.push_back({ x, q.y, 0, heal ? FL_HEAL : FL_SPEED }); for (int i = 0; i < 20; i++) g_bits.push_back({ x + rnd(-6, 6), q.y + rnd(-8, 8), rnd(-1.5f, 1.5f), rnd(-2.2f, .5f), 26 + (int)rnd(0, 34), S[7 + i % 5], i % 3 ? 1 : 2 }); break; }
     case EV_ITEMBACK: if (e.c < g_items.size()) { Item& q = g_items[e.c]; q.on = true; q.t = 0; sfxAt(S_HEAL, .4f, 1.8f, q.x, q.y); } break;
     case EV_JOIN: { bool mine = e.b ? isHost() : isMe(e.a); clearPl(e.a); p.in = true; p.bot = e.b != 0; p.mine = mine; p.m.dead = true; p.how = BY_NOTHING; p.deadT = 999; p.style = e.c; snprintf(p.name, sizeof p.name, "%s", e.name); if (!p.bot && e.a != g_self) feed(e.a, n.empty() ? std::string(p.name) + " is here" : std::string(p.name) + " is here instead of " + n); break; }
     case EV_STYLE: p.style = e.c; break;
@@ -240,7 +240,7 @@ static void lookAround() {   // for games on this network, while the menu is ope
 // ---- a tick ----
 static void shiftIsles(int maps) {   // moves everything by whole maps, which nobody can see
     float d = (float)maps * WW; g_lap -= d; g_camX += d; g_mx += d; for (auto& p : g_pl) { p.m.x += d; p.camX += d; p.mx += d; p.fx += d; p.tx += d; p.b.gx += d; p.b.lx += d; for (auto& q : p.body.s) q.x += d; for (auto& q : p.shots) { q.x += d; q.tx += d; } }
-    for (auto& q : g_proj) q.x += d; for (auto& q : g_bits) q.x += d; for (auto& q : g_booms) q.x += d; for (auto& q : g_beams) q.x += d; for (auto& q : g_nails) q.x += d; for (auto& q : g_pops) q.x += d; for (auto& q : g_gibs) q.x += d; for (auto& q : g_puffs) q.x += d;
+    for (auto& q : g_proj) q.x += d; for (auto& q : g_bits) q.x += d; for (auto& q : g_booms) q.x += d; for (auto& q : g_beams) q.x += d; for (auto& q : g_nails) q.x += d; for (auto& q : g_flashes) q.x += d; for (auto& q : g_gibs) q.x += d; for (auto& q : g_puffs) q.x += d;
 }
 static void comeNear(Pl& p, float x) { float d = nearX(p.m.x, x) - p.m.x; if (!d) return; p.m.x += d; p.camX += d; p.mx += d; p.fx += d; p.tx += d; p.b.gx += d; p.b.lx += d; for (auto& q : p.body.s) q.x += d; }   // everybody at the copy of the map that the picture shows
 static void follow(const Pl& p, float lookX, float lookY, float& cx, float& cy) {   // the camera looks ahead, but never above the top of the map or below its bottom. Whoever falls in is awaited where they land

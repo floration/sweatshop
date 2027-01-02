@@ -5,11 +5,13 @@
 // opening, ribs of bone with a spine, a wreath of balls full of pustules, half shut eyes that weep long straight drips, thin veined
 // limbs with hands that reach into the opening, and stitched tubes with patches and cut ends. Each kind is a height (tunH) that is lit
 // from the upper left, so every fold has its own crest of light and its own dark crease.
-// Three planes of value: the rings right in front are nearly black, those in the middle have the light, the far ones sink into one
-// dull glow. Only the reds and bones of SPIDER_PAL, dithered, with stains and grit on everything. Made 24 times a second at most and kept in between.
+// The light is where we are: the rings in front are the brightest, every ring behind is darker than the one before it by the same
+// share, so the steps get finer and finer until the far end is black. Nothing waits there. We fly down the throat, and it winds: the
+// rings lie along a path that bends to all sides (tunPath) and each is turned against the next, so the far end swings behind the walls.
+// Only the reds and bones of SPIDER_PAL, dithered, with stains and grit on everything. Made 24 times a second at most and kept in between.
 static u32 g_tunnel[W * H]; static float g_tunMX = 0, g_tunMY = 0; static double g_tunAt = -9;
 enum { TRA = 512, THANDS = 7, TCAPS = 13, TDRIPS = 14 };
-struct TRing { int id, kind, nh, nd; float z, cx, cy, fog, hz, lo, hi, lx, ly, sp[2], rad[TRA + 2], lf[TRA + 2], fa[3], fs[3], fo[3], sx[3], sl[3], hc[THANDS][TCAPS][6], hb[THANDS][3], dr[TDRIPS][3]; int ft[3]; u32 fh[3]; };
+struct TRing { int id, kind, nh, nd; float z, cx, cy, rot, fog, hz, lo, hi, lx, ly, sp[2], rad[TRA + 2], lf[TRA + 2], fa[3], fs[3], fo[3], sx[3], sl[3], hc[THANDS][TCAPS][6], hb[THANDS][3], dr[TDRIPS][3]; int ft[3]; u32 fh[3]; };
 static inline float th01(u32 h) { return (h & 0xFFFF) / 65535.f; }
 static float tunN1(float x, int K, u32 seed) { int i = (int)floorf(x); float f = x - i; f = f * f * (3 - 2 * f); int a = ((i % K) + K) % K, b = (a + 1) % K; return lerpf(th01(hash2(a, (int)seed)), th01(hash2(b, (int)seed)), f); }
 static float tunN2(float x, float y, int K, u32 seed) { int j = (int)floorf(y); float g = y - j; g = g * g * (3 - 2 * g); return lerpf(tunN1(x, K, seed + j * 131), tunN1(x, K, seed + (j + 1) * 131), g); }
@@ -54,7 +56,7 @@ static float tunH(const TRing& q, float time, float a, float V, float& alb, int&
         float h = .22f * tunN2(a * 21, V * 2.5f, 21, S + 1) + .3f * tbump(tfr(V * 1.5f + tunN2(a * 7, V, 7, S + 2) * 1.6f), .6f); alb = .8f;
         const int N = 10 + (q.id & 3), i = (int)floorf(a * N), row = (int)floorf(V / 1.25f); const u32 hs = hash2(tmod(i, N) + row * 71, S + 3); if (hs % 5 == 0 || (row && hs % 3 == 1)) return h;
         const float size = .6f + .35f * th01(hs >> 3), hw = 21.f / N * .5f * size, ac = (i + .5f + (th01(hs >> 9) - .5f) * .2f) / N, vc = row * 1.25f + .5f + (th01(hs >> 15) - .5f) * .3f;
-        const float eu = (a - ac) * 21 / hw; float ev = (V - vc) / hw; if (sinf(ac * TAU) < 0) ev = -ev;
+        const float eu = (a - ac) * 21 / hw; float ev = (V - vc) / hw; if (sinf(ac * TAU - q.rot) < 0) ev = -ev;
         if (fabsf(eu) > 1.3f || fabsf(ev) > 1.1f) return h;
         const float e = 1 - eu * eu, ph = time * (.25f + .2f * th01(hs >> 5)) + th01(hs >> 11) * 9, bl = ph - floorf(ph), lid = (bl < .05f ? .5f : (hs >> 20 & 3) == 0 ? .2f : -.06f) * e;
         if (e > 0 && ev > -.62f * e && ev < .5f * e) {
@@ -81,16 +83,22 @@ static float tunH(const TRing& q, float time, float a, float V, float& alb, int&
         return h; }
     }
 }
+// where the middle of the throat is at a depth, in pixels at depth 1, and which way it runs there
+static void tunPath(float w, float& x, float& y, float& dx, float& dy) {
+    x = 70 * sinf(w * .5f) + 40 * sinf(w * 1.07f + 1.7f); y = 38 * cosf(w * .43f + .6f) + 24 * sinf(w * .89f + 4);
+    dx = 35 * cosf(w * .5f) + 42.8f * cosf(w * 1.07f + 1.7f); dy = -16.34f * sinf(w * .43f + .6f) + 21.36f * cosf(w * .89f + 4);
+}
 static void makeTunnel(float time, float mx, float my) {
-    const float DZ = .3f, ZN = .2f, ZF = 3.4f, R0 = 112, WIDE = 1.25f, flow = time * .045f;
+    const float DZ = .3f, ZN = .2f, ZF = 5.6f, R0 = 112, WIDE = 1.25f, flow = time * .2f; float camX, camY, camDX, camDY; tunPath(flow, camX, camY, camDX, camDY);
     static TRing ring[20]; int n = 0;
     for (int i = (int)ceilf((ZN + flow) / DZ); n < 20; i++) {
         const float z = i * DZ - flow; if (z > ZF) break; TRing& r = ring[n++]; r.id = i; r.z = z; r.kind = tunKind(i); r.nh = r.nd = 0; const int S = i * 13;
-        const float b = z - .3f, sq = 1 + .06f * sinf(time * 1.1f - i * .85f) + .03f * sinf(time * 2.3f + i * 1.7f);
-        r.cx = W / 2 - mx * 5.5f / z + sinf(time * .13f + z * .7f) * 10 * b; r.cy = H / 2 - my * 4 / z + cosf(time * .1f + z * .9f) * 7 * b;
+        const float sq = 1 + .06f * sinf(time * 1.1f - i * .85f) + .03f * sinf(time * 2.3f + i * 1.7f), w = i * DZ; float px, py, pdx, pdy; tunPath(w, px, py, pdx, pdy);
+        // we look along the throat where we are, so what is near stays in the middle and what is far swings out with every bend
+        r.cx = W / 2 - mx * 5.5f / z + (px - camX - camDX * z) / z; r.cy = H / 2 - my * 4 / z + (py - camY - camDY * z) / z; r.rot = .55f * sinf(w * .45f + 1) + .3f * sinf(w * 1.1f) + .35f * sinf(time * .21f);
         r.lx = tclamp(mx * .3f, -.3f, .3f); r.ly = tclamp(my * .12f, -.12f, .12f); r.sp[0] = th01(hash2(i, 31)); r.sp[1] = tfr(r.sp[0] + .4f + .2f * th01(hash2(i, 32)));
-        // three planes of value: what is right in front is nearly black, the middle has all the light, and far away everything sinks into one dull red
-        const float near_ = sat((z - .2f) / .8f), far_ = smooth01(1.0f, ZF, z); r.fog = lerpf(.26f, 1.f, powf(near_, 1.3f)) * (1 - .35f * far_); r.hz = far_ * .82f;
+        // the light: all of it in front, and every ring behind has six sevenths of the one before it, down to nearly nothing
+        r.fog = .05f + .95f * expf(-(z - ZN) * .52f); r.hz = 0;
         // the edge of the opening belongs to what the ring is made of: tips of tentacles, thin teeth of bone, round balls
         for (int a = 0; a < TRA + 2; a++) { const float t = (a % TRA) / (float)TRA; float m = .82f + .32f * tunN1(t * 5, 5, i * 7 + 1) + .12f * tunN1(t * 13, 13, i * 7 + 2) + .04f * sinf(t * TAU * 3 + time * .8f + i); r.lf[a] = 1;
             switch (r.kind) {
@@ -115,14 +123,14 @@ static void makeTunnel(float time, float mx, float my) {
             const int N = 10 + (i & 3);
             for (int c = 0; c < N && r.nd < TDRIPS; c++) { const u32 hs = hash2(c, S + 3); if (hs % 5 == 0) continue;
                 const float size = .6f + .35f * th01(hs >> 3), hw = 21.f / N * .5f * size, ac = (c + .5f + (th01(hs >> 9) - .5f) * .2f) / N, vc = .5f + (th01(hs >> 15) - .5f) * .3f, R = r.rad[(int)(ac * TRA) % TRA], rr = R * expf(vc / 3.34f);
-                float* d = r.dr[r.nd++]; d[0] = r.cx + cosf(ac * TAU) * rr * WIDE; d[1] = r.cy + sinf(ac * TAU) * rr + hw / 3.34f * rr * .4f; d[2] = r.hi * (.25f + 1.1f * th01(hs >> 17)) * (.3f + .7f * tfr(time * .06f + th01(hs >> 7))); }
+                float* d = r.dr[r.nd++]; d[0] = r.cx + cosf(ac * TAU - r.rot) * rr * WIDE; d[1] = r.cy + sinf(ac * TAU - r.rot) * rr + hw / 3.34f * rr * .4f; d[2] = r.hi * (.25f + 1.1f * th01(hs >> 17)) * (.3f + .7f * tfr(time * .06f + th01(hs >> 7))); }
         }
         if (r.kind == TK_ARMS) for (int j = 0; j < THANDS; j++) {   // arms that grow out of the edge and reach into the opening, with long thin fingers
             const u32 h = hash2(i, 80 + j); if ((h & 7) == 0) continue; float (*C)[6] = r.hc[r.nh]; int c = 0;
             auto cap = [&](float xa, float ya, float xb, float yb, float wa, float wb) { float* q = C[c++]; q[0] = xa; q[1] = ya; q[2] = xb; q[3] = yb; q[4] = wa; q[5] = wb; };
             const float th = (j + th01(h >> 3) * .7f) / THANDS * TAU, rb = r.rad[(int)(th / TAU * TRA) % TRA] / r.hi + .07f;
-            const float a1 = th + PI + (th01(h >> 9) - .5f) * 1.1f + .22f * sinf(time * .5f + j * 1.9f + i), L1 = .15f + .13f * th01(h >> 13), a2 = a1 + (th01(h >> 17) - .5f) * 1.5f + .3f * sinf(time * .7f + j * 2.3f), L2 = L1 * (.8f + .3f * th01(h >> 21));
-            const float x0 = cosf(th) * rb, y0 = sinf(th) * rb, x1 = x0 + cosf(a1) * L1, y1 = y0 + sinf(a1) * L1, x2 = x1 + cosf(a2) * L2, y2 = y1 + sinf(a2) * L2, px = x2 + cosf(a2) * .045f, py = y2 + sinf(a2) * .045f;
+            const float ths = th - r.rot, a1 = ths + PI + (th01(h >> 9) - .5f) * 1.1f + .22f * sinf(time * .5f + j * 1.9f + i), L1 = .15f + .13f * th01(h >> 13), a2 = a1 + (th01(h >> 17) - .5f) * 1.5f + .3f * sinf(time * .7f + j * 2.3f), L2 = L1 * (.8f + .3f * th01(h >> 21));
+            const float x0 = cosf(ths) * rb, y0 = sinf(ths) * rb, x1 = x0 + cosf(a1) * L1, y1 = y0 + sinf(a1) * L1, x2 = x1 + cosf(a2) * L2, y2 = y1 + sinf(a2) * L2, px = x2 + cosf(a2) * .045f, py = y2 + sinf(a2) * .045f;
             cap(x0, y0, x1, y1, .04f, .024f); cap(x1, y1, x2, y2, .027f, .017f); cap(x2, y2, px, py, .021f, .026f);
             const float spread = .3f * (.75f + .35f * sinf(time * .9f + j * 3)), turn = h >> 25 & 1 ? 1.f : -1.f;
             for (int f = 0; f < 5; f++) { const float fa = a2 + (f - 2) * spread, fl = (f == 0 ? .07f : .11f + .07f * th01(hash2((int)h, f))) * .55f, curl = (.35f + .3f * sinf(time * 1.3f + f + j * 1.7f)) * turn;
@@ -132,13 +140,11 @@ static void makeTunnel(float time, float mx, float my) {
     }
     const float beat = powf(.5f + .5f * sinf(time * 4.4f), 6) + .5f * powf(.5f + .5f * sinf(time * 4.4f - .9f), 6);
     const float HAZE = .30f + .10f * beat;   // what the far end glows in
-    const float ex = W / 2 - mx * 1.2f + sinf(time * .13f + 2.6f) * 30, ey = H / 2 - my + cosf(time * .1f + 3.3f) * 21;
-    float lid = time * .17f - floorf(time * .17f); lid = lid < .02f ? .1f : lid < .05f ? .5f : lid > .8f ? tmax(.12f, 1 - (lid - .8f) * 9) : 1;
     par(H / 20, [&](int part) { for (int y = part * 20; y < part * 20 + 20; y++) for (int x = 0; x < W; x++) {
         float v = -1; int bone = 0;
         for (int k = 0; k < n && v < 0; k++) {
             const TRing& q = ring[k]; const float dx = (x + .5f - q.cx) / WIDE, dy = y + .5f - q.cy, r = sqrtf(dx * dx + dy * dy); float ang = 0, R = q.hi, lf = 1;
-            if (r >= q.lo) { ang = atan2f(dy, dx); if (ang < 0) ang += TAU; const float fa = ang / TAU * TRA; const int ia = tmin((int)fa, (int)TRA); R = lerpf(q.rad[ia], q.rad[ia + 1], fa - ia); lf = lerpf(q.lf[ia], q.lf[ia + 1], fa - ia); }
+            if (r >= q.lo) { ang = atan2f(dy, dx) + q.rot; if (ang < 0) ang += TAU; if (ang >= TAU) ang -= TAU; const float fa = ang / TAU * TRA; const int ia = tmin((int)fa, (int)TRA); R = lerpf(q.rad[ia], q.rad[ia + 1], fa - ia); lf = lerpf(q.lf[ia], q.lf[ia + 1], fa - ia); }
             // a drip from one of its eyes
             float drip = -1; for (int j = 0; j < q.nd; j++) { const float* d = q.dr[j]; const float wd = q.hi > 160 ? 1.3f : .7f, ox = x + .5f - d[0], oy = y + .5f - d[1]; if (oy > 0 && oy < d[2] && fabsf(ox) < wd) drip = .5f + .3f * oy / d[2]; else if (ox * ox + (oy - d[2]) * (oy - d[2]) < (wd + .8f) * (wd + .8f)) drip = .95f; }
             if (r < R) {   // through its opening: only a thread of slime, a drip or a hand can be in the way
@@ -166,10 +172,10 @@ static void makeTunnel(float time, float mx, float my) {
             const float slope = (tunH(q, time, a01 - lu, V - lv, al2, m2) - tunH(q, time, a01 + lu, V + lv, al2, m2)) * 2.2f;
             float b = .10f + .40f * h + tclamp(slope, -.4f, .6f) * .8f; if (slope > .3f && h > .4f) b += .22f; b = tmax(b, .02f) * alb;
             // each ring lies in the shadow of the one before it, and its lip is only bright on the side of the light
-            const float side = .5f + .5f * cosf(ang - 4.07f); b *= (t < .04f ? .55f + .7f * side : lerpf(1.f, .22f, powf(t, 1.1f))) * (.6f + .5f * side);
+            const float side = .5f + .5f * cosf(ang - q.rot - 4.07f); b *= (t < .04f ? .55f + .7f * side : lerpf(1.f, .22f, powf(t, 1.1f))) * (.6f + .5f * side);
             // dirt: big stains, and grit that sits on the flesh and moves with it
             b *= .62f + .6f * tunN2(a01 * 6 + q.id, t * 1.6f + q.id * .37f, 6, S + 11); { const u32 g = hash2((int)(a01 * 360) + q.id * 977, (int)(V * 46)); if ((g & 7) == 0) b *= .5f; else if ((g & 15) == 1) b = b * 1.25f + .03f; }
-            const bool mid = q.fog > .6f && q.hz < .25f;   // only there anything is pale
+            const bool mid = q.fog > .38f;   // only in the light anything is pale
             for (int j = 0; j < 3; j++) {
                 if (q.ft[j] == TF_NONE) continue; const float u = wrapAngle(ang - q.fa[j]) / q.fs[j], w = (V - .6f) / .48f; if (fabsf(u) > 1.4f || fabsf(w) > 1.3f) continue; const float o = q.fo[j];
                 if (q.ft[j] == TF_EYE) {
@@ -193,12 +199,7 @@ static void makeTunnel(float time, float mx, float my) {
             if (drip >= 0) { v = lerpf(drip * q.fog, HAZE, q.hz); bone = 0; }
         }
         u32 c;
-        if (v < 0) {   // the end of it: something looks back
-            const float dx = x + .5f - ex, dy = y + .5f - ey, d = sqrtf(dx * dx + dy * dy), open = lid * 11 * sqrtf(tmax(0.f, 1 - dx * dx / 324));
-            v = .16f + .3f * beat; v *= tmax(0.f, 1 - d / 64); v *= v * 2.2f;
-            if (fabsf(dx) < 18 && fabsf(dy) < open) { const float px = dx - mx * 4, py = dy - my * 3, p = sqrtf(px * px + py * py); v = p > 9.5f ? .2f : fabsf(px) < 2.4f * (1 - py * py / 80) ? 0 : .55f + .4f * tunN1(atan2f(py, px) * 4 + 30, 25, 77) + .2f * beat; }
-            else if (fabsf(dx) < 19 && fabsf(dy) < open + 1.5f) v = .34f;
-        }
+        if (v < 0) v = 0;   // the end of it: nothing
         if (bone) c = SPIDER_PAL[bone]; else c = ramp(SPIDER_PAL + 3, 9, tmin(v, .999f), x, y, 1.25f);
         g_tunnel[y * W + x] = c;
     } });
