@@ -65,7 +65,7 @@ IN AN EXCAVATOR
 AT A TABLE
   Mouse               move the hand
   Right button        lean in (not with the sieve)
-  1 to 5              pick a tool, or click its card
+  1 to 6              pick a tool, or click its card
   Esc or Q            step away. This also saves.
 
 TOOLS
@@ -75,6 +75,10 @@ TOOLS
              It also works straight in the drum: hold it into the pile and it
              takes the kind under the nozzle, 170 pieces a second. Let go
              over the drum and they go back in.
+  6 Tweezers Hold on a piece: picks up that one piece, from the table, the
+             sieve, a bin or the drum. Let go: sets it down gently. Good for
+             getting a piece back out of the wrong bin, as long as it still
+             lies on top.
   2 Scoop    Hold on the drum or on the table to fill it, let go to tip it
              out. Wheel: small x0.5, medium x1, big x2, huge x4. Tip it over the drum to
              put things back.
