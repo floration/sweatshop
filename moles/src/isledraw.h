@@ -26,9 +26,9 @@ static void drawLake(int sx, int sy, float time) {
 }
 
 // ---- the players ----
-static void drawGib(const Gib& g, int sx, int sy) {   // in the colors of whoever it was. In the last moments it falls to dust
-    float x = nearX(g.x, sx + W / 2.f) - sx, y = g.y - sy, c = cosf(g.rot), s = sinf(g.rot), k = tmin(1.f, g.life / 45.f); if (x < -20 || x > W + 20 || y < -20 || y > H + 20) return; const u32* S = HUE_PAL[g.slot];
-    if (g.style && g.kind != GIB_MEAT) { drawPiece(g.style, g.kind == GIB_SKULL ? -1 : g.kind == GIB_RIB ? -2 : g.part, g.slot, x, y, g.rot, g.r, k); return; }
+static void drawGib(const Gib& g, int sx, int sy) {   // without color, whoever it was. In the last moments it falls to dust
+    float x = nearX(g.x, sx + W / 2.f) - sx, y = g.y - sy, c = cosf(g.rot), s = sinf(g.rot), k = tmin(1.f, g.life / 45.f); if (x < -20 || x > W + 20 || y < -20 || y > H + 20) return; const u32* S = monoPal();
+    if (g.style && g.kind != GIB_MEAT) { drawPiece(g.style, g.kind == GIB_SKULL ? -1 : g.kind == GIB_RIB ? -2 : g.part, g.slot, x, y, g.rot, g.r, k, true); return; }
     g_hue = S; switch (g.kind) {
     case GIB_SKULL: {   // turns all the way around
         auto at = [&](int i, int j) { int a = (int)floorf(i * c + j * s + 8.5f), b = (int)floorf(-i * s + j * c + 7.5f); return a < 0 || a >= CHW || b < 0 || b >= CHH ? '.' : PROFILE_ART[b][a]; }; int ix = fl(x), iy = fl(y);
@@ -44,7 +44,12 @@ static void drawArm(int kind, int slot, float x, float y, float a, int fuse, int
     if (on) glow(x, y, 17, HUE_PAL[slot][10], .6f); drawShot(kind == W_GRENADE ? W_GRENADE : W_ROCKET, x, y, a, (float)g_tick, slot, on);
 }
 static void drawNail(const Nail& n, int sx, int sy) {   // a forged nail with a hot tip, and its trail in the color of whoever shot it
-    float d = n.t * NAIL_V, e = tmin(d + 15, n.len); if (d >= n.len) return; const u32* S = HUE_PAL[n.slot]; float x = n.x - sx, y = n.y - sy; auto L = [&](float a, float b, float t, u32 c) { a = tmax(a, 0.f); if (b > a) lineThick(x + n.c * a, y + n.s * a, x + n.c * b, y + n.s * b, t, c); };
+    float d = n.t * NAIL_V, e = tmin(d + 15, n.len); const u32* S = HUE_PAL[n.slot]; float x = n.x - sx, y = n.y - sy;
+    // the smoke it leaves: one thin line of loose pixels, which drifts apart, rises a little and thins out until it is gone, the oldest end first
+    { const int seed = (int)(n.x * 13 + n.y * 7 + n.c * 977); const float far_ = tmin(d, n.len); for (float u = 4; u < far_; u += 1) {
+        const float age = n.t - u / NAIL_V; if (age >= NAIL_SMOKE) continue; const float k = age / NAIL_SMOKE, wob = (vnoise(u / 11.f, seed * .37f, 61) - .5f) * (1.5f + age * .55f), px = x + n.c * u - n.s * wob, py = y + n.s * u + n.c * wob - age * .16f; if (px < 0 || px >= W || py < 0 || py >= H) continue;
+        const u32 h = hash2((int)u, seed); if ((h & 255) / 255.f > (1 - k) * (1 - k) * .85f) continue; const u32 c = S[k < .15f ? 9 : k < .5f ? 7 : 6]; pset(fl(px), fl(py), c); if (k < .3f && (h >> 8 & 3) == 0) pset(fl(px), fl(py) - 1, c); } }
+    if (d >= n.len) return; auto L = [&](float a, float b, float t, u32 c) { a = tmax(a, 0.f); if (b > a) lineThick(x + n.c * a, y + n.s * a, x + n.c * b, y + n.s * b, t, c); };
     L(d - 30, d, 1, S[7]); L(d - 16, d, 1.4f, S[9]); L(d - 1, e + 1, 4.6f, METAL[0][0]); L(d, e, 2.6f, METAL[0][4]); L(d, e - 4, 1, METAL[0][6]); L(d - 1, d + 2, 5.4f, METAL[0][2]); L(e - 4, e + 1, 2, S[11]); L(e - 2, e + 1, 1.2f, S[0]);
 }
 // The smoke of rockets and grenades, painted the way the clouds of the sky are (clouds.h), only thinner and in small bubbles: every
@@ -122,7 +127,7 @@ static void drawPlayers(int sx, int sy) {
     for (auto& p : g_proj) if (p.age > 1) drawArm(p.kind, p.owner, p.x, p.y, p.kind == W_GRENADE ? p.rot : atan2f(p.vy, p.vx), p.fuse, sx, sy);
     for (int k = 1; k <= PLAYERS; k++) {   // yourself last, so that you are in front
         int i = (g_self + k) % PLAYERS; Pl& p = g_pl[i]; Mole& m = p.m; if (!p.in || (m.dead && p.how != BY_LAKE) || (p.safe && p.drop <= 0 && (p.safe / 4 & 1))) continue; float x = m.x - sx, y = m.y - sy; if (x < -170 || x > W + 170 || y < -170 || y > H + 170) continue;
-        float aim = p.bot && p.mine ? (p.kick > .1f ? p.b.sa : p.b.a) : p.aim; g_hue = HUE_PAL[i]; drawBody(styleOf(p), p.body, (float)sx, (float)sy, true, aim, m.dig >= 0 ? .5f + .5f * sinf(m.dig * TAU) : 0.f, p.kick, p.spit, p.heat, (g_tick + i * 37) % 190 < 6, m.flash > 4, g_tick / 60.f + i); g_hue = SPIDER_PAL;
+        float aim = p.bot && p.mine ? (p.kick > .1f ? p.b.sa : p.b.a) : p.aim; g_hue = HUE_PAL[i]; g_sawRun = m.dig >= 0 && !m.dead; drawBody(styleOf(p), p.body, (float)sx, (float)sy, true, aim, m.dig >= 0 ? .5f + .5f * sinf(m.dig * TAU) : 0.f, p.kick, p.spit, p.heat, (g_tick + i * 37) % 190 < 6, m.flash > 4, g_tick / 60.f + i); g_sawRun = false; g_hue = SPIDER_PAL;
         if (i == g_self || m.dead) continue; if (!p.bot) textC(fl(x), fl(y) - 34, p.name, HUE_PAL[i][12]); if (m.hp != HEALTH) { int w = tmax(HEALTH, m.hp) * 22 / HEALTH; rectFill(fl(x) - w / 2 - 1, fl(y) - 20, w + 2, 4, HUE_PAL[i][3]); rectFill(fl(x) - w / 2, fl(y) - 19, tmax(1, m.hp * 22 / HEALTH), 2, HUE_PAL[i][12]); }
     }
 }
@@ -162,9 +167,48 @@ static void pointers(const Pl& me) {
         float c = cosf(a), s = sinf(a), r = powf(powf(fabsf(c) / A, N) + powf(fabsf(s) / B, N), -1 / N); show[n++] = { W / 2 + c * r, H / 2 + s * r, a, i, lvl[i] }; }
     for (int lv = 0; lv < POINT_LV; lv++) for (int k = 0; k < n; k++) { const Show& q = show[k]; if (q.lv != lv) continue; if (q.who < PLAYERS) { drawPointer(q.x, q.y, q.a, q.who, lv); continue; } drawHeartPointer(q.x, q.y, q.a, lv); drawHeartAt(q.x, q.y, g_tick / 60.f, .6f * pointSize(lv), false); }
 }
-static void isleHud() {
+// ---- dying ----
+// The health bar and the weapon slots of whoever dies break off the screen: the bar in slices, every slot by itself. They are struck,
+// hang there shaking for a moment, hop up, each to its own side and turning, and then fall out of the picture, heavy
+struct Shard { Stamp s; float x, y, vx, vy, a, va; int wait; };
+static std::vector<Shard> g_shards;
+static void drawTurned(const Stamp& s, float cx, float cy, float a) {
+    const float c = cosf(a), sn = sinf(a); const int R = (int)(sqrtf((float)(s.w * s.w + s.h * s.h)) / 2) + 1, X = fl(cx), Y = fl(cy);
+    for (int j = -R; j <= R; j++) for (int i = -R; i <= R; i++) { const int u = (int)floorf(i * c + j * sn + s.w / 2.f), v = (int)floorf(-i * sn + j * c + s.h / 2.f); if ((unsigned)u >= (unsigned)s.w || (unsigned)v >= (unsigned)s.h) continue; const u32 q = s.px[v * s.w + u]; if (q != CLEAR) pset(X + i, Y + j, q); }
+}
+static void hudBreak(const Pl& me) {
+    g_shards.clear(); static u32 keep[H * W]; memcpy(keep, FB, sizeof keep); const u32 KEY = 0x00FE01FDu; for (int i = 0; i < H * W; i++) FB[i] = KEY;
+    healthBar(4, 3, 0, g_self, g_tick / 60.f, 0); if (!g_over) weaponSlots(me, g_self); int idx = 0;
+    auto cut = [&](int x0, int y0, int w, int h, float heavy) {
+        Shard q; q.s.w = w; q.s.h = h; q.s.px.assign(w * h, CLEAR); int n = 0; for (int j = 0; j < h; j++) for (int i = 0; i < w; i++) { const int X = x0 + i, Y = y0 + j; if ((unsigned)X >= (unsigned)W || (unsigned)Y >= (unsigned)H || FB[Y * W + X] == KEY) continue; q.s.px[j * w + i] = FB[Y * W + X]; n++; } if (n < 6) return;
+        auto r = [&](int k) { return (hash2(g_tick * 31 + idx * 977, k * 131 + idx) & 1023) / 1023.f; }; const float side = r(0) < .5f ? -1.f : 1.f;
+        q.x = x0 + w / 2.f; q.y = y0 + h / 2.f; q.vx = side * (.5f + 2.6f * r(1)) / heavy; q.vy = -(3.6f + 3.6f * r(2)) / heavy; q.a = 0; q.va = side * (.03f + .09f * r(3)); q.wait = 9 + (int)(r(4) * 9); g_shards.push_back(q); idx++; };
+    for (int x = 0; x < 315; x += 15) cut(x, 0, 15, 66, 1); for (int i = 0; i < WEAPONS; i++) cut(W / 2 + i * SLOT_W - SLOT_W * (WEAPONS - 1) / 2 - 31, H - 60, 62, 60, 1.25f);
+    memcpy(FB, keep, sizeof keep); g_shake = tmax(g_shake, 8.f);
+}
+static void shards() {
+    static int last = 0; int steps = tclamp(g_tick - last, 0, 4); last = g_tick;
+    for (; steps > 0; steps--) { size_t n = 0; for (auto& q : g_shards) { if (q.wait > 0) q.wait--; else { q.vy += .42f; q.x += q.vx; q.y += q.vy; q.a += q.va; } if (q.y < H + 60) g_shards[n++] = q; } g_shards.resize(n); }
+    for (auto& q : g_shards) { if (q.wait > 0) { const u32 h = hash2(g_tick, (int)q.x); q.s.draw(fl(q.x) - q.s.w / 2 + (int)(h % 3) - 1, fl(q.y) - q.s.h / 2 + (int)(h >> 4 & 1)); } else drawTurned(q.s, q.x, q.y, q.a); }
+}
+// And their picture loses its colors: everything turns to the greys of the iron, with a ghost of itself to the left and to the right,
+// fine lines, grain, and stripes that are torn sideways and jump. Hardest in the first moment
+static void deathScreen(int t) {
+    static u32 src[H * W]; static int off[H]; memcpy(src, FB, sizeof src); const float hit = expf(-t / 16.f); const int bucket = g_tick / 3, split = 2 + (int)(7 * hit + .5f) + (hash2(bucket / 5, 71) % 6 == 0 ? 3 : 0);
+    memset(off, 0, sizeof off); const int bands = 2 + (int)(9 * hit) + (hash2(bucket / 4, 5) % 4 == 0 ? 5 : 0);
+    for (int k = 0; k < bands; k++) { const u32 h = hash2(bucket * 131 + k, 977 + k * 7); const int y0 = (int)(h % H), n = 2 + (int)((h >> 10) % (k % 3 ? 7 : 22)), d = (int)(((int)(h >> 16 & 63) - 31) * (.35f + 1.4f * hit)); for (int y = y0; y < tmin(H, y0 + n); y++) off[y] += d; }
+    const int roll = hash2(bucket / 2, 313) % 17 == 0 ? (int)(hash2(bucket, 9) % 9) - 4 : 0;
+    par(H / 30, [&](int part) { for (int y = part * 30; y < part * 30 + 30; y++) {
+        const u32* row = &src[tclamp(y + roll, 0, H - 1) * W]; const bool tear = hash2(y, bucket * 7 + 3) % 233 == 0;
+        for (int x = 0; x < W; x++) {
+            const int sx = ((x + off[y]) % W + W) % W; float v = monoLevel(row[sx]) * .62f + monoLevel(row[tmax(0, sx - split)]) * .36f + monoLevel(row[tmin(W - 1, sx + split)]) * .22f; if (y & 1) v -= .3f;
+            const u32 g = hash2(x + bucket * 57, y * 3 + bucket); if ((g & 31) == 0) v += g >> 5 & 1 ? 1.f : -1.f; if (tear) v = 3.f + (g >> 8 & 3);
+            FB[y * W + x] = METAL[0][tclamp((int)(v + bayer8(x, y) / 64.f * .9f), 0, 7)]; } } });
+}
+static void isleHud0() {
     Pl& me = g_pl[g_self]; Mole& m = me.m; if (!me.in) { textC(W / 2, H / 2 - 20, "Waiting for the host", TK(7)); return; }
-    healthBar(4, 3, m.dead ? 0 : tclamp(m.hp, 0, HEALTH_MAX), g_self, g_tick / 60.f, panicOf(me)); if (!g_over) weaponSlots(me, g_self); if (!g_over && !m.dead) pointers(me);
+    { static bool broke = false; const bool dying = m.dead && me.how != BY_NOTHING; if (dying && !broke) hudBreak(me); if (!dying) g_shards.clear(); broke = dying;   // BY_NOTHING: still waiting for the first start
+      if (dying) shards(); else { healthBar(4, 3, tclamp(m.hp, 0, HEALTH_MAX), g_self, g_tick / 60.f, panicOf(me)); if (!g_over) weaponSlots(me, g_self); } } if (!g_over && !m.dead) pointers(me);
     // your score and the best of the others, then what has happened
     auto o = ranking(); int y = 10, lines = 0; for (int i : o) { if (i != g_self && (lines || o.size() < 2)) continue; if (i != g_self) lines = 1; std::string s = fmt("%s %d", i == g_self ? "You" : g_pl[i].name, g_pl[i].frags); text(W - 12 - textW(s.c_str()), y, s.c_str(), HUE_PAL[i][12]); y += 15; } { std::string s = fmt("of %d", g_limit); text(W - 12 - textW(s.c_str()), y, s.c_str(), TK(6)); y += 21; }
     for (auto& f : g_feed) { text(W - 12 - textW(f.s), y, f.s, HUE_PAL[f.who][12]); y += 14; }
@@ -174,3 +218,4 @@ static void isleHud() {
     // above the picture: one of the pointers in your own color shows where you are. The higher you are, the smaller and darker it is
     static int lv = -1; if (up > 14 && me.drop <= 0) { const int u = tclamp(fl(m.x) - g_scrX, 25, W - 26); lv = pointLevel(NEAR_BY + up * 2.5f, lv); drawPointer((float)u, u < 285 ? 82.f : 25.f, -PI / 2, g_self, lv); } else lv = -1;
 }
+static void isleHud() { isleHud0(); const Pl& me = g_pl[g_self]; if (me.in && me.m.dead && me.how != BY_NOTHING && !g_over) deathScreen(g_deadT); }

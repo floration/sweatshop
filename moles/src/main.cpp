@@ -18,10 +18,12 @@ static WINDOWPLACEMENT g_place = { sizeof(WINDOWPLACEMENT) };
 enum { M_TITLE, M_PLAY, M_PAUSE, M_HELP, M_EDIT, M_KEYS, M_SETTINGS };
 static int g_mode = M_TITLE, g_back2 = M_TITLE;
 #include "ui.h"
+static void netSettings(bool save);
 #include "keys.h"
 #include "tunnel.h"
-// The main menu has pages: first only "Press start", then the title with three buttons, and behind those playing and the options
-enum { P_START, P_MAIN, P_PLAY, P_OPTIONS };
+// The main menu has pages: first only "Press start", then the title with three buttons, and behind those playing and the options.
+// Playing is joining; what a match of your own is going to be is one page further, behind Host
+enum { P_START, P_MAIN, P_PLAY, P_OPTIONS, P_HOST };
 static int g_page = P_START;
 #include "logodata.h"
 // The title: the forged logo (forgefonts.h made it, logodata.h keeps it as a picture), and a light that runs across its iron
@@ -41,7 +43,7 @@ static void fullscreen() {
 }
 static char g_addr[64] = ""; static Level g_ed;
 static void typeChar(int c) {
-    if (g_field < 0 || g_mode != (g_field == 2 ? M_EDIT : M_TITLE)) return; char* s = g_field == 2 ? g_ed.name : g_field ? g_addr : g_selfName; size_t room = g_field == 1 ? sizeof g_addr - 1 : 15, n = strlen(s);
+    if (g_field < 0 || g_mode != (g_field == 2 ? M_EDIT : g_field == 0 ? M_SETTINGS : M_TITLE)) return; char* s = g_field == 2 ? g_ed.name : g_field ? g_addr : g_selfName; size_t room = g_field == 1 ? sizeof g_addr - 1 : 15, n = strlen(s);
     auto add = [&](int ch) { if (ch < (g_field == 1 ? 33 : 32) || ch > 126 || n >= room) return; s[n++] = (char)ch; s[n] = 0; };
     if (c == 8) { if (n) s[n - 1] = 0; return; } if (c != 22) { add(c); return; }   // Ctrl+V
     if (!OpenClipboard(g_wnd)) return; if (HANDLE d = GetClipboardData(CF_TEXT)) if (const char* p = (const char*)GlobalLock(d)) { s[n = 0] = 0; for (; *p; p++) add((u8)*p); GlobalUnlock(d); } CloseClipboard();
@@ -112,7 +114,7 @@ static void tryJoin(const char* where) { netSettings(true); g_field = -1; joinGa
 // The main menu, over the tunnel (tunnel.h). Playing is one column like the pause menu: here first, then hosting, then joining
 static void drawTitle(float time) {
     g_shake = 0; titleBack(time); if (g_showAt >= 0 && time > g_showAt) { if (g_shown != g_setMap) showMap(); g_showAt = -1; }
-    if (g_net == NET_JOINING || g_net == NET_CLIENT) { barBox(W / 2 - 110, 150, 220, 74); textC(W / 2, 164, "Connecting...", TK(7)); if (button(190, "Cancel")) leaveGame(""); return; }
+    if (g_net == NET_JOINING || g_net == NET_CLIENT) { barBox(W / 2 - 110, 150, 220, 74); textC(W / 2, 164, "Connecting...", UI_TEXT); if (button(190, "Cancel")) leaveGame(""); return; }
     if (g_page == P_START) {
         if (fmodf(time, 1.1f) < .7f) textC(W / 2, 250, "Press start", PURE, 2);
         bool go = g_lmbHit; for (int k = 1; k < 256; k++) if (g_hit[k] && k != VK_ESCAPE && k != VK_F11 && k != VK_MENU) go = true;
@@ -128,18 +130,23 @@ static void drawTitle(float time) {
         if (button(204, "Level editor")) { netSettings(true); leaveGame(""); scanLevels(); edNew(); g_lmbHit = false; drawEditor(time); return; }
         if (button(228, "Back")) g_page = P_MAIN; return;
     }
-    const int w = 176, a = W / 2 - w - 1, b = W / 2 + 1; int y = 84; auto next = [&] { int at = y; y += 24; return at; }; bool away = g_lmbHit;
-    if (button(next(), fmt("Map: %s", mapTitle(g_setMap)).c_str())) { g_setMap = (g_setMap + 1) % mapCount(); g_showAt = time + .7f; }
-    if (button(next(), fmt("Kills to win: %d", g_setLimit).c_str())) g_setLimit = nextLimit(g_setLimit);
-    if (button(next(), "Bot match, 7 bots")) { leaveGame(""); startIsles(7); return; }
-    { int at = next(); if (buttonAt(a, at, w, "Host a game")) { if (hostGame()) { startIsles(g_setBots); return; } } if (buttonAt(b, at, w, fmt("Bots when hosting: %d", g_setBots).c_str())) g_setBots = (g_setBots + 1) % PLAYERS; }
-    { int at = next(); typeField(0, a, at, w, g_selfName, "Your name", time); typeField(1, b, at, w, g_addr, "Address of the host", time); }
+    const int w = 176, a = W / 2 - w - 1, b = W / 2 + 1; int y = 96; auto next = [&] { int at = y; y += 24; return at; }; bool away = g_lmbHit;
+    auto why = [&] { if (g_why[0]) { int tw = textW(g_why); barBox(W / 2 - tw / 2 - 10, 58, tw + 20, 21); textC(W / 2, 64, g_why, UI_TEXT); } };
+    if (g_page == P_HOST) {   // what the match is going to be
+        if (button(next(), fmt("Map: %s", mapTitle(g_setMap)).c_str())) { g_setMap = (g_setMap + 1) % mapCount(); g_showAt = time + .7f; }
+        if (button(next(), fmt("Kills to win: %d", g_setLimit).c_str())) g_setLimit = nextLimit(g_setLimit);
+        if (button(next(), fmt("Bots: %d", g_setBots).c_str())) g_setBots = (g_setBots + 1) % PLAYERS;
+        if (button(next(), "Start")) { if (hostGame()) { startIsles(g_setBots); return; } }
+        if (button(next(), "Back")) { netSettings(true); g_page = P_PLAY; } why(); return;
+    }
+    typeField(1, W / 2 - 95, next(), 190, g_addr, "Address of the host", time);
     if (button(next(), "Join") && g_addr[0]) { tryJoin(g_addr); return; }
+    if (button(next(), "Host")) { g_field = -1; g_page = P_HOST; return; }
     // games on this network: two to a row, four at most
-    if (g_seen.empty()) { int at = next(); barBox(W / 2 - 95, at, 190, 22); textC(W / 2, at + 7, "No games on this network", TK(4)); }
+    if (g_seen.empty()) { int at = next(); barBox(W / 2 - 95, at, 190, 22); textC(W / 2, at + 7, "No games on this network", UI_DIM); }
     else { int k = 0, at = 0; for (auto& s : g_seen) { if (k == 4) break; if (!(k & 1)) at = next(); char ip[32] = ""; inet_ntop(AF_INET, &s.a.sin_addr, ip, sizeof ip); if (buttonAt(g_seen.size() == 1 ? W / 2 - 95 : k & 1 ? b : a, at, g_seen.size() == 1 ? 190 : w, fmt("%s, %d of 8", s.name, s.players).c_str())) { tryJoin(fmt("%s:%d", ip, ntohs(s.a.sin_port)).c_str()); return; } k++; } }
     if (button(next(), "Back")) { netSettings(true); g_field = -1; g_page = P_MAIN; }
-    if (g_why[0]) { int tw = textW(g_why); rectFill(W / 2 - tw / 2 - 8, 60, tw + 16, 17, TK(0)); textC(W / 2, 64, g_why, TK(7)); } if (away && g_lmbHit) g_field = -1;
+    why(); if (away && g_lmbHit) g_field = -1;
 }
 static void drawPause() {   // the match goes on behind it
     bool host = isHost(); int y = 84; auto next = [&] { int at = y; y += 24; return at; };
@@ -160,15 +167,15 @@ static void drawPause() {   // the match goes on behind it
     if (g_net == NET_HOST) { static std::string ip = netMyAddress(); y += 6; textC(W / 2, y, fmt("Same network: %s", ip.c_str()).c_str(), TK(6)); textC(W / 2, y + 15, g_router == 2 && g_outside[0] ? fmt("Internet: %s", g_outside).c_str() : fmt("From the internet: UDP port %d has to be open", NET_PORT).c_str(), TK(6)); }
 }
 static void drawHelp() {
-    rectFill(50, 8, W - 100, 344, TK(0)); rectLine(50, 8, W - 100, 344, TK(2)); textC(W / 2, 18, "How to play", TK(7), 2);
+    barBox(50, 8, W - 100, 344); textC(W / 2, 18, "How to play", TK(7), 2);
     std::string w; for (int i = 0; i < WEAPONS; i++) w += (i ? "  " : "") + keyName(g_keys[A_WEAPON + i][0] ? g_keys[A_WEAPON + i][0] : g_keys[A_WEAPON + i][1]);
-    const std::string I[][2] = { { keysOf(A_EAT), "Hold to eat toward the mouse" }, { keysOf(A_SHOOT), "Shoot" }, { w, "Shotgun, rocket, grenade, railgun" }, { keyName(g_keys[A_LEFT][0]) + "  " + keyName(g_keys[A_RIGHT][0]), "Walk, steer in the air" }, { keysOf(A_JUMP), "Jump" }, { keysOf(A_SCORE), "Score" }, { "Esc", "Menu. The match goes on meanwhile" }, { "F11", "Full screen" } };
+    const std::string I[][2] = { { keysOf(A_EAT), "Hold to eat toward the mouse" }, { keysOf(A_SHOOT), "Shoot" }, { w, "Shotgun, rocket, grenade, railgun, laser" }, { keyName(g_keys[A_LEFT][0]) + "  " + keyName(g_keys[A_RIGHT][0]), "Walk, steer in the air" }, { keysOf(A_JUMP), "Jump" }, { keysOf(A_SCORE), "Score" }, { "Esc", "Menu. The match goes on meanwhile" }, { "F11", "Full screen" } };
     static const char* const T[] = { "Shotgun: 25 damage, 4 shots a second. Railgun: 50 damage, a shot every 1.5 seconds.", "Rocket and grenade: 50 damage on a direct hit, a shot every second.", "Blasts throw everybody they hurt. Your own shots only push you.", "The heart in the middle of the map gives 100 health, up to 200. It is back after 20 seconds.", "A vial of blood gives 50, up to 100. It is back after 15 seconds.",
         "Every bite of fresh soil makes you faster, up to x6. In the air you keep that speed.", "A spur adds 1 to that limit until you die, up to x10. It is back after 30 seconds.", "Soil that nobody is looking at grows back at once.", "The lake drowns you and takes one kill off your score." };
     int y = 48; for (auto& r : I) { text(246 - textW(r[0].c_str()), y, r[0].c_str(), TK(7)); text(262, y, r[1].c_str(), TK(7)); y += 17; } y += 6; for (auto t : T) { textC(W / 2, y, t, TK(7)); y += 14; } if (button(y + 4, "Back")) g_mode = g_back2;
 }
 static void drawMenu(float time) {
-    if (!g_lmb) g_drag = -1;
+    if (!g_lmb) g_drag = -1; g_uiTime = time;
     if (g_mode == M_TITLE) drawTitle(time); else if (g_mode == M_EDIT) drawEditor(time); else if (g_mode == M_HELP || g_mode == M_KEYS || g_mode == M_SETTINGS) { rectBlend(0, 0, W, H, TK(0), .5f); if (g_mode == M_HELP) drawHelp(); else if (g_mode == M_KEYS) drawKeys(time); else drawSettings(time); }
     else if (g_mode == M_PAUSE) { rectBlend(0, 0, W, H, TK(0), .5f); titleBars(W / 2, 26, mapName(g_isleMap), 3, time); drawPause(); }
 }
@@ -189,8 +196,8 @@ static void pump() { passed(); if (g_mode != M_EDIT) runIsles(); else g_acc = 0;
 // in a match is once per tick
 static bool step() {
     static int shown = -1; Input& in = g_in; const float time = (float)g_time; bool fresh = true;
-    if (g_mode == M_TITLE) { lookAround(); if (g_hit[VK_RETURN] && g_field == 1 && g_addr[0] && g_net == NET_OFF) tryJoin(g_addr); if (g_hit[VK_TAB] && g_page == P_PLAY) g_field = g_field == 0; }
-    if (g_hit[VK_ESCAPE]) { if (g_mode == M_EDIT) edEscape(); else if (g_mode == M_PLAY) g_mode = M_PAUSE; else if (g_mode == M_PAUSE) g_mode = M_PLAY; else if (g_mode == M_KEYS && g_bind >= 0) g_bind = -1; else if (g_mode == M_KEYS || g_mode == M_SETTINGS) closeMenu(); else if (g_mode == M_HELP) g_mode = g_back2; else { g_field = -1; if (g_net != NET_OFF) leaveGame(""); else if (g_page > P_MAIN) { netSettings(true); g_page = P_MAIN; } else g_page = P_START; } }
+    if (g_mode == M_TITLE) { lookAround(); if (g_hit[VK_RETURN] && g_field == 1 && g_addr[0] && g_net == NET_OFF) tryJoin(g_addr); if (g_hit[VK_TAB] && g_page == P_PLAY) g_field = 1; }
+    if (g_hit[VK_ESCAPE]) { if (g_mode == M_EDIT) edEscape(); else if (g_mode == M_PLAY) g_mode = M_PAUSE; else if (g_mode == M_PAUSE) g_mode = M_PLAY; else if (g_mode == M_KEYS && g_bind >= 0) g_bind = -1; else if (g_mode == M_KEYS || g_mode == M_SETTINGS) closeMenu(); else if (g_mode == M_HELP) g_mode = g_back2; else { g_field = -1; if (g_net != NET_OFF) leaveGame(""); else if (g_page > P_MAIN) { netSettings(true); g_page = g_page == P_HOST ? P_PLAY : P_MAIN; } else g_page = P_START; } }
     g_showScore = held(A_SCORE); if (g_mode != M_PLAY && g_mode != M_EDIT) runIsles();
     if (g_mode == M_PLAY) {
         if (g_clickOld && !g_down[VK_LBUTTON] && !g_down[VK_RBUTTON] && !g_down[VK_MBUTTON] && !g_down[VK_XBUTTON1] && !g_down[VK_XBUTTON2]) g_clickOld = false;

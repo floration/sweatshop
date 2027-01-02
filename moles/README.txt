@@ -15,7 +15,7 @@ CONTROLS
   Esc                  menu; the match goes on behind it
   F11 or Alt+Enter     full screen
   Hotkeys, under Options and in the pause menu, changes all of them except Esc and F11, with two keys or mouse buttons for each.
-  Settings has what your centipede looks like, the volume of sound and music, and vsync. All of it is kept in
+  Settings has your name, what your centipede looks like, the volume of sound and music, and vsync. All of it is kept in
   moles_settings.txt next to the exe.
   The mouse stays inside the window while you play; the menu or alt-tab sets it free.
 
@@ -23,7 +23,11 @@ MAIN MENU
   First only a blinking "Press start": any key or click goes on to the title with Play game, Options and Quit.
   The title is the forged GRAVECRAWLER logo with a light that runs across its iron. It is a picture (src\logodata.h) that the
   self-test makes from the design in src\forgefonts.h ("fonts" in obj\autotest); the font it was made with is not shipped.
-  Play game       map, kills to win, a bot match, hosting, joining, and the games found on this network
+  Play game       the address of a host, Join, Host, and the games found on this network. Host leads to the map, the kills
+                  to win, the number of bots, and Start. For a match against bots alone, host one with bots
+                  Your name is in the settings; it counts from the next game on
+  Buttons, lines to type into and frames are forged iron like the HUD (uiDraw in src\forge.h): what the mouse is on is
+  polished and puts its legs out, and a light runs across it.
   Options         hotkeys, settings, how to play, and the level editor
   Esc goes back a page. Behind it all is a throat of flesh that never ends (src\tunnel.h): rings that come closer and
   squeeze, each made of something else: fat folded lobes, plated tentacles, ribs with thin teeth of bone, balls full of
@@ -37,14 +41,17 @@ STYLES
   Five looks for your centipede, in the settings, also during a match: Bone, Forged (riveted plates), Flayed (muscle, its ribs are
   the legs), Choir (screaming faces) and Saw (a chain with teeth). The host passes the choice on, so everybody sees everybody in
   the style they picked. Only the picture is different. The bots wear all five.
+  While a Saw eats, its chain runs like a chainsaw: the teeth above race forward along the body, the ones below back, 9
+  rounds a second, shaking and glowing.
   They are in src\styles.h. styleOf in src\isleplay.h is the only place that decides who looks like what, so that is where a
   style that belongs to a map would go.
 
 WEAPONS
   They never run out. Changing to another one takes 150 ms. Everything a player fires has that player's color.
   1 Shotgun    25 damage to everybody who is hit by at least one of its five spines, no matter which or how many. One shot
-               every 250 ms. The spines fly 230 pixels. In soil each one cuts a hole 11 pixels wide and 11 deeper than
-               where it hit
+               every 250 ms. The spines fly 1101 pixels, x1.5 as far as the railgun. Soil doesn't stop them: each one cuts
+               a tunnel 11 pixels wide all the way it flies, and ends at the first centipede it meets or in the lake.
+               Each leaves a thin line of smoke that drifts apart and is gone after 26 ticks
   2 Rocket     50 damage on a direct hit, one every second. Flies at 14 pixels a tick and bores through soil at 10
   3 Grenade    50 damage on a direct hit, one every second. Bounces, blinks and goes off after 2 seconds, or at once when it
                touches somebody
@@ -82,9 +89,12 @@ HEALTH
   as large as before and fill the ring, and behind each one the ring is filled with a dithered glow, a step duller than its
   own color (itemGlow in src\isledraw.h). Taking any of them sets off the same white flash: a ring that widens, stars, and
   crackling lightning that jumps off it (drawFrame, drawFlash in src\forge.h); no text says what you got.
-  Whoever is killed by a shot flies apart. Falling into the lake drowns you and takes one kill off your score. 1.7 seconds
-  later you start again, far from everybody else. You always drop in from above the picture, and can't be hurt while you fall
-  and for 1.4 seconds after you land.
+  Whoever is killed by a shot flies apart, and the pieces have no color. Falling into the lake drowns you and takes one
+  kill off your score. While you are dead your picture is grey, doubled, grainy and torn by stripes that jump (deathScreen in
+  src\isledraw.h), and the health bar and the weapon slots break off the screen: the bar in slices, each slot by itself.
+  They shake, hop up, each to its own side, and fall out of the picture. 1.7 seconds later you start again, far from
+  everybody else. You always drop in from 70 pixels above the top of the map, at up to 13 pixels a tick, the camera goes
+  down with you, and you can't be hurt while you fall and for 1.25 seconds after you land.
   The pointers around the picture show where the others are, in their colors, always the shorter way around the map, and the one
   with a heart in it where the heart is, while it can be taken. Closer than 450 pixels they have their full size; from there to
   1700 pixels they get smaller and darker. When you are above the top of the picture yourself, one of them in your own color
@@ -107,8 +117,15 @@ MAPS
     The Furnace     4096x2560, nine huge islands and about 30 small ones in the gaps between them, under a green vortex.
                     Dark monoliths lean out of the rock in front of it, and the crosses on them only show from certain spots
   And every level you paint yourself: the Map button goes on to those.
-  Three skies: Blood moon, Vortex, and Ice cavern (src\icecave.h): chains with hooks hang from its roof, some with a frozen
+  Six skies: Blood moon, Vortex, and Ice cavern (src\icecave.h): chains with hooks hang from its roof, some with a frozen
   body or a skull on them, and three huge faces in pain are cut into the ice like statues.
+  And three you are inside of (src\skies3.h):
+    Cathedral     gothic, but wired: three windows whose panes are rows of signs, a sigil in the middle one, a ring of signs
+                  over them, shafts of light with dust, columns with seams of light, banners, censers on chains, an iron fence
+    Gut           a tunnel of folds that squeeze slowly, one wave after the other; villi, cords of tissue, dripping slime
+    Drowned city  seen from under the water: the sun in the surface far above, abandoned prefab blocks, some sunk to one
+                  side, lamp posts, sagging cables, kelp, the concrete fence, fish and bubbles
+  They start in Bruise, Blood and Trench.
   Every sky comes in 16 colors: Blood, Poison, Glacier, Bruise, Sulfur, Ash, Ember, Trench, Midnight, Plague, Nerve, Bone,
   Eclipse, Gangrene, Hellmouth, Last light (SKYCOL in src\vortex.h). It starts in its own one. Once you pick another color, it
   stays when you change the sky.

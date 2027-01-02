@@ -9,6 +9,14 @@ static const u32 METAL[3][8] = {
     { RAW(0x080405), RAW(0x1a100c), RAW(0x2f1f13), RAW(0x4a341d), RAW(0x6c502d), RAW(0x977648), RAW(0xc8a977), RAW(0xf8eac4) },
     { RAW(0x080304), RAW(0x1a0b0a), RAW(0x2e1410), RAW(0x472218), RAW(0x633626), RAW(0x86543e), RAW(0xb58a70), RAW(0xecd2bc) } };
 static const u32 CLEAR = 0xFFFFFFFFu;
+// Without color: what is left of somebody, and the whole picture of whoever has just died. The greys are those of the iron.
+// monoPal: laid out like a player's colors. monoLevel: how bright a color is, as a place between the eight greys
+static const u32* monoPal() { static const u32 M[13] = { METAL[0][7], METAL[0][6], METAL[0][5], METAL[0][0], METAL[0][1], METAL[0][2], METAL[0][2], METAL[0][3], METAL[0][3], METAL[0][4], METAL[0][5], METAL[0][6], METAL[0][7] }; return M; }
+static int lumOf(u32 c) { return (int)(c & 255) + (int)(c >> 8 & 255) + (int)(c >> 16 & 255); }
+static float monoLevel(u32 c) {
+    static float L[766]; static bool made = false; if (!made) { made = true; int s[8]; for (int i = 0; i < 8; i++) s[i] = lumOf(METAL[0][i]); for (int v = 0; v < 766; v++) { int k = 0; while (k < 6 && v > s[k + 1]) k++; L[v] = tclamp(k + (v - s[k]) / (float)tmax(1, s[k + 1] - s[k]), 0.f, 7.f); } }
+    return L[lumOf(c)]; }
+static u32 monoOf(u32 c) { return METAL[0][(int)(monoLevel(c) + .5f)]; }
 struct Stamp { int w = 0, h = 0; std::vector<u32> px; void draw(int x, int y) const { for (int j = tmax(0, -y); j < h && y + j < H; j++) for (int i = tmax(0, -x); i < w && x + i < W; i++) { u32 c = px[j * w + i]; if (c != CLEAR) FB[(y + j) * W + x + i] = c; } } };
 template <int FW_, int FH_> struct ForgeT {   // FW_, FH_: the room on its anvil
     static const int FW = FW_, FH = FH_; struct Px { float z, nx, ny, nz; u8 m; }; Px p[FH][FW]; int w = FW, h = FH; float ox = 0, oy = 0, c = 1, s = 0, sc = 1; bool clean = false;   // clean: no rust comes through the iron. sc: everything that times bigger, set after begin
@@ -59,7 +67,7 @@ typedef ForgeT<300, 58> Forge;
 static Forge g_forge;
 static float barR(int i, int k) { return (hash2(i * 31 + 7, k * 17 + 3) & 1023) / 1023.f; }
 // Small pictures that are needed again and again, each made the first time somebody asks for it. What: one of these, everything else is up to it
-enum { ST_ROCKET, ST_GRENADE, ST_ICON, ST_SLOT, ST_POINT, ST_PHIAL, ST_SPUR, ST_HEAD, ST_FRAME };
+enum { ST_ROCKET, ST_GRENADE, ST_ICON, ST_SLOT, ST_POINT, ST_PHIAL, ST_SPUR, ST_HEAD, ST_FRAME, ST_UI };
 static std::map<u32, Stamp> g_stamps;
 template <class F> static const Stamp& stamp(int what, int slot, int a, int b, F make) { Stamp& s = g_stamps[(u32)(what << 24 | slot << 20 | a << 10 | b)]; if (!s.w) make(s); return s; }
 
@@ -251,3 +259,36 @@ static void drawFlash(float x, float y, int t, int kind) {
     for (int i = 0; i < 14; i++) { const u32 h = hash2(i, seed + 9); const int t0 = 2 + (int)(h & 31), life = 5 + (int)(h >> 5 & 7); if (t < t0 || t >= t0 + life) continue; const float a = h01(h >> 8) * TAU, d = (8 + 30 * h01(h >> 16)) * big; const int px = X + (int)(cosf(a) * d), py = Y + (int)(sinf(a) * d);
         pset(px, py, S[0]); if (i % 3 == 0) { pset(px - 1, py, S[11]); pset(px + 1, py, S[11]); pset(px, py - 1, S[11]); pset(px, py + 1, S[11]); } }
 }
+
+// ---- menus ----
+// Buttons, the lines one types into and the frames around lists are iron as well: a plate with ground corners around a black window,
+// with rivets. What the mouse is on, or what is being typed into, is polished and puts its legs out, and a light runs across it.
+// Frames have claws at their corners. Each size is forged once and kept
+enum { UI_PLATE, UI_HOT, UI_FRAME };
+static float g_uiTime;   // for the light
+typedef ForgeT<640, 360> UiForge;
+static const Stamp& uiStamp(int kind, int w, int h) {
+    return stamp(ST_UI, kind, w, h, [&](Stamp& o) {
+        static UiForge* F = new UiForge(); UiForge& f = *F; const int M = 8; f.begin(w + 2 * M, h + 2 * M, (float)M, (float)M); f.clean = kind == UI_HOT;
+        const float A = (float)w, B = (float)h, ch = tmin(4.f, tmin(A, B) * .22f), in = kind == UI_FRAME ? 4.f : 3.f, c2 = ch * .6f, my = B / 2;
+        f.plate({ { 0, ch }, { ch, 0 }, { A - ch, 0 }, { A, ch }, { A, B - ch }, { A - ch, B }, { ch, B }, { 0, B - ch } }, 10, 2.4f, MT_IRON);
+        if (w > 2 * in + 4 && h > 2 * in + 4) f.plate({ { in, in + c2 }, { in + c2, in }, { A - in - c2, in }, { A - in, in + c2 }, { A - in, B - in - c2 }, { A - in - c2, B - in }, { in + c2, B - in }, { in, B - in - c2 } }, 12.3f, .1f, MT_VOID);
+        if (kind == UI_FRAME) {   // rivets along the rim, never evenly, and a claw at every corner
+            for (int s = 0; s < 2; s++) { float x = 9 + barR(w + s, h) * 30; for (int k = 0; x < A - 8; k++) { f.dome(x, s ? B - 2 : 2.f, 1.7f, 1.7f, 12, 1.6f, MT_IRON); x += 38 + barR(k * 3 + s, w + h) * 58; } }
+            if (h > 60) for (int s = 0; s < 2; s++) { float y = 12 + barR(h + s, w) * 30; for (int k = 0; y < B - 10; k++) { f.dome(s ? A - 2 : 2.f, y, 1.7f, 1.7f, 12, 1.6f, MT_IRON); y += 34 + barR(k * 5 + s, w * 3 + h) * 52; } }
+            if (w > 60) for (int sx = -1; sx <= 1; sx += 2) for (int sy = -1; sy <= 1; sy += 2) { const float x = sx < 0 ? 2.f : A - 2, y = sy < 0 ? 2.f : B - 2, l = 5 + barR(sx + 3, sy + 3 + w) * 2; f.hook(x + sx * -3.f, y, x + sx * l * .3f, y + sy * l, x + sx * (l + 1), y + sy * (l - 3), 2.3f, .3f, 5, MT_IRON, true); }
+        } else if (w >= 44 && h >= 14) for (int s = 0; s < 2; s++) f.dome(s ? A - 1.8f : 1.8f, my, 1.5f, 1.5f, 12, 1.5f, MT_IRON);
+        if (kind == UI_HOT && w >= 24 && h >= 14) {   // legs out at both ends, and short thorns above and below
+            for (int s = -1; s <= 1; s += 2) { const float x = s < 0 ? 0 : A; f.hook(x - s * 2.f, my - 6, x + s * 7.f, my - 1, x - s * 1.f, my + 7, 2, .5f, 5, MT_IRON, true); }
+            if (w >= 70) { float x = 10 + barR(w, 7) * 10; for (int k = 0; x < A - 12; k++) { const float lean = x < A / 2 ? -4.f : 4.f, l = 4.5f + barR(k, w) * 2; f.hook(x, 1, x + 1, -l * .7f, x + lean, -l, 1.9f, .3f, 4, MT_IRON, true); f.hook(x + 5, B - 1, x + 6, B + l * .7f, x + 5 + lean, B + l, 1.9f, .3f, 4, MT_IRON, true); x += 20 + barR(k + 9, w) * 16; } }
+        }
+        f.clean = false; f.shade(o, 0, w * 7 + h * 3 + kind, kind == UI_HOT ? -.7f : kind == UI_FRAME ? .3f : .6f); });
+}
+static void uiDraw(int kind, int x, int y, int w, int h) {
+    if (w < 6 || h < 6) return; const Stamp& s = uiStamp(kind, w, h); const int X = x - 8, Y = y - 8; if (kind != UI_HOT) { s.draw(X, Y); return; } const float at = g_uiTime * .55f;
+    for (int j = 0; j < s.h; j++) for (int i = 0; i < s.w; i++) {
+        u32 c = s.px[j * s.w + i]; if (c == CLEAR) continue; float u = (i + j * .8f) / 300.f - at; u = fabsf(u - floorf(u + .5f)); const int up = (int)(3.6f * sat(1 - u / .05f) + bayer8(i, j) / 64.f * .8f);
+        if (up) for (int p = 0; p < 3; p++) for (int k = 2; k < 8; k++) if (c == METAL[p][k]) { c = METAL[p][tmin(7, k + up)]; p = 3; break; }
+        pset(X + i, Y + j, c); }
+}
+static void barBox(int x, int y, int w, int h) { uiDraw(UI_FRAME, x, y, w, h); }

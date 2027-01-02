@@ -36,7 +36,7 @@ static void putPart(Writer& w, const Part& p) {
 static Part getPart(Reader& r) {
     Part p; p.seq = r.get<u16>(); p.life = r.get<u8>(); p.flags = r.get<u8>(); p.dig = r.get<u8>(); p.x = r.get<u16>(); p.aim = r.get<u16>(); p.y = r.get<short>(); p.vx = r.get<short>(); p.vy = r.get<short>(); p.cx = r.get<short>(); p.cy = r.get<short>(); int n = r.get<u8>(); if (n > 40) r.bad = true;
     for (int i = 0; i < n && !r.bad; i++) { ShotW s; s.id = r.get<u8>(); s.kind = r.get<u8>(); s.x = r.get<u16>(); s.y = r.get<short>(); s.ang = r.get<u8>(); s.fuse = r.get<u8>(); if (s.kind != W_GRENADE) s.kind = W_ROCKET; p.shots.push_back(s); } n = r.get<u8>(); if (n > 120) r.bad = true;
-    for (int i = 0; i < n && !r.bad; i++) { Op o; o.k = r.get<u8>(); if (o.k >= OPS) { r.bad = true; break; } if (o.k != OP_DROWN) { o.ax = r.get<u16>(); o.ay = r.get<u16>(); if (o.k <= OP_BORE) { o.bx = r.get<u16>(); o.by = r.get<u16>(); } const short far_ = (short)((int)RAIL_WAY * 16 + 16); for (int j = 0; j < opRays(o.k); j++) { o.px[j] = tclamp(r.get<short>(), (short)-far_, far_); o.py[j] = tclamp(r.get<short>(), (short)-far_, far_); } if (opDug(o.k)) o.dug = r.get<u8>(); if (opHits(o.k)) { o.n = r.get<u8>(); if (o.n > PLAYERS) { r.bad = true; break; } for (int j = 0; j < o.n; j++) { o.who[j] = r.get<u8>() % PLAYERS; o.dmg[j] = tmin(r.get<u8>(), (u8)HEALTH); } } } p.ops.push_back(o); }
+    for (int i = 0; i < n && !r.bad; i++) { Op o; o.k = r.get<u8>(); if (o.k >= OPS) { r.bad = true; break; } if (o.k != OP_DROWN) { o.ax = r.get<u16>(); o.ay = r.get<u16>(); if (o.k <= OP_BORE) { o.bx = r.get<u16>(); o.by = r.get<u16>(); } const short far_ = (short)((int)tmax(RAIL_WAY, PELLET_WAY) * 16 + 16); for (int j = 0; j < opRays(o.k); j++) { o.px[j] = tclamp(r.get<short>(), (short)-far_, far_); o.py[j] = tclamp(r.get<short>(), (short)-far_, far_); } if (opDug(o.k)) o.dug = r.get<u8>(); if (opHits(o.k)) { o.n = r.get<u8>(); if (o.n > PLAYERS) { r.bad = true; break; } for (int j = 0; j < o.n; j++) { o.who[j] = r.get<u8>() % PLAYERS; o.dmg[j] = tmin(r.get<u8>(), (u8)HEALTH); } } } p.ops.push_back(o); }
     return p;
 }
 static Bytes packBundle(const Bundle& b) {
@@ -56,12 +56,13 @@ static Part makePart(int i) {   // of somebody who is worked out here
 
 // ---- what a bundle does, the same on every PC ----
 static void clearPl(int i) { Pl& p = g_pl[i]; p = Pl(); g_proj.erase(std::remove_if(g_proj.begin(), g_proj.end(), [&](const Proj& q) { return q.owner == i; }), g_proj.end()); }
-static const float DROP_TOP = 70;   // they fall in from that far above the picture
+static const float DROP_TOP = 70;   // they fall in from that far above the top of the map
 static float viewTop(float y) { return tclamp(y - H / 2, 0.f, (float)WH - H); }
-static void startAt(int i, float x, float y, int life, bool drop) {   // drop: falls in from above the picture, and x, y is where it lands. The camera is there already
-    Pl& p = g_pl[i]; const float from = drop ? viewTop(y) - DROP_TOP : y; p.drop = drop ? y : 0; p.boost = 0; if (p.mine) x = nearX(x, p.m.x); Mole m = {}; m.x = x; m.y = from; m.vy = drop ? 2.f : 0; m.hp = HEALTH; m.dig = -1; m.face = 1; p.m = m; p.life = (u8)life; p.gone = false; p.deadT = 0; p.safe = SAFE + (drop ? 45 : 0); p.stun = 0; p.idle = 99; p.fx = p.tx = x; p.fy = p.ty = from; p.bt = 9; layBody(p.body, x, from, 1); if (drop) for (int k = 1; k < SEGS; k++) { Seg& q = p.body.s[k]; q.x = x - k * .4f; q.y = from - k * SEG; q.vy = 2; }   // head first
+static int dropTicks(float from, float to) { int n = 0; for (float v = 2; from < to && n < 600; n++) { v = tmin(v + DROP_G, DROP_V); from += v; } return n; }   // how long the fall takes
+static void startAt(int i, float x, float y, int life, bool drop) {   // drop: falls in from above the map, and x, y is where it lands. The camera goes down with it
+    Pl& p = g_pl[i]; const float from = drop ? -DROP_TOP : y; p.drop = drop ? y : 0; p.boost = 0; if (p.mine) x = nearX(x, p.m.x); Mole m = {}; m.x = x; m.y = from; m.vy = drop ? 2.f : 0; m.hp = HEALTH; m.dig = -1; m.face = 1; p.m = m; p.life = (u8)life; p.gone = false; p.deadT = 0; p.safe = SAFE + (drop ? dropTicks(from, y) : 0); p.stun = 0; p.idle = 99; p.fx = p.tx = x; p.fy = p.ty = from; p.bt = 9; layBody(p.body, x, from, 1); if (drop) for (int k = 1; k < SEGS; k++) { Seg& q = p.body.s[k]; q.x = x - k * .4f; q.y = from - k * SEG; q.vy = 2; }   // head first
     u16 seq = p.last.seq; p.last = Part(); p.last.seq = seq; p.last.life = p.life; p.last.x = w16(x); p.last.y = (short)(y * 8); p.last.cx = -W / 2; p.last.cy = (short)tclamp(fl(y) - H / 2, 0, WH - H);   // the same on every PC: what grows back depends on it
-    if (p.mine) { p.b = Brain(); p.b.foe = -1; p.camX = x - W / 2; p.camY = viewTop(y); } if (isMe(i)) { g_camX = p.camX; g_camY = p.camY; g_deadT = 0; }
+    if (p.mine) { p.b = Brain(); p.b.foe = -1; p.camX = x - W / 2; p.camY = viewTop(from); } if (isMe(i)) { g_camX = p.camX; g_camY = p.camY; g_deadT = 0; }
 }
 static u32 g_mapHash;
 static u32 mapHash() { u32 h = 2166136261u; for (int y = 0; y < LAKE; y++) for (int w = 1; w <= WW / 64; w++) { u64 v = g_orig.r[y][w]; h = (h ^ (u32)v) * 16777619u; h = (h ^ (u32)(v >> 32)) * 16777619u; } return h; }
@@ -243,8 +244,8 @@ static void shiftIsles(int maps) {   // moves everything by whole maps, which no
     for (auto& q : g_proj) q.x += d; for (auto& q : g_bits) q.x += d; for (auto& q : g_booms) q.x += d; for (auto& q : g_beams) q.x += d; for (auto& q : g_nails) q.x += d; for (auto& q : g_flashes) q.x += d; for (auto& q : g_rays) q.x += d; for (auto& q : g_gibs) q.x += d; for (auto& q : g_puffs) q.x += d;
 }
 static void comeNear(Pl& p, float x) { float d = nearX(p.m.x, x) - p.m.x; if (!d) return; p.m.x += d; p.camX += d; p.mx += d; p.fx += d; p.tx += d; p.b.gx += d; p.b.lx += d; for (auto& q : p.body.s) q.x += d; }   // everybody at the copy of the map that the picture shows
-static void follow(const Pl& p, float lookX, float lookY, float& cx, float& cy) {   // the camera looks ahead, but never above the top of the map or below its bottom. Whoever falls in is awaited where they land
-    Mole m = p.m; if (p.drop > 0) { m.y = p.drop; m.vy = 0; } float tx = m.x + lookX * .35f + m.vx * 14, ty = m.y - 6 + lookY * .35f + m.vy * 11; cx += (tx - W / 2 - cx) * .1f; cy = tclamp(cy + (ty - H / 2 - cy) * .1f, 0.f, (float)WH - H);
+static void follow(const Pl& p, float lookX, float lookY, float& cx, float& cy) {   // the camera looks ahead, but never above the top of the map or below its bottom. It goes down with whoever falls in, a little ahead, but not past where they land
+    Mole m = p.m; if (p.drop > 0) { m.y = tmin(m.y + m.vy * 6, p.drop); m.vy = 0; } float tx = m.x + lookX * .35f + m.vx * 14, ty = m.y - 6 + lookY * .35f + m.vy * 11; cx += (tx - W / 2 - cx) * .1f; cy = tclamp(cy + (ty - H / 2 - cy) * .1f, 0.f, (float)WH - H);
 }
 static void tickIsles(Input in) {
     g_tick++; if (g_msgT) g_msgT--; for (auto& f : g_feed) f.t--; while (!g_feed.empty() && g_feed.front().t <= 0) g_feed.pop_front(); g_mx = in.tx; g_my = in.ty; bool arms = !g_over; if (g_over > 1 || (g_over && !isHost())) g_over--;

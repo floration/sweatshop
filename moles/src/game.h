@@ -51,7 +51,7 @@ static void walkMole(Mole& m, int dir) {
 
 // ---- drawing ----
 static int g_scrX, g_scrY;   // the corner of the picture in the world
-static void barBox(int x, int y, int w, int h) { rectFill(x, y, w, h, TK(0)); rectLine(x, y, w, h, TK(1)); }
+static void barBox(int x, int y, int w, int h);   // a frame of iron, in forge.h
 #include "forge.h"
 #include "styles.h"
 #include "isleplay.h"

@@ -30,9 +30,9 @@ static void settings(bool save) {
     else { char l[128], id[32]; while (fgets(l, sizeof l, f)) { char word[32]; if (sscanf(l, "style %31s", word) == 1) { for (int i = 0; i < STYLES; i++) if (!strcmp(word, STYLE_ID[i])) g_style = i; continue; } int a = 0, b = 0, n = sscanf(l, "%31s %d %d", id, &a, &b); if (n < 2) continue; if (!strcmp(id, "vsync")) V.vsync = a != 0; if (!strcmp(id, "music")) A.music = tclamp(a, 0, 100) / 100.f; if (!strcmp(id, "sound")) A.sound = tclamp(a, 0, 100) / 100.f; auto ok = [](int k) { return k > 0 && k <= K_WHEELDOWN && k != VK_ESCAPE && k != VK_F11 ? k : 0; }; for (int i = 0; i < ACTS; i++) if (n == 3 && !strcmp(id, ACT_ID[i])) { g_keys[i][0] = ok(a); g_keys[i][1] = ok(b); } } }
     fclose(f);
 }
-static void closeMenu() { g_bind = -1; g_drag = -1; settings(true); g_mode = g_back2; }
+static void closeMenu() { g_bind = -1; g_drag = -1; g_field = -1; settings(true); netSettings(true); g_mode = g_back2; }
 static void openMenu(int m) { g_back2 = g_mode; g_mode = m; g_bind = -1; g_field = -1; }
-static void panel(const char* title) { rectFill(110, 8, W - 220, 344, TK(0)); rectLine(110, 8, W - 220, 344, TK(2)); textC(W / 2, 18, title, TK(7), 2); }
+static void panel(const char* title) { barBox(110, 8, W - 220, 344); textC(W / 2, 18, title, TK(7), 2); }
 static void drawKeys(float time) {
     panel("Hotkeys"); if (g_bind >= 0) {   // the next key it is, whatever it is
         int k = 0; if (g_wheel) k = g_wheel < 0 ? K_WHEELUP : K_WHEELDOWN; for (int i = 1; i < 256 && !k; i++) if (g_hit[i] && i != VK_ESCAPE && i != VK_F11) k = i; if (k) { bindKey(g_bind, k == VK_DELETE || k == VK_BACK ? 0 : k); g_bind = -1; g_lmbHit = false; sfx(S_CLICK); settings(true); } }
@@ -41,10 +41,11 @@ static void drawKeys(float time) {
     if (buttonAt(W / 2 - 148, 318, 144, "Back to the defaults")) { keysReset(); g_bind = -1; settings(true); } if (buttonAt(W / 2 + 4, 318, 144, "Back")) closeMenu();
 }
 static void drawSettings(float time) {
-    panel("Settings"); text(160, 57, "Centipede", TK(7)); const int pick = (int)buttonAt(454, 50, 26, ">") - (int)buttonAt(290, 50, 26, "<"); rectFill(318, 50, 134, 22, TK(0)); textC(385, 57, STYLE[g_style], TK(7)); if (pick) { g_style = (g_style + STYLES + pick) % STYLES; settings(true); }
+    panel("Settings"); { const bool away = g_lmbHit; text(160, 45, "Name", TK(7)); typeField(0, 290, 38, 190, g_selfName, "Your name", time); if (away && g_lmbHit) g_field = -1; }   // the name counts from the next game on
+    text(160, 71, "Centipede", TK(7)); const int pick = (int)buttonAt(454, 64, 26, ">") - (int)buttonAt(290, 64, 26, "<"); uiDraw(UI_PLATE, 318, 64, 134, 22); textC(385, 71, STYLE[g_style], UI_TEXT); if (pick) { g_style = (g_style + STYLES + pick) % STYLES; settings(true); }
     // what that looks like, in your color, walking on the spot
     { Crawler b = {}; b.gait = 1; b.walk = time * 50; for (int i = 0; i < SEGS; i++) { float x = i * SEG; b.s[i] = { 362 - x, 272 + sinf(x * .075f - time * 1.5f) * 2.6f * tmin(1.f, x / 20), 0, 0, 0, -1, 1 }; } g_hue = HUE_PAL[g_self]; drawBody(g_style, b, 0, 0, false, sinf(time * .8f) * .25f, 0, 0, 0, 0, fmodf(time, 3.2f) < .1f, false, time); g_hue = SPIDER_PAL; }
-    textC(W / 2, 226, "Everybody in the match sees you like this", TK(6)); text(160, 91, "Vsync", TK(7)); if (buttonAt(290, 84, 190, V.vsync ? "On" : "Off")) { V.vsync = !V.vsync; V.redo = true; settings(true); }
+    textC(W / 2, 226, "Everybody in the match sees you like this", TK(6)); text(160, 97, "Vsync", TK(7)); if (buttonAt(290, 90, 190, V.vsync ? "On" : "Off")) { V.vsync = !V.vsync; V.redo = true; settings(true); }
     auto line = [](int id, int y, const char* s, volatile float& v) { float n = v * 100; text(160, y - 5, s, TK(7)); if (slider(id, 290, y, 150, n, 100, SPIDER_PAL[10])) v = n / 100; text(452, y - 5, fmt("%d%%", (int)(n + .5f)).c_str(), TK(7)); };
     line(50, 130, "Music", A.music); line(51, 160, "Sound", A.sound); static bool was = false; bool now = g_drag == 51; if (was && !now) sfx(S_BOOM, .7f); was = now;   // to hear how loud that is
     textC(W / 2, 200, V.vsync ? "Without vsync the picture is a little more direct, but can tear" : V.tear || !V.ok ? "Pictures are shown at once, and can tear" : "This PC can't show pictures without vsync", TK(6)); if (button(318, "Back")) closeMenu();

@@ -34,6 +34,8 @@ static void skyTests() {
     // every color, four to a picture
     for (int p = 0; p * 4 < TINTS; p++) { static u32 four[H * W]; for (int q = 0; q < 4; q++) { const int t = tmin(p * 4 + q, TINTS - 1); drawSkyC(300 + t * 210, -40, 30, (t + p) % SKIES, true, t); for (int y = 0; y < H / 2; y++) for (int x = 0; x < W / 2; x++) four[(y + q / 2 * (H / 2)) * W + x + q % 2 * (W / 2)] = FB[(y + 90) * W + x + 200]; } memcpy(FB, four, sizeof four); writePNG(fmt("test_results/88_tints%d.png", p).c_str(), 0, 0, W, H, 2); }
     for (auto s : SKYCOL) { int was = -1; bool up = true; for (int i = 0; i < 10; i++) { int v = (s[i] & 255) + (s[i] >> 8 & 255) + (s[i] >> 16 & 255); up &= v > was; was = v; } expect(up, "a sky color goes from dark to light"); }
+    // the three inside ones: pictures from the top, the middle and the bottom of a map, and no color that isn't the sky's
+    for (int s = 3; s < SKIES; s++) { a = nowUs(); drawSkyC(0, 0, 0, s, true); LOG("%s made in %.0f ms, its light has %d white pixels", SKY_NAME[s], (nowUs() - a) / 1000, g_skyFull); for (int k = 0; k < 4; k++) { drawSkyC(k * 410 + s * 90, (int)lerpf(-200, 56, k / 3.f), 9 + k * 6.5f, s, true); int bad = 0; for (u32 c : FB) { bool in = false; for (int i = 0; i < 10; i++) in |= SKYCOL[SKY_TINT[s]][i] == c; bad += !in; } g_offB += bad; writePNG(fmt("test_results/89_%s%d.png", s == 3 ? "cathedral" : s == 4 ? "gut" : "city", k).c_str(), 0, 0, W, H, 2); } a = nowUs(); for (int i = 0; i < 50; i++) drawSkyC(i * 20, 0, i * .1f, s, true); LOG("drawing it: %.2f ms", (nowUs() - a) / 50000); }
     iceTests();
 }
 // the font, and the operations on the bitmaps against versions that do one pixel at a time
