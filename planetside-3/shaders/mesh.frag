@@ -223,6 +223,7 @@ void main() {
         } else {
             vec3 F0 = mix(vec3(.04), c, metal), F = F0 + (1. - F0) * pow(1. - nv, 5.) * (1. - rough) * .8;
             r = c * (1. - metal * .85) * l + env * F + g.sunCol.rgb * F0 * gl * 3.;
+            r += lampLight * F0 * (metal * .6); // bare metal has little color of its own, but it throws lamps back
             r += lamp * vec3(1.6, 1.1, .5) + shine * c * 1.6;
             if (mat == 90) { // the sun shines through
                 float back = max(dot(-n, g.sun.xyz), 0.);
@@ -230,7 +231,7 @@ void main() {
             }
         }
     }
-    r = mix(r, vec3(2.2, 2.0, 1.8), M.x * .5);
+    r = mix(r, vec3(2.2, 2.0, 1.8) * (studio() ? 1. : mix(1., .30, g.wx[3].z)), M.x * .5); // whoever is hit lights up; at night it takes far less to see it
     r = haze(r, P);
     if (!studio() && max(P.y, g.cam.y) > g.wx[3].y && abs(P.y - g.cam.y) > 20.) { // the tower stands through the clouds, and ships fly above them
         vec3 w = P - g.cam.xyz;

@@ -406,7 +406,7 @@ struct Stage {
             const vec3 a = mul(x, V(0, -13.5f, 0));
             const float k = o.phase > .6f ? 1.0f : o.phase * .25f;
             beam(a, o.beam, .004f, .004f, V(.75f, .92f, 1) * (2.2f * k)), streak(a, o.beam, 1.4f, V(.55f, .8f, 1) * (1.3f * k)), streak(a, o.beam, 4.0f, V(.35f, .6f, 1) * (.35f * k)), glow(o.beam + V(0, .6f, 0), 7, V(.7f, .9f, 1) * (1.6f * k)), glow(a, 4, V(.7f, .9f, 1) * k);
-            if (o.phase > .6f && v->lights.size() < 16) v->lights.push_back({ o.beam + V(0, 3, 0), 45, V(.7f, .9f, 1) * 5 });
+            if (o.phase > .6f) v->lights.push_back({ o.beam + V(0, 3, 0), 45, V(.7f, .9f, 1) * 5 });
         }
     }
     void dome(vec3 c, float R, vec3 col) { // panes of a field, ring over ring
@@ -575,10 +575,10 @@ struct Stage {
             const float e = len(s.p - v->cam);
             if (e < 260) { // the switch in the power room, the lamp of the spawn room
                 glow(s.power + V(0, 1.6f, 0), .5f, dark ? V(1, .1f, .05f) * (.6f + .5f * sinf(time * 9)) : V(.4f, 1, .6f) * .6f);
-                if (!dark && v->lights.size() < 15 && e < 130) v->lights.push_back({ s.room.c + V(0, s.room.h.y * .6f, 0), 13, V(1, .84f, .62f) * 1.6f });
+                if (!dark && e < 130) v->lights.push_back({ s.room.c + V(0, s.room.h.y * .6f, 0), 13, V(1, .84f, .62f) * 1.6f });
             }
             if (!dark && g.sky.night > .25f && e < 200)
-                for (const vec3& p : s.pad) if (v->lights.size() < 14) v->lights.push_back({ p + V(0, 7, 0), 22, V(1, .84f, .6f) * (1.9f * g.sky.night) }), glow(p + V(0, 7.5f, 0), .8f, V(1, .84f, .6f) * g.sky.night);
+                for (const vec3& p : s.pad) v->lights.push_back({ p + V(0, 7, 0), 22, V(1, .84f, .6f) * (1.9f * g.sky.night) }), glow(p + V(0, 7.5f, 0), .8f, V(1, .84f, .6f) * g.sky.night);
         }
         if (g.hookT > 0 && me) streak(mul(Xf{ -v->r, v->u, v->f, v->cam }, V(-.2f, -.25f, .5f)), g.hookAt, .012f, V(.8f, .8f, .75f));
     }
@@ -732,7 +732,11 @@ struct Stage {
         for (const Shot& q : g.shot) {
             vec3 d = norm(q.v), c = crewCol(q.crew);
             const u32 how = GUN[q.gun].trait;
-            if (how & TR_FLAME) continue; // only its fire is seen
+            if (how & TR_FLAME) { // only its fire is seen, and what it lights up
+                if (q.gone > 1.5f && ((size_t)(&q - g.shot.data())) % 3 == 0 && len(q.p - v->cam) < 250) v->lights.push_back({ q.p, 7.5f, V(1, .50f, .16f) * (1.1f + .5f * sinf(time * 41 + q.gone)) });
+                continue;
+            }
+            if (GUN[q.gun].splash > 2 && !(how & (TR_LOB | TR_AIR)) && q.gone > 2 && len(q.p - v->cam) < 500) v->lights.push_back({ q.p - d * .8f, 12, V(1, .70f, .40f) * lerpf(1.2f, 2.6f, g.dark()) }); // the motor of a rocket
             if (how & TR_AIR && len(q.p - v->cam) < 90 && q.gone > .5f) put(M_DART, aimXf(q.p + (q.owner == hide ? muzzleOff * clampf(1 - q.gone / 45, 0, 1) : V(0, 0, 0)), aimYaw(d), asinf(clampf(d.y, -1, 1))), NOBODY);
             if (g.ownLine(q)) { // yours: a line from the muzzle with a bright head
                 const float l = tmin(q.gone, Game::lineOf(q.gun));
@@ -782,10 +786,19 @@ struct Stage {
             if (q.glow > 0) quad(q.p, v->r * s, v->u * s, (float)q.shape, c * (al * q.glow), 0);
             else quad(q.p, v->r * s, v->u * s, (float)q.shape, c * al, al);
         }
-        // the lamps that matter most: explosions first, then beacons and lighthouses close by
-        for (const Puff& q : g.puff)
-            if (q.glow >= 3 && v->lights.size() < 10) v->lights.push_back({ q.p + V(0, .8f, 0), 9 + q.s1 * 3.2f, V(q.r, q.g, q.b) * (5 * (1 - q.t / q.life)) });
-        for (size_t b = 0; b < g.post.size() && v->lights.size() < 16; b++)
+        // everything that gives off light; View::choose keeps the lamps that matter most
+        const float dark = g.dark(), eye_ = lerpf(.45f, 1, dark); // by day the eye hardly notices a flash
+        for (const Flare& q : g.flare) {
+            const float k = 1 - q.t / q.life, far_ = len(q.p - v->cam);
+            if (far_ < q.radius * 40) v->lights.push_back({ q.p, q.radius, q.col * (k * k * eye_) });
+            if (dark > .1f && far_ > 12 && v->sees(q.p, q.radius)) glow(q.p, q.radius * .22f + far_ * .0035f, q.col * (.055f * k * dark)); // a battle far away is seen by its flicker
+        }
+        for (const Burn& q : g.burns)
+            if (g.f[q.who].alive && len(g.f[q.who].p - v->cam) < 250) v->lights.push_back({ g.f[q.who].p + V(0, 1.1f, 0), 8, V(1, .50f, .16f) * (1.7f + .5f * sinf(time * 37 + q.who)) });
+        int big = 0;
+        for (const Puff& q : g.puff) // falling pieces of the tower, sparks of a shock
+            if ((q.glow > 3 || (q.glow == 3 && q.shape == 3)) && ++big <= 60) v->lights.push_back({ q.p + V(0, .4f, 0), 5 + q.s1 * 3.5f, V(q.r, q.g, q.b) * (tmin(5.0f, .5f + q.s0 * 2) * (1 - q.t / q.life)) });
+        for (size_t b = 0; b < g.post.size(); b++)
             if (len(W.beacon[b] - v->cam) < 90) v->lights.push_back({ W.beacon[b] + V(0, 3.15f, 0), 13, crewCol(g.post[b].owner) * 1.1f });
         for (int i = 0; i < W.sites; i++)
             if (W.site[i].kind == K_LIGHT) { // a red lamp on the mast
@@ -794,8 +807,9 @@ struct Stage {
             } else if (W.site[i].kind == K_PLUG) { // the reactor throws its light into the sky, in its owner's color
                 const vec3 p = W.site[i].p + V(0, 23.4f, 0), c = crewCol(g.hold[i].owner) * (.85f + .15f * sinf(time * 5));
                 streak(p, p + V(0, 520, 0), 1.1f, c * .75f), streak(p, p + V(0, 420, 0), 4.5f, c * .16f), glow(p, 9, c * .55f);
-                if (v->lights.size() < 16) v->lights.push_back({ p - V(0, 9, 0), 34, c * 1.6f });
+                v->lights.push_back({ p - V(0, 9, 0), 34, c * 1.6f });
             }
+        v->choose(View::LAMPS - 1); // one is left for your own gun
     }
 };
 // where your weapon is, in front of your eyes
@@ -956,8 +970,11 @@ struct Hold1 {
                 const vec3 d = v.r * cosf(a) + v.u * sinf(a), n = v.r * -sinf(a) + v.u * cosf(a);
                 st.quad(m + d * (l * .6f), n * (s * .34f), d * l, 4, V(1, .62f, .24f) * 1.8f, 0);
             }
-            v.lights.insert(v.lights.begin(), { v.cam + v.f * 1.2f, 10, V(1, .7f, .35f) * (part == 1 + A_SUPP || how & TR_HUSH ? .5f : 2.6f) });
-            if (v.lights.size() > 16) v.lights.pop_back();
+        }
+        if (flash > 0 && !(how & TR_AIR) && g.feel[F_FLASH] > .02f) { // and the light of it on everything around you, also through a scope
+            const bool quiet_ = part == 1 + A_SUPP || how & TR_HUSH;
+            v.lights.insert(v.lights.begin(), { v.cam + v.f * 1.2f, quiet_ ? 5.0f : 11 + 3 * tmin(2.0f, GUN[gun].kick), V(1, .70f, .36f) * (quiet_ ? .5f : lerpf(2.2f, 4.2f, g.dark())) });
+            if (v.lights.size() > (size_t)View::LAMPS) v.lights.pop_back();
         }
     }
 };

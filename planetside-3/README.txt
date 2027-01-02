@@ -127,6 +127,7 @@ CONTROLS
   6 7 8 9          artillery, scan, supply pod, tower strike
   X                grenade tube under the barrel
   Z                what to build, what to load
+  L                flashlight on and off; headlights or a searchlight when you drive or fly
   M, Tab           map, scores
   Esc              menu (the war waits)
   F11, F12         fullscreen, screenshot
@@ -163,9 +164,9 @@ Success prints BUILD OK and copies the exe to lastascent_prebuilt.exe.
   src/tests.h       checks without a window
 
 Checks: write lines into test.req and run build.bat. Each line is one run: "war 600 1 3000 3" (seconds, seed, fighters in every army, map),
-"campaign 20" (that many whole wars), "models", "rules", "sound", "window", "perf" (alone in the file), and "shots 0" to "shots 12":
+"campaign 20" (that many whole wars), "models", "rules", "sound", "window", "perf" (alone in the file), and "shots 0" to "shots 13":
 0 menus and trophy hall, 1 on foot, 2 machines, 3 bases, 4 and 5 speed, 6 hits, 7 range, 8 the first mission, 9 every map in two weathers,
-10 THE ASCENT, 11 a battle drawn as a map, 12 falling bodies.
+10 THE ASCENT, 11 a battle drawn as a map, 12 falling bodies, 13 light in the dark.
 "play 0", "play 1", "play 2": a scripted player fights for 15 minutes as a new player, at rank 30, at rank 50 with prestige 5.
 Results are printed, pictures are in shots.
 

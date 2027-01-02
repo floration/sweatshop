@@ -1,5 +1,5 @@
 // what every shader of the scene shares: the frame's numbers, the light, the sky and the air
-const int NL = 16;
+const int NL = 32;
 layout(set = 0, binding = 0) uniform Frame {
     mat4 vp, sh[2];
     vec4 cam;    // w: time
@@ -11,7 +11,16 @@ layout(set = 0, binding = 0) uniform Frame {
     vec4 lp[NL], lc[NL];
     vec4 pal[10]; // horizon away from and toward the sun, overhead, below, sun disc, cloud shade and lit, sunlight, bounce, top light
     vec4 wx[4];   // kind of clouds, thickness, shade they throw, lying snow | fog, level of the ground, wet, rain | rainbow, aurora, lightning, gloom | how many clouds, their level, night, wind
+    vec4 tp, td, tc; // your flashlight or headlights. where, how far (0 off) | which way, edge of the cone | color, edge of its bright middle
 } g;
+float torchOn(vec3 p) { // how much of the flashlight arrives here
+    if (g.tp.w <= 0.) return 0.;
+    vec3 l = p - g.tp.xyz;
+    float q = length(l);
+    if (q >= g.tp.w) return 0.;
+    float c = dot(l, g.td.xyz) / max(q, .01), s = smoothstep(g.td.w, g.tc.w, c), k = 1. - q / g.tp.w, far = q / g.tp.w;
+    return (.25 * s + .75 * s * s + .5 * smoothstep(g.tc.w, 1., c)) * k * k / (1. + far * far * 14.) * smoothstep(.7, 2.2, q);
+}
 vec3 sway(vec3 p, float h) { // what grows gives way to the wind, the more the higher up it is
     float w = g.wx[3].w, t = g.cam.w * (.9 + .5 * w), a = sin(t * 1.1 + p.x * .11 + p.z * .07), b = sin(t * 3.7 + p.x * 1.3 + p.y * .9 + p.z * 1.7);
     return vec3(.8, -.08, .45) * (min(h, 14.) * .012 * (a + .6) * w + min(h, 1.) * .022 * b * w);
@@ -159,14 +168,20 @@ vec3 lamps(vec3 p, vec3 n) {
     for (int i = 0; i < NL; i++) {
         if (g.lp[i].w <= 0.) break;
         vec3 l = g.lp[i].xyz - p;
-        float q = length(l), k = clamp(1. - q / g.lp[i].w, 0., 1.);
+        float q2 = dot(l, l);
+        if (q2 >= g.lp[i].w * g.lp[i].w) continue;
+        float q = sqrt(q2), k = 1. - q / g.lp[i].w;
         c += g.lc[i].rgb * (k * k * (.35 + .65 * max(dot(n, l / max(q, .01)), 0.)));
     }
+    float t = torchOn(p);
+    if (t > 0.) c += g.tc.rgb * (t * (.10 + .90 * max(dot(n, normalize(g.tp.xyz - p)), 0.)));
     return c;
 }
+vec3 lampLight = vec3(0); // what the last lightAt got from lamps, for what shines
 vec3 lightAt(vec3 p, vec3 n, float occ, out float sunK) {
     sunK = dot(n, g.sun.xyz) > 0. ? shadowAt(p, n) * (studio() ? 1. : clouded(p)) : 0.;
-    return g.sunCol.rgb * (max(dot(n, g.sun.xyz), 0.) * sunK * 1.55) + ambient(.5 + .5 * n.y) * occ + lamps(p, n);
+    lampLight = lamps(p, n);
+    return g.sunCol.rgb * (max(dot(n, g.sun.xyz), 0.) * sunK * 1.55) + ambient(.5 + .5 * n.y) * occ + lampLight;
 }
 float settled(float up, vec2 p) { // how much of this spot lies under snow
     float s = g.wx[0].w;

@@ -1029,6 +1029,43 @@ static int testShots(int part) {
             for (int i = 0; i < 20; i++) { for (Game::Doll& d : g.doll) d.still = false, d.calm = 0; g.dolls(); }
             LOG("  %.3f ms a tick for %d moving bodies", (nowMs() - t0) / 20, (int)g.doll.size());
         }
+    } else if (part == 13) { // light in the dark: flashlight, muzzles, explosions, headlights. At night, in a storm, and once by day
+        a.cfg.army = 1500, a.cfg.taught = 5, a.play(0);
+        Game& g = a.g;
+        static const struct { int w; float h; const char* n; } AT[3] = { { W_CLEAR, 23.5f, "night" }, { W_STORM, 20.6f, "storm" }, { W_CLEAR, 12, "noon" } };
+        g.weather = W_CLEAR, g.dayClock = 23 * 60, run(25, nop);
+        for (const auto& e : AT) {
+            auto shot = [&](const char* what) { char n[40]; snprintf(n, sizeof n, "light_%s_%s", e.n, what), L.snap(n), LOG("light %s %s: dark %.2f, %d lamps, %d flares", e.n, what, g.dark(), (int)a.f.view.lights.size(), (int)g.flare.size()); };
+            g.weather = e.w, g.dayClock = e.h * 60, a.torch = a.torchKnown = false;
+            if (a.alive()) g.die(g.me, -1, -1, false);
+            g.respawn = 0, a.pick = -1, a.job = J_RIFLE, run(.1f, nop), a.deploy();
+            Fighter& q = g.f[g.me];
+            auto live = [&](int) { q.hp = 100, q.shield = 60; };
+            const int b = a.w->site[g.aim_[q.crew][0]].beacon0;
+            for (int n = 0; n < 400 && flat(q.p - a.w->beacon[b]) > 48; n++) q.p = a.w->toward(q.p, b, 1);
+            q.p.y = a.w->heightAt(q.p.x, q.p.z), q.old = q.p, a.yaw = aimYaw(a.w->beacon[b] - q.p), a.pitch = -.03f;
+            run(.8f, live), shot("off");
+            k.next(), k.hit[a.cfg.key[KB_TORCH]] = true, a.frame(DT, k, L.R.W, L.R.H), run(.3f, live), shot("torch");
+            a.torch = false, k.mb[0] = true, run(.25f, live);
+            for (int i = 0; i < 30 && a.held.flash <= 0; i++) run(.017f, live);
+            shot("muzzle"), k.mb[0] = false, run(.4f, live);
+            const vec3 d = aimDir(a.yaw, 0), at = q.p + d * 16.0f;
+            g.boom(V(at.x, a.w->heightAt(at.x, at.z) + .3f, at.z), 1.2f), run(.05f, live), shot("boom"), run(.15f, live), shot("boom_later"), run(.8f, live);
+            for (int i = 0; i < 5; i++) { const vec3 z = q.p + aimDir(a.yaw - .3f + .15f * i, 0) * 13.0f; g.flareUp(V(z.x, a.w->heightAt(z.x, z.z) + .3f, z.z), 7.5f, V(1, .66f, .30f) * 4, .16f); } // five explosive rounds strike
+            run(.04f, live), shot("rounds");
+            if (e.w == W_STORM) continue;
+            for (int kind : { (int)C_TANK, (int)C_SHIP }) { // and what you drive
+                int j = 0;
+                while (j < (int)g.m.size() && g.m[j].alive) j++;
+                if (j >= (int)g.m.size()) break;
+                Machine& o = g.m[j];
+                o = Machine(), o.alive = true, o.kind = kind, o.crew = o.make = q.crew, o.driver = -1, o.p = o.old = q.p + V(0, kind == C_SHIP ? 26.0f : .3f, 0), o.yaw = o.oldYaw = o.tyaw = a.yaw, o.hp = g.hpOf(o);
+                const bool got = g.climbIn(g.me, j);
+                a.camD = 0, a.torch = true, run(.7f, live), LOG("seat %d in %s: %d", q.chair, craftName(kind, o.make), got), shot(kind == C_TANK ? "tank" : "ship");
+                if (q.ride >= 0) g.leave(g.me);
+                o.alive = false, a.torch = false;
+            }
+        }
     } else if (part == 10) { // the map in the middle, from several places
         a.cfg.army = 1500, a.leaveFor(MAP_CORE), run(.5f, nop);
         static const struct { int w; float h, yaw, d, up, look, wide; } AT[6] = { { W_PUFFS, 16.5f, .5f, 1500, 70, 420, 1.0f }, { W_WISPS, 18.3f, 1.05f, 260, 30, 60, 1.1f }, { W_PUFFS, 10, .52f, 75, 3, 22, 1.1f },

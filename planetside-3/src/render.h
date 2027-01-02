@@ -136,8 +136,18 @@ struct View {
     static const int LODS = 3;
     std::vector<Inst> lod[LODS][M_COUNT], hands[M_COUNT], bones;
     std::vector<FxV> fx;
+    static const int LAMPS = 32; // as many as the shaders look at, NL in common.glsl
     std::vector<Light> lights;
+    struct { vec3 p, d, col; float reach = 0, edge = .9f, core = .98f; } torch; // your flashlight; reach 0: off
+    void choose(size_t most) { // of all the lamps the ones that matter most in this picture
+        lights.erase(std::remove_if(lights.begin(), lights.end(), [&](const Light& q) { return !sees(q.p, q.radius); }), lights.end());
+        if (lights.size() <= most) return;
+        auto worth = [&](const Light& q) { return tmax(q.col.x, tmax(q.col.y, q.col.z)) * q.radius / (len(q.p - cam) + 8); };
+        std::partial_sort(lights.begin(), lights.begin() + most, lights.end(), [&](const Light& a, const Light& b) { return worth(a) > worth(b); });
+        lights.resize(most);
+    }
     void clear() {
+        torch.reach = 0;
         for (int m = 0; m < M_COUNT; m++) lod[0][m].clear(), lod[1][m].clear(), lod[2][m].clear(), hands[m].clear();
         fx.clear(), lights.clear(), bones.clear();
         hurt = 0;
@@ -215,9 +225,9 @@ struct Renderer {
         VkDeviceMemory m;
         VkImageView v, all; // the first mip, every mip
     };
-    static const int NLIGHT = 16, MIPS = 6, SHADOW = 2048;
+    static const int NLIGHT = View::LAMPS, MIPS = 6, SHADOW = 2048;
     struct ViewUbo {
-        float vp[16], sh[2][16], cam[4], right[4], up[4], fwd[4], sun[4], sunCol[4], lp[NLIGHT][4], lc[NLIGHT][4], pal[10][4], wx[4][4];
+        float vp[16], sh[2][16], cam[4], right[4], up[4], fwd[4], sun[4], sunCol[4], lp[NLIGHT][4], lc[NLIGHT][4], pal[10][4], wx[4][4], tp[4], td[4], tc[4];
     };
     std::vector<Chunk> chunk;
     u32 landFirst[Land::FINE], landCount[Land::FINE];
@@ -1102,6 +1112,7 @@ struct Renderer {
             o[12] = -ox / S, o[13] = -oy / S, o[14] = .5f - oz / (2 * D), o[15] = 1;
         }
         for (size_t i = 0; i < d.lights.size() && i < (size_t)NLIGHT; i++) set4(u.lp[i], d.lights[i].p, d.lights[i].radius), set4(u.lc[i], d.lights[i].col, 0);
+        if (d.torch.reach > 0) set4(u.tp, d.torch.p, d.torch.reach), set4(u.td, d.torch.d, d.torch.edge), set4(u.tc, d.torch.col, d.torch.core);
         memcpy(u.pal, f.pal, sizeof u.pal), memcpy(u.wx, f.wx, sizeof u.wx);
         memcpy(dst, &u, sizeof u);
     }

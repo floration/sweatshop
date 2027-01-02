@@ -341,6 +341,25 @@ struct App {
         for (int i = 0; i < 3; i++) cfg.todo[i] = g.todo[i].kind * 10000 + g.todo[i].need * 100 + g.todo[i].have;
     }
 
+    // ---- your flashlight, and the headlights of what you drive
+    bool torch = false, torchKnown = false; // torchKnown: you have used it, the hint is not needed any more
+    void shine(View& v, float a) const {
+        const Fighter& q = g.f[g.me];
+        auto& t = v.torch;
+        if (q.ride < 0) { // beside your eye; running, it swings with the gun
+            const float run = held.run, s = sinf(q.stride);
+            t.p = v.cam + v.r * .16f - v.u * .14f + v.f * .2f, t.d = norm(v.f - v.u * (.20f * run) + v.r * (.07f * s * run)), t.col = V(1, .96f, .86f) * (8 + 3 * g.sky.wx[1][2]), t.reach = 100, t.edge = .905f, t.core = .985f;
+            return;
+        }
+        if (q.chair) return;
+        const Machine& m = g.m[q.ride];
+        const Craft& K = CRAFT[m.kind];
+        const float yaw_ = m.oldYaw + wrapAngle(m.yaw - m.oldYaw) * a;
+        const bool big = isGiant(m.kind), air = isAir(m.kind) || (big && m.p.y - w->heightAt(m.p.x, m.p.z) > 20);
+        t.p = mul(aimXf(mix(m.old, m.p, a), yaw_, m.pitch, m.roll), V(0, big ? 0 : K.mid, K.half.z + .1f));
+        t.d = air ? norm(aimDir(yaw_, m.pitch) - V(0, .42f, 0)) : aimDir(yaw_, m.pitch - (big ? .12f : .05f)); // in the air it searches the ground ahead
+        t.col = V(1, .97f, .90f) * (air || big ? 14.0f : 9.0f), t.reach = air || big ? 260.0f : 130.0f, t.edge = air ? .93f : .84f, t.core = air ? .985f : .975f;
+    }
     // ---- your wishes
     int slotWas = 0;
     float seatT = 0; // the list of seats says how to change them for a while
@@ -390,6 +409,7 @@ struct App {
         my.reload = my.reload || T(KB_RELOAD), my.power = my.power || T(KB_POWER), my.nade = my.nade || T(KB_NADE), my.knife = my.knife || T(KB_KNIFE), my.under = my.under || T(KB_UNDER);
         my.nade2 = my.nade2 || (T(KB_NADE2) && !g.range), my.spot = my.spot || T(KB_SPOT), my.hold = D(KB_USE);
         if (T(KB_NADE2) && g.range) g.toss = (g.toss + 1) % THROWS, g.tell(S_AIM, .5f);
+        if (T(KB_TORCH) && (!in || q.chair == 0)) torch = !torch, torchKnown = true, g.tell(S_TICK, .9f, torch ? 1.1f : .9f);
         if (!g.range) {
             orderWheel(D(KB_TEAM), T(KB_TEAM), k_, dt);
             for (int i = 0; i < CALLS; i++)
@@ -1367,6 +1387,7 @@ struct App {
                 if (g.stealT > 0) u.bar(mid - 130, H * .64f + 34, 260, 9, g.stealT, GOLD);
             }
         }
+        if (!torchKnown && !g.range && g.dark() > .5f && (!m || q.chair == 0)) snprintf(b, sizeof b, "%s  %s", key(KB_TORCH), m ? "headlights" : "flashlight"), u.text(T_TEXT, mid, H * .59f, b, INK, .5f); // until you have used it once
         if (!g.range) warMarks(mid, mh, here);
         if (g.tutor >= 0) tutorPanel(mid, H - 262);
         else if (!m && !g.range) lessons(mid, H - 190);
@@ -1662,7 +1683,8 @@ struct App {
                         break;
                     }
             for (int i = 0; i < KB_COUNT; i++) {
-                const float bx = (i < 14 ? x : x2) + 34, yy = y + 14 + (i < 14 ? i : i - 14) * 47;
+                const int rows = (KB_COUNT + 1) / 2;
+                const float bx = (i < rows ? x : x2) + 34, yy = y + 12 + i % rows * tmin(47.0f, (h - 16) / rows);
                 u.text(T_TEXT, bx, yy + 5, BIND[i].name, INK);
                 if (u.button(bx + w_ - 68 - 240, yy, 240, 40, asking == i ? "PRESS A KEY" : key(i), true, GOLD, asking == i)) asking = asking == i ? -1 : i;
             }
@@ -2044,6 +2066,7 @@ struct App {
             st.war(g, a, first ? g.me : -1), f.close = st.close;
             if (hall) hallDraw(st);
         }
+        if (torch && playing && !studio && !hall && page == PG_PLAY && alive()) shine(f.view, a);
         if (first && !studio && !hall) held.draw(st, g, g.f[g.me], dt, wrapAngle(yaw - y0), pitch - p0);
         f.view.hurt = playing && alive() ? .7f * tmin(1.0f, g.hurt + (g.f[g.me].hp < 35 && g.f[g.me].ride < 0 ? .35f : 0)) : 0;
         const double c2 = clockMs();

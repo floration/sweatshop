@@ -110,6 +110,14 @@ PLAYED AS THREE PLAYERS (usbTypeF: "play some of the game as a new player, level
 - left: cable stations still jam in two corners; about 60 bots touch walls at redoubts on THE ASCENT; 4 to 8 vehicles stand there for minutes;
   the ground is nearly black at dusk, at night and in storms. A fresh player's first lives on CABLEFALL now last 180, 62 and 37 s (6 to 16 s before the safer deploy point)
 
+LIGHT IN THE DARK (usbTypeF: "dark is good for atmosphere, but you should have an optional flashlight and muzzle flash, explosive rounds give off light, etc")
+- night, dusk and storms stay as dark as they were, on purpose
+- L (KB_TORCH): App::shine, one cone in the frame (tp, td, tc). On foot 100 m, headlights 130 m, searchlight of aircraft and giants 260 m. Off at the
+  start; a hint shows it in the dark until used once. It casts no shadows, only you have it, and bots do not notice it
+- Game::flareUp makes a short light: everybody's muzzles, cannons, explosions, sparks on metal, explosive rounds. Scene adds fire, rocket motors,
+  burning people, tower pieces. View::choose keeps the 32 that matter most in a picture (before: 14 to 16, first come). Smoke is lit as well
+- "shots 13": night, storm and noon, each with and without. "perf" with 9,000 fighters: 752 to 845 fps, before 960 to 1078 in an earlier run
+
 HOW IT IS BUILT
 - jobs: J_RIFLE J_RECON J_JUMP J_MEDIC J_ENGI J_HEAVY J_SABO J_SHIELD J_CREWMAN J_MASON, in the order of the first ten kinds of guns.h: class gun = job,
   second class gun = KD_TUBED + job. JOBLEVEL = KINDLEVEL[job].

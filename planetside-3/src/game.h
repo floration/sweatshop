@@ -327,6 +327,10 @@ struct Puff {
     int shape;
     float glow, drag, rise;
 };
+struct Flare { // light without a lamp: a shot, an explosion
+    vec3 p, col;
+    float radius, t, life;
+};
 struct Cue {
     int id;
     vec3 p;
@@ -363,6 +367,7 @@ struct Game {
     std::vector<Shot> shot;
     std::vector<Post> post;
     std::vector<Puff> puff;
+    std::vector<Flare> flare;
     std::vector<Cue> cue;
     std::vector<Feed> feed;
     std::vector<News> news;
@@ -619,6 +624,12 @@ struct Game {
         if (puff.size() > (d < 60 ? 5000u : d < 160 ? 3500u : 2200u)) return; // what is close always finds room
         puff.push_back({ p, v, 0, life, s0, s1, c.x, c.y, c.z, a, shape, glow, drag, rise });
     }
+    float dark() const { return 1 - smooth(.25f, .85f, sky.dim); } // 0 by day, 1 at night and in the blackest storms
+    void flareUp(vec3 p, float radius, vec3 col, float life) { // lights up what is around it for a moment; only for the picture
+        if (quiet || len(p - ear) > tmin(1200.0f, radius * 45)) return;
+        std::lock_guard<std::mutex> l(pen);
+        if (flare.size() < 500) flare.push_back({ p, col, radius, 0, life });
+    }
 
     // ---- the lay of the war
     bool reach(int crew, int site) const { // may this crew take it? Only next to ground it already holds
@@ -698,7 +709,7 @@ struct Game {
         for (int& n : gunKills) n = 0;
         memset(got, 0, sizeof got), rideAt.clear(), truckT[0] = 5, truckT[1] = 8, truckT[2] = 11;
         f.assign((size_t)per * CREWS, Fighter()), m.assign(48 * many(), Machine()), s.assign(64 * many(), Sentry());
-        shot.clear(), puff.clear(), cue.clear(), feed.clear(), news.clear(), pop.clear(), trail.clear(), mark.clear(), nade.clear(), sup.clear(), drop.clear(), cloud.clear(), trap.clear(), doll.clear();
+        shot.clear(), puff.clear(), flare.clear(), cue.clear(), feed.clear(), news.clear(), pop.clear(), trail.clear(), mark.clear(), nade.clear(), sup.clear(), drop.clear(), cloud.clear(), trap.clear(), doll.clear();
         lockOn = -1, lockT = blind = 0, toss = range ? toss : 0, ammoType = AM_PLAIN, burns.clear();
         streak = bestStreak = chain = order = 0, chainT = scan = callWait = 0, alert = -1, alertT = 200;
         for (int& t : tally) t = 0;
@@ -1446,6 +1457,7 @@ struct Game {
     }
     void boom(vec3 p, float k) {
         sound(k > 1.6f ? S_BIGBOOM : S_BOOM, p, tmin(1.6f, .6f + k * .4f), R(.88f, 1.12f));
+        flareUp(p + V(0, .5f + .5f * k, 0), 12 + 9 * k, V(1, .60f, .28f) * (5 + k), .30f + .14f * k);
         spark(p, V(0, 0, 0), .13f, 1.2f * k, 3.4f * k, V(1, .75f, .38f), 1, 0, 3.0f);
         for (int i = 0; i < 9; i++) spark(p, V(R(-1, 1), R(-.2f, 1.2f), R(-1, 1)) * (4.5f * k), R(.25f, .5f), .5f * k, 1.2f * k, V(1, R(.35f, .6f), .12f), .9f, 3, 1.6f, 5);
         for (int i = 0; i < 9; i++) spark(p + V(R(-1, 1), R(0, 1), R(-1, 1)) * (.6f * k), V(R(-1, 1), R(.2f, 1.4f), R(-1, 1)) * (2.8f * k), R(1.2f, 2.8f), .8f * k, 2.9f * k, V(.30f, .26f, .23f) * R(.7f, 1.2f), .55f, 3, 0, 2, .9f);
@@ -1589,6 +1601,8 @@ struct Game {
             tell(supp ? S_SUPP : id, .95f, (supp ? 1 : rate) * R(.98f, 1.02f) * (foot ? feel[F_PITCH] : 1)), tell(S_TAIL, (hushed ? .12f : .55f) * big * (foot ? feel[F_ECHO] : 1), R(.95f, 1.05f) / (.6f + .4f * big));
             if (foot && !air && feel[F_BASS] > 0) tell(S_FAR, (hushed ? .3f : .9f) * feel[F_BASS], R(.96f, 1.04f) * feel[F_PITCH]); // the low thump that carries furthest
         } else sound(id, p, gun == G_TANK ? 1.9f : air || hush ? .3f : .8f, rate * R(.95f, 1.05f));
+        const bool cannon = gun == G_TANK || gun == G_BROAD || gun == G_RAIL;
+        if ((by != me || craft >= 0) && !air && !hush) flareUp(p + d * .5f, cannon ? 30.0f : 9 + 2 * tmin(2.0f, g.kick), V(1, .70f, .36f) * (cannon ? 6.5f : 3.2f), cannon ? .16f : .07f); // your own is lit by Hold1::draw
         if ((by != me || craft >= 0) && !air && !hush) spark(p + d * .1f, V(0, 0, 0), .05f, gun == G_TANK ? 1.4f : .22f, gun == G_TANK ? 2.4f : .34f, V(1, .8f, .45f), 1, 0, 2.5f);
     }
     void hitDust(vec3 p, vec3 n, bool dirt) {
@@ -1670,7 +1684,9 @@ struct Game {
         const float d = len(at - ear), s = .16f + d * .0075f;
         spark(at + n * .06f, V(0, 0, 0), .11f, s, s * 1.7f, flesh ? V(1, .30f, .20f) : metal ? V(1, .85f, .55f) : V(1, .72f, .36f), 1, 0, flesh ? 2.2f : 2.8f);
         if (flesh) for (int k = 0; k < 7; k++) spark(at, n * R(1, 4) + V(R(-2.4f, 2.4f), R(0, 3), R(-2.4f, 2.4f)), R(.3f, .6f), .05f + d * .0008f, .18f + d * .004f, V(.55f, .07f, .05f), .85f, 3, 0, 3, -6);
-        else if (metal) for (int k = 0; k < 9; k++) spark(at, n * R(3, 9) + V(R(-5, 5), R(0, 6), R(-5, 5)), R(.2f, .5f), .04f + d * .0008f, .015f, V(1, .75f, .35f), 1, 0, 3, 1, -14);
+        else if (metal) flareUp(at + n * .3f, 4, V(1, .75f, .40f) * 1.6f, .10f);
+        if (flesh) return;
+        if (metal) for (int k = 0; k < 9; k++) spark(at, n * R(3, 9) + V(R(-5, 5), R(0, 6), R(-5, 5)), R(.2f, .5f), .04f + d * .0008f, .015f, V(1, .75f, .35f), 1, 0, 3, 1, -14);
         else spark(at + n * .1f, n * 2.2f + V(0, .8f, 0), .8f, .10f + d * .002f, .55f + d * .007f, V(.62f, .55f, .45f), .65f, 3, 0, 3);
     }
     void steerShots() { // rockets that follow, and flak that bursts when it is close enough
@@ -1784,6 +1800,7 @@ struct Game {
                         if (len(c - e) < 1.5f && w->clear(e, c)) wound(o, part, by, gun, e);
                     });
                     if (!quiet) {
+                        flareUp(e, 7.5f, V(1, .66f, .30f) * 4, .16f);
                         spark(e, V(0, 0, 0), .12f, .35f, 1.1f, V(1, .72f, .32f), 1, 0, 3);
                         for (int k = 0; k < 2; k++) spark(e, V(R(-1, 1), R(.3f, 1.4f), R(-1, 1)), R(.4f, .7f), .25f, .8f, V(.34f, .31f, .28f), .5f, 3, 0, 2);
                     }
@@ -3207,6 +3224,8 @@ struct Game {
             hitMark -= DT, killMark -= DT, headMark -= DT, hurt = tmax(0.0f, hurt - DT * .5f), shake = tmax(0.0f, shake - DT * 1.4f);
             (void)q;
         }
+        for (size_t i = 0; i < flare.size(); i++)
+            if ((flare[i].t += DT) >= flare[i].life) flare[i] = flare.back(), flare.pop_back(), i--;
         for (size_t i = 0; i < puff.size(); i++) {
             Puff& q = puff[i];
             q.t += DT;

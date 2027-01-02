@@ -4,6 +4,7 @@
 #include "common.glsl"
 layout(location = 0) in vec3 U;
 layout(location = 1) in vec4 C; // already times alpha; a 0 only adds light
+layout(location = 2) in vec3 L;
 layout(location = 0) out vec4 o;
 void main() {
     float r = length(U.xy), k = 1.;
@@ -28,5 +29,5 @@ void main() {
     } else if (s == 9) k = smoothstep(1., .6, r) * .8; // a flake
     if (k <= .002) discard;
     o = C * k;
-    if (C.a > 0. && s != 4 && s != 6) o.rgb *= clamp(dot(g.pal[9].rgb, vec3(.9)) + dot(g.sunCol.rgb, vec3(.13)) + g.wx[2].z * .5, .05, 1.); // smoke is no brighter than the day
+    if (C.a > 0. && s != 4 && s != 6) o.rgb *= min(clamp(dot(g.pal[9].rgb, vec3(.9)) + dot(g.sunCol.rgb, vec3(.13)) + g.wx[2].z * .5, .05, 1.) + L, vec3(1.6)); // smoke is no brighter than the day and the lamps near it
 }
