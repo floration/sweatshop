@@ -83,6 +83,7 @@ layout(std430, binding = 0) readonly buffer Scene {
     Part part[400];
     vec4 pane[36];    // a view into a fractal: eye + distance to the surface, direction + depth, left top right bottom in parts of the picture
     vec4 pcam[4];     // the camera of the frame before (vk.h fills it in), to find a spot in the last picture
+    vec4 pdie[48];    // and where the dice were then: three axes and the place of each
     Die dice[12];
     Face faces[];
 };

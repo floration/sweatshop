@@ -81,7 +81,7 @@ void main() {
         vec2 j = vec2(rnd() + rnd(), rnd() + rnd()) - 1.0, q = ((gl_FragCoord.xy + j * 0.75) / pc.res.xy * 2.0 - 1.0) * vec2(1, -1); float tf = cam[2].w;
         vec3 rd = cam[3].xyz + cam[1].xyz * q.x * tf * cam[1].w + cam[2].xyz * q.y * tf, ro = cam[0].xyz; float lens = tab[3].x;
         if (lens > 0.0 && pc.fr.z != 2) { float a = rnd() * 2.0 * PI, r = sqrt(rnd()) * lens; vec3 off = (cam[1].xyz * cos(a) + cam[2].xyz * sin(a)) * r; vec3 f = ro + rd * cam[3].w; ro += off; rd = f - ro; }
-        vec3 v = look(ro, normalize(rd), (s + pc.fr.w) % 3); if (any(isnan(v)) || any(isinf(v))) v = vec3(0); c += min(v, vec3(45.0));
+        vec3 v = look(ro, normalize(rd), (s + pc.fr.w) % 3); if (any(isnan(v)) || any(isinf(v))) v = vec3(0); c += min(v, vec3(pc.fr.z == 2 ? 14.0 : 45.0));   /* single sparks are what flickers most while things move */
     }
     o = vec4(c / float(rays), pc.res.z);
 }

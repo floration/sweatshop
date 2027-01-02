@@ -17,7 +17,8 @@ void main() {
     if (pc.res.w > 0.5) {   // where was this spot in the last picture? What the eye sees first decides: a die, a prop or the table
         vec2 uv = gl_FragCoord.xy / pc.res.xy, q = (uv * 2.0 - 1.0) * vec2(1, -1); float tf = cam[2].w; vec3 ro = cam[0].xyz, rd = normalize(cam[3].xyz + cam[1].xyz * q.x * tf * cam[1].w + cam[2].xyz * q.y * tf);
         int id; float t, tt = rd.y < -1e-4 ? -ro.y / rd.y : 1e4; vec3 lp, g; bool hit = hitDice(ro, rd, -1, id, t, lp, g) && t < tt; float far = hit ? t : tt; PHit h; if (cnt.w > 0 && hitProps(ro, rd, far, false, h)) far = h.t; far = min(far, 1e4);
-        vec3 v = ro + rd * far - pcam[0].xyz; float z = dot(v, pcam[3].xyz), ptf = pcam[2].w; vec2 pu = vec2(dot(v, pcam[1].xyz) / (z * ptf * pcam[1].w), -dot(v, pcam[2].xyz) / (z * ptf)) * 0.5 + 0.5;
+        vec3 wp = ro + rd * far; if (hit && far == t) wp = pdie[id * 4 + 3].xyz + pdie[id * 4].xyz * lp.x + pdie[id * 4 + 1].xyz * lp.y + pdie[id * 4 + 2].xyz * lp.z;   // a die takes its picture along as it rolls
+        vec3 v = wp - pcam[0].xyz; float z = dot(v, pcam[3].xyz), ptf = pcam[2].w; vec2 pu = vec2(dot(v, pcam[1].xyz) / (z * ptf * pcam[1].w), -dot(v, pcam[2].xyz) / (z * ptf)) * 0.5 + 0.5;
         if (z > 1e-3 && pu.x > 0.0 && pu.y > 0.0 && pu.x < 1.0 && pu.y < 1.0) { vec3 old = sq(max(textureLod(hdr, pu, 0.0).rgb, 0.0)); old = clamp(old, m1 - sd * 1.5, m1 + sd * 1.5); res = mix(old, mix(c, m1, 0.25), pc.res.z); }
     }
     o = vec4(un(res), 1.0);
