@@ -40,7 +40,7 @@ struct GOrb { float p[4], c[4]; };
 struct GZone { float p[4], s[4], c[4], d[4]; };
 struct GGroup { float s[4], i[4], ca[4], cb[4], da[4], db[4]; };
 struct GPart { float a[4], x[4], y[4], z[4], m[4]; };
-struct GScene { float cam[4][4], sky[4][4], lit[MAXBOX * 4][4], tab[4][4]; int cnt[4], cnt2[4]; GOrb orb[MAXORB]; GZone zone[MAXZONE]; GGroup grp[MAXGRP]; GPart part[MAXPART]; GDie dice[12]; GFace faces[CELLS + 12 * 24 + 32]; };   // the extra planes are the ones without a number
+struct GScene { float cam[4][4], sky[4][4], lit[MAXBOX * 4][4], tab[4][4]; int cnt[4], cnt2[4]; GOrb orb[MAXORB]; GZone zone[MAXZONE]; GGroup grp[MAXGRP]; GPart part[MAXPART]; GDie dice[12]; GFace faces[CELLS * 2 + 12 * 24 + 32]; };   // the extra planes are the ones without a number
 struct PushC { float res[4]; int fr[4]; };
 struct GImg { VkImage img = 0; VkDeviceMemory mem = 0; VkImageView view = 0; VkFramebuffer fb = 0; int w = 0, h = 0, mips = 1; bool fresh = true; };
 struct GBuf { VkBuffer buf = 0; VkDeviceMemory mem = 0; void* map = 0; size_t size = 0; };

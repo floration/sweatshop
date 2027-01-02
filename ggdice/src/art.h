@@ -95,7 +95,7 @@ static void rasterFace(const DieDef& d, int f, std::vector<u8>& bw) {   // RS x 
     else if (a.kind == FK_BLANK) {}
     else if (d.shape == D4) {   // every corner of the triangle carries the value of the tip it points to
         for (int c : s.fv[f]) { vec3 dir = s.verts[c] - s.c[f], u = cross(s.up[f], s.n[f]); float x = dot(dir, u), y = dot(dir, s.up[f]), l = sqrtf(x * x + y * y), ang = atan2f(x, y); int val = 0; for (int g = 0; g < 4; g++) if (std::find(s.fv[g].begin(), s.fv[g].end(), c) == s.fv[g].end()) val = numOf(d, g); float r = C * .47f; one(C + x / l * r, C - y / l * r, C * .2f * z, C * .3f, ang, val); }
-    } else if (a.kind == FK_PIPS && v >= 1 && v <= 9) drawPips(v, C * std::min(1.f, z / .8f)); else one(C, C, C * z * (d.shape == D6 ? .62f : d.shape == D12 ? .52f : .6f), lim, 0, v);
+    } else if (a.kind == FK_PIPS && v >= 1 && v <= 9) drawPips(v, C * std::min(1.f, z / .8f)); else one(C, C, C * z * (d.shape == D6 ? .62f : d.shape == D12 ? .52f : d.shape == D3 || d.shape == D5 || d.shape == D7 ? .85f : .6f), lim, 0, v);
     GdiFlush(); bw.resize(RS * RS); for (int i = 0; i < RS * RS; i++) bw[i] = (g_bits[i] & 0xFF) > 127;
 }
 static void cellFrom(const std::vector<u8>& bw, int cell) {

@@ -134,7 +134,7 @@ static void redo() { goTo(A.at + 1); }
 static void applyPreset(const Look& k, const std::string& font) { for (int i = 0; i < (int)A.set.d.size(); i++) if (A.all || i == A.sel) { float nz = A.set.d[i].look.f[F_NUMSZ]; A.set.d[i].look = k; A.set.d[i].look.f[F_NUMSZ] = nz; if (!font.empty()) A.set.d[i].font = font; } }
 static void applyStuff(int k) { for (int i = 0; i < (int)A.set.d.size(); i++) if (A.all || i == A.sel) A.set.d[i].look = libLook(k, A.set.d[i].look); }   // a gem or a workshop material: only the matter changes, the engraving and the build stay
 static void addDie(int shape) { needShape(shape); if (!faceTotalOk(g_shape[shape].sides)) { say((int)A.set.d.size() < 12 ? "Too many sides: 256 on one table at most" : "The table is full: 12 dice at most"); return; } DieDef d = newDie(shape, &A.D()); d.size = A.D().size; A.set.d.push_back(d); A.sel = (int)A.set.d.size() - 1; A.face = 0; A.on = ON_DIE; lineUp(); setAim(); }
-static const char* NOT_ANY = "From D1 to D125, then the even ones up to D250";
+static const char* NOT_ANY = "Any number from D1 to D250";
 static void setSides(int n) {   // the picked die gets another number of sides and keeps its look
     if (!anyN(n)) { say(NOT_ANY); return; } int k = dieFor(n); DieDef& d = A.D(); if (k == d.shape) return; needShape(k); if (faceTotal(A.set) - (int)d.face.size() + g_shape[k].sides > 256) { say("Too many sides: 256 on one table at most"); return; }
     bool rune = d.face[0].kind == FK_RUNE; DieDef q = newDie(k, &d); q.size = d.size; if (rune) for (auto& f : q.face) f.kind = FK_RUNE; d = q; A.face = 0; A.swaps++; lineUp(); setAim();
@@ -172,8 +172,8 @@ static void rollDone() {
     if (v.size() > 1 || (v.size() == 1 && A.bonus != 0)) A.read.big = A.keep == KEEP_HIGH ? "Highest " : A.keep == KEEP_LOW ? "Lowest " : "Total ";
     int sum = (int)A.bonus; std::string parts; if (!v.empty()) { int lo = *std::min_element(v.begin(), v.end()), hi = *std::max_element(v.begin(), v.end()); if (A.keep == KEEP_HIGH) sum += hi; else if (A.keep == KEEP_LOW) sum += lo; else { for (int q : v) sum += q; if (A.keep == DROP_LOW && v.size() > 1) sum -= lo; } for (int q : v) parts += (parts.empty() ? "" : " ") + std::to_string(q); A.totals.push_back(sum); if (!A.read.big.empty()) A.read.big += std::to_string(sum); parts = std::to_string(sum) + "\t" + parts; if (A.bonus != 0) parts += (A.bonus > 0 ? " +" : " ") + std::to_string((int)A.bonus); } else parts = "-\t"; if (!t.empty()) parts += (v.empty() ? "" : ", ") + t; A.log.push_back(parts); if (A.log.size() > 200) A.log.erase(A.log.begin()); A.wantFrame = true;
 }
-static std::vector<int> fairness(int shape, int n, const Look* k = nullptr) {   // really thrown, one at a time, on every other core
-    std::vector<int> c(g_shape[shape].sides, 0); std::vector<int> r(n); parallelFor(n, 8, [&](int a, int b) { for (int i = a; i < b; i++) { World w; w.b.resize(1); w.b[0].shape = shape; if (k) { w.b[0].acts = actsOf(*k); w.b[0].heavy = powf(w.b[0].acts.dens / 1.2f, .7f); } Rng q(i * 7919 + shape * 131 + 17); w.toss(q); while (!w.advance(.05f, q)) w.hits.clear(); r[i] = World::upFace(w.b[0]); } }); for (int f : r) c[f]++; return c;
+static std::vector<int> fairness(int shape, int n, const Look* k = nullptr, int first = 0) {   // really thrown, one at a time, on every other core
+    std::vector<int> c(g_shape[shape].sides, 0); std::vector<int> r(n); parallelFor(n, 8, [&](int a, int b) { for (int i = a; i < b; i++) { World w; w.b.resize(1); w.b[0].shape = shape; if (k) { w.b[0].acts = actsOf(*k); w.b[0].heavy = powf(w.b[0].acts.dens / 1.2f, .7f); } Rng q((i + first) * 7919 + shape * 131 + 17); w.toss(q); while (!w.advance(.05f, q)) w.hits.clear(); r[i] = World::upFace(w.b[0]); } }); for (int f : r) c[f]++; return c;
 }
 
 // ---- files ----
