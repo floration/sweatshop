@@ -110,7 +110,31 @@ static const Up UP[UPS] = { { "EXTENDED MAGAZINES", "Shots in a magazine x1.25",
 // parts for whatever you carry in the first slot: one sight and one barrel at a time
 enum { A_SCOPE, A_SUPP, A_COMP, A_LONG, PARTS };
 static const Up PART[PARTS] = { { "SCOPE", "Zoom 2.5x instead of a red dot", 150 }, { "SUPPRESSOR", "They notice you from x0.6 the distance. Damage x0.9", 200 }, { "COMPENSATOR", "Recoil x0.55", 200 }, { "LONG BARREL", "Bullet speed x1.3, spread x0.7", 250 } };
-static const Up PIERCING = { "PIERCING AMMO", "Damage to vehicles x3, to people x0.85", 300 }; // bought like the parts: bit PARTS of Cfg::parts
+// what the magazine is filled with. Bought once like the parts (bits PARTS and up of Cfg::parts), for every gun it fits, and each pays for what it does
+enum { AM_PLAIN, AM_PIERCE, AM_HOLLOW, AM_SHOCK, AM_FIRE, AM_BURST, AMMOS };
+static const struct Ammo {
+    const char* name;
+    const char* text;
+    int cost;
+    float people, machine, shield, flesh; // all multiply the damage: to people, to vehicles, and then to the shield and to the health under it
+    vec3 color;                           // of the line it draws
+} AMMO[AMMOS] = {
+    { "STANDARD", "Nothing special, nothing given up", 0, 1, 1, 1, 1, { 1, 1, 1 } },
+    { "PIERCING", "Damage to vehicles x3, to people x0.85", 300, .85f, 3, 1, 1, { 1, .78f, .25f } },
+    { "HOLLOW POINT", "Damage to health x1.3, to shields x0.75", 300, 1, 1, .75f, 1.3f, { 1, .45f, .62f } },
+    { "SHOCK", "Damage to shields x1.5, to health x0.9", 300, 1, 1, 1.5f, .9f, { .35f, .85f, 1 } },
+    { "INCENDIARY", "Damage x0.85. Burns people for 24 more over 3 seconds", 300, .85f, .85f, 1, 1, { 1, .38f, .08f } },
+    { "EXPLOSIVE", "Damage x0.8. Enemies within 1.5 m of the hit take half of it too", 300, .8f, .8f, 1, 1, { 1, .92f, .55f } } };
+static bool ammoFits(int gun, int a) { // piercing goes into all that shoots, the others only into plain bullets, nails and darts
+    if (a == AM_PLAIN) return true;
+    if (gun == G_SENTRY || gun == G_TOOL || is(gun, TR_BATON)) return false;
+    return a == AM_PIERCE || (GUN[gun].splash <= 0 && !is(gun, TR_FLAME) && !is(gun, TR_LOCK));
+}
+static float ammoDamage(const Ammo& a, float shield, float d) { // what a hit of d comes to on somebody with this much shield left
+    d *= a.people;
+    const float s = tmin(d, shield / a.shield); // the part of it that the shield stops
+    return s * a.shield + (d - s) * a.flesh;
+}
 // upgrades of one gun: five levels of each, bought gun by gun. Every level adds `step` to a factor that begins at 1
 enum { T_DMG, T_RATE, T_KICK, T_SPREAD, T_MAG, T_RELOAD, T_HANDLE, TUNES };
 static const int TUNEMAX = 5; // prices are in looks.h, they are paid by the part
@@ -244,7 +268,7 @@ struct Shot {
     bool near_;
     float k = 1; // times the gun's damage
     int lock = -1;      // the machine it follows
-    bool sharp = false; // a piercing round
+    int ammo = 0;       // which of AMMO it is
     int prey = -1;      // the person a drone is after
 };
 struct Drop { // a gun whose owner fell
@@ -264,7 +288,11 @@ struct Trap { // a mine
 struct Trail { // the line one of your shots has drawn through the air, fading after it is gone
     vec3 a, b;
     float gone, t;
-    int gun;
+    int gun, ammo;
+};
+struct Burn { // somebody your incendiary rounds have set on fire
+    int who, gun, left; // left: how many more times it hurts
+    float next;
 };
 struct Mark { // what you have just done to somebody: a number over them that adds up while you keep hitting
     int kind, id; // 0 a fighter, 1 a machine, 2 a sentry
@@ -344,7 +372,8 @@ struct Game {
     std::vector<Cloud> cloud;
     std::vector<Trap> trap;
     int toss = 0;                          // what you throw: TH_
-    bool pierce = false;                   // piercing rounds: vehicles x3, people x0.85
+    int ammoType = AM_PLAIN;               // what your guns are loaded with, if it fits them
+    std::vector<Burn> burns;
     int lockOn = -1;                       // the vehicle your launcher looks at, and for how long
     float lockT = 0, blind = 0;            // blind: a flash, 1 is all white
     Hold hold[SITES];
@@ -662,7 +691,7 @@ struct Game {
         memset(got, 0, sizeof got), rideAt.clear(), truckT[0] = 5, truckT[1] = 8, truckT[2] = 11;
         f.assign((size_t)per * CREWS, Fighter()), m.assign(48 * many(), Machine()), s.assign(64 * many(), Sentry());
         shot.clear(), puff.clear(), cue.clear(), feed.clear(), news.clear(), pop.clear(), trail.clear(), mark.clear(), nade.clear(), sup.clear(), drop.clear(), cloud.clear(), trap.clear(), doll.clear();
-        lockOn = -1, lockT = blind = 0, toss = range ? toss : 0, pierce = false;
+        lockOn = -1, lockT = blind = 0, toss = range ? toss : 0, ammoType = AM_PLAIN, burns.clear();
         streak = bestStreak = chain = order = 0, chainT = scan = callWait = 0, alert = -1, alertT = 200;
         for (int& t : tally) t = 0;
         for (int& n : wins) n = 0;
@@ -1531,7 +1560,7 @@ struct Game {
             float a = R() * 2 * PI, q = sqrtf(R()) * spread * PI / 180;
             vec3 e = norm(d + x * (cosf(a) * q) + y * (sinf(a) * q));
             shot.push_back({ p, e * (g.speed * fast), gun, crew, by, craft, g.life > 0 ? g.life : gun == G_TUBE || gun == G_TANK || gun == G_ROCKETS ? 5.0f : tmin(3.0f, tmin(2.0f, 650 / g.speed) / tmin(1.0f, fast)), 0, false, k });
-            if (by == me && me >= 0 && craft < 0) shot.back().sharp = pierce, shot.back().lock = g.trait & TR_LOCK && lockT >= 1 ? lockOn : -1;
+            if (by == me && me >= 0 && craft < 0) shot.back().ammo = ammoFits(gun, ammoType) ? ammoType : AM_PLAIN, shot.back().lock = g.trait & TR_LOCK && lockT >= 1 ? lockOn : -1;
         }
         const bool air = (g.trait & TR_AIR) != 0, hush = (g.trait & TR_HUSH) != 0;
         if (by >= 0 && !hush) f[by].loud = 2.5f;
@@ -1653,6 +1682,31 @@ struct Game {
                 }
         }
     }
+    void ignite(int who, int gun) { // hit again while burning: it begins anew, two fires do not add up
+        if (!f[who].alive || f[who].safe > 0) return;
+        for (Burn& b : burns) if (b.who == who) { b.left = 6, b.gun = gun; return; }
+        burns.push_back({ who, gun, 6, .5f });
+    }
+    void burning() { // 4 damage every half second, six times
+        for (size_t i = 0; i < burns.size(); i++) {
+            Burn& b = burns[i];
+            const Fighter& q = f[b.who];
+            if (q.alive && q.ride < 0 && b.left > 0) {
+                if (!quiet && len(q.p - ear) < 200) { // flames that cover what is behind them: light alone is lost on sand at noon
+                    const vec3 p = q.p + V(R(-.28f, .28f), R(.2f, 1.6f), R(-.28f, .28f));
+                    if (tick % 2 == 0) spark(p, q.v * .6f + V(0, R(1, 2.2f), 0), R(.25f, .5f), .30f, .10f, V(1, R(.22f, .45f), .03f), .95f, 3, 0);
+                    if (tick % 4 == 0) spark(p, q.v * .6f + V(0, R(1, 2), 0), R(.2f, .35f), .20f, .05f, V(1, .6f, .15f), .9f, 3, 1.5f);
+                    if (tick % 7 == 0) spark(q.p + V(0, 1.8f, 0), V(R(-.3f, .3f), 1.6f, R(-.3f, .3f)), 1.1f, .2f, .7f, V(.12f, .11f, .10f), .45f, 3, 0);
+                }
+                if ((b.next -= DT) > 0) continue;
+                b.next += .5f, b.left--;
+                wound(b.who, 4, me, b.gun, q.p);
+                f[b.who].flash = tmin(f[b.who].flash, .10f); // the flames show it, no white flash
+                if (q.alive && b.left > 0) continue;
+            }
+            burns[i] = burns.back(), burns.pop_back(), i--;
+        }
+    }
     void moveShots() {
         steerShots();
         ways.resize(shot.size());
@@ -1670,7 +1724,7 @@ struct Game {
             vec3 at = q.p + d * t;
             const float far_ = lerpf(1, g.keep, smooth(25, 130, q.gone));
             const bool own = ownLine(q);
-            if (own && !quiet && (t < 1 || q.life <= DT)) trail.push_back({ at - norm(d) * tmin(q.gone, lineOf(q.gun)), at, q.gone, 0, q.gun });
+            if (own && !quiet && (t < 1 || q.life <= DT)) trail.push_back({ at - norm(d) * tmin(q.gone, lineOf(q.gun)), at, q.gone, 0, q.gun, q.ammo });
             if (t < 1 && own && !quiet) strike(at, who >= 0 ? -norm(d) : mach >= 0 || sen >= 0 ? -norm(d) : n, who >= 0 && f[who].crew != q.crew, mach >= 0 || sen >= 0);
             if (t < 1) {
                 if (who >= 0 && f[who].crew == q.crew) { // a healing dart
@@ -1682,12 +1736,15 @@ struct Game {
                     for (int k = 0; k < 8; k++) spark(at, norm(d) * -R(1, 4) + V(R(-2, 2), R(0, 3), R(-2, 2)), R(.2f, .5f), .05f, .01f, V(1, .8f, .4f), 1, 0, 3, 1, -9);
                 } else if (who >= 0) {
                     bool hd = at.y > f[who].p.y + 1.48f - f[who].crouch * .5f && whole && !flame;
-                    wound(who, g.dmg * q.k * (whole ? 1 : .4f) * (g.trait & TR_LOCK ? .1f : g.trait & TR_BREACH ? .35f : 1) * (q.sharp ? .85f : 1) * far_ * (hd ? q.owner == me && me >= 0 && q.craft < 0 ? feel[F_HEAD] : 1.75f : 1), q.owner, q.gun, at - d, hd);
+                    const float full = g.dmg * q.k * (whole ? 1 : .4f) * (g.trait & TR_LOCK ? .1f : g.trait & TR_BREACH ? .35f : 1) * far_ * (hd ? q.owner == me && me >= 0 && q.craft < 0 ? feel[F_HEAD] : 1.75f : 1);
+                    wound(who, q.ammo ? ammoDamage(AMMO[q.ammo], f[who].shield, full) : full, q.owner, q.gun, at - d, hd);
+                    if (q.ammo == AM_FIRE) ignite(who, q.gun);
+                    if (q.ammo == AM_SHOCK && f[who].shield > 0) for (int k = 0; k < 5; k++) spark(at, V(R(-3, 3), R(-1, 3), R(-3, 3)), R(.1f, .25f), .05f, .01f, V(.5f, .9f, 1), 1, 0, 4, 2);
                     spark(at, -norm(d) * 2, .22f, .10f, .28f, mix(V(1, 1, 1), CREWCOL[f[who].crew], .6f), .9f, 0, 1.6f);
                     if (q.owner == me)
                         for (int k = 0; k < 4; k++) spark(at, norm(d) * -R(1, 3) * 1.0f + V(R(-1.6f, 1.6f), R(0, 2), R(-1.6f, 1.6f)), R(.2f, .4f), .05f, R(.12f, .3f), V(.45f, .12f, .09f), .7f, 3, 0, 3, -4);
                 } else if (mach >= 0) {
-                    dent(mach, g.dmg * g.armor * q.k * (q.sharp ? 3 : 1) * far_, q.owner, q.gun, at);
+                    dent(mach, g.dmg * g.armor * q.k * AMMO[q.ammo].machine * far_, q.owner, q.gun, at);
                     if (!flame) hitDust(at, -norm(d), false);
                 } else if (sen >= 0) {
                     chip(s[sen], g.dmg * q.k * (g.trait & TR_BREACH ? 3 : 1) * far_, q.owner);
@@ -1702,6 +1759,20 @@ struct Game {
                     hitDust(at + n * .03f, n, at.y < w->heightAt(at.x, at.z) + .1f);
                     if (!made.empty() && !g.splash) chipMade(at, q.crew, g.dmg * q.k * (g.armor > .5f ? 1 : .12f));
                     if (!g.splash && R() < .25f) sound(S_DIRT, at, .4f, R(.8f, 1.2f));
+                }
+                if (q.ammo == AM_BURST) { // a small charge in every bullet
+                    const vec3 e = at - norm(d) * .15f;
+                    const float part = .5f * AMMO[AM_BURST].people * g.dmg * q.k * far_;
+                    const int by = q.owner, crew = q.crew, gun = q.gun;
+                    each(e, 1.5f, [&](int o) {
+                        if (o == who || f[o].crew == crew || !f[o].alive || f[o].ride >= 0) return;
+                        const vec3 c = f[o].p + V(0, clampf(e.y - f[o].p.y, .2f, 1.6f), 0);
+                        if (len(c - e) < 1.5f && w->clear(e, c)) wound(o, part, by, gun, e);
+                    });
+                    if (!quiet) {
+                        spark(e, V(0, 0, 0), .12f, .35f, 1.1f, V(1, .72f, .32f), 1, 0, 3);
+                        for (int k = 0; k < 2; k++) spark(e, V(R(-1, 1), R(.3f, 1.4f), R(-1, 1)), R(.4f, .7f), .25f, .8f, V(.34f, .31f, .28f), .5f, 3, 0, 2);
+                    }
                 }
                 if (g.splash > 0) {
                     vec3 e = at - norm(d) * .15f;
@@ -3088,6 +3159,7 @@ struct Game {
             else if (m[k].flash > 0) m[k].flash -= DT;
         sentries();
         moveShots();
+        burning();
         moveNades();
         traps();
         lock();

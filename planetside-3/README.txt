@@ -80,6 +80,13 @@ ARMORY
 five levels each for 60, 110, 190, 310 and 450 credits. What each level adds to the gun as it was:
   DAMAGE +6%    FIRE RATE +4%    RECOIL -10%    SPREAD -10%    MAGAZINE +15%    RELOAD -8% time    HANDLING -10% (aiming, swapping)
 Skins: 17 that fit every gun for 500 or 2,000, and two special ones of each kind for 10,000 with a piece added to the gun.
+Ammo types cost 300 credits each, once, and go into every gun they fit. The pick counts for all your guns:
+  PIERCING      damage to vehicles x3, to people x0.85
+  HOLLOW POINT  damage to health x1.3, to shields x0.75
+  SHOCK         damage to shields x1.5, to health x0.9
+  INCENDIARY    damage x0.85, and the person burns for 24 more over 3 seconds (hit again, it starts over; it does not add up)
+  EXPLOSIVE     damage x0.8, and enemies within 1.5 m of the hit take half of it too
+Launchers, the flak gun, the flamethrower and the crossbow take only piercing.
 The button under the parts gives the gun you look at to your class, the same as picking it in LOADOUT.
 Vehicles and soldiers have skins in the same way. The final skins cost 100,000. Skins change nothing but the looks, and a gun from the ground never wears yours.
 

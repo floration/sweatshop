@@ -402,7 +402,7 @@
     // ---- the prestige: back to rank 1, and something for good
     void prestige() {
         if (rankOf(cfg.xp) < RANKS || cfg.prestige >= PRESTIGES) return;
-        cfg.prestige++, cfg.goldLeft++, cfg.xp = 0, cfg.credits = 0, cfg.ups = cfg.parts = cfg.sight = cfg.barrel = cfg.pierce = 0;
+        cfg.prestige++, cfg.goldLeft++, cfg.xp = 0, cfg.credits = 0, cfg.ups = cfg.parts = cfg.sight = cfg.barrel = cfg.ammo = 0;
         for (int& v : cfg.arms) v = 0;
         for (int& v : cfg.vparts) v = 0;
         g.xp = 0, g.credits = 0, save = true, g.tell(S_WIN, 1);

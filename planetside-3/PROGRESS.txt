@@ -95,6 +95,11 @@ MENUS GONE THROUGH AS A PLAYER (usbTypeF: "go through the menus as a real player
 - in battle the first tab is BATTLE; deploy screen has a MENU button; locked gadgets show their names; vehicles are called the same everywhere (CRAFTTYPE)
 - final skins ask twice. The rocket vehicle is ROCKET TRUCK in the lists, because ARTILLERY is the support
 
+AMMO TYPES (usbTypeF: "there should be more than 1 ammo type...")
+- table AMMO in game.h, ammoFits() says which gun takes what, ammoDamage() the numbers; "rules" shoots all of them at a shield and at health
+- bought as bits PARTS and up of Cfg::parts, picked in Cfg::ammo (saved as "piercing", so old saves keep theirs). Only you have them, not the bots
+- each has a band on the magazine (M_AP + type - 1), a color for its line, and its name under the gun's in the HUD. Sentries no longer use your ammo
+
 HOW IT IS BUILT
 - jobs: J_RIFLE J_RECON J_JUMP J_MEDIC J_ENGI J_HEAVY J_SABO J_SHIELD J_CREWMAN J_MASON, in the order of the first ten kinds of guns.h: class gun = job,
   second class gun = KD_TUBED + job. JOBLEVEL = KINDLEVEL[job].

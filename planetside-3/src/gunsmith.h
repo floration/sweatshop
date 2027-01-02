@@ -626,10 +626,16 @@ static void smithy(Builder& b) { // all of it
             gunPart(s, p), b.add(M_PART0 + a * GUNUPS + p, s.f);
         }
     for (int k = 0; k < THROWS; k++) { Forge f; thrown(f, k), b.add(M_THROW0 + k, f); }
-    Forge f; // a dart, a nail, a bolt in flight; then the band that says: piercing rounds
+    Forge f; // a dart, a nail, a bolt in flight; then the bands on the magazine that say which ammo is in it
     f.paint(STEELC, MT_STEEL), f.cyl(V(0, 0, -.16f), V(0, 0, .05f), .0045f, .0045f, 8, 0), f.cyl(V(0, 0, .05f), V(0, 0, .09f), .0080f, .0005f, 8, 0), f.paint(V(.55f, .10f, .05f), MT_CLOTH);
     for (int i = 0; i < 3; i++) { const float q = i * 2 * PI / 3; f.beam(V(cosf(q) * .010f, sinf(q) * .010f, -.155f), V(cosf(q) * .010f, sinf(q) * .010f, -.110f), .020f, .0016f, 0); }
     b.add(M_DART, f), f = Forge();
     f.paint(V(.02f, .02f, .02f), MT_GUN), f.box(V(0, .008f, 0), V(2.10f, .0120f, 1.03f), .0010f), f.paint(V(.85f, .55f, .05f), MT_HAZARD), f.box(V(0, .017f, 0), V(2.14f, .0050f, 1.05f), .0008f), b.add(M_AP, f);
+    static const struct { vec3 c; int n; float h; } BAND[4] = { { { .62f, .26f, .12f }, 2, .0050f }, { { .05f, .42f, .75f }, 1, .0100f }, { { .70f, .06f, .03f }, 2, .0070f }, { { .80f, .74f, .55f }, 3, .0036f } }; // hollow point, shock, incendiary, explosive
+    for (int i = 0; i < 4; i++) {
+        f = Forge(), f.paint(V(.02f, .02f, .02f), MT_GUN), f.box(V(0, .011f, 0), V(2.10f, .0220f, 1.03f), .0010f), f.paint(BAND[i].c, MT_STEEL);
+        for (int k = 0; k < BAND[i].n; k++) f.box(V(0, .011f + (k - (BAND[i].n - 1) * .5f) * .0078f * (BAND[i].n == 2 ? 1.3f : 1), 0), V(2.14f, BAND[i].h, 1.05f), .0008f);
+        b.add(M_AP + 1 + i, f);
+    }
 }
 }

@@ -595,14 +595,14 @@ struct Stage {
         static const float U[6][2] = { { -1, -.5f }, { 1, -.5f }, { 1, .5f }, { -1, -.5f }, { 1, .5f }, { -1, .5f } };
         for (int i = 0; i < 6; i++) v->fx.push_back({ P[i], U[i][0], U[i][1], 4, c.x, c.y, c.z, al });
     }
-    void ownLine(vec3 a, vec3 b, float gone, int gun, int crew, int craft, float k) { // the way of your own shot, from the muzzle on
+    void ownLine(vec3 a, vec3 b, float gone, int gun, int crew, int craft, float k, int ammo) { // the way of your own shot, from the muzzle on
         const float l = len(b - a);
         if (l < .5f) return;
         auto off = [&](float g) { return craft >= 0 ? V(0, 0, 0) : muzzleOff * clampf(1 - g / 45, 0, 1); };
         if (craft < 0 && gone - l < .1f) a = a - (b - a) * (.45f / l); // it began a little before your eye, the muzzle counts from the eye
         // a strong color that covers what is behind it, or it would drown on bright sand; a white core in it
         const float al = k * (GUN[gun].pellets > 1 ? .45f : .9f);
-        const vec3 q = CREWCOL[crew], hue = V(q.x * q.x, q.y * q.y * .8f, q.z * q.z) * (1.5f * al), c = V(1, .95f, .8f) * (1.3f * al);
+        const vec3 q = ammo ? AMMO[ammo].color : CREWCOL[crew], hue = V(q.x * q.x, q.y * q.y * .8f, q.z * q.z) * ((ammo ? 1.1f : 1.5f) * al), c = V(1, .95f, .8f) * ((ammo ? .25f : 1.3f) * al); // the white core would drown the color of the special ammo
         // the offset fades within 45 m, so a long line has a bend there
         const float g0 = gone - l, bend = clampf((45 - g0) / l, 0, 1);
         const vec3 A = a + off(g0), B = b + off(gone);
@@ -723,7 +723,7 @@ struct Stage {
         for (const Trail& q : g.trail) {
             if (g.me < 0) break;
             const float k = 1 - q.t / TRAILTIME;
-            ownLine(q.a, q.b, q.gone, q.gun, g.f[g.me].crew, g.f[g.me].ride, k * k);
+            ownLine(q.a, q.b, q.gone, q.gun, g.f[g.me].crew, g.f[g.me].ride, k * k, q.ammo);
         }
         for (const Shot& q : g.shot) {
             vec3 d = norm(q.v), c = crewCol(q.crew);
@@ -733,8 +733,8 @@ struct Stage {
             if (g.ownLine(q)) { // yours: a line from the muzzle with a bright head
                 const float l = tmin(q.gone, Game::lineOf(q.gun));
                 const vec3 at = q.p + (q.craft < 0 ? muzzleOff * clampf(1 - q.gone / 45, 0, 1) : V(0, 0, 0));
-                ownLine(q.p - d * l, q.p, q.gone, q.gun, q.crew, q.craft, 1);
-                if (q.gone > 4) glow(at, .05f + len(at - v->cam) * .0048f, mix(c, V(1, 1, .9f), .5f) * 2.4f);
+                ownLine(q.p - d * l, q.p, q.gone, q.gun, q.crew, q.craft, 1, q.ammo);
+                if (q.gone > 4) glow(at, .05f + len(at - v->cam) * .0048f, mix(q.ammo ? AMMO[q.ammo].color : c, V(1, 1, .9f), .5f) * 2.4f);
                 continue;
             }
             const Gun& G = GUN[q.gun];
@@ -805,7 +805,7 @@ struct Hold1 {
     bool stood = true;
     vec3 off = { 0, 0, 0 }; // where the muzzle was in the last picture, from your eye
     static float sightOf(int mesh) { return FIT[mesh].sight; }
-    static void better(Stage& st, const Xf& x, int mesh, const u8* lv, bool ap, vec3 t, float cl) { // the parts that upgrades put on it, bigger with every level
+    static void better(Stage& st, const Xf& x, int mesh, const u8* lv, int ap, vec3 t, float cl) { // the parts that upgrades put on it, bigger with every level
         const Fit& F = FIT[mesh];
         const int first = M_PART0 + (mesh - M_KIT0) % 3 * GUNUPS, kind = (mesh - M_KIT0) / 3;
         auto on = [&](int part, vec3 p, float pitch, vec3 size) {
@@ -820,10 +820,10 @@ struct Hold1 {
         if (d > 0 && F.handy) on(first + UP_STOCK, V(0, .016f, F.tip.z - .020f), 0, V(.55f, .22f, .9f + .35f * d));
         else if (d > 0) on(first + UP_STOCK, F.butt, 0, V(1, 1, .4f + .25f * d));
         for (int i = 0; i < lv[T_DMG]; i++) on(first + UP_AMMO, V(F.side + .005f, F.handy ? .040f : F.tube ? .052f : .046f, F.handy ? -.018f + i * .0125f : .010f + i * .0155f), 0, V(1, 1, 1) * (F.handy ? .55f : .95f));
-        if (ap) on(M_AP, F.mag, F.tilt, V(F.wide, 1, F.deep));
+        if (ap) on(M_AP + ap - 1, F.mag, F.tilt, V(F.wide, 1, F.deep));
     }
     static Xf mul3(const Xf& a, const Xf& b) { return { a.x * b.x.x + a.y * b.x.y + a.z * b.x.z, a.x * b.y.x + a.y * b.y.y + a.z * b.y.z, a.x * b.z.x + a.y * b.z.y + a.z * b.z.z, mul(a, b.t) }; } // also for what is stretched
-    static void gear(Stage& st, const Xf& x, int gun, bool scope, int part, bool laser, vec3 t, float cl, const u8* lv = 0, bool ap = false, int look = 0) { // a gun with everything that is screwed on it, in the skin it wears
+    static void gear(Stage& st, const Xf& x, int gun, bool scope, int part, bool laser, vec3 t, float cl, const u8* lv = 0, int ap = 0, int look = 0) { // a gun with everything that is screwed on it, in the skin it wears
         const int mesh = GUN[gun].mesh;
         const vec3 end = tipOf(mesh);
         if (!FIT[mesh].made) look = 0;
@@ -919,9 +919,9 @@ struct Hold1 {
         }
         off = mul(twin && fires < .5f ? second : x, end) - v.cam;
         if (!glass) {
-            gear(st, x, gun, g.scoped(q), part, laser, paint, cl, lv, g.pierce, look), st.put(M_HANDR, x, models::CLOTHES[q.crew], 1, 0, cl);
+            gear(st, x, gun, g.scoped(q), part, laser, paint, cl, lv, ammoFits(gun, g.ammoType) ? g.ammoType : 0, look), st.put(M_HANDR, x, models::CLOTHES[q.crew], 1, 0, cl);
             if (twin) {
-                gear(st, second, gun, false, 0, false, paint, cl, lv, g.pierce, look);
+                gear(st, second, gun, false, 0, false, paint, cl, lv, ammoFits(gun, g.ammoType) ? g.ammoType : 0, look);
                 Xf m = second;
                 m.x = -m.x, st.put(M_HANDR, m, models::CLOTHES[q.crew], 1, 0, cl);
             } else if (pis && !baton) { // the baton needs only one hand

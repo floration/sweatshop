@@ -350,7 +350,7 @@ static int testShots(int part) {
             a.title(), run(.1f, nop), LOG("no map left and leaving: note %d (2 is right), maps now %d %d %d", a.warNote, a.mapsOf(0), a.mapsOf(1), a.mapsOf(2)), L.snap("title_lost");
             a.cfg = keep, a.warNote = 0, a.title(), run(.1f, nop);
         }
-        a.cfg.credits = 1240, a.cfg.xp = 5200, a.cfg.parts = 1 << A_SCOPE | 1 << A_COMP;
+        a.cfg.credits = 1240, a.cfg.xp = 5200, a.cfg.parts = 1 << A_SCOPE | 1 << A_COMP | 1 << PARTS, a.cfg.ammo = AM_PIERCE;
         a.from = PG_TITLE, a.page = PG_UPGRADES;
         auto click = [&](float x, float y) { k.cx = x * a.u.s, k.cy = y * a.u.s, k.next(), k.mbHit[0] = true, a.frame(DT, k, L.R.W, L.R.H), k.next(), k.cx = k.cy = 0, run(.05f, nop); };
         { // rank 6, fights for the Verdant Line: the burst rifle is open and free, the submachine gun is not
@@ -367,6 +367,13 @@ static int testShots(int part) {
             click(a.u.W - 50 - 400, 116 + 552 + 30), L.snap("armory_special0"), click(a.u.W / 2 - 85, 677), LOG("the special one: wears %d, %d credits left", a.wornIn(a.cfg.looks[id]), a.cfg.credits);
             a.trying = LOOKS + 1, run(.1f, nop), L.snap("armory_special1");
             a.lay(KINDS, 1), run(.1f, nop), L.snap("armory_gear"), a.lay(0, 1), a.benchPage = 0;
+        }
+        { // ammo: buy the fire, and it is in the gun
+            a.page = PG_UPGRADES, a.lay(KD_ASSAULT, 1), run(.1f, nop);
+            const float lw = 380, mw = a.u.W - 50 - 500 - 30 - (50 + 330 + 30);
+            const int had = a.cfg.credits;
+            click(lw + 30 + mw / 2, 940), LOG("ammo bought: %d (4), %d credits paid (300), the war has %d (4)", a.cfg.ammo, had - a.cfg.credits, a.g.ammoType);
+            k.cx = (lw + 30 + mw / 2) * a.u.s, k.cy = 940 * a.u.s, run(.1f, nop), L.snap("armory_ammo"), k.cx = k.cy = 0, a.lay(0, 1);
         }
         a.page = PG_SETTINGS, run(.1f, nop), L.snap("settings");
         a.keys_ = true, a.asking = KB_RELOAD, run(.1f, nop), L.snap("keys");
@@ -667,6 +674,12 @@ static int testShots(int part) {
                 if (j == 3 ? i > 22 : j == 4 ? g.killMark > .44f : j == 6 ? g.headMark > .22f && i > 12 : g.mark.size() && g.mark[0].n > (j == 5 ? 3 : 50) && g.mark[0].t < .03f) break;
             }
             char n[32];
+            if (j == 0) for (int t = AM_HOLLOW; t < AMMOS; t++) { // the lines and effects of the special ammo
+                g.ammoType = t, q.ammo[0] = 30, g.trail.clear();
+                run(.3f, [&](int i_) { hold(i_), g.f[foe].hp = 100, g.f[foe].shield = 60; }), snprintf(n, sizeof n, "ammo%d", t), L.snap(n);
+                if (t == AM_FIRE) k.mb[0] = false, run(.7f, hold), L.snap("ammo_burning"), k.mb[0] = true;
+            }
+            g.ammoType = 0;
             snprintf(n, sizeof n, "hit%d", j), L.snap(n);
             LOG("hit%d: %d marks, %.0f damage, %d lines, %d in the air", j, (int)g.mark.size(), g.mark.size() ? g.mark[0].n : 0, (int)g.trail.size(), (int)g.shot.size());
             k.mb[0] = k.mb[1] = false, run(.5f, hold);
@@ -707,7 +720,7 @@ static int testShots(int part) {
                 const int want = a.g.drop[0].gun;
                 k.next(), k.hit['E'] = k.hit['F'] = true, a.frame(DT, k, L.R.W, L.R.H), run(.1f, nop), LOG("picked up: %s (%s was there)", GUN[a.g.gunOf(q, 0)].name, GUN[want].name);
             }
-            a.g.pierce = false, a.openRange(), a.rack = true, a.grabGun(G_RIFLE0 + a.cfg.crew), run(1.5f, nop);
+            a.g.ammoType = 0, a.openRange(), a.rack = true, a.grabGun(G_RIFLE0 + a.cfg.crew), run(1.5f, nop);
         }
         k.cx = 300, k.cy = 300, k.mb[0] = true, run(.4f, nop), k.mb[0] = false, k.cx = k.cy = 0;
         LOG("beside the panel: %.0f shots left of %.0f", a.g.f[a.g.me].ammo[0], a.g.magOf(a.g.f[a.g.me], 0));
@@ -1277,6 +1290,24 @@ static int testRules() { // things that once went wrong: nothing passes through 
         a[1] = p, b[1] = q, a[1].y = w.heightAt(p.x, p.z), b[1].y = w.heightAt(q.x, q.z);
         if (fabsf(a[1].y - b[1].y) < .05f &&w.normalAt(p.x, p.z).y > .98f && !w.solidAt(p.x, p.z, 4)) break;
     }
+    for (int j = 0; j < AMMOS; j++) { // one hit in the chest with each ammo, a second enemy 1 m beside, and four seconds of waiting for the fire
+        const int gun = G_KIT0 + KD_ASSAULT * 3;
+        const float D = GUN[gun].dmg;
+        for (int hurt = 0; hurt < 2; hurt++) { // with the shield up, and without
+            const vec3 to = norm(b[1] - a[1]), side = V(to.z, 0, -to.x);
+            empty(), g.burns.clear(), stand(me, a[1], aimYaw(to), J_RIFLE), stand(foe, b[1], 0, J_RIFLE), stand(foe + 1, b[1] + side, 0, J_RIFLE);
+            g.f[foe].shield = g.f[foe + 1].shield = hurt ? 0.0f : 60.0f;
+            const float h0 = g.f[foe].hp + g.f[foe].shield, h1 = g.f[foe + 1].hp + g.f[foe + 1].shield;
+            g.rehash(), g.ammoType = j, g.fire(gun, a[1] + V(0, 1.1f, 0), to, me, g.f[me].crew, -1, 0);
+            for (int t = 0; t < 240; t++) g.moveShots(), g.burning();
+            const float l0 = h0 - g.f[foe].hp - g.f[foe].shield, l1 = h1 - g.f[foe + 1].hp - g.f[foe + 1].shield;
+            const float want = D * AMMO[j].people * (hurt ? AMMO[j].flesh : AMMO[j].shield) + (j == AM_FIRE ? 24 : 0), beside = j == AM_BURST ? D * .4f : 0;
+            char s[96];
+            snprintf(s, sizeof s, "%s on %s does %.1f, beside it %.1f", AMMO[j].name, hurt ? "health" : "a shield", want, beside);
+            check(fabsf(l0 - want) < .1f && fabsf(l1 - beside) < .1f, s, l0);
+        }
+    }
+    g.ammoType = 0, g.burns.clear();
     for (int k = 0; k < 2; k++) { // k = 1: in the open all of it has to work
         const char* where = k ? "in the open" : "through a wall";
         const float yaw = aimYaw(b[k] - a[k]);

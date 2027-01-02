@@ -240,6 +240,7 @@ PLANNED, no answer yet on the details. Not started: waits for usbTypeF's go.
 - Upgrades are real parts: barrel, bolt, magazine, stock, ammo. Always better, never a downside.
 - Every upgrade and every swap changes the model of the gun.
 - Optional swaps (suppressor, scope, special ammo) may have a downside. Each gets its own model.
+  BUILT: five special ammo types (piercing, hollow point, shock, incendiary, explosive), 300 credits each; verdict pending.
 - More to throw: smoke, flash, anti-tank grenades, mines.
 - Firing range in the armory.
 - Guns can rest on cover for less recoil.

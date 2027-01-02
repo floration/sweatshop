@@ -16,7 +16,7 @@ struct Cfg {
     }
     int volume = 80, music = 50, sens = 100, fov = 90, invert = 0, fullscreen = 0, vsync = 1, crew = 1, credits = 0, ups = 0, army = 3000; // army: fighters on each side
     // of each of the 81 guns: how far its five parts are, as a number to the base 6; and its skins: bits 0 to 19 which are yours, from 20 the one it wears, 25 the gun itself
-    int arms[KITS] = {}, looks[KITS] = {}, pierce = 0;
+    int arms[KITS] = {}, looks[KITS] = {}, ammo = 0;
     int with[JOBS][3];          // the kinds of gun each class takes along: its own or its second one, one for everybody, a pistol
     int gad[JOBS][2], job = J_MEDIC; // the gadgets of each class, -1: gad0 and gad1, from when all classes had the same. The class you start as
     int xp = 0, parts = 0, sight = 0, barrel = 0, best = 0, minutes = 0, taught = 0; // parts: which are bought. taught: how far the first lessons got
@@ -217,7 +217,12 @@ struct App {
         const float bw = (iw - 16) / 3;
         if (fits && cell(in_, y, bw, 34, g.sight ? "SCOPE" : "RED DOT", g.sight != 0, GOLD)) g.sight = !g.sight;
         if (tube && cell(in_ + bw + 8, y, bw, 34, BAR[g.barrel], g.barrel != 0, GOLD)) g.barrel = g.barrel == 0 ? 2 : g.barrel >= PARTS ? 0 : g.barrel + 1;
-        if (cell(in_ + 2 * (bw + 8), y, bw, 34, g.pierce ? "PIERCING AMMO" : "NORMAL AMMO", g.pierce, GOLD)) g.pierce = !g.pierce;
+        const int load_ = ammoFits(gun, g.ammoType) ? g.ammoType : 0;
+        snprintf(b, sizeof b, "%s AMMO", AMMO[load_].name);
+        if (cell(in_ + 2 * (bw + 8), y, bw, 34, b, load_ != 0, GOLD)) { // the next one that goes into this gun
+            g.ammoType = load_;
+            do g.ammoType = (g.ammoType + 1) % AMMOS; while (!ammoFits(gun, g.ammoType));
+        }
         y += 42;
         if (G.kind >= 0) { // every skin, to try on
             u8& now = g.skinOf[gun];
@@ -1224,6 +1229,7 @@ struct App {
                 snprintf(b, sizeof b, "%d", (int)q.ammo[q.slot]);
                 u.text(T_TITLE, W - 58, by - 4, b, q.reload > 0 ? DIM : q.ammo[q.slot] < g.magOf(q, q.slot) * .25f ? BAD : INK, 1);
                 if (q.reload > 0) u.bar(W - 422, by + 42, 210, 8, 1 - q.reload / g.reloadOf(q, gun), GOLD);
+                else if (g.ammoType && ammoFits(gun, g.ammoType)) u.fit(T_SMALL, W - 422, by + 35, AMMO[g.ammoType].name, rgba(AMMO[g.ammoType].color), 0, 210);
             }
             auto belt_ = [&](float gx, float gw, int k_, const char* name, int n) { // the key, what it throws, and how many you have
                 const int dots = tmin(4, n);
@@ -1686,7 +1692,7 @@ struct App {
         }
         armMore();
         g.sight = cfg.sight, g.barrel = cfg.barrel;
-        if (!g.range) g.pierce = cfg.pierce && cfg.parts >> PARTS & 1;
+        if (!g.range) g.ammoType = cfg.ammo && cfg.parts >> (PARTS + cfg.ammo - 1) & 1 ? cfg.ammo : 0;
         if (g.range) { // the plain gun, so that the numbers mean the same for everybody
             g.sight = g.barrel = 0, memset(g.lvl, 0, sizeof g.lvl);
             for (bool& b : g.ups) b = false;
@@ -1836,30 +1842,32 @@ struct App {
         if (!own) return;
         carry(rx, 824, rw);
         const bool fits = Game::takesParts(gun), tubes_ = fits || is(gun, TR_SCOPED);
-        const char* tip = "These three are bought once and go on every gun they fit.";
+        const char* tip = "Sights, muzzles and ammo are bought once, for every gun they fit.";
         auto part = [&](float bx, float w_, const char* n, int k, bool on, bool can, auto set) { // k: which part it takes, -1 for none
-            const Up& P = k == PARTS ? PIERCING : PART[tmax(0, k)];
+            const int cost = k >= PARTS ? AMMO[k - PARTS + 1].cost : PART[tmax(0, k)].cost;
             const bool have = k < 0 || (cfg.parts >> k & 1), lit = on && can && have;
-            if (u.button(bx, yy, w_, 70, "", can, hue, lit) && (have || pay(P.cost))) {
+            if (u.button(bx, yy, w_, 56, "", can, hue, lit) && (have || pay(cost))) {
                 if (k >= 0) cfg.parts |= 1 << k;
                 set(), save = true, arm();
             }
             const Rgba ink = lit ? Rgba{ .05f, .07f, .08f, 1 } : can ? INK : DIM * .5f;
-            u.fit(T_TEXT, bx + w_ / 2, yy + (have ? 21 : 7), n, ink, .5f, w_ - 24, !lit);
-            if (!have) snprintf(b, sizeof b, "%d credits", P.cost), u.fit(T_TEXT, bx + w_ / 2, yy + 36, b, cfg.credits >= P.cost ? GOLD : DIM, .5f, w_ - 24);
-            if (u.in(bx, yy, w_, 70)) tip = k < 0 ? (n[0] == 'R' ? "A red dot. Zoom 1.35x or less" : "Nothing on the muzzle") : P.text;
+            u.fit(T_TEXT, bx + w_ / 2, yy + (have ? 15 : 4), n, ink, .5f, w_ - 20, !lit);
+            if (!have) snprintf(b, sizeof b, "%d credits", cost), u.fit(T_SMALL, bx + w_ / 2, yy + 30, b, cfg.credits >= cost ? GOLD : DIM, .5f, w_ - 20);
+            if (u.in(bx, yy, w_, 56)) tip = k >= PARTS ? AMMO[k - PARTS + 1].text : k >= 0 ? PART[k].text : n[0] == 'R' ? "A red dot. Zoom 1.35x or less" : n[0] == 'N' ? "Nothing on the muzzle" : AMMO[0].text;
         };
-        const float half = (mw - 10) / 2, third = (mw - 20) / 3;
-        u.text(T_TEXT, mx, yy, "SIGHT", GOLD), u.text(T_TEXT, mx + 2 * (third + 10), yy, "AMMO TYPE", GOLD), yy += 34;
-        part(mx, third, "RED DOT", -1, cfg.sight == 0, fits, [&] { cfg.sight = 0; }), part(mx + third + 10, third, "SCOPE", A_SCOPE, cfg.sight == 1, fits, [&] { cfg.sight = 1; });
-        part(mx + 2 * (third + 10), third, "PIERCING", PARTS, cfg.pierce != 0, !is(gun, TR_BATON), [&] { cfg.pierce ^= 1; });
-        yy += 82, u.text(T_TEXT, mx, yy, "MUZZLE", GOLD), yy += 34;
-        static const char* const BAR[4] = { "STANDARD", "SUPPRESSOR", "COMPENSATOR", "LONG BARREL" };
-        for (int i = 0; i < 4; i++) {
-            part(mx + (i & 1) * (half + 10), half, BAR[i], i - 1 + (i > 0), cfg.barrel == (i ? i + 1 : 0), tubes_, [&] { cfg.barrel = i ? i + 1 : 0; });
-            if (i == 1) yy += 78;
+        const float half = (mw - 10) / 2, third = (mw - 20) / 3, fourth = (mw - 30) / 4;
+        yy -= 4, u.text(T_TEXT, mx, yy, "SIGHT", GOLD), yy += 29;
+        part(mx, half, "RED DOT", -1, cfg.sight == 0, fits, [&] { cfg.sight = 0; }), part(mx + half + 10, half, "SCOPE", A_SCOPE, cfg.sight == 1, fits, [&] { cfg.sight = 1; });
+        yy += 62, u.text(T_TEXT, mx, yy, "MUZZLE", GOLD), yy += 29;
+        static const char* const BAR[4] = { "NONE", "SUPPRESSOR", "COMPENSATOR", "LONG BARREL" };
+        for (int i = 0; i < 4; i++) part(mx + i * (fourth + 10), fourth, BAR[i], i - 1 + (i > 0), cfg.barrel == (i ? i + 1 : 0), tubes_, [&] { cfg.barrel = i ? i + 1 : 0; });
+        yy += 62, u.text(T_TEXT, mx, yy, "AMMO TYPE", GOLD), yy += 29;
+        const int loaded = ammoFits(gun, cfg.ammo) ? cfg.ammo : 0;
+        for (int i = 0; i < AMMOS; i++) {
+            part(mx + i % 3 * (third + 10), third, AMMO[i].name, i ? PARTS + i - 1 : -1, loaded == i, ammoFits(gun, i) && !is(gun, TR_BATON), [&] { cfg.ammo = i; });
+            if (i == 2) yy += 62;
         }
-        u.fit(T_TEXT, mx + mw / 2, yy + 80, tip, INK, .5f, mw);
+        u.fit(T_TEXT, mx + mw / 2, yy + 62, tip, INK, .5f, mw);
     }
     void onBench(Stage& st) { // the gun in front of the camera, in the middle of its page
         View& v = f.view;
@@ -1873,7 +1881,7 @@ struct App {
         v.cam = V(0, .03f, (tip - back) / 2) - v.f * D - v.r * (cx * v.tx * D) + v.u * (cy * v.ty * D);
         f.shape = 3, f.sun = norm(v.r * -.35f + V(0, .75f, 0) - v.f * .6f), f.sunCol = V(1.35f, 1.25f, 1.12f);
         st.list = v.hands;
-        Hold1::gear(st, aimXf(V(0, 0, 0), 0), gun, cfg.sight == 1 && Game::takesParts(gun), Game::takesParts(gun) || is(gun, TR_SCOPED) ? cfg.barrel : 0, false, paintCol(GUN[gun].army), 0, g.lvl[gun], g.pierce && !is(gun, TR_BATON), trying >= 0 ? trying : wornIn(cfg.looks[id]));
+        Hold1::gear(st, aimXf(V(0, 0, 0), 0), gun, cfg.sight == 1 && Game::takesParts(gun), Game::takesParts(gun) || is(gun, TR_SCOPED) ? cfg.barrel : 0, false, paintCol(GUN[gun].army), 0, g.lvl[gun], ammoFits(gun, g.ammoType) ? g.ammoType : 0, trying >= 0 ? trying : wornIn(cfg.looks[id]));
     }
     void pauseScreen() {
         veil(.66f);
