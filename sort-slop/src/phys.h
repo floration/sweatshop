@@ -144,7 +144,7 @@ static bool collide(const Shape& A, const M34& Ra, const Shape& B, const M34& Rb
 }
 
 // ---- the world
-struct Body { vec3 x, v, w; quat q; u8 kind, st, zone, seed; float still; vec3 ax, ay; float slow; vec3 bx; float bt; };   // st: 0 moving, 1 asleep, 2 somebody else carries it; ax, ay: where it was when it last got anywhere
+struct Body { vec3 x, v, w; quat q; u8 kind, st, zone, seed; float still; vec3 ax, ay; float slow; vec3 bx; float bt; vec3 cx; float ct; };   // st: 0 moving, 1 asleep, 2 somebody else carries it; ax, ay: where it was when it last got anywhere
 struct Stuff { Shape sh; float dens = 1, mu = .5f, e = .1f; bool mag = false; int snd = 0; };
 struct Box { vec3 c, h; };
 struct Kin { vec3 xn = { 0,0,0 }; quat qn = { 0,0,0,1 }; vec3 x = { 0,0,0 }, v = { 0,0,0 }, w = { 0,0,0 }; quat q = { 0,0,0,1 }; std::vector<Box> box; float open = 0, wire = 0, half = 0, reach = 0, mu = .35f; bool on = false; };   // open: a mesh of square holes lies at local y 0
@@ -159,6 +159,9 @@ struct World {
     static const int STILL = 1 << 28;
 
     vec3 delta(vec3 d) const { if (per > 0) { d.x -= per * roundf(d.x / per); d.z -= per * roundf(d.z / per); } return d; }
+    // bodies were taken out and the rest moved up (to[old index] = new index, or -1): what the contacts remember goes along, or the whole pile would start from nothing and jolt
+    void renumber(const std::vector<int>& to) { size_t m = 0; for (Old& o : old) { const u32 a = (u32)(o.key >> 32), lo = (u32)o.key, fl = lo & 0xC0000000u; u32 tag = lo & 0x3FFFFFFFu; if (a >= to.size() || to[a] < 0) continue; if (!fl) { if (tag >= to.size() || to[tag] < 0) continue; tag = (u32)to[tag]; } o.key = (u64)(u32)to[a] << 32 | fl | tag; old[m++] = o; } old.resize(m); }
+    void take(std::vector<int> ix) { std::sort(ix.begin(), ix.end()); const int n0 = (int)b.size(); std::vector<int> who(n0), to(n0, -1); for (int i = 0; i < n0; i++) who[i] = i; for (size_t k = ix.size(); k--;) { const int L = (int)b.size() - 1; b[ix[k]] = b.back(); who[ix[k]] = who[L]; b.pop_back(); } for (int i = 0; i < (int)b.size(); i++) to[who[i]] = i; renumber(to); }
     void rouse(vec3 p, float r) { for (Body& k : b) if (k.st == 1) { vec3 d = k.x - p; if (dot(d, d) < r * r) { k.st = 0; k.still = 0; } } }
     int add(int kind, vec3 x, quat q, vec3 v = V(0, 0, 0), vec3 w = V(0, 0, 0)) { Body k = {}; k.kind = (u8)kind; k.x = x; k.q = q; k.v = v; k.w = w; k.seed = (u8)(b.size() * 73 + 11); b.push_back(k); return (int)b.size() - 1; }
 
@@ -177,7 +180,7 @@ struct World {
         const Stuff& s = st[k.kind]; Pair p; p.a = i; p.fix = true; auto put = [&](int w, u32 tag, float mu) { p.b = w; p.tag = tag; p.mu = sqrtf(mu * s.mu); p.e = s.e; out.push_back(p); };
         for (size_t j = 0; j < env.size(); j++) if (hitBox(s.sh, R, k.x, env[j], margin, p.m)) put(STILL, (u32)j, .5f);
         if (k.x.y - s.sh.R < floorY + margin) { Box f = { V(k.x.x, floorY - 50, k.x.z), V(1000, 50, 1000) }; if (hitBox(s.sh, R, k.x, f, margin, p.m)) put(STILL, 9999, .6f); }
-        if (hf) { const int X = ifloor((k.x.x - hx0) * .1f), Z = ifloor((k.x.z - hz0) * .1f); if (X >= 0 && X < hnx && Z >= 0 && Z < hnz) { const float H = hf[Z * hnx + X]; if (H > hmin && k.x.y - s.sh.R < H + margin) { Box f = { V(k.x.x, H - 50, k.x.z), V(1000, 50, 1000) }; if (hitBox(s.sh, R, k.x, f, margin, p.m)) put(STILL, (u32)(100000 + Z * hnx + X), .6f); } } }   /* what has settled for good: a grid of heights, 10 mm a cell */
+        if (hf) { const int X = ifloor((k.x.x - hx0) * .1f), Z = ifloor((k.x.z - hz0) * .1f); if (X >= 0 && X < hnx && Z >= 0 && Z < hnz) { const float H = hf[Z * hnx + X]; if (H > hmin && k.x.y - s.sh.R < H + margin) { Box f = { V(k.x.x, H - 1000, k.x.z), V(1000, 1000, 1000) };   /* deep, so that whatever finds itself inside comes out at the top and never through the bottom of the bin */ if (hitBox(s.sh, R, k.x, f, margin, p.m)) put(STILL, (u32)(100000 + Z * hnx + X), .6f); } } }   /* what has settled for good: a grid of heights, 10 mm a cell */
         const float slack = margin; for (int g = 0; g < 3; g++) {
             const Kin& q = kin[g]; if (!q.on) continue; vec3 d = k.x - q.x; const float margin = tmin(14.f, slack + len(q.v + cross(q.w, d)) * (1.3f / 120)); if (dot(d, d) > (q.reach + s.sh.R + margin) * (q.reach + s.sh.R + margin)) continue; const M34 K = qmat(q.q); vec3 l = tdir(K, d); M34 L = { tdir(K, R.x), tdir(K, R.y), tdir(K, R.z), {0,0,0} }; auto back = [&]() { p.m.n = mdir(K, p.m.n); for (int c = 0; c < p.m.c; c++) { p.m.pa[c] = mdir(K, p.m.pa[c]); p.m.pb[c] = p.m.pa[c] + p.m.n * p.m.s[c] + d; } };
             for (size_t j = 0; j < q.box.size(); j++) if (hitBox(s.sh, L, l, q.box[j], margin, p.m)) { back(); put(STILL + 1 + g, (u32)(20000 + g * 4096 + j), q.mu); }
@@ -200,7 +203,7 @@ struct World {
         auto cell = [&](vec3 p, int* c) { c[0] = ifloor(p.x * ic); c[1] = ifloor(p.y * ic); c[2] = ifloor(p.z * ic); if (wrap) { c[0] = ((c[0] % wrap) + wrap) % wrap; c[2] = ((c[2] % wrap) + wrap) % wrap; } };
         for (int i = 0; i < n; i++) { if (b[i].st > 1) { cellOf[i] = -1; continue; } int c[3]; cell(b[i].x, c); cellOf[i] = (int)(mixc(c[0], c[1], c[2]) & mask); start[cellOf[i] + 1]++; } for (u32 i = 0; i <= mask; i++) start[i + 1] += start[i]; { static thread_local std::vector<int> at; at.assign(start.begin(), start.end() - 1); for (int i = 0; i < n; i++) if (cellOf[i] >= 0) item[at[cellOf[i]]++] = i; }
         const int CH = 64, jobs = (A + CH - 1) / CH; if ((int)found.size() < jobs) { found.resize(jobs); wake.resize(jobs); } std::vector<M34>& rot = rots; rot.resize(A); for (int i = 0; i < A; i++) rot[i] = qmat(b[act[i]].q);
-        const float wakeSp = 45 * clampf(A / 800.f, 1, 8);
+        const float wakeSp = 110 * clampf(A / 800.f, 1, 8);
         auto job = [&](int jb) {
             std::vector<Pair>& out = found[jb]; out.clear(); wake[jb].clear();
             for (int ai = jb * CH; ai < tmin(A, (jb + 1) * CH); ai++) {
@@ -209,7 +212,7 @@ struct World {
                     int X = c[0] + dx, Z = c[2] + dz; if (wrap) { X = (X + wrap) % wrap; Z = (Z + wrap) % wrap; } u32 h = mixc(X, c[1] + dy, Z) & mask; bool dup = false; for (int q = 0; q < ns; q++) dup |= seen[q] == h; if (dup) continue; seen[ns++] = h;
                     for (int q = start[h]; q < start[h + 1]; q++) {
                         int j = item[q]; if (j == i || (slot[j] >= 0 && j < i)) continue; const Body& o = b[j]; const Stuff& t = st[o.kind]; vec3 d = delta(o.x - k.x); vec3 rv = k.v - o.v; float mg = clampf(len(rv) * dt * 1.2f, .25f, 9.0f), rr = s.sh.R + t.sh.R + mg; if (dot(d, d) > rr * rr) continue;
-                        Pair p; if (!collide(s.sh, R, t.sh, slot[j] >= 0 ? rot[slot[j]] : qmat(o.q), d, mg, p.m)) continue; p.a = ai; p.b = slot[j] >= 0 ? slot[j] : STILL; p.tag = (u32)j; p.fix = false; p.mu = sqrtf(s.mu * t.mu); p.e = tmin(s.e, t.e); out.push_back(p); if (o.st == 1 && sp > wakeSp) wake[jb].push_back(j);
+                        Pair p; if (!collide(s.sh, R, t.sh, slot[j] >= 0 ? rot[slot[j]] : qmat(o.q), d, mg, p.m)) continue; p.a = ai; p.b = slot[j] >= 0 ? slot[j] : STILL; p.tag = (u32)j; p.fix = false; p.mu = sqrtf(s.mu * t.mu); p.e = tmin(s.e, t.e); out.push_back(p); if (o.st == 1 && sp > wakeSp && k.slow < .25f) wake[jb].push_back(j);   /* what only twitches in place wakes nobody */
                     } } } };
         if (crew && A > 96) crew->run(jobs, job); else for (int i = 0; i < jobs; i++) job(i);
         pairs.clear(); for (int i = 0; i < jobs; i++) pairs.insert(pairs.end(), found[i].begin(), found[i].end()); double t1 = now(); tPairs += t1 - t0;
@@ -238,7 +241,7 @@ struct World {
             for (int pass = 0; pass < 2; pass++) {
                 for (Con& c : con) {
                     Vel& a = vel[c.a], &z = vel[c.b]; vec3 rv = z.v + cross(z.w, c.rb) - a.v - cross(a.w, c.ra); float s = c.s0 + dot(z.dx + cross(z.dt, c.rb) - a.dx - cross(a.dt, c.ra), c.n), bias = 0;
-                    if (s > 0) bias = s * ih; else if (!pass) bias = tmax(.22f * tmin(0.f, s + .04f) * ih, -260.f);
+                    if (s > 0) bias = s * ih; else if (!pass) bias = tmax(.22f * tmin(0.f, s + .04f) * ih, c.b == A ? -50.f : -260.f);   /* out of the furniture, and out of the pile a bin has buried, only gently: a piece that finds itself inside it must not be shot out */
                     float j = -(dot(rv, c.n) + bias) * c.mn, o = c.jn; c.jn = tmax(0.f, o + j); j = c.jn - o; c.top = tmax(c.top, c.jn); if (j != 0) push(c, c.n * j);
                     rv = z.v + cross(z.w, c.rb) - a.v - cross(a.w, c.ra); float x = c.jt - dot(rv, c.t) * c.mt, y = c.ju - dot(rv, c.u) * c.mu2, m = c.mu * c.jn, l = sqrtf(x * x + y * y); if (l > m) { float k = l > 1e-12f ? m / l : 0; x *= k; y *= k; } vec3 P = c.t * (x - c.jt) + c.u * (y - c.ju); c.jt = x; c.ju = y; push(c, P);
                 }
@@ -250,14 +253,15 @@ struct World {
         touch.assign(A, 0); for (Con& c : con) if (c.jn > 0) { if (touch[c.a] < 250) touch[c.a]++; if (c.b < A && touch[c.b] < 250) touch[c.b]++; }
         const float hurry = clampf(A / 800.f, 1, 8);   // the more is moving at once, the sooner things come to rest; what is hemmed in on all sides rests soonest
         for (int i = 0; i < A; i++) {
-            Body& k = b[act[i]]; const Shape& s = st[k.kind].sh; Vel& v = vel[i]; k.x = k.x + v.dx; if (per > 0) { k.x.x -= per * floorf(k.x.x / per); k.x.z -= per * floorf(k.x.z / per); } k.q = qspin(k.q, v.dt, 1); k.v = v.v; k.w = v.w;
+            Body& k = b[act[i]]; const Shape& s = st[k.kind].sh; Vel& v = vel[i]; k.x = k.x + v.dx; if (per > 0) { k.x.x -= per * floorf(k.x.x / per); k.x.z -= per * floorf(k.x.z / per); } k.q = qspin(k.q, v.dt, 1); if (v.v.y > 700 && dot(k.v, k.v) < 400.f * 400.f) { v.v = v.v * (250 / len(v.v)); v.w = v.w * .2f; }   /* nothing that was lying about gets shot into the air by being squeezed */ k.v = v.v; k.w = v.w;
             if (touch[i]) { float wl = len(k.w), cut = (s.t == SH_POINT ? 260.f : 60.f) / s.R * dt; k.w = wl > cut ? k.w * ((1 - cut / wl) * (1 - 1.2f * dt)) : V(0, 0, 0); if (s.t == SH_POINT) { float vl = sqrtf(k.v.x * k.v.x + k.v.z * k.v.z), c2 = 520 * dt; if (fabsf(k.v.y) < 30) { float f = vl > c2 ? 1 - c2 / vl : 0; k.v.x *= f; k.v.z *= f; } } }
-            float m = len(k.v) + len(k.w) * s.R * .7f; const float ease = hurry * (touch[i] >= 9 ? 3.f : 1.f); k.slow = touch[i] && m < 60 ? tmin(8.f, k.slow + dt * ease) : m > 120 ? 0 : tmax(0.f, k.slow - dt); const float lazy = tmax(0.f, k.slow - .5f);   /* what has only crept for a while comes to rest */
-            if (touch[i] && m < 60) { float f = 1 - tmin(40.f, 5 + 12 * lazy) * dt; k.v = k.v * f; k.w = k.w * f; } vec3 up = rot[i].y * s.R, e = k.x - k.ax, f = up - k.ay; if (!touch[i] || m > 120 || dot(e, e) > (.09f + .25f * lazy) * ease || dot(f, f) > (.12f + .25f * lazy) * ease) { k.still = 0; k.ax = k.x; k.ay = up; } else { k.still += dt * ease; if (k.still > .35f) { k.st = 1; k.v = k.w = V(0, 0, 0); } }
+            float m = len(k.v) + len(k.w) * s.R * .7f; const float ease = hurry * (touch[i] >= 9 ? 3.f : 1.f); const bool deep = touch[i] >= 3; const float lim = deep ? 150.f : 60.f;   /* held from three sides and still twitching: that is a pile rumbling, not something going anywhere */ k.slow = touch[i] && m < lim ? tmin(8.f, k.slow + dt * ease) : m > lim * 2 ? 0 : tmax(0.f, k.slow - dt); const float lazy = tmax(0.f, k.slow - .5f);   /* what has only crept for a while comes to rest */
+            if (touch[i] && m < lim) { float f = 1 - tmin(40.f, (deep ? 26 : 5) + 12 * lazy) * dt; k.v = k.v * f; k.w = k.w * f; } vec3 up = rot[i].y * s.R, e = k.x - k.ax, f = up - k.ay; if (!touch[i] || m > lim * 2 || dot(e, e) > (.09f + .25f * lazy) * ease || dot(f, f) > (.12f + .25f * lazy) * ease) { k.still = 0; k.ax = k.x; k.ay = up; } else { k.still += dt * ease; if (k.still > .35f) { k.st = 1; k.v = k.w = V(0, 0, 0); } }
             { vec3 g = k.x - k.bx; if (dot(g, g) > 2.25f) { k.bx = k.x; k.bt = 0; } else if ((k.bt += dt * hurry) > 1.5f && touch[i]) { k.st = 1; k.v = k.w = V(0, 0, 0); k.bt = 0; } }   /* rattling on the spot is not going anywhere either */
+            { vec3 g = k.x - k.cx; if (dot(g, g) > sq(2 * s.R + 8)) { k.cx = k.x; k.ct = 0; } else if ((k.ct += dt) > 4 && touch[i] && m < 300 && k.st == 0) { k.st = 1; k.v = k.w = V(0, 0, 0); k.ct = 0; } }   /* nor is rolling about in one hollow for four seconds */
         }
         for (int i = 0; i < jobs; i++) for (int j : wake[i]) if (b[j].st == 1) { b[j].st = 0; b[j].still = 0; }
-        old.clear(); size_t at = 0; for (const Pair& p : pairs) { Old o; o.key = key(p); o.n = p.m.n; o.c = p.m.c; float top = 0, vn = 0; for (int c = 0; c < p.m.c; c++) { const Con& q = con[at++]; o.pa[c] = q.ra; o.jn[c] = q.jn; o.jt[c] = q.t * q.jt + q.u * q.ju; top = tmax(top, q.top); vn = tmin(vn, q.vn0); } if (top > 0) old.push_back(o); if (top > 0 && vn < -70 && hits.size() < 400) { Hit z = { b[act[p.a]].x, -vn, b[act[p.a]].kind, p.fix ? -1 : (int)b[p.tag].kind }; hits.push_back(z); } }
+        old.clear(); size_t at = 0; for (const Pair& p : pairs) { Old o; o.key = key(p); o.n = p.m.n; o.c = p.m.c; float top = 0, vn = 0; for (int c = 0; c < p.m.c; c++) { const Con& q = con[at++]; o.pa[c] = q.ra; o.jn[c] = q.jn; o.jt[c] = q.t * q.jt + q.u * q.ju; top = tmax(top, q.top); vn = tmin(vn, q.vn0); } if (top > 0) old.push_back(o); if (top > 0 && vn < -70 && hits.size() < 400 && b[act[p.a]].slow < .3f) {   /* what only creeps in a pile does not knock */ Hit z = { b[act[p.a]].x, -vn, b[act[p.a]].kind, p.fix ? -1 : (int)b[p.tag].kind }; hits.push_back(z); } }
         tSolve += now() - t1;
     }
     std::vector<M34> rots; std::vector<u8> touch;

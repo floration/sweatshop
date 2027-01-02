@@ -38,7 +38,10 @@ struct Station {
         for (size_t i = 0; i < n; i++) { const Body& b = w.b[i]; int q = b.st == 2 ? -1 : binOf(b.x); if (q < 0) { out++; continue; } (b.kind - k0 == q ? good : bad)[q]++; float R = STUFF[b.kind].sh.R; int r = tmin(2, (int)(R / 10 + .5f)); for (int z = tmax(0, cz(b.x.z) - r); z <= tmin(CZ - 1, cz(b.x.z) + r); z++) for (int x = tmax(0, cx(b.x.x) - r); x <= tmin(CX - 1, cx(b.x.x) + r); x++) top[z][x] = tmax(top[z][x], b.x.y); }
         for (size_t i = 0; i < n; i++) { const Body& b = w.b[i]; if (b.st == 2 || binOf(b.x) < 0) continue; float R = STUFF[b.kind].sh.R, lo = 1e9f; int X = cx(b.x.x), Z = cz(b.x.z); for (int z = tmax(0, Z - 1); z <= tmin(CZ - 1, Z + 1); z++) for (int x = tmax(0, X - 1); x <= tmin(CX - 1, X + 1); x++) lo = tmin(lo, top[z][x]); hide[i] = b.st == 1 && b.x.y < lo - 2.6f * R - 3; shade[i] = (u8)(255 * clampf(1.08f - (top[Z][X] - b.x.y) / (R * 5), .3f, 1) * clampf(1 + (b.x.y - 10) / 420, .5f, 1)); if (freeze && b.st == 1 && b.x.y < lo - 1.3f * R - 3) ix.push_back((int)i); }
         if (!freeze) return; bool any = !ix.empty();
-        for (int i : ix) { const Body& b = w.b[i]; const Shape& s = STUFF[b.kind].sh; const M34 R = qmat(b.q); const float up = mdir(R, supp(s, tdir(R, V(0, 1, 0)))).y + s.r; const int X = cx(b.x.x), Z = cz(b.x.z), r = (int)(s.R / 10 + .5f); put(i); for (int z = tmax(0, Z - r); z <= tmin(CZ - 1, Z + r); z++) for (int x = tmax(0, X - r); x <= tmin(CX - 1, X + r); x++) { const float dx = -HX + (x + .5f) * 10 - b.x.x, dz = FAR_Z + (z + .5f) * 10 - b.x.z; if (x == X && z == Z) fill[z][x] = tmax(fill[z][x], b.x.y + up); else if (dx * dx + dz * dz < s.R * s.R) fill[z][x] = tmax(fill[z][x], b.x.y); } }
+        auto bury = [&](int i) { const Body& b = w.b[i]; const Shape& s = STUFF[b.kind].sh; const M34 R = qmat(b.q); const float up = mdir(R, supp(s, tdir(R, V(0, 1, 0)))).y + s.r; const int X = cx(b.x.x), Z = cz(b.x.z), r = (int)(s.R / 10 + .5f); put(i); for (int z = tmax(0, Z - r); z <= tmin(CZ - 1, Z + r); z++) for (int x = tmax(0, X - r); x <= tmin(CX - 1, X + r); x++) { const float dx = -HX + (x + .5f) * 10 - b.x.x, dz = FAR_Z + (z + .5f) * 10 - b.x.z; if (x == X && z == Z) fill[z][x] = tmax(fill[z][x], b.x.y + up); else if (dx * dx + dz * dz < s.R * s.R) fill[z][x] = tmax(fill[z][x], b.x.y); } };
+        for (int i : ix) bury(i);
+        // whatever now has its middle inside the buried pile is buried with it, awake or not: left in there it would be squeezed out at the top and keep the whole pile creeping
+        if (any) { std::vector<u8> gone(n, 0); for (int i : ix) gone[i] = 1; for (int pass = 0, more = 1; more && pass < 8; pass++) { more = 0; for (size_t i = 0; i < n; i++) { if (gone[i]) continue; const Body& b = w.b[i]; if (b.st == 2 || binOf(b.x) < 0 || b.x.y > fill[cz(b.x.z)][cx(b.x.x)] - 1) continue; bury((int)i); gone[i] = 1; ix.push_back((int)i); more = 1; } } }
         if (any) drop(ix);
         // a bin that is full to the brim is swapped for an empty one; what was in it stays counted
         for (int q = 0; q < kn; q++) { float sum = 0; int c = 0, high = 0; const int x0 = (int)ceilf(q * binW() / 10 - .5f), x1 = tmin(CX, (int)ceilf((q + 1) * binW() / 10 - .5f)); for (int z = 0; z < CZ - 1; z++) for (int x = x0; x < x1; x++) { sum += top[z][x]; c++; high += top[z][x] > -6; } if (!c || (sum / c < FLOOR * .27f && high * 3 < c)) continue;
@@ -46,7 +49,7 @@ struct Station {
         if (any) { stale = true; count(false); }
     }
     float topAt(float x, float z, float r, float base = 0) const { float t = base; for (const Body& b : w.b) if (b.st < 2) { float R = STUFF[b.kind].sh.R, dx = b.x.x - x, dz = b.x.z - z, q = r + R * .6f; if (dx * dx + dz * dz < q * q) t = tmax(t, b.x.y + R * .5f); } return t; }
-    void drop(std::vector<int> ix) { std::sort(ix.begin(), ix.end()); for (size_t k = ix.size(); k--;) { w.b[ix[k]] = w.b.back(); w.b.pop_back(); } w.old.clear(); hide.clear(); shade.clear(); }
+    void drop(std::vector<int> ix) { w.take(ix); hide.clear(); shade.clear(); }
 };
 #include "yard.h"
 

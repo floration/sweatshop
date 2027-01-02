@@ -92,6 +92,15 @@ void main() {
         n = bump(n, (g * .5 + f) * .0012, z); }
     else if (k == 46u) { vec3 a = abs(ln.x) > .7 ? q.zyx : q; float t = ns(vec3(a.x * .004, a.y * .16, a.z * .16) + sd) * .55 + ns(vec3(a.x * .016, a.y * .5, a.z * .5) + sd) * .45, z = clamp(1.6 - px * .05, 0., 1.); c *= (.70 + .55 * t) * (.82 + .3 * hs); c = mix(c, vec3(dot(c, vec3(.33))) * vec3(1., .98, .94), .25 + .35 * fbm(q * .006 + sd * 5.)); c *= 1. - .5 * smoothstep(.74, .80, fbm(q * .018 + sd * 11.)) * smoothstep(.5, .6, h1(vec3(sd, 4., 1.))); n = bump(n, t * .0012, z); rough = .85; }
     else if (k == 47u) { c *= .93 + .10 * hs; float sc = ns(vec3((q.x + q.z * .4) * .6, q.y * .03, q.z * .05) + sd); c = mix(c, c * .7 + .12, smoothstep(.84, .90, sc) * .3); c *= .90 + .14 * fbm(q * .02 + sd * 2.); rough += .10 * ns(q * .08 + sd); }
+    if (it && k != 16u && k != 25u) {   // nothing in a drum is new: every piece is a little faded, dull in patches, scratched and grubby, each to its own degree
+        if (k == 20u) { q = normalize(lp) * 7.; rough = .16; c *= .78 + .2 * hs; }   /* a ball is one mesh at every size: measure along its own surface. Used bearing steel is gray and smeared, not a mirror */
+        float age = h1(vec3(sd, 6., 2.)), w1 = fbm(q * .45 + sd * 1.7), w2 = ns(q * 2.3 + sd * 4.); vec3 d1 = normalize(vec3(hs - .5, .35, age - .5)), d2 = normalize(cross(d1, vec3(.3, 1., .2)));
+        float scr = smoothstep(.78, .86, ns(vec3(dot(q, d1) * .3, dot(q, d2) * 8., sd * 1.3)) * .75 + .25 * w2) * fine, grime = smoothstep(.42, .72, w1) * (.30 + .60 * age);
+        bool grown = k == 10u || k == 11u || k == 13u || k == 14u || k == 15u || k == 26u || k == 27u;
+        if (metal > .5) { float g2 = smoothstep(.30, .85, fbm(q * .16 + sd * 1.7)) * (.4 + .6 * age); c = mix(c, c * vec3(.72, .66, .57), g2 * .55); c *= 1. - .12 * age * w2; rough += .17 + .24 * g2 + .20 * age + .22 * scr; }   /* tarnish in soft clouds, not spots */
+        else { c = mix(c, vec3(dot(c, vec3(.3, .6, .1))), .08 + .16 * age); c = mix(c, c * .60 + vec3(.030, .026, .020), grime * .55); if (!grown) c = mix(c, c + .09, scr * .7); rough = mix(rough, max(rough, .70), .62 + .36 * age) + .20 * grime + (grown ? 0. : .3 * scr); }
+        n = bump(n, (w2 * .4 + w1) * .000014, fine * (.4 + .6 * age));
+    }
     rough = clamp(rough, .03, 1.); ao = ao * ao;
     vec3 S = v.sun.xyz; float ndl = dot(n, S), pl = yd ? 1. : pool(wp), sh = ndl > -sss ? shadow(wp, gn) : 0.; vec3 key = v.sunC.rgb * pl; float up = n.y * .5 + .5; vec3 amb = mix(vec3(.150, .142, .130), vec3(.44, .45, .46), up * up * .6 + up * .4) * (.30 + .70 * pl); if (yd) amb = mix(vec3(.30, .27, .23), vec3(.52, .66, .92), up * up * .5 + up * .5) * .62; else if (wp.y > 2.3) amb *= .8;
     vec3 R = reflect(-E, n); float ne = clamp(dot(n, E), 0., 1.), fr = pow(1. - ne, 5.); vec3 dif = key * max((ndl + sss) / (1. + sss), 0.) * sh + amb * ao; vec3 under = wp.y > .84 && abs(wp.z - clamp(wp.z, -2.3, 2.)) >= 0. ? vec3(.10, .135, .145) : vec3(.18);
@@ -111,7 +120,8 @@ void main() {
         if (T > .01) { vec3 p1 = p0 + d * L, e = refract(d, -p1, 1.5); if (dot(e, e) < .1) e = reflect(d, -p1); vec3 we = qr(iq, e), g0 = gnd; vec3 pw = qr(iq, p1);
             if (we.y < -.01) { vec2 hit = pw.xz + we.xz * (1. + pw.y) / -we.y, cs = -S.xz / S.y; g0 *= mix(.42, 1., smoothstep(.2, 2.4, length(hit))); vec2 dc = hit - cs; g0 += under * tint * key * sh * 1.6 * exp(-dot(dc, dc) * 5.); }   // its own shadow on the table, with the bright spot the glass makes in it
             vec3 b = mix(g0, room(wp, we, .30), smoothstep(-.55, .50, we.y)) * 1.05; float foc = pow(max(dot(-qr(iq, p1), S), 0.), 24.); b += key * foc * 1.1 * sh; vec3 ab = pow(tint, vec3(L * (t == 2u ? .5 : .7))); acc += T * b * ab * (t == 2u ? 1.5 : 1.15); }
-        vec3 rf = ENV(R, .02) * mix(1., ao, .7); vec3 H = normalize(E + S); o = vec4(mix(acc, rf, fr), 1); return;
+        float mw = smoothstep(.50, .78, fbm(p0 * 3.2 + sd * 2.3)) * (.35 + .65 * h1(vec3(sd, 6., 2.)));   /* played with: patches rubbed dull */ acc = mix(acc, lit * vec3(.50, .51, .50), mw * .20);
+        vec3 rf = ENV(R, .02 + .30 * mw) * mix(1., ao, .7) * (1. - .45 * mw); vec3 H = normalize(E + S); o = vec4(mix(acc, rf, fr), 1); return;
     }
     if (k == 31u) R = reflect(-E, gn);
     if (k == 16u) { sh = shadow(wp + S * .004, S); vec3 tint = hex(GEMC[int(sd) % 8]); vec3 l = normalize(ln), D = qi(iq, -E); if (dot(l, D) > 0.) l = -l; float f0 = .08 + .92 * pow(1. - clamp(-dot(l, D), 0., 1.), 5.); vec3 d = refract(D, l, 1. / 1.77), x = q, acc = vec3(0), T = vec3(1), ab = -log(max(tint, vec3(.02))) * .30; for (int i = 0; i < 4; i++) { vec3 m; float t = gemHit(x, d, m); x += d * t; T *= exp(-ab * t); vec3 e = refract(d, -m, 1.77); if (dot(e, e) > .1) { vec3 w = qr(iq, e); acc += T * (i == 3 ? 1. : .85) * ENV(w, .06); T *= .15; } d = reflect(d, m); x -= m * 1e-3; } acc += T * tint * (key * sh + amb) * .25; o = vec4(mix(acc * 1.15 + tint * .05 * key * sh, ENV(R, .03), f0), 1); return; }

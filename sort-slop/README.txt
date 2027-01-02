@@ -130,7 +130,8 @@ BUILDING
   all five excavators; only if that passes does the exe become
   sort-slop_prebuilt.exe. Logs are in obj\.
   An empty file called shots.req next to build.bat makes pictures in shots\
-  (with the word "new" in it, only of drums 11 to 19; with "yard", only the yard),
+  (with the word "new" in it, only of drums 11 to 19; with "yard", only the yard;
+  with "tweezers", only the tweezers; with "wear", close-ups of used pieces),
   one called bake.req settles the drum piles again. Each is used up by a build.
 
 Raw C++17, Win32 and Vulkan, no libraries. The lettering ("Tare"), the coins,

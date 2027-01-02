@@ -71,7 +71,7 @@ struct Site {
         else for (Grip& g : held) { Body& b = w.b[g.i]; b.st = 0; b.still = 0; b.v = Gv * .6f + V(rn.f(-20, 20), -40, rn.f(-20, 20)); b.w = V(rn.f(-1, 1), rn.f(-1, 1), rn.f(-1, 1)); }
         held.clear(); heldKind = -1; heldH = 0; stale = true;
     }
-    void drop(std::vector<int> ix) { std::sort(ix.begin(), ix.end()); for (size_t k = ix.size(); k--;) { w.b[ix[k]] = w.b.back(); w.b.pop_back(); } w.old.clear(); }
+    void drop(std::vector<int> ix) { w.take(ix); }
     // what lies where. With nothing in the grab: what came to rest in the container belongs to it again, and a bay that is full is emptied by a truck
     void count(bool settle = true) {
         memcpy(good, bankG, sizeof good); memcpy(bad, bankB, sizeof bad); out = 0; const int k0 = D().k0; float vol[4] = {}; int n[4] = {}, awake[4] = {}; std::vector<int> back;
