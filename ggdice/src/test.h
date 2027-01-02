@@ -139,6 +139,13 @@ static void swiftTest() {   // the swift picture against the true one: grain and
         snprintf(b, sizeof b, "%s: standing still both come to the same picture, %.2f of 255 apart (grain %.2f and %.2f)", sc ? "tavern" : "plain", d, gs[0], gs[1]); check(d < 3, b);
     }
     A.swift = keep; A.hidden = false;
+    {   // what a frame is made of: the view at 2 and at 12 rays a pixel tells its work from the rest. Light on the table done, camera turning
+        float ms[2][2] = {}; for (int mk = 0; mk < 2; mk++) for (int mu = 0; mu < 2; mu++) { A.swift = true; g_mask = mk == 1; fileNew(8); A.dock = 0; A.level = 0; for (int i = 0; i < 170; i++) appFrame(1600, 900, 1); g_sppMul = mu ? 6 : 1; for (int i = 0; i < 40; i++) { A.yawT += .03f; appFrame(1600, 900, 1); A.level = 0; if (i >= 10) ms[mk][mu] += A.ms / 30; } g_sppMul = 1; } g_mask = false; A.swift = keep;
+        LOG("1600 x 900, tavern: one more ray a pixel costs %.2f ms over the whole window and %.2f ms with the part under the panels done cheaply; the rest of a frame (mostly the light on the table) %.1f ms", (ms[0][1] - ms[0][0]) / 10, (ms[1][1] - ms[1][0]) / 10, ms[1][0] - (ms[1][1] - ms[1][0]) / 5);
+    }
+    // with the interface on, as it is used: what is saved by leaving out what the panels cover
+    { float ms[5] = {}; int lv[5] = {}; for (int m = 0; m < 5; m++) { A.swift = m > 0; g_mask = m == 2 || m == 4; fileNew(8); A.dock = 0; A.level = 0; for (int i = 0; i < (m > 2 ? 200 : 40); i++) appFrame(1600, 900, 1); for (int i = 0; i < 60; i++) { A.yawT += .03f; appFrame(1600, 900, 1); if (i >= 20) { ms[m] += A.ms / 40; lv[m] = std::max(lv[m], A.level); } } } g_mask = false; A.swift = keep; A.level = 0;
+      LOG("1600 x 900 with the interface, tavern, camera turning: true %.1f ms (level %d), swift %.1f ms (level %d), swift without what the panels cover %.1f ms (level %d)", ms[0], lv[0], ms[1], lv[1], ms[2], lv[2]); LOG("the same once the light on the table is done: swift %.1f ms, without what the panels cover %.1f ms", ms[3], ms[4]); uiShot("swift_ui", 1600, 900, 60); }
 }
 static void rollNow(int seed) { A.rng = Rng(seed); A.hand = ROLL_HAND; roll(); for (int f = 0; f < 3600 && A.w.running; f++) { if (A.w.advance(1 / 60.f, A.rng)) rollDone(); A.w.hits.clear(); } A.aim = A.aimT; A.dist = A.distT; }
 static void weirdTest() {   // the strange dice: knucklebones, sticks, teetotums, other numbers, and the impossible ones. Two minutes

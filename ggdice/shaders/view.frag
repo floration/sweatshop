@@ -63,16 +63,25 @@ bool paneAt(vec2 uv, out vec3 c) {
     return false;
 }
 #endif
+layout(binding = 5) uniform sampler2D uiT;
+// true where a panel of the interface lies here and 40 of its pixels around: the picture is only seen there through frosted glass
+// (post.frag blurs it over 32 pixels and more) or not at all. One ray is enough there, and while everything is new each frame, every fourth pixel
+bool covered() {
+    ivec2 sz = textureSize(uiT, 0), at = ivec2(gl_FragCoord.xy / pc.res.xy * vec2(sz));
+    for (int k = 0; k < 9; k++) if (texelFetch(uiT, clamp(at + ivec2(k % 3 - 1, k / 3 - 1) * 40, ivec2(0), sz - 1), 0).a <= 0.3) return false;
+    return true;
+}
 void main() {
+    bool cov = pc.res.w > 0.5 && covered(); if (cov && pc.res.z > 0.999 && ((int(gl_FragCoord.x) + 2 * int(gl_FragCoord.y) + pc.fr.x) & 3) != 0) discard; int rays = cov ? 1 : pc.fr.y;
     seedRnd(uvec2(gl_FragCoord.xy), uint(pc.fr.x)); vec3 c = vec3(0);
 #ifndef LITE
     if (cnt2.y > 0) { vec2 j = vec2(rnd(), rnd()) - 0.5; vec3 pc_; if (paneAt((gl_FragCoord.xy + j) / pc.res.xy, pc_)) { o = vec4(pc_, pc.res.z); return; } }
 #endif
-    for (int s = 0; s < pc.fr.y; s++) {
+    for (int s = 0; s < rays; s++) {
         vec2 j = vec2(rnd() + rnd(), rnd() + rnd()) - 1.0, q = ((gl_FragCoord.xy + j * 0.75) / pc.res.xy * 2.0 - 1.0) * vec2(1, -1); float tf = cam[2].w;
         vec3 rd = cam[3].xyz + cam[1].xyz * q.x * tf * cam[1].w + cam[2].xyz * q.y * tf, ro = cam[0].xyz; float lens = tab[3].x;
         if (lens > 0.0 && pc.fr.z != 2) { float a = rnd() * 2.0 * PI, r = sqrt(rnd()) * lens; vec3 off = (cam[1].xyz * cos(a) + cam[2].xyz * sin(a)) * r; vec3 f = ro + rd * cam[3].w; ro += off; rd = f - ro; }
         vec3 v = look(ro, normalize(rd), (s + pc.fr.w) % 3); if (any(isnan(v)) || any(isinf(v))) v = vec3(0); c += min(v, vec3(45.0));
     }
-    o = vec4(c / float(pc.fr.y), pc.res.z);
+    o = vec4(c / float(rays), pc.res.z);
 }

@@ -288,6 +288,7 @@ static void fileStl(int what) {   // 0 the picked die, 1 every die, 2 the picked
     say(n == 0 ? "Could not save there" : what ? "Saved " + std::to_string(n) + " dice, engraved, in millimeters" : "Saved " + baseName(p) + ", engraved, in millimeters");
 }
 
+static bool g_mask = false; static int g_sppMul = 1;   // g_mask: one ray instead of three under the panels. Measured: saves nothing, the work is in the dice and props, not in the bare table under the panels. Off; the test still measures it. g_sppMul: more rays, to tell the work of the view from everything else in a frame
 static Job jobFor(int w, int h, int k) { Job j; j.w = w; j.h = h; j.uiK = k; j.exposure = A.S().expo; j.bloom = A.S().glare * 2; return j; }
 static void wide(GScene& g, int w, int h) { float a = (float)w / h; g.cam[2][3] = .26f * std::max(1.f, 1.45f / a); }
 static vec3 eyePos(float yaw) { return A.aim + vec3(sinf(yaw) * cosf(A.pitch), sinf(A.pitch), cosf(yaw) * cosf(A.pitch)) * A.dist * 1.75f; }

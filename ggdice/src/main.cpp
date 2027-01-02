@@ -28,6 +28,7 @@ static LRESULT CALLBACK wndProc(HWND w, UINT m, WPARAM a, LPARAM l) {
     return DefWindowProcW(w, m, a, l);
 }
 int WINAPI WinMain(HINSTANCE inst, HINSTANCE, LPSTR cmd, int) {
+    timeBeginPeriod(1);   // waiting for the graphics card otherwise rounds every frame up to the 15.6 ms tick of Windows
     bool test = strstr(cmd, "--test") != nullptr, win = strstr(cmd, "--wintest") != nullptr; if (test || win) { SetPriorityClass(GetCurrentProcess(), IDLE_PRIORITY_CLASS); CreateDirectoryW(L"test_results", 0); g_log = fopen(win ? "test_results\\window.log" : "test_results\\test.log", "w"); A.noShell = true; }
     if (!loadFonts()) LOG("a UI font did not load"); if (test) return runTest();
     typedef BOOL(WINAPI * DpiFn)(HANDLE); if (DpiFn f = (DpiFn)(void*)GetProcAddress(GetModuleHandleA("user32.dll"), "SetProcessDpiAwarenessContext")) f((HANDLE)-4);
