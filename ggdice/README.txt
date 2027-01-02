@@ -32,10 +32,15 @@ WHAT IT DOES
             others away, ice slides, cork and aerogel are pushed around, steel rings. "Acts like" on the Body page gives a
             die the behavior of any of 23 materials, whatever it looks like. Hollow dice are light, a liquid core slows a
             die down, and felt, wood, marble or metal under the dice makes a difference too
-  Towers    plain, castle or deco, with a see-through front and a built-in tray if you like. The dice really tumble down it
+  Towers    plain, castle, deco, pagoda, gothic or clock tower, 75 to 250% of the usual height and 100 to 200% of the width.
+            Inside: zigzag ramps, winding ramps or free fall. Body, trim and ramps each have their own material and color.
+            With a see-through front and a built-in tray if you like. The dice really tumble down it, and one that gets
+            stuck is nudged loose or dropped in again by itself
   Cups      classic, banded or goblet. Shakes the dice and pours them out
   Trays     square, round or hexagon, with their own floor
-            All three come in many materials, grow to fit the dice, can be dragged around, and export for 3D printing
+            All three come in 16 materials (felt, wood, marble, lacquer, leather, metal, brick, clear plastic, castle stone,
+            concrete, bamboo, rusty iron, old copper, carbon fiber, terrazzo, neon that lights the table),
+            grow to fit the dice, can be dragged around, and export for 3D printing
   Lights    up to eight: soft box, round lamp, ring light, window, glow ball, candle. Color, power, size, softness and
             place are all yours, or start from a ready-made room
   Rolls     by hand, from the cup or down the tower; add up, keep highest or lowest, drop the lowest, bonus, list of rolls,
@@ -91,7 +96,8 @@ BUILDING
   If obj\autotest exists the build also runs the self test (pictures and logs in test_results\), only one part if the
   file says "theme", "looks", "shapes", "cam" (camera, throws, any-number dice), "matter" (how materials behave), "odd"
   and "oddroll" (odd dice), "tune" (trims their feet again and writes src\feet.h; takes an hour, and is needed after
-  changing how dice roll; "tune D13 D19 ." does only those) or "even" (fairness) or "styles" (pills, tops...), all but the pictures if it says "short".
+  changing how dice roll; "tune D13 D19 ." does only those) or "even" (fairness) or "styles" (pills, tops...) or
+  "tower" (every kind of tower), all but the pictures if it says "short".
 
   src\model.h  dice, lights, props, save format          src\props.h  building towers, cups and trays, placing them
   src\art.h    letters, symbols, engraving               src\phys.h   rolling

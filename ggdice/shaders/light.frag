@@ -11,7 +11,7 @@ vec3 follow(vec3 ro, vec3 rd) {
     int panes = 0; for (int b = 0; b < 4; b++) {
         int i; float t; vec3 lp, g, oc; float tt = rd.y < -1e-4 ? max(ro.y, 0.0) / -rd.y : 1e9; bool hit = hitDice(ro, rd, skip, i, t, lp, g); float far = hit ? min(t, tt) : tt; PHit h; bool pr = cnt.w > 0 && hitProps(ro, rd, far, false, h); if (pr) far = h.t;
         if (cnt.z > 0 && hitOrb(ro, rd, far, false, oc)) return add + thr * oc;
-        if (pr) { int m; float gl; vec3 a = propAlbedo(h, m, gl); if (m == M_CLEAR) { thr *= mix(vec3(1), a, 0.22) * 0.93; ro += rd * (h.t + 2e-3); if (++panes < 8) b--; continue; } g_vis = 0.45; g_pos = ro + rd * h.t; return add + thr * a * irr(h.n); }
+        if (pr) { int m; float gl; vec3 a = propAlbedo(h, m, gl); if (m == M_CLEAR) { thr *= mix(vec3(1), a, 0.22) * 0.93; ro += rd * (h.t + 2e-3); if (++panes < 8) b--; continue; } if (m == M_NEON) return add + thr * a * 2.6; g_vis = 0.45; g_pos = ro + rd * h.t; return add + thr * a * irr(h.n); }
         g_vis = hit ? dice[i].c[0].w : 1.0; g_pos = hit ? dice[i].pos.xyz : ro;
         if (!hit || t > tt) { if (tt > 1e8) return add + thr * env(rd); vec2 p = ro.xz + rd.xz * tt; return add + thr * tableCol(p); }
         tones(i, 0.6); if (dot(g, g) > 1.5) { int ck = int(sv(i, S_CORE) + 0.5); return add + thr * dice[i].c[C_CORE].rgb * (irr(toW(i, g * 0.5)) * 0.5 + (ck == 4 || ck == 6 ? 3.0 : 0.0)); }

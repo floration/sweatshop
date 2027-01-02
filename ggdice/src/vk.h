@@ -33,7 +33,7 @@ static PFN_vkGetInstanceProcAddr vkGetInstanceProcAddr; static PFN_vkCreateInsta
 VKF(X) VKW(X)
 #undef X
 
-static const int ATL = 4096, CELL = 256, CELLS = 256, LMN = 1024, NOI = 64, MAXPART = 196, MAXGRP = 28, MAXORB = 8, MAXBOX = 8, MAXZONE = 8;
+static const int ATL = 4096, CELL = 256, CELLS = 256, LMN = 1024, NOI = 64, MAXPART = 400, MAXGRP = 36, MAXORB = 8, MAXBOX = 8, MAXZONE = 8;
 struct GDie { float ax[4], ay[4], az[4], pos[4], info[4], ext[4], s[44], c[10][4]; };
 struct GFace { float n[4], c[4], u[4], v[4]; };
 struct GOrb { float p[4], c[4]; };

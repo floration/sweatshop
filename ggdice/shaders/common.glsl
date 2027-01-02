@@ -54,7 +54,9 @@
 #define M_METAL 5
 #define M_STONE 6
 #define M_CLEAR 7
-#define M_WAX 8
+#define M_BLOCKS 8
+#define M_NEON 15
+#define M_WAX 16
 const float PI = 3.14159265;
 #ifdef LITE
 const bool FULL = true;
@@ -77,8 +79,8 @@ layout(std430, binding = 0) readonly buffer Scene {
     ivec4 cnt2;       // zones, -, -, -
     Orb orb[8];
     Zone zone[8];
-    Group grp[28];
-    Part part[196];
+    Group grp[36];    // MAXGRP and MAXPART in vk.h
+    Part part[400];
     Die dice[12];
     Face faces[];
 };
@@ -237,9 +239,18 @@ vec3 matAlbedo(int k, vec2 p, vec3 a, vec3 b) {
     if (k == 0) { float f = noise(vec3(p * 1.7, 0.3)).x * 0.5 + noise(vec3(p * 4.3, 0.7)).y * 0.5, w = noise(vec3(p * 0.06, 0.1)).z; return mix(a, b, clamp(f * 1.5 - 0.35, 0.0, 1.0)) * (0.8 + 0.4 * w); }                                  // felt
     if (k == 1) { float pl = floor(p.y / 2.6), e = abs(fract(p.y / 2.6) - 0.5); vec2 q = p + vec2(pl * 7.3, 0); vec3 w = noise(vec3(q.x * 0.03, q.y * 0.16, pl * 0.37)); float r = fract((q.y + w.x * 5.0 + w.y * 2.0) * 0.9), g = noise(vec3(q.x * 0.12, q.y * 3.1, 0.5)).x; r = smoothstep(0.0, 0.75, r) * (1.0 - smoothstep(0.75, 1.0, r)); return mix(a, b, clamp(r * 0.75 + g * 0.6 - 0.2, 0.0, 1.0)) * (0.85 + 0.3 * w.z) * (1.0 - 0.75 * smoothstep(0.494, 0.499, e)); }   // planks
     if (k == 2) { p = mat2(0.82, 0.57, -0.57, 0.82) * p; vec3 w = noise(vec3(p * 0.021, 0.2)) - 0.5, w2 = noise(vec3(p.yx * 0.13 + w.xy, 0.45)) - 0.5; vec3 v = noise(vec3(p * vec2(0.03, 0.05) + w.xy * 0.4 + w2.xy * 0.07, 0.6 + w.z * 0.2 + p.x * 0.011)); float r = 1.0 - abs(v.x * 2.0 - 1.0), q = 1.0 - abs(v.y * 2.0 - 1.0); return mix(a, b, clamp(pow(r, 22.0) * (0.4 + w2.z) + pow(q, 60.0) * 0.45 + (v.z - 0.4) * 0.4, 0.0, 1.0)); }   // marble
-    if (k == 3 || k == M_CLEAR || k == M_WAX) return a;                                                                                          // lacquer
+    if (k == 3 || k == M_CLEAR || k >= M_NEON) return a;                                                                                         // lacquer
     if (k == M_METAL) return a * (0.88 + 0.24 * noise(vec3(p.x * 0.05, p.y * 2.3, 0.4)).x);                                                       // brushed metal
-    if (k == M_STONE) { p *= 1.25; float row = floor(p.y); vec2 q = vec2(p.x * 0.55 + fract(row * 0.5), p.y), c = floor(q), f = abs(fract(q) - 0.5); vec3 h = hash3(ivec3(c, 7), 3u); float e = min((0.5 - f.x) / 0.55, 0.5 - f.y) + (noise(vec3(p * 0.5, 0.2)).x - 0.5) * 0.05, g = noise(vec3(p * 0.9, h.x)).y; return mix(b * 0.55, mix(a, b, clamp(g * 0.7 + h.y * 0.6 - 0.35, 0.0, 1.0)) * (0.75 + 0.45 * h.z), smoothstep(0.03, 0.075, e)); }   // bricks
+    if (k == M_STONE || k == M_BLOCKS) { bool bl = k == M_BLOCKS; p *= bl ? 0.8 : 1.25; float row = floor(p.y); vec2 q = vec2(p.x * 0.55 + (bl ? hash3(ivec3(row, 1, 7), 5u).x : fract(row * 0.5)), p.y), c = floor(q), f = abs(fract(q) - 0.5); vec3 h = hash3(ivec3(c, 7), 3u); float e = min((0.5 - f.x) / 0.55, 0.5 - f.y) + (noise(vec3(p * 0.5, 0.2)).x - 0.5) * 0.05, g = noise(vec3(p * 0.9, h.x)).y; return mix(b * 0.55, mix(a, b, clamp(g * 0.7 + h.y * 0.6 - 0.35, 0.0, 1.0)) * (0.75 + 0.45 * h.z), smoothstep(0.03, 0.075, e)) * (bl ? 0.75 + 0.5 * noise(vec3(p * 2.1, 0.6)).z : 1.0); }   // bricks, or big rough blocks
+    if (k > M_BLOCKS) {
+        vec3 w = noise(vec3(p * 0.09, 0.15)), m = noise(vec3(p * 0.45 + w.xy * 0.3, 0.55)), f = noise(vec3(mat2(0.83, 0.56, -0.56, 0.83) * p * 0.57 + w.zx * 0.2, 0.35 + w.y * 0.2));   // the noise repeats after 1, so nothing fine may come from a large factor
+        if (k == 9) { vec2 q = mat2(0.9, 0.44, -0.44, 0.9) * p * 2.7, g = floor(q); vec3 h = hash3(ivec3(g, 5), 13u); float r = h.z > 0.55 ? 0.03 + 0.5 * (h.z - 0.55) * (h.z - 0.3) : 0.0; return mix(a, b, clamp(w.x * 0.9 + m.y * 0.5 - 0.35, 0.0, 1.0)) * (0.85 + 0.25 * f.x) * (1.0 - 0.6 * smoothstep(r, r * 0.6 - 0.001, length(q - g - 0.25 - 0.5 * h.xy))); }   // concrete with pores
+        if (k == 10) { float row = floor(p.y / 0.46), v = fract(p.y / 0.46) * 2.0 - 1.0; vec3 h = hash3(ivec3(row, 3, 11), 7u); float n = abs(fract(p.x / 2.1 + h.x) - 0.5) * 2.1; return mix(a, b, 0.5 * h.y * m.x + 0.3 * f.x * f.x) * (0.25 + 0.8 * sqrt(max(0.0, 1.0 - v * v))) * (1.0 - 0.6 * smoothstep(0.05, 0.02, n)) * (1.0 + 0.25 * smoothstep(0.16, 0.06, n)); }   // bamboo poles with their nodes
+        if (k == 11) return mix(mix(a, b, smoothstep(0.35, 0.62, m.x * 0.7 + w.y * 0.3)), a * vec3(1.35, 1.15, 0.8), smoothstep(0.52, 0.72, f.x * 0.5 + m.z * 0.5)) * (0.7 + 0.5 * f.y);   // rust in flakes
+        if (k == 12) return mix(mix(a, b, 0.6 * f.x * m.y), vec3(0.30, 0.13, 0.06), smoothstep(0.50, 0.66, m.x * 0.6 + w.z * 0.4)) * (0.8 + 0.35 * f.z);   // copper that shows where the green is worn off
+        if (k == 13) { vec2 c = floor(p / 0.17), q = fract(p / 0.17) * 2.0 - 1.0; bool up = mod(c.x + c.y, 4.0) < 2.0; float v = up ? q.x : q.y; return mix(b, a, (up ? 0.95 : 0.35) * (1.0 - 0.7 * v * v)); }   // twill weave
+        vec3 c = mix(a, b, 0.25 * f.x); for (int i = 0; i < 2; i++) { vec2 q = (i == 0 ? mat2(0.88, 0.47, -0.47, 0.88) * 1.7 : mat2(0.6, -0.8, 0.8, 0.6) * 3.4) * p + float(i) * 5.3, g = floor(q); vec3 h = hash3(ivec3(g, i), 9u), e = hash3(ivec3(g, i), 31u); vec2 d = mat2(cos(h.z * 6.3), sin(h.z * 6.3), -sin(h.z * 6.3), cos(h.z * 6.3)) * (q - g - 0.27 - 0.46 * h.xy); float r = max(abs(d.x) * (1.0 + e.x), max(abs(d.y), dot(abs(d), vec2(0.72)))); c = mix(c, e.y < 0.35 ? a * vec3(0.72, 0.36, 0.26) : e.y < 0.65 ? a * 0.2 : e.y < 0.85 ? a * vec3(0.36, 0.5, 0.45) : vec3(0.9), smoothstep(0.02, -0.02, r + 0.03 - 0.30 * e.z)); } return c;   // terrazzo: chips of two sizes
+    }
     vec3 w = noise(vec3(p * 0.4, 0.4)); float l = noise(vec3(p * 1.3 + w.xy * 0.2, 0.8)).x; return mix(a, b, smoothstep(0.42, 0.62, l) * 0.6 + w.z * 0.3);   // leather
 }
 // the floor of a tray, or the bare table; returns the polish
@@ -255,8 +266,8 @@ vec3 tableAlbedo(vec2 p) { vec3 a; g_gloss = floorAt(p, a); return a; }
 vec3 propAlbedo(PHit h, out int mat, out float gloss) {
     int k = h.part; if (part[k].m.w > 0.5) { mat = M_CLEAR; gloss = 1.0; return vec3(0.75, 0.9, 1.0); } bool B = part[k].m.x > 0.5; mat = int(B ? grp[h.g].i.w : grp[h.g].i.z); vec4 a = B ? grp[h.g].cb : grp[h.g].ca; vec3 b = B ? grp[h.g].db.rgb : grp[h.g].da.rgb; gloss = a.w; vec2 q; vec3 s = vec3(part[k].x.w, part[k].y.w, part[k].z.w), p = h.lp;
     if (part[k].a.w > 0.5) { q = abs(p.y) > s.y - 0.002 ? p.xz : vec2(atan(p.z, p.x) * s.x, p.y); if (mat == 1) q = q.yx; }
-    else { vec3 e = abs(abs(p) - s); vec2 z; if (e.x < e.y && e.x < e.z) { q = p.zy; z = s.zy; } else if (e.y < e.z) { q = p.xz; z = s.xz; } else { q = p.xy; z = s.xy; } if (mat != M_STONE && z.y > z.x) q = q.yx; }
-    if (mat == 1) q = q * 1.9 + 1.3; if (mat != M_STONE) q += float(k & 15) * 3.71; return matAlbedo(mat, q, a.rgb, b);
+    else { vec3 e = abs(abs(p) - s); vec2 z; if (e.x < e.y && e.x < e.z) { q = p.zy; z = s.zy; } else if (e.y < e.z) { q = p.xz; z = s.xz; } else { q = p.xy; z = s.xy; } if (mat != M_STONE && mat != M_BLOCKS && z.y > z.x) q = q.yx; }
+    if (mat == 1) q = q * 1.9 + 1.3; if (mat != M_STONE && mat != M_BLOCKS) q += float(k & 15) * 3.71; return matAlbedo(mat, q, a.rgb, b);
 }
 vec3 fadeOut(vec3 c, vec2 p) { return mix(c, sky[3].rgb, smoothstep(11.0, 34.0, length(p) / FAR_)); }
 vec3 tableCol(vec2 p) {
@@ -501,7 +512,7 @@ vec3 glanceDie(int i, vec3 lp, vec3 g, vec3 d) {
 vec3 outside(vec3 p, vec3 d, int skip) {
     int id; float t, v0 = g_vis; vec3 lp, g, c, p0 = g_pos, sA = g_A, sB = g_B, sC = g_C, sG = g_G; float tt = d.y < -1e-4 ? max(p.y, 0.0) / -d.y : 1e9; bool hit = hitDice(p, d, skip, id, t, lp, g) && t < tt; float far = hit ? t : tt; PHit h; vec3 oc;
     bool pr = cnt.w > 0 && hitProps(p, d, far, true, h); if (pr) far = h.t; bool ob = cnt.z > 0 && hitOrb(p, d, far, true, oc);
-    if (ob) c = oc; else if (pr) { int m; float gl; g_vis = 0.5; g_pos = p + d * h.t; vec3 a = propAlbedo(h, m, gl), r = reflect(d, h.n); c = m == M_METAL ? a * (skyBase(r) * 0.8 + irr(h.n) * 0.4) : a * irr(h.n) + env(r) * 0.04 * gl; }
+    if (ob) c = oc; else if (pr) { int m; float gl; g_vis = 0.5; g_pos = p + d * h.t; vec3 a = propAlbedo(h, m, gl), r = reflect(d, h.n); c = m == M_NEON ? a * 2.6 : m == M_METAL ? a * (skyBase(r) * 0.8 + irr(h.n) * 0.4) : a * irr(h.n) + env(r) * 0.04 * gl; }
     else if (hit) c = glanceDie(id, lp, g, d); else if (tt < 1e8) c = tableCol(p.xz + d.xz * tt); else c = env(d); g_vis = v0; g_pos = p0; g_A = sA; g_B = sB; g_C = sC; g_G = sG; return c;
 }
 

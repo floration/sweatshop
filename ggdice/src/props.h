@@ -5,7 +5,7 @@
 enum { PF_DECOR = 1, PF_RIM = 2, PF_SLICK = 4 };   // decor: seen but never bumped into. slick: waxed, or dice arch up in front of the door. rim: the side of a tray, endlessly high for dice that are inside
 struct Part { int tube = 0, slot = 0, flags = 0; vec3 c, x{ 1, 0, 0 }, y{ 0, 1, 0 }, z{ 0, 0, 1 }, h; float slope = 0, round = .05f; };   // tube: h is radius at half height, half height, wall; slope: radius gained per unit up
 struct Zone { int shape = 0, mat = 0; float x = 0, z = 0, yaw = 0, hx = 1, hz = 1; u32 col = 0; };
-struct Placed { int def = 0, lamp = -1, first = 0, n = 0; vec3 at, c; float yaw = 0, scale = 1, raise = 0, r = 1, foot = 1, own = 0; };   // own: how many times the usual size a tower's own tray is, 0 for none
+struct Placed { int def = 0, lamp = -1, first = 0, n = 0; vec3 at, c; float yaw = 0, scale = 1, raise = 0, r = 1, foot = 1, own = 0, wide = 1; bool inner = false; };   // inner: the ramps of a tower, which have their own material. wide: how many times the usual width a tower is. own: how many times the usual size a tower's own tray is, 0 for none
 struct LampSpot { vec3 p; float r; };
 static vec3 partL(const Part& p, vec3 v) { return vec3(dot(v, p.x), dot(v, p.y), dot(v, p.z)); }
 static vec3 partW(const Part& p, vec3 v) { return p.x * v.x + p.y * v.y + p.z * v.z; }
@@ -16,28 +16,56 @@ struct Maker {
     std::vector<Part>& o; float s, lift; Maker(std::vector<Part>& out, float scale, float up) : o(out), s(scale), lift(up) {}
     Part& box(float x, float y, float z, float hx, float hy, float hz, int slot, int flags = 0) { Part p; p.slot = slot; p.flags = flags; p.c = vec3(x * s, y * s + lift, z * s); p.h = vec3(hx * s, hy * s, hz * s); p.round = std::min(.06f * s, std::min(p.h.x, std::min(p.h.y, p.h.z)) * .9f); o.push_back(p); return o.back(); }
     Part& tube(float x, float y, float z, float r, float hy, float wall, float slope, int slot, int flags = 0) { Part p; p.tube = 1; p.slot = slot; p.flags = flags; p.c = vec3(x * s, y * s + lift, z * s); p.h = vec3(r * s, hy * s, wall * s); p.slope = slope; o.push_back(p); return o.back(); }
+    void spin(float a) { Part& p = o.back(); auto t = [&](vec3 v) { return vec3(v.x * cosf(a) + v.z * sinf(a), v.y, -v.x * sinf(a) + v.z * cosf(a)); }; p.c = t(p.c); p.x = t(p.x); p.y = t(p.y); p.z = t(p.z); }   // the last part, around the middle of the tower
+    void slab(float y, float out, float half, float drop, float side, int slot) {   // one side of a roof: starts out from the middle, hangs over by half * 2 and down by drop
+        const float a = atan2f(drop, half * 2); Part& p = box(0, y - drop / 2, out + half, side, .07f, half / cosf(a), slot, PF_SLICK); p.z = vec3(0, -sinf(a), cosf(a)); p.y = vec3(0, cosf(a), sinf(a));
+    }
     void plank(float z0, float y0, float z1, float y1, float hx, int slot) {   // its top side runs from (z0,y0) to (z1,y1)
         float dz = z1 - z0, dy = y1 - y0, l = len2(dz, dy), th = .11f; vec3 d(0, dy / l, dz / l), up(0, d.z, -d.y); if (up.y < 0) up = up * -1; Part& p = box(0, (y0 + y1) / 2 - up.y * th, (z0 + z1) / 2 - up.z * th, hx, th, l / 2, slot, PF_SLICK); p.y = up; p.z = d;
     }
 };
-static void makeTower(const PropDef& d, float scale, float raise, float own, std::vector<Part>& o) {   // raise: the plinth it stands on, so dice drop clear of the ramp instead of queueing in the door. own: comes with a tray
-    Maker m(o, scale, raise); const float ix = TW_X, iz = TW_Z, w = TW_W, H = TW_H, ox = ix + 2 * w, oz = iz + 2 * w, door = 4.0f;
+static float towerH(const PropDef& d) { return TW_H * d.tall; }
+static size_t makeTower(const PropDef& d, float scale, float raise, float own, std::vector<Part>& o) {   // returns where the ramps begin, they come last. raise: the plinth it stands on, so dice drop clear of the ramp instead of queueing in the door. own: comes with a tray
+    Maker m(o, scale, raise); const float ix = TW_X * d.wide, iz = TW_Z, w = TW_W, H = towerH(d), ox = ix + 2 * w, oz = iz + 2 * w, door = 4.0f;
     m.box(0, H / 2, -iz - w, ox, H / 2, w, 0, PF_SLICK); m.box(-ix - w, H / 2, 0, w, H / 2, iz, 0, PF_SLICK); m.box(ix + w, H / 2, 0, w, H / 2, iz, 0, PF_SLICK); { Part& f = m.box(0, (door + H) / 2, iz + w, ox, (H - door) / 2, w, 0); if (d.front) f.slot = 2; }
-    m.plank(-iz, 10.0f, -.7f, 8.6f, ix, 1); m.plank(iz, 6.9f, .7f, 5.5f, ix, 1); m.plank(-iz, 4.1f, oz, .1f, ix, 1);
     if (raise > .01f) { float r = raise / scale; m.box(0, -r / 2, 0, ox + .12f, r / 2, oz, 1); }
     auto band = [&](float y, float hy, float out) { m.box(0, y, -oz - out / 2, ox + out, hy, out / 2, 1); m.box(-ox - out / 2, y, 0, out / 2, hy, oz, 1); m.box(ox + out / 2, y, 0, out / 2, hy, oz, 1); };
     if (d.style == 0) { band(H - .3f, .3f, .14f); m.box(0, H - .3f, oz + .07f, ox + .14f, .3f, .07f, 1); band(.35f, .35f, .14f); m.box(0, door + .18f, oz + .07f, ox + .14f, .18f, .07f, 1); }
     if (d.style == 1) {
-        for (int k = 0; k < 2; k++) { m.box(k ? .85f : -.85f, H + .32f, -iz - w, .38f, .32f, w, 0); m.box(k ? .85f : -.85f, H + .32f, iz + w, .38f, .32f, w, d.front ? 2 : 0); for (int j = 0; j < 2; j++) m.box(k ? ix + w : -ix - w, H + .32f, j ? .85f : -.85f, w, .32f, .38f, 0); }
+        const int teeth = std::max(2, (int)(ix / .95f)); for (int k = 0; k < teeth; k++) { const float x = (k - (teeth - 1) * .5f) * 1.7f; m.box(x, H + .32f, -iz - w, .38f, .32f, w, 0); m.box(x, H + .32f, iz + w, .38f, .32f, w, d.front ? 2 : 0); } for (int k = 0; k < 2; k++) for (int j = 0; j < 2; j++) m.box(k ? ix + w : -ix - w, H + .32f, j ? .85f : -.85f, w, .32f, .38f, 0);
         for (int k = 0; k < 4; k++) { float x = (k & 1 ? 1 : -1) * (ix + w + .42f), z = (k & 2 ? 1 : -1) * (iz + w + .42f); m.tube(x, H / 2 + .4f, z, .62f, H / 2 + .4f, 9, -.012f, 0); m.tube(x, H + .95f, z, .82f, .3f, .24f, .12f, 0); m.tube(x, H + .64f, z, .8f, .07f, 9, 0, 1); }
-        m.box(0, door + .22f, oz + .1f, ox - .3f, .22f, .1f, 1); band(3.2f, .1f, .1f); band(8.4f, .1f, .1f);
+        m.box(0, door + .22f, oz + .1f, ox - .3f, .22f, .1f, 1); for (float y = 3.2f; y < H - 1.5f; y += 5.2f) band(y, .1f, .1f);
+    }
+    if (d.style == 3) {   // pagoda: a roof over every floor, upturned at the corners
+        const int n = std::max(2, std::min(6, (int)((H - 4.6f) / 2.6f + .5f))); for (int t = 0; t <= n; t++) {
+            const float y = t == n ? H + .02f : 4.95f + (H - 4.95f) * t / n, over = .56f - .12f * t / n, fall = .46f; for (int k = 0; k < 8; k++) { const bool s = k & 1, low = k > 3; m.slab(low ? y - .31f : y, (s ? ox : oz) + (low ? over : 0), over / 2, low ? .15f : .31f, (s ? oz : ox) + over * (low ? 1.55f : .55f), 1); m.spin(k % 4 * PI / 2); }   /* two rows of tiles a side, the lower one flatter */
+            for (int k = 0; k < 4; k++) { const float e = over * 1.72f; m.tube((k & 1 ? 1 : -1) * (ox + e), y - fall + .17f, (k & 2 ? 1 : -1) * (oz + e), .16f, .24f, 9, -.4f, 1, PF_DECOR); }
+        }
+        for (int k = 0; k < 4; k++) m.box((k & 1 ? 1 : -1) * ox, H / 2, (k & 2 ? 1 : -1) * oz, .13f, H / 2, .13f, 1); band(.2f, .2f, .3f);
+    }
+    if (d.style == 4) {   // gothic: buttresses with pinnacles, lancets, a rose window over the door
+        for (int k = 0; k < 4; k++) { const float x = (k & 1 ? 1 : -1) * (ox + .32f), z = (k & 2 ? 1 : -1) * (oz + .2f); m.box(x, H / 2, z, .42f, H / 2, .42f, 0); m.box(x, H * .3f, z, .56f, H * .3f, .56f, 0); m.box(x, H + .1f, z, .52f, .1f, .52f, 1); m.tube(x, H + 1.35f, z, .24f, 1.15f, 9, -.2f, 0); m.tube(x, H + 2.55f, z, .1f, .1f, 9, 0, 1, PF_DECOR); }
+        for (int side = 0; side < 2; side++) { const float e = side ? 1.f : -1.f; for (int k = -1; k < 2; k++) { const float z = k * 1.25f, y1 = H - 2.1f - abs(k) * .5f; for (int j = -1; j < 2; j += 2) { m.box(e * (ox + .06f), (1.2f + y1) / 2, z + j * .4f, .06f, (y1 - 1.2f) / 2, .06f, 1); Part& p = m.box(e * (ox + .06f), y1 + .32f, z + j * .2f, .06f, .41f, .06f, 1); const float a = -j * .53f; p.y = vec3(0, cosf(a), sinf(a)); p.z = vec3(0, -sinf(a), cosf(a)); } } }
+        const float r = std::min(1.35f, (H - door) * .22f), cy = (door + H) / 2 + .1f; auto turned = [&](Part& p) { p.y = vec3(0, 0, 1); p.z = vec3(0, -1, 0); }; turned(m.tube(0, cy, oz + .1f, r, .1f, .18f, 0, 1)); turned(m.tube(0, cy, oz + .1f, r * .3f, .1f, .1f, 0, 1)); for (int k = 0; k < 8; k++) { const float a = k * PI / 4; Part& p = m.box(sinf(a) * r * .62f, cy + cosf(a) * r * .62f, oz + .08f, .05f, r * .36f, .05f, 1); p.y = vec3(sinf(a), cosf(a), 0); p.x = vec3(cosf(a), -sinf(a), 0); }
+        m.box(0, door + .16f, oz + .1f, ox - .3f, .16f, .1f, 1); m.box(0, H - .15f, oz + .07f, ox, .15f, .07f, 1); band(H - .15f, .15f, .1f); band(.3f, .3f, .25f);
+    }
+    if (d.style == 5) {   // clock tower: pilasters, a cornice that steps out, a dial on the front
+        for (int k = 0; k < 4; k++) m.box((k & 1 ? 1 : -1) * (ox + .06f), H / 2, (k & 2 ? 1 : -1) * (oz + .02f), .3f, H / 2, .14f, 1); for (int t = 0; t < 3; t++) { const float y = H - .95f + t * .38f, out = .16f + .17f * t; band(y, .19f, out); m.box(0, y, oz + out / 2, ox + out, .19f, out / 2, 1); } band(.4f, .4f, .28f); m.box(0, door + .15f, oz + .1f, ox + .1f, .15f, .1f, 1);
+        const float r = std::min(1.55f, (H - door) * .24f), cy = (door + H) / 2 - .3f; auto turned = [&](Part& p) { p.y = vec3(0, 0, 1); p.z = vec3(0, -1, 0); }; turned(m.tube(0, cy, oz + .07f, r, .07f, 9, 0, 0)); turned(m.tube(0, cy, oz + .12f, r + .14f, .12f, .2f, 0, 1));
+        auto bar = [&](float a, float from, float to, float hw, float z) { Part& p = m.box(sinf(a) * (from + to) / 2, cy + cosf(a) * (from + to) / 2, oz + z, hw, (to - from) / 2, .03f, 1, PF_DECOR); p.y = vec3(sinf(a), cosf(a), 0); p.x = vec3(cosf(a), -sinf(a), 0); }; for (int k = 0; k < 12; k++) bar(k * PI / 6, r * (k % 3 ? .8f : .68f), r * .9f, k % 3 ? .035f : .06f, .16f); bar(-.95f, -r * .12f, r * .48f, .07f, .18f); bar(.95f, -r * .16f, r * .74f, .05f, .22f);
     }
     if (d.style == 2) {
         for (int k = 0; k < 3; k++) { float h = H * (.42f + .2f * k), out = .5f - .16f * k, hz = iz * (.9f - .22f * k); m.box(-ox - out / 2, h / 2, 0, out / 2, h / 2, hz, 0); m.box(ox + out / 2, h / 2, 0, out / 2, h / 2, hz, 0); }
-        for (int k = -2; k <= 2; k++) m.box(k * .72f, (door + H) / 2 + .35f - abs(k) * .3f, oz + .06f, .07f, (H - door) / 2 - .1f - abs(k) * .3f, .06f, 1);
+        for (int k = -2; k <= 2; k++) m.box(k * .72f * d.wide, (door + H) / 2 + .35f - abs(k) * .3f, oz + .06f, .07f, (H - door) / 2 - .1f - abs(k) * .3f, .06f, 1);
         band(H - .1f, .1f, .12f); m.box(0, H - .1f, oz + .06f, ox + .12f, .1f, .06f, 1); m.box(0, door + .1f, oz + .08f, ox, .1f, .08f, 1); band(.14f, .14f, .62f);
     }
     if (own) { m.lift = 0; float tx = TW_TX * own, z0 = oz, z1 = oz + TW_TD * own, hy = .45f, rw = .14f; m.box(-tx - rw, hy, (z0 + z1) / 2, rw, hy, (z1 - z0) / 2, 0); m.box(tx + rw, hy, (z0 + z1) / 2, rw, hy, (z1 - z0) / 2, 0); m.box(0, hy, z1 + rw, tx + 2 * rw, hy, rw, 0); for (int k = -1; k < 2; k += 2) m.box(k * (ox + tx + 2 * rw) / 2, hy, oz - rw, (tx + 2 * rw - ox) / 2, hy, rw, 0); m.box(0, 2 * hy + .05f, z1 + rw, tx + 2 * rw + .05f, .05f, rw + .05f, 1); for (int k = -1; k < 2; k += 2) m.box(k * (tx + rw), 2 * hy + .05f, (z0 + z1) / 2, rw + .05f, .05f, (z1 - z0) / 2, 1); }
+    // the ramps, last. Every one covers about a third of the shaft and is steep enough that nothing stays on it; the lowest leads out
+    const size_t first = o.size(); m.lift = raise; m.plank(-iz, 4.1f, oz, .1f, ix, 3); if (d.inside == IN_FREE) return first;
+    const int n = std::max(1, (int)((H - 6.2f) / 3.1f + .1f)); const float gap = (H - 6.2f) / n; for (int k = 0; k < n; k++) {
+        const float y = 6.9f + gap * k; const int dir = d.inside == IN_SPIRAL ? k % 4 : k % 2 * 2; const bool across = dir & 1; const float from = across ? ix : iz; m.plank(from, y, from - 1.6f, y - 1.4f, across ? iz : ix, 3); m.spin(dir * PI / 2);   /* turned around the middle: front, right, back, left */
+    }
+    return first;
 }
 static void makeCup(const PropDef& d, float scale, std::vector<Part>& o) {
     Maker m(o, scale, 0); float sl = d.style == 0 ? .07f : d.style == 1 ? .0f : .16f, H = CUP_H, y0 = d.style == 2 ? 1.0f : 0, R = CUP_R + (d.style == 2 ? .1f : .05f); auto at = [&](float y) { return R + sl * (y - H / 2); };
@@ -74,10 +102,11 @@ static void makeStage(const SetDef& s, Stage& g) {
             float I = std::max(g.area + .2f * big, 3.4f * big) * d.size; q.scale = std::max(.6f, big / 1.32f); if (!d.moved && i != g.tray) q.at = vec3((g.area + I) * 1.25f * (float)i, 0, 0); if (d.moved) q.at = vec3(d.x, 0, d.z); makeTray(d, I, q.scale, g.part);
             Zone z; z.shape = d.style; z.mat = d.floor; z.col = d.colF; z.x = q.at.x; z.z = q.at.z; z.yaw = d.yaw; z.hx = z.hz = I + RIM_W * q.scale; if ((int)g.zone.size() < 8) g.zone.push_back(z); if (i == g.tray) { edge = I + 2 * RIM_W * q.scale; rim = RIM_H * q.scale; tc = q.at; g.area = I; }
         } else if (d.kind == PR_TOWER) {
-            q.scale = std::max(.35f, big / 1.32f) * d.size; const float oz = (TW_Z + 2 * TW_W) * q.scale, ox = (TW_X + 2 * TW_W + .7f) * q.scale; int k = side[0]++; const float own = q.own = d.tray && rim == 0 ? clampf(sqrtf(flatA / (q.scale * q.scale * 36)), 1, 2.5f) : 0; q.raise = std::max(1.1f * q.scale, rim + .16f * q.scale);
+            q.scale = std::max(.35f, big / 1.32f) * d.size; q.wide = d.wide; const float oz = (TW_Z + 2 * TW_W) * q.scale, ox = (TW_X * d.wide + 2 * TW_W + .7f) * q.scale; int k = side[0]++; const float own = q.own = d.tray && rim == 0 ? std::max(clampf(sqrtf(flatA / (q.scale * q.scale * 36)), 1, 2.5f), (TW_X * d.wide + 2 * TW_W + .3f) / TW_TX) : 0; size_t ramps = 0; q.raise = std::max(1.1f * q.scale, rim + .16f * q.scale);
             if (d.moved) q.at = vec3(d.x, 0, d.z); else if (own) q.at = vec3(-(edge + (TW_TX * own + .6f) * q.scale) - k * 2.4f * ox, 0, -edge * .35f - oz); else if (rim > 0) q.at = tc + vec3(k * 2.2f * ox, 0, -edge - oz - .02f); else { q.at = vec3(-edge * .5f + k * 2.3f * ox, 0, -edge - oz * 1.05f); q.yaw = d.yaw + .32f; }
-            makeTower(d, q.scale, q.raise, own, g.part); if (own && (int)g.zone.size() < 8) { Zone z; z.mat = d.floor; z.col = d.colF; z.yaw = q.yaw; vec3 c = rotY(q.yaw, vec3(0, 0, oz + TW_TD * own * .5f * q.scale)) + q.at; z.x = c.x; z.z = c.z; z.hx = (TW_TX * own + .1f) * q.scale; z.hz = (TW_TD * own * .5f + .1f) * q.scale; g.zone.push_back(z); }
-            if (g.tower < 0) { g.tower = (int)g.grp.size(); g.drop = q.at + vec3(0, q.raise + (TW_H + 1.9f) * q.scale, 0) + rotY(q.yaw, vec3(0, 0, -.2f * q.scale)); }
+            ramps = makeTower(d, q.scale, q.raise, own, g.part); if (own && (int)g.zone.size() < 8) { Zone z; z.mat = d.floor; z.col = d.colF; z.yaw = q.yaw; vec3 c = rotY(q.yaw, vec3(0, 0, oz + TW_TD * own * .5f * q.scale)) + q.at; z.x = c.x; z.z = c.z; z.hx = (TW_TX * own + .1f) * q.scale; z.hz = (TW_TD * own * .5f + .1f) * q.scale; g.zone.push_back(z); }
+            if (g.tower < 0) { g.tower = (int)g.grp.size(); g.drop = q.at + vec3(0, q.raise + (towerH(d) + 1.9f) * q.scale, 0) + rotY(q.yaw, vec3(0, 0, -.2f * q.scale)); }
+            placeParts(g.part, q.first, q.at, qaxis(vec3(0, 1, 0), q.yaw)); q.n = (int)ramps - q.first; g.grp.push_back(q); q.first = (int)ramps; q.n = (int)g.part.size() - q.first; q.inner = true; g.grp.push_back(q); continue;
         } else {
             q.scale = std::max(big / 1.42f, cbrtf(vol / .36f / 92)) * d.size; int k = side[1]++; if (d.moved) q.at = vec3(d.x, 0, d.z); else q.at = tc + vec3(edge + (CUP_R + .75f) * q.scale + k * 6.2f * q.scale, 0, -edge * .42f); makeCup(d, q.scale, g.part); if (g.cup < 0) { g.cup = (int)g.grp.size(); g.cupAt = q.at; g.cupR = CUP_R * q.scale; g.cupH = CUP_H * q.scale; g.cupY0 = (d.style == 2 ? 1.f : 0.f) * q.scale; }
         }

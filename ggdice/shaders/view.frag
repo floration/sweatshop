@@ -32,6 +32,7 @@ vec3 look(vec3 ro, vec3 rd, int ch) {
         if (pr) {
             int m; float gl; vec3 a = propAlbedo(h, m, gl), p = ro + rd * h.t; float c = max(0.0, -dot(rd, h.n)), F;
             if (m == M_CLEAR) { F = schlick(c, 0.045); col += thr * F * env(reflect(rd, h.n)); thr *= mix(vec3(1), a, 0.22) * (1.0 - F); ro = p + rd * 2e-3; continue; }
+            if (m == M_NEON) return col + thr * mix(a, vec3(1), 0.08 * c * c) * (0.45 + 0.95 * c);   // brightest where it faces the eye, like a lit tube
             vec3 L = propLight(p, h.n); if (m == M_WAX) { float top = part[h.part].y.w - h.lp.y; col += thr * a * vec3(1.0, 0.5, 0.2) * exp(-top * 1.5) * gl; gl = 0.3; }
             vec3 f0 = m == M_METAL ? a : vec3(0.045); vec3 S = (f0 + (1.0 - f0) * pow(1.0 - c, 5.0)) * (m == M_METAL ? 1.0 : smoothstep(0.02, 0.4, gl)); col += thr * (m == M_METAL ? a * 0.18 : a) * L; thr *= S;
             if (++mir > 2 || max(thr.r, max(thr.g, thr.b)) < 0.02) return col; rd = normalize(reflect(rd, h.n) + rndBall() * (1.0 - gl) * 0.4); if (dot(rd, h.n) < 0.01) rd = normalize(rd + h.n * 0.1); ro = p + h.n * 2e-3; from = 2; continue;

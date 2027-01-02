@@ -9,7 +9,7 @@ struct Body { vec3 p, v, w; quat q; int shape = 0; float size = 1; bool still = 
 static Body posed(Body b) { b.p.y += b.rise; if (b.turn != 0) b.q = qnorm(qmul(qaxis(vec3(0, 1, 0), b.turn), b.q)); return b; }   // where it is drawn
 struct Hit { float x, power, size, pitch, ring, dull, loud; };
 struct Floor { float bounce, grip, dull; };   // what the dice land on, next to wood
-static const Floor FLOOR[MTS] = { { .80f, 1.35f, 1.f }, { 1, 1, .8f }, { 1.10f, .85f, 0 }, { 1.02f, .90f, .5f }, { .84f, 1.25f, .9f }, { 1.08f, .82f, .1f }, { .98f, 1.15f, .1f }, { 1.04f, .90f, .3f } };
+static const Floor FLOOR[MTS] = { { .80f, 1.35f, 1.f }, { 1, 1, .8f }, { 1.10f, .85f, 0 }, { 1.02f, .90f, .5f }, { .84f, 1.25f, .9f }, { 1.08f, .82f, .1f }, { .98f, 1.15f, .1f }, { 1.04f, .90f, .3f }, { 1, 1.15f, .1f }, { 1, 1.2f, .2f }, { .98f, .95f, .7f }, { 1.05f, 1.2f, .1f }, { 1.05f, .95f, .1f }, { 1.02f, .9f, .4f }, { 1.08f, .88f, 0 }, { 1.02f, .9f, .4f } };
 enum { ROLL_HAND, ROLL_CUP, ROLL_TOWER, ROLLS };
 struct Freed { vec3 p; float how, late; bool out; int shape; };
 struct World {
@@ -137,7 +137,7 @@ struct World {
         for (int i = 0; i < n; i++) { Body& a = b[o[i]]; float g = i * 2.4f, e = std::max(0.f, R * .8f - radius(a)) * (i % 3 == 0 ? .25f : .9f); carry(a, at + vec3(cosf(g) * e, H + big * 1.1f, sinf(g) * e), i * .14f, .45f, 1.f, r); } shake = n * .14f + .75f; end = cupEnd = shake + SHAKE + CARRY + TILT + HOLD + BACK;
     }
     void start(const Stage& g, int how, Rng& r) {
-        if (how == ROLL_TOWER && g.tower >= 0) tower(g.drop, std::max(0.f, TW_X * g.grp[g.tower].scale - g.big) * .6f, r);
+        if (how == ROLL_TOWER && g.tower >= 0) tower(g.drop, std::max(0.f, TW_X * g.grp[g.tower].wide * g.grp[g.tower].scale - g.big) * .6f, r);
         else if (how == ROLL_CUP && g.cup >= 0) { vec3 d(g.cupAt.x - mid.x, 0, g.cupAt.z - mid.z); float l = std::max(.1f, len(d)), out = std::min(g.area * .3f, l - 2.3f * g.cupR - g.cupH * .65f); cupRoll(g.cupAt + vec3(0, g.cupY0, 0), g.cupR, g.cupH, mid + d * (out / l), r); }   // poured well away from where the cup goes back to
         else toss(r);
     }
