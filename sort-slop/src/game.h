@@ -3,9 +3,9 @@
 #include "ui.h"
 #include "audio.h"
 
-enum { ST_TITLE, ST_WALK, ST_WORK, ST_YARD, ST_DIG };   /* ST_YARD: on foot in the yard; ST_DIG: in an excavator */ enum { T_VAC, T_SCOOP, T_MAG, T_SCRAPE, T_SIEVE, T_TWEEZ, T_N };
-static const char* const TOOLN[T_N] = { "VACUUM", "SCOOP", "MAGNET", "SCRAPER", "SIEVE", "TWEEZERS" };
-static const char* const TOOLH[T_N] = { "HOLD ON THE TABLE OR IN THE DRUM TO PICK UP ONE KIND, LET GO TO DROP IT", "HOLD ON THE DRUM OR THE TABLE TO FILL, LET GO TO TIP.  WHEEL: SIZE", "HOLD TO SWITCH ON, LET GO TO DROP", "HOLD AND PUSH", "HOLD TO LIFT, WITH THE RIGHT BUTTON TOO: TIP OVER.  SPACE: SHAKE.  WHEEL: MESH.  5: PUT AWAY", "HOLD ON ONE PIECE TO PICK IT UP, ALSO OUT OF A BIN OR THE DRUM.  LET GO TO SET IT DOWN" };
+enum { ST_TITLE, ST_WALK, ST_WORK, ST_YARD, ST_DIG };   /* ST_YARD: on foot in the yard; ST_DIG: in an excavator */ enum { T_VAC, T_SCOOP, T_MAG, T_SCRAPE, T_SIEVE, T_TWEEZ, T_FINGER, T_N };
+static const char* const TOOLN[T_N] = { "VACUUM", "SCOOP", "MAGNET", "SCRAPER", "SIEVE", "TWEEZERS", "FINGER" };
+static const char* const TOOLH[T_N] = { "HOLD ON THE TABLE OR IN THE DRUM TO PICK UP ONE KIND, LET GO TO DROP IT", "HOLD ON THE DRUM OR THE TABLE TO FILL, LET GO TO TIP.  WHEEL: SIZE", "HOLD TO SWITCH ON, LET GO TO DROP", "HOLD AND PUSH", "HOLD TO LIFT, WITH THE RIGHT BUTTON TOO: TIP OVER.  SPACE: SHAKE.  WHEEL: MESH.  5: PUT AWAY", "HOLD ON ONE PIECE TO PICK IT UP, ALSO OUT OF A BIN OR THE DRUM.  LET GO TO SET IT DOWN", "HOLD TO PUT YOUR FINGER DOWN, AND PUSH" };
 static const float HX = TW * 500, HZ = TD * 500, FAR_Z = -HZ - BD * 1000, BM = BD * 500, LIFT = 25, H120 = 1 / 120.f; static const vec3 DC = { DX * 1000, 0, DZ * 1000 };
 struct Held { int i; vec3 l, from; quat q; float t; };
 
@@ -65,7 +65,7 @@ struct Game {
     bool capture() const { return st != ST_TITLE && !paused; } Station& c() { return s[cur]; }
     vec3 worldP(int i, vec3 p) const { return stationAt(i) + V(p.x * .001f, TY + p.y * .001f, p.z * .001f) * SK(i); }
     vec3 at(int i, vec3 m) const { return stationAt(i) + m * SK(i); }   /* meters in a table's own frame */ bool tiny() const { return cur >= BIGS; }
-    static bool allowed(int i, int t) { return i < BIGS || t == T_SCOOP || t == T_SCRAPE || t == T_TWEEZ; }   /* on the little bench: spoon, scraper, tweezers */
+    static bool allowed(int i, int t) { return i < BIGS || t == T_SCOOP || t == T_SCRAPE || t == T_TWEEZ || t == T_FINGER; }   /* on the little bench: spoon, scraper, tweezers */
     void snd(int id, float g, float rate = 1) { if (a) a->play(id, g, rate); } void say(const std::string& m, float t = 2.2f) { msg = m; msgT = t; }
 
     void init(Renderer* R, Audio* A) {
@@ -143,9 +143,9 @@ struct Game {
             vec3 to = svX; if (svUp) { to = V(P.x + svOff.x, 78 + sinf(tmin(1.f, fabsf(svA)) * PI * .5f) * 40, P.z + svOff.z); to.x = clampf(to.x, -HX + 60, HX - 60); to.z = clampf(to.z, FAR_Z + 95, HZ - 90); } else { to.x = clampf(to.x, -HX + 108, HX - 108); to.z = clampf(to.z, -HZ + 108, HZ - 108); to.y = LIFT; }
             vec3 d = to - svX; float l = len(d), m = tmin(l * 11 * h, (svUp ? 900.f : 420.f) * h); vec3 x = l > 1e-3f ? svX + d * (m / l) : to; float aw = svUp && in.rd ? -2.6f : 0, na = approach(svA, aw, 3.4f * h); bool sh = in.key[VK_SPACE] && tool == T_SIEVE && !paused; shake = approach(shake, sh ? 1.f : 0.f, h * 8); vec3 o = V(sinf(time2 * 57) * 4, sinf(time2 * 71) * 1.4f, cosf(time2 * 49) * 2) * shake, nx = x + o; if (svUp) o.y = 0; time2 += h; sv.v = (nx - sv.x) * (1 / h); float vl = len(sv.v); if (vl > 1500) sv.v = V(0, 0, 0); sv.xn = nx; sv.w = V((na - svA) / h, 0, 0); sv.qn = qaxis(V(1, 0, 0), na); svX = x; svA = na;
         }
-        Kin& k = w.kin[1]; bool on = (tool == T_SCRAPE || tool == T_MAG) && mode == 1; vec3 to = toolTarget(); float mx = 1100 * h; vec3 d = (to - tp) * (1 - expf(-26 * h)); float l = len(d); if (l > mx && on) d = d * (mx / l); vec3 nx = tp + d; tv = d * (1 / h);
+        Kin& k = w.kin[1]; bool on = (tool == T_SCRAPE || tool == T_MAG || tool == T_FINGER) && mode == 1; vec3 to = toolTarget(); float mx = 1100 * h; vec3 d = (to - tp) * (1 - expf(-26 * h)); float l = len(d); if (l > mx && on) d = d * (mx / l); vec3 nx = tp + d; tv = d * (1 / h);
         if (tool == T_SCRAPE && mode == 1) { vec3 m = V(tv.x, 0, tv.z); float sp = len(m), wr = 0; if (sp > 70) { float a = atan2f(m.x, m.z), e = wrapAngle(a - syaw); if (e > PI / 2) e -= PI; if (e < -PI / 2) e += PI; float t = clampf(e * (1 - expf(-9 * h)), -3.5f * h, 3.5f * h); syaw = wrapAngle(syaw + t); wr = t / h; } k.w = V(0, wr, 0); k.qn = qaxis(V(0, 1, 0), syaw); } else if (tool == T_SCRAPE) k.w = V(0, 0, 0);
-        if (on && !k.on) { k.box.clear(); if (tool == T_SCRAPE) { Box b = { V(0, 22, 0), V(85, 21.6f, 2.5f) }; k.box.push_back(b); k.reach = 96; k.mu = .12f; } else { Box b = { V(0, 16, 0), V(20, 15.5f, 20) }; k.box.push_back(b); k.reach = 40; k.mu = .5f; k.qn = qI(); k.w = V(0, 0, 0); } k.open = 0; k.x = tp; k.q = k.qn; }
+        if (on && !k.on) { k.box.clear(); if (tool == T_SCRAPE) { Box b = { V(0, 22, 0), V(85, 21.6f, 2.5f) }; k.box.push_back(b); k.reach = 96; k.mu = .12f; } else if (tool == T_FINGER) { const float u = 1 / SK(cur); Box b = { V(0, 12 * u, 0), V(7 * u, 12 * u, 7 * u) }; k.box.push_back(b); k.reach = 30 * u; k.mu = .6f; k.qn = qI(); k.w = V(0, 0, 0); }   /* a real fingertip, 14 mm wide: on the little bench that is 70 of its millimeters */ else { Box b = { V(0, 16, 0), V(20, 15.5f, 20) }; k.box.push_back(b); k.reach = 40; k.mu = .5f; k.qn = qI(); k.w = V(0, 0, 0); } k.open = 0; k.x = tp; k.q = k.qn; }
         k.on = on; tp = nx; k.xn = tp; k.v = tv; w.magOn = on && tool == T_MAG; w.magX = tp; w.magV = tv; w.magR = 22;
         if (w.magOn) for (Body& b : w.b) if (b.st == 1 && STUFF[b.kind].mag) { vec3 e = b.x - tp; if (dot(e, e) < 78 * 78) { b.st = 0; b.still = 0; } }
     }
@@ -157,11 +157,12 @@ struct Game {
         case T_TWEEZ: { const bool dn = in.ld && !onCard; if (onDrum) { const float y = Station::surf(c().level) + c().dentAt(P.x, P.z); return V(P.x, held.empty() && dn ? y + 3 : tmax(60.f, y + 45), P.z); } const float R = held.empty() ? 0 : STUFF[heldKind].sh.R; q.y = hovY + (held.empty() ? (dn ? 1.5f : 18.f) : 10 + R); if (vacBin()) return c().binClamp(q, held.empty() ? 6 : tmin(R, 40.f) + 4); q.z = tmax(q.z, -HZ + 1); return q; }
         case T_SCOOP: if (mode == 3) return lock; if (onDrum) { float y = Station::surf(c().level) + c().dentAt(P.x, P.z); float d = mode == 1 ? sinf(clampf(mt / .5f, 0, 1) * PI) : 0; return V(P.x, y + lerpf(held.empty() ? 55.f : 90.f, -6, d), P.z); } q.y = tmax(over, 0.f) + (held.empty() ? 30 : 62); if (mode == 1 && held.empty()) q.y = 3; return q;
         case T_MAG: q.y = mode == 1 ? (bin || P.z < -HZ + 30 ? 46.f : 15.f) : 50; if (over > 0) q.y += 28; return q;
+        case T_FINGER: { const float u = 1 / SK(cur); q.x = clampf(q.x, -HX + 8 * u, HX - 8 * u); q.z = clampf(q.z, -HZ - 6 * u, HZ - 8 * u); q.y = mode == 1 ? .5f : 22 * u; return q; }
         case T_SCRAPE: q.x = clampf(q.x, -HX + 10, HX - 10); q.z = clampf(q.z, -HZ - 14, HZ - 8); q.y = mode == 1 ? .5f : 45; return q;
         } return V(P.x, 150, P.z);
     }
     void pickTool(int t) {
-        if (mode || !held.empty()) return; if (!allowed(cur, t)) { say("FAR TOO SMALL FOR THAT.  SCOOP, SCRAPER OR TWEEZERS"); snd(S_CLICK, .2f, .6f); return; } if (t == T_SIEVE && tool == T_SIEVE && svOn) { if (sieveFull()) { say("THE SIEVE STILL HAS SOMETHING IN IT"); return; } svOn = false; c().w.kin[0].on = false; c().w.rouse(svX, 220); snd(S_TIN, .2f, 1.2f); tool = T_SCOOP; return; }
+        if (mode || !held.empty()) return; if (!allowed(cur, t)) { say("FAR TOO SMALL FOR THAT.  SCOOP, SCRAPER, TWEEZERS OR A FINGER"); snd(S_CLICK, .2f, .6f); return; } if (t == T_SIEVE && tool == T_SIEVE && svOn) { if (sieveFull()) { say("THE SIEVE STILL HAS SOMETHING IN IT"); return; } svOn = false; c().w.kin[0].on = false; c().w.rouse(svX, 220); snd(S_TIN, .2f, 1.2f); tool = T_SCOOP; return; }
         if (t == T_SIEVE && !svOn) { svOn = true; svUp = false; svX = V(110, LIFT + 60, 0); svA = 0; c().w.kin[0].x = c().w.kin[0].xn = svX; c().w.kin[0].q = qI(); sieveKin(); snd(S_TIN, .3f); } if (t != tool) { snd(S_CLICK, .25f); tool = t; take = 0; c().w.kin[1].on = false; }
     }
     void useTool(float dt) {
@@ -185,7 +186,7 @@ struct Game {
             if (mode == 3 && tipA < .01f && len(tp - lock) > 22) mt = 0;
             if (mode == 3) { tipA = smooth(.05f, .55f, mt) * 1.32f; for (size_t i = 0; i < held.size();) { Held& h = held[i]; float at = .42f + .62f * (h.l.x / (65 * scl()) + 1) * .5f; if (tipA > at) { quat Q = scoopQ(); vec3 dr = qrot(Q, V(-1, 0, 0)); let(h, tp + qrot(Q, h.l), dr * 130 + V(0, -60, 0)); held[i] = held.back(); held.pop_back(); } else i++; } if (held.empty() && mt > .75f) { mode = 0; } } else tipA = approach(tipA, 0, dt * 5);
         }
-        if (tool == T_MAG || tool == T_SCRAPE) { if (mode == 0 && dn) { mode = 1; if (tool == T_MAG) snd(S_CLICK, .4f, .6f); } if (mode == 1 && up) { mode = 0; if (tool == T_MAG) { snd(S_CLICK, .4f, .5f); } } }
+        if (in.hit['7']) pickTool(T_FINGER); if (tool == T_MAG || tool == T_SCRAPE || tool == T_FINGER) { if (mode == 0 && dn) { mode = 1; if (tool == T_MAG) snd(S_CLICK, .4f, .6f); } if (mode == 1 && up) { mode = 0; if (tool == T_MAG) { snd(S_CLICK, .4f, .5f); } } }
         if (tool == T_SIEVE && svOn) { if (!svUp && dn) { vec3 o = svX - P; if (fabsf(o.x) < 125 + (o.x > 0 ? 130 : 0) && fabsf(o.z) < 125) { svUp = true; mode = 1; svOff = V(o.x, 0, o.z); snd(S_TIN, .15f, 1.5f); } } if (svUp && up && svA > -.05f) { svUp = false; mode = 0; snd(S_TIN, .2f, 1.1f); } }
         if (tool == T_SIEVE && !svOn) tool = T_SCOOP;
     }
@@ -258,10 +259,10 @@ struct Game {
         if (work || q.w.nAct) { if (!work && !q.stale) q.stale = true; if (work) for (size_t n = 0; n < q.w.b.size(); n++) { const Body& b = q.w.b[n]; if (n < q.hide.size() && q.hide[n] && b.st == 1) continue; Inst v = look(b.kind, worldP(cur, b.x), b.q, b.seed, n < q.shade.size() ? q.shade[n] : 255, SK(cur)); bool less = STUFF[b.kind].sh.R < 3.5f && Station::overBin(b.x); (less ? fi.away : fi.inst)[meshOf(b.kind, b.seed)].push_back(v); } }
         if (work) { vec3 t = worldP(cur, tp); if (svOn) { const Kin& k = q.w.kin[0]; fi.put(MS_SIEVE0 + svM, worldP(cur, k.x), k.q); }
             if (tool == T_TWEEZ) { const quat Qt = qaxis(V(1, 0, 0), .38f) * qaxis(V(0, 1, 0), .6f); const vec3 J = V(0, 128, 0); for (int s = 0; s < 2; s++) { const quat Qb = Qt * qaxis(V(0, 1, 0), s ? PI : 0.f) * qaxis(V(0, 0, 1), twA); putS(MS_TWEEZ, cur, t + (qrot(Qt, J) - qrot(Qb, J)) * (.001f * SK(cur)), Qb); } }
-            if (tool == T_VAC) fi.put(MS_WAND, t, vacQ()); if (tool == T_SCOOP) fi.inst[MS_SCOOP].push_back(FrameIn::mk(t, scoopQ(), scl() * SK(cur))); if (tool == T_MAG) fi.put(MS_MAGNET, t, qI()); if (tool == T_SCRAPE) putS(MS_SCRAPER, cur, t, qaxis(V(0, 1, 0), syaw) * qaxis(V(1, 0, 0), mode == 1 ? 0 : .25f)); }
+            if (tool == T_VAC) fi.put(MS_WAND, t, vacQ()); if (tool == T_SCOOP) fi.inst[MS_SCOOP].push_back(FrameIn::mk(t, scoopQ(), scl() * SK(cur))); if (tool == T_MAG) fi.put(MS_MAGNET, t, qI()); if (tool == T_FINGER) fi.put(MS_FINGER, t, qaxis(V(0, 1, 0), .8f) * qaxis(V(1, 0, 0), .85f));   /* your own hand, at its real size at every table */ if (tool == T_SCRAPE) putS(MS_SCRAPER, cur, t, qaxis(V(0, 1, 0), syaw) * qaxis(V(1, 0, 0), mode == 1 ? 0 : .25f)); }
         fi.fov = fov; fi.blur = paused ? 1.f : 0; fi.expo = .96f;
     }
-    float cardX(int i) const { return W / 2 - 3 * 118 + 3 + i * 118; }
+    float cardX(int i) const { return W / 2 - 3.5f * 118 + 3 + i * 118; }
     static std::string num(int v) { std::string m = money(v); return m.substr(1); }
     void hud() {
         if (shot) { fi.ui.clear(); return; } Station& q = c(); const Drum& D = DRUM[cur];

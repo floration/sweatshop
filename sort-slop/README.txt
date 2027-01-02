@@ -43,7 +43,8 @@ THE LITTLE BENCH
   In the back right corner of the hall stands a workbench with five tins of
   things a millimeter or two across, each with its own small sorting tray.
   Vacuum, magnet and sieve are far too coarse for them: there you only have
-  the scoop (to get some out of the tin), the scraper and the tweezers.
+  the scoop (to get some out of the tin), the scraper, the tweezers and
+  your finger.
   A tin holds 20 medium scoops.
   20 tiny seeds: poppy, chia, sesame, mustard, amaranth               2,400
   21 micro bearings: 2 mm, 1.5 mm, 1 mm                               3,000
@@ -77,7 +78,7 @@ IN AN EXCAVATOR
 AT A TABLE
   Mouse               move the hand
   Right button        lean in (not with the sieve)
-  1 to 6              pick a tool, or click its card
+  1 to 7              pick a tool, or click its card
   Esc or Q            step away. This also saves.
 
 TOOLS
@@ -91,6 +92,9 @@ TOOLS
              sieve, a bin or the drum. Let go: sets it down gently. Good for
              getting a piece back out of the wrong bin, as long as it still
              lies on top.
+  7 Finger   Hold: your fingertip goes down on the table. Push things around
+             with it, or over the edge into a bin. It is 14 mm wide at every
+             table, so on the little bench it is a big thing.
   2 Scoop    Hold on the drum or on the table to fill it, let go to tip it
              out. Wheel: small x0.5, medium x1, big x2, huge x4. Tip it over the drum to
              put things back.
@@ -143,7 +147,7 @@ BUILDING
   sort-slop_prebuilt.exe. Logs are in obj\.
   An empty file called shots.req next to build.bat makes pictures in shots\
   (with the word "new" in it, only of drums 11 to 19; with "yard", only the yard;
-  with "tiny", only the little bench;
+  with "tiny", only the little bench; with "finger", only the finger;
   with "tweezers", only the tweezers; with "wear", close-ups of used pieces),
   one called bake.req settles the drum piles again. Each is used up by a build.
 
