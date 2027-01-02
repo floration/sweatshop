@@ -13,21 +13,18 @@ static inline Pose nearTo(Pose p, const Pose& to) { for (int i = ROT; i <= YAW; 
 
 enum { ROGUE, KNIGHT, MYSTIC, BRAWLER };
 struct Body { const char* name; float size, limb, arm, head, torso; };
-static const Body BODY[4] = {
-    { "ROGUE", .95f, .052f, .050f, .175f, .050f },
-    { "KNIGHT", 1.07f, .082f, .080f, .180f, .110f },
-    { "MYSTIC", 1.00f, .055f, .052f, .175f, .058f },
-    { "BRAWLER", 1.03f, .070f, .084f, .172f, .095f } };
-enum { W_DAGGERS, W_SWORD, W_SPEAR, W_GAUNTLETS };
-static const float WLEN[4] = { .46f, 1.38f, 1.22f, .2f };   // from the hand to the tip
-static const float GRIP2[4] = { 0, .24f, .48f, 0 };         // how far behind the front hand the other one holds on
+static const Body BODY[4] = {   // one and the same stickman; a class only has its own color, numbers and moves
+    { "ROGUE", 1, .060f, .058f, .178f, .060f },
+    { "KNIGHT", 1, .060f, .058f, .178f, .060f },
+    { "MYSTIC", 1, .060f, .058f, .178f, .060f },
+    { "BRAWLER", 1, .060f, .058f, .178f, .060f } };
 
 struct Skel { vec3 hip, chest, neck, head, sh[2], el[2], ha[2], hp[2], kn[2], an[2], toe[2], wd, wn, face; };
 
 static inline vec3 dirA(float deg) { return V3(sinf(deg * RAD), -cosf(deg * RAD)); }
 static inline vec3 turnY(vec3 v, float deg) { float c = cosf(deg * RAD), s = sinf(deg * RAD); return V3(v.x * c + v.z * s, v.y, -v.x * s + v.z * c); }
 // gnd 1: the lowest point of the body stands on the floor. gnd 0: the hip hangs at a fixed height
-static Skel skeleton(const Pose& p, const Body& b, float gnd, int grip = -1) {
+static Skel skeleton(const Pose& p, const Body& b, float gnd) {
     Skel s; const float* v = p.v; const float L = v[ROT], T = L + v[SPINE]; const float yaw = v[YAW], ys = yaw + v[TWIST]; auto up = [](float a) { return dirA(a) * -1; };
     auto U = [&](float a) { return dirA(a - L); }; auto A = [&](float a) { return dirA(a - T); };
     s.hip = V3(0, 0, 0); s.chest = s.hip + V3(sinf((L + v[SPINE] * .5f) * RAD), cosf((L + v[SPINE] * .5f) * RAD)) * .27f; s.neck = s.chest + V3(sinf(T * RAD), cosf(T * RAD)) * .27f; const float H = T + v[HEAD]; s.head = s.neck + V3(sinf(H * RAD), cosf(H * RAD)) * (b.head + .035f); (void)up;
@@ -37,10 +34,6 @@ static Skel skeleton(const Pose& p, const Body& b, float gnd, int grip = -1) {
         s.kn[k] = s.hp[k] + turnY(U(l[0]), yaw) * .42f; s.an[k] = s.kn[k] + turnY(U(l[0] - l[1]), yaw) * .42f; s.toe[k] = s.an[k] + turnY(U(l[0] - l[1] + 78), yaw) * .12f;
     }
     s.face = turnY(V3(cosf(H * RAD), -sinf(H * RAD)), ys); s.wd = turnY(dirA(v[WPN] - L), ys); s.wn = turnY(dirA(v[WPN] - L + 90), ys);
-    if (grip >= 0 && GRIP2[grip] > 0) {   // the back hand really holds the shaft: bend that arm to reach it
-        vec3 t = s.ha[0] - s.wd * GRIP2[grip] + V3(0, 0, -.02f), d = t - s.sh[1]; float l = len(d); const float a = .30f, c = .29f, m = a + c - .005f; if (l > m) { d = d * (m / l); l = m; } if (l < .08f) { d = norm(d) * .08f; l = .08f; }
-        vec3 n = norm(d), h = V3(0, -1, 0) - turnY(V3(.5f, 0, 0), ys); h = norm(h - n * dot(h, n)); float x = (a * a - c * c + l * l) / (2 * l), y = sqrtf(tmax(0.f, a * a - x * x)); s.el[1] = s.sh[1] + n * x + h * y; s.ha[1] = s.sh[1] + d;
-    }
     float lo = 1e9f; for (int k = 0; k < 2; k++) { lo = tmin(lo, tmin(s.an[k].y, tmin(s.toe[k].y, s.kn[k].y)) - b.limb); lo = tmin(lo, s.ha[k].y - b.arm); lo = tmin(lo, s.el[k].y - b.arm); } lo = tmin(lo, tmin(s.head.y - b.head, s.hip.y - b.torso)); const vec3 o = V3(v[PX], lerpf(.90f, -lo, gnd) + v[PY], 0);
     vec3* all = (vec3*)&s; const int n = (int)(offsetof(Skel, wd) / sizeof(vec3)); for (int i = 0; i < n; i++) all[i] = (all[i] + o) * b.size; return s;
 }
