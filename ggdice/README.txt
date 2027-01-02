@@ -24,8 +24,8 @@ WHAT IT DOES
   over the last picture, carried along with the camera, instead of starting from grain. Lens blur, rough reflections and
   soft prop shadows are left out for those frames and come back once everything stands still. Standing still, Swift and
   the true picture end the same (measured 0.4 to 0.5 of 255 apart); moving, Swift has about half the grain or less.
-  Rolling dice carry their own old picture along as they turn (grain in the middle of a roll 0.8 to 1.0 against 2.5 to
-  2.8 in the true mode); they look a little softer while they move.
+  Rolling dice carry their own old picture along as they turn (grain in the middle of a roll 1.0 to 1.3 against 2.5 to
+  2.8 in the true mode). The old picture is read sharply (Catmull-Rom), so moving things stay in focus.
   It is not reliably faster per frame. Saved pictures and GIFs never use it. Eye closed: the old way.
 
   Strange dice, in "Style" and at the end of the list behind the + on the Table page:
