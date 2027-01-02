@@ -129,18 +129,17 @@ static void hook(Strip& s, float x, float y, float k, float dir, float tone, int
     float px = x, py = cy; for (float a = .1f; a < 3.6f; a += .1f) { const float r = lerpf(2.3f * k, .5f, powf(a / 3.6f, 1.7f)), nx = cx + dir * cosf(a) * R, ny = cy + sinf(a) * R * 1.1f; if (!part || a > 2.5f) iceBar(s, px, py, nx, ny, r, r, tone + (part ? .6f : 0)); px = nx; py = ny; }
 }
 // something frozen stiff, in the flat tones of the ice: frost on whatever looks up, and icicles under it
-// soft: how much of its own light and dark is left. coat: how thick the lump of ice around it is. layer: if given, what ends lowest on it
-// (its legs) has run down as ice and stands on the floor of that strip, wide at the foot and in the tone of the floor there
-static void frozen(Strip& s, const Relief& r, float cx, float cy, float rot, float scale, bool flip, float tone, uint32_t& q, float soft = 1, int coat = 0, int layer = -1) {
+// It is made of the same ice as the walls of its strip: the same chipped planes run through it (layer, spread), and its own light and
+// dark only shift them a little (soft). No outline, no lump around it. melt: what ends lowest on it (its legs) has run down as ice
+// and stands on the floor of the strip, wide at the foot and in the tone of the floor there
+static void frozen(Strip& s, const Relief& r, float cx, float cy, float rot, float scale, bool flip, float tone, uint32_t& q, float soft = 1, int layer = -1, float spread = 0, bool melt = false) {
+    auto wall = [&](int x, int y) { if (layer < 0) return 0.f; float e; const float X = (float)((x % SKP + SKP) % SKP); return chip(X, (float)y, layer == 0 ? 10 : 20, layer == 0 ? 42 : 74, 20 + layer, e) * spread * .8f + chip(X, (float)y, 5, 26, 30 + layer, e) * spread * .45f; };
     const float c = cosf(rot) / scale, n = sinf(rot) / scale; const int R = (int)((r.w + r.h) * scale * .75f) + 2; auto at = [&](int i, int j) { float u = i * c + j * n, v = -i * n + j * c; if (flip) u = -u; return r.at((int)floorf(u + r.cx), (int)floorf(v + r.cy)); };
-    if (coat) for (int j = -R - coat; j <= R + coat; j++) for (int i = -R - coat; i <= R + coat; i++) { if (at(i, j) >= 0) continue; const int x = (int)cx + i, y = (int)cy + j; const float rr = coat * (.3f + 1.0f * vnoise(x / 7.f, y / 12.f, 450)); bool in = false;
-        for (int k = 0; k < 8 && !in; k++) { const float ca = cosf(k * PI / 4), sa = sinf(k * PI / 4); in = at((int)(i + ca * rr), (int)(j + sa * rr)) >= 0 || at((int)(i + ca * rr * .5f), (int)(j + sa * rr * .5f)) >= 0; }
-        if (in) iceSet(s, x, y, tone - .7f + ((hash2(x / 2, y / 19) & 3) - 1.5f) * .55f + (at(i + 2, j + 2) >= 0 ? 1.2f : 0)); }
-    if (layer >= 0) { std::vector<int> low(2 * R + 1, -9999); int deepest = -9999; for (int i = -R; i <= R; i++) { for (int j = R; j >= -R; j--) if (at(i, j) >= 0) { low[i + R] = j; break; } deepest = tmax(deepest, low[i + R]); }
+    if (melt && layer >= 0) { std::vector<int> low(2 * R + 1, -9999); int deepest = -9999; for (int i = -R; i <= R; i++) { for (int j = R; j >= -R; j--) if (at(i, j) >= 0) { low[i + R] = j; break; } deepest = tmax(deepest, low[i + R]); }
         for (int i = -R - 40; i <= R + 40; i++) { int d = 999, gap = 0; for (int k = -R; k <= R; k++) if (low[k + R] > deepest - 14 * scale && abs(k - i) < d) { d = abs(k - i); gap = low[k + R]; } if (d > 40) continue;
             const int x = (int)cx + i, fy = (int)iceLine(layer, true, fmodf(x + SKP * 2.f, (float)SKP)) + 5, from = (int)cy + gap; if (fy <= from) continue; const int top = d ? fy - (int)(tmin(fy - from, 44) * expf(-d / (6 * scale)) * (.7f + .6f * vnoise(x / 5.f, 3, 451))) : from; if (fy - top < 2) continue;
-            const int g = s.get(x, fy + 3); for (int y = top; y <= fy + 2; y++) { const float k = sat((y - top) / (float)(fy - top)); float v = tone + ((hash2(x / 2, 77) & 3) - 1.5f) * .6f + ((hash2(x / 2 + 5, y / 13) & 7) == 0 ? .9f : 0); if (y == top && d) v = tone + 2.5f; if (g != 255) v = lerpf(v, (float)g, k * k); iceSet(s, x, y, v); } } }
-    for (int j = -R; j <= R; j++) for (int i = -R; i <= R; i++) { const float t = at(i, j); if (t < 0) continue; const int x = (int)cx + i, y = (int)cy + j; float v = tone + soft * (t < .09f ? -1 : t < .20f ? 0 : t < .38f ? 1 : 2); if (at(i, j - 1) < 0 || (at(i, j - 2) < 0 && (hash2(x, y) & 1))) v = tone + 3; else if ((hash2(x / 2 + 9, y / 9) & 7) == 0) v += 1; iceSet(s, x, y, v); }
+            const int g = s.get(x, fy + 3); for (int y = top; y <= fy + 2; y++) { const float k = sat((y - top) / (float)(fy - top)); float v = tone + wall(x, y) + ((hash2(x / 2, 77) & 3) - 1.5f) * .3f; if (g != 255) v = lerpf(v, (float)g, k * k); iceSet(s, x, y, v); } } }
+    for (int j = -R; j <= R; j++) for (int i = -R; i <= R; i++) { const float t = at(i, j); if (t < 0) continue; const int x = (int)cx + i, y = (int)cy + j; float v = tone + wall(x, y) + soft * ((t < .09f ? -1 : t < .20f ? 0 : t < .38f ? 1 : 2) - (layer < 0 ? 0 : .5f)); if (layer < 0) { if (at(i, j - 1) < 0 || (at(i, j - 2) < 0 && (hash2(x, y) & 1))) v = tone + 3; else if ((hash2(x / 2 + 9, y / 9) & 7) == 0) v += 1; } else if (at(i, j - 1) < 0 && (hash2(x / 3, 5) & 1)) v += .8f; iceSet(s, x, y, v); }
     for (int i = -R; i <= R; i++) { int low = -9999; for (int j = R; j >= -R; j--) if (at(i, j) >= 0) { low = j; break; } if (low > -9999 && xrand(q) % 6 == 0) icicle(s, cx + i, cy + low, frange(q, 6, 24) * scale, frange(q, 1.2f, 2.4f), tone + .2f, false, xrand(q)); }
 }
 // A statue is part of the cave: where it is, there is ice (iceSolid), and the planes of that ice are darker and lighter the way its face is
@@ -216,10 +215,10 @@ static void makeIce() {
     // chains from the roof, each as long as it happens to be: layer, where, how far down, size, and what is on it: 0 a bare hook, 1 and 4 a body, 2 a skull, 3 nothing, it tore
     { static const float CH[14][5] = { { 0, 215, 150, .9f, 1 }, { 0, 238, 112, .8f, 0 }, { 0, 470, 168, .9f, 2 }, { 0, 930, 156, 1.0f, 4 }, { 0, 1012, 104, .8f, 3 }, { 0, 1203, 176, .9f, 2 }, { 1, 150, 158, 1.2f, 1 }, { 1, 174, 108, 1.0f, 0 },
         { 1, 452, 176, 1.1f, 2 }, { 1, 806, 150, 1.3f, 4 }, { 1, 842, 100, .9f, 3 }, { 1, 1004, 190, 1.0f, 0 }, { 2, 250, 150, 1.7f, 4 }, { 2, 700, 176, 1.5f, 0 } };
-      static const float TONE[3] = { 3, 3, 1 }; uint32_t c = 9001; for (int i = 0; i < 5; i++) xrand(c);
+      static const float TONE[3] = { 3, 3, 1 }, SOLID[3] = { 2.9f, 2.4f, 1.35f }, WIDE[3] = { 2.3f, 2.4f, 1.7f }; uint32_t c = 9001; for (int i = 0; i < 5; i++) xrand(c);
       for (auto& h : CH) { const int l = (int)h[0], what = (int)h[4]; Strip& s = g_ice[l]; const float x = h[1], k = h[3], tone = TONE[l], dir = xrand(c) & 1 ? 1.f : -1.f; chain(s, x, 20, h[2], k, tone, c); if (what == 3) continue;
           float cx, cy; hook(s, x, h[2], k, dir, tone, 0, cx, cy); const float low = cy + 8.8f * k; if (!what) continue;
-          if (what == 2) frozen(s, g_big[(int)x % BIGS], cx + dir * 4 * k, low + 2 * k, frange(c, -.5f, .5f) + dir * .5f, k * .62f, dir < 0, tone, c, .6f, 6); else frozen(s, g_torso[what == 4], cx, low + 17 * k, frange(c, -.12f, .12f), k * .6f, false, tone, c, .85f, 3, l);
+          if (what == 2) frozen(s, g_big[(int)x % BIGS], cx + dir * 4 * k, low + 2 * k, frange(c, -.5f, .5f) + dir * .5f, k * .62f, dir < 0, SOLID[l], c, .55f, l, WIDE[l]); else frozen(s, g_torso[what == 4], cx, low + 17 * k, frange(c, -.12f, .12f), k * .6f, false, SOLID[l], c, .6f, l, WIDE[l], true);
           hook(s, x, h[2], k, dir, tone, 1, cx, cy); } }
     uint32_t q = 60617; for (int i = 0; i < 6; i++) xrand(q);
     { Strip& s = g_ice[0]; for (int i = 0; i < 26; i++) { float x = i * 49.2f + frange(q, -14, 14); bundle(s, x, iceLine(0, false, fmodf(x + SKP, (float)SKP)) - 8, frange(q, 9, 24), frange(q, 24, 92), 3.6f, false, q); } for (int i = 0; i < 20; i++) { float x = i * 64 + frange(q, -22, 22); bundle(s, x, iceLine(0, true, fmodf(x + SKP, (float)SKP)) + 7, frange(q, 9, 26), frange(q, 16, 62), 3.2f, true, q); } }
