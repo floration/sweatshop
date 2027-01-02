@@ -1,0 +1,9 @@
+sort-slop.exe
+obj/
+shots/
+uploads/
+*.req
+*.log
+*.sav
+*.new
+*.pdb

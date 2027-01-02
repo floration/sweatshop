@@ -1,0 +1,73 @@
+55 GALLONS
+==========
+Ten open 55 gallon drums, each filled to about 90 percent with things that
+were mixed up. Every drum has its own table with a row of bins behind it.
+Scoop some out, sort it, and keep going until the drum is empty.
+
+Run sort-slop_prebuilt.exe. Windows, 64 bit, a graphics card with Vulkan 1.3.
+
+THE DRUMS
+  1  rice and red lentils                       36,000 pieces
+  2  2x4 bricks, 4x6 plates, studs (3 colors each)  1,080
+  3  black beans and green peas                 10,400
+  4  pebbles and tiny gemstones                  8,800
+  5  US coins, penny to dollar, with half dollars  3,600
+  6  seven kinds of bottle caps                  1,400
+  7  ball bearings, 10, 5 and 2.5 mm            15,600
+  8  beads in five colors                       10,400
+  9  brass nuts, washers, screws                 6,000
+  10 four kinds of glass marbles                 2,080
+
+WALKING
+  W A S D or arrows   walk            Shift   walk faster
+  Mouse               look            E or left button   step up to a table
+  Esc                 pause menu      F11 or Alt+Enter   full screen
+
+AT A TABLE
+  Mouse               move the hand
+  Right button        lean in (not with the sieve)
+  1 to 5              pick a tool, or click its card
+  Esc or Q            step away. This also saves.
+
+TOOLS
+  1 Vacuum   Hold: picks up one kind, whichever it touches first. Let go: drops
+             it. Hold until you are over the bin. It takes 45 cubic
+             centimeters or 600 pieces; the plates go one at a time.
+  2 Scoop    Hold on the drum or on the table to fill it, let go to tip it
+             out. Wheel: small x0.5, medium x1, big x2. Tip it over the drum to
+             put things back.
+  3 Magnet   Hold to switch it on, let go to drop. It takes the steel screws,
+             the ball bearings and the bottle caps. Brass and stainless do not
+             stick.
+  4 Scraper  Hold and push things over the far edge into a bin.
+  5 Sieve    Scoop into it, then hold Space to shake. Hold the left button to
+             lift it, and the right button too to tip it over a bin. Wheel
+             changes the mesh while it is empty. 5 again puts it away.
+             3.5 mm   rice falls, lentils stay; 2.5 mm bearings fall
+             7 mm     beans fall, peas stay; gems fall, pebbles stay;
+                      5 mm bearings fall, 10 mm stay
+             12.5 mm  nuts and screws fall, washers stay
+             18.5 mm  dimes fall
+             20 mm    dimes and pennies fall; 2x4 bricks and studs fall,
+                      plates stay
+
+WHAT IS SIMULATED
+  Every piece outside the drum is a real body with weight, friction and its own
+  shape, and it stays one in the bins, all 36,000 grains of rice and lentils if
+  you get that far. What is still in the drum is not simulated: it is a pile
+  that was settled with the same physics beforehand, and it sinks as you scoop.
+  A drum is 40 medium scoops. A real drum of rice would be millions of grains.
+
+The save file is sort-slop.sav, next to the exe. Delete it to start over, or
+fill one drum up again from the pause menu while you stand at it.
+
+BUILDING
+  Run build.bat. It finds Visual Studio or its Build Tools, or g++ otherwise.
+  With the Vulkan SDK the shaders are compiled again, without it the ones in
+  src\spv are used. After building, a bot works all ten tables; only if that
+  passes does the exe become sort-slop_prebuilt.exe. Logs are in obj\.
+  An empty file called shots.req next to build.bat makes pictures in shots\,
+  one called bake.req settles the drum piles again. Each is used up by a build.
+
+Raw C++17, Win32 and Vulkan, no libraries. The lettering ("Tare"), the coins,
+the bottle cap brands and the sounds were all made for this game in code.
