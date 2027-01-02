@@ -50,7 +50,7 @@ WEAPONS
                touches somebody
   4 Railgun    50 damage, one shot every 1500 ms. Hits at once, goes through soil and everybody in the way, 734 pixels far:
                twice the way from the middle of the screen to its corner. Whom it hits is decided
-               on the straight line. What flies is a centipede with a fanged head: it winds 4.5 pixels to each side, and
+               on the straight line. What flies is a centipede with a fanged head: it winds in long uneven waves, different with every shot and the same on every PC, and
                that shape, head and fangs too, is what it burns into the ground (railOff in src\isleplay.h).
                It goes out segment by segment, from the mouth to the far end, the head last
   5 Laser      5 damage per hit, one hit every 50 ms (100 damage a second). Hits at once, 367 pixels far: from the middle

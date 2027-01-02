@@ -19,9 +19,16 @@ static const int PELLETS = 5, SHOTGUN = 25, BLAST = 50, RAIL = 50, LASER = 5;   
 static int g_spines;   // how many of the last shotgun's spines hit somebody, for the self-test
 static const float PELLET_WAY = 230, RAIL_WAY = 734, LASER_WAY = 367, RAIL_R = 4.5f;   // the laser reaches from the middle of the screen to its corner, the railgun twice as far
 static const float PELLET_DEEP = 11, PELLET_R = 5.5f;   // the hole a spine cuts into soil: that many pixels further in, and that wide
-// What the railgun shoots is a centipede: it winds a little, 4.5 pixels to each side, a wave every 58, and it starts straight at the
+// What the railgun shoots is a centipede: it winds a little, differently with every shot, in long waves of 64 to 360 pixels, and it starts straight at the
 // mouth. That is the shape it burns into the ground and the one that is drawn; whom it hits is decided on the straight line. ph: where the wave starts
-static float railOff(float t, float ph) { return 4.5f * sinf(t * (TAU / 58) + ph) * sat(t / 18); }
+// how far the rail's body is off its straight line, t pixels from the mouth. Three long waves laid over each other; their lengths,
+// strengths and starts all come from the shot's one number ph (made from the Op's own fields), so every PC bends it the same way
+static float railOff(float t, float ph) {
+    const int k = (int)(ph * (255 / TAU) + .5f); auto R = [&](int i) { return (hash2(k, i * 7919 + 13) & 1023) / 1023.f; };
+    const float a = sinf(t * (TAU / (110 + 90 * R(0))) + TAU * R(1)) * (2.2f + 1.6f * R(2));
+    const float b = sinf(t * (TAU / (190 + 170 * R(3))) + TAU * R(4)) * (1.6f + 2 * R(5));
+    const float c = sinf(t * (TAU / (64 + 40 * R(6))) + TAU * R(7)) * (.5f + 1.1f * R(8));
+    return (a + b + c) * sat(t / 18); }
 static void railAt(float x, float y, float c, float s, float t, float ph, float& X, float& Y) { const float o = railOff(t, ph); X = x + c * t - s * o; Y = y + s * t + c * o; }
 static const float BOOM_R[2] = { 28, 32 };   // the radius of the hole a rocket and a grenade make
 static const float KNOCK = 7.5f, KNOCK_UP = 3.5f; static const int STUN = 18;   // what a full hit by a blast does to the speed, and for how long nobody can hold on to soil after it
@@ -36,7 +43,7 @@ enum { OP_EAT, OP_BORE, OP_ROCKET, OP_GRENADE, OP_SHOTGUN, OP_RAIL, OP_LASER, OP
 struct Op { u8 k = 0; u16 ax = 0, ay = 0, bx = 0, by = 0; u8 n = 0, who[PLAYERS] = {}, dmg[PLAYERS] = {}, dug = 0; short px[PELLETS] = {}, py[PELLETS] = {}; };   // who was hit, and how hard; dug: which pellets ended in soil
 static bool opHits(int k) { return k >= OP_ROCKET && k <= OP_LASER; }
 static int opRays(int k) { return k == OP_SHOTGUN ? PELLETS : k == OP_RAIL || k == OP_LASER ? 1 : 0; }
-static bool opDug(int k) { return k == OP_SHOTGUN || k == OP_ROCKET || k == OP_GRENADE || k == OP_LASER; }   // dug goes along: which pellets ended in soil; for a blast the way it was flying, in 256ths of a turn; for the laser whether it ended in soil
+static bool opDug(int k) { return k == OP_SHOTGUN || k == OP_ROCKET || k == OP_GRENADE || k == OP_LASER || k == OP_RAIL; }   // dug goes along: which pellets ended in soil; for a blast the way it was flying, in 256ths of a turn; for the laser whether it ended in soil
 static int opWeapon(int k) { return k == OP_SHOTGUN ? W_SHOTGUN : k == OP_RAIL ? W_RAIL : k == OP_LASER ? W_LASER : k == OP_GRENADE ? W_GRENADE : W_ROCKET; }
 static float opY(const Op& o) { return opRays(o.k) ? o.ay / 8.f - 1024 : o.ay / 16.f; }
 struct ShotW { u8 id, kind; u16 x; short y; u8 ang, fuse; };   // a shot in the air
@@ -134,7 +141,7 @@ static int doOp(Pl& p, const Op& o, bool fx) {
     case OP_RAIL: {
         float ex = o.px[0] / 16.f, ey = o.py[0] / 16.f, l = tmax(1.f, dist(0, 0, ex, ey)); if (fx) for (float t = 0; t < l; t += 6) if (inSight(x + ex * t / l, y + ey * t / l, 10)) debris(X + ex * t / l, y + ey * t / l, 4, 2, 1.4f);
         // the hole has the shape of what flew: its winding body, and at the far end the head with its two fangs
-        const float c = ex / l, s = ey / l, ph = (hash2(o.ax, o.px[0] * 31 + o.py[0]) & 255) / 255.f * TAU; float ax = x, ay = y;
+        const float c = ex / l, s = ey / l, ph = (hash2(o.ax + o.dug * 65537, o.px[0] * 31 + o.py[0]) & 255) / 255.f * TAU; float ax = x, ay = y;
         for (float t = 5;; t += 5) { const float u = tmin(t, l); float bx, by; railAt(x, y, c, s, u, ph, bx, by); n += carveCapsule(ax, ay, bx, by, RAIL_R); burnDisc(bx, by, RAIL_R + 2.5f); ax = bx; ay = by; if (u >= l) break; }
         const float K = RAIL_HEAD; n += carveDisc(ax + c * 3 * K, ay + s * 3 * K, 7 * K); burnDisc(ax + c * 4 * K, ay + s * 4 * K, 10 * K);
         for (int sd = -1; sd <= 1; sd += 2) { const float fx0 = ax + c * 6 * K - s * sd * 6 * K, fy0 = ay + s * 6 * K + c * sd * 6 * K, gx = ax + c * 14.5f * K - s * sd * 9.5f * K, gy = ay + s * 14.5f * K + c * sd * 9.5f * K, hx = ax + c * 21 * K - s * sd * 2.5f * K, hy = ay + s * 21 * K + c * sd * 2.5f * K; n += carveCapsule(fx0, fy0, gx, gy, 2.6f); n += carveCapsule(gx, gy, hx, hy, 1.8f); }
@@ -200,7 +207,7 @@ static void fireShotgun(Pl& p, float a) {   // five spines in a fan, each ends a
 }
 static void fireRail(Pl& p, float a) {   // through everything: soil, and everybody in the way
     int me = (int)(&p - g_pl); float x, y; a = mouth(p, a, x, y); float c = cosf(a), s = sinf(a), l = RAIL_WAY; if (s > 0 && y + s * l > LAKE) { l = tmax(0.f, (LAKE - y) / s); splash(x + c * l, 5); }
-    Op o = lineOp(OP_RAIL, x, y, x, y); o.px[0] = (short)fl(c * l * 16); o.py[0] = (short)fl(s * l * 16);
+    Op o = lineOp(OP_RAIL, x, y, x, y); o.px[0] = (short)fl(c * l * 16); o.py[0] = (short)fl(s * l * 16); o.dug = (u8)(hash2(g_tick, me * 977 + o.px[0]) >> 8);
     for (int i = 0; i < PLAYERS; i++) { Pl& v = g_pl[i]; if (i == me || !v.in || v.m.dead) continue; float ox = nearX(x, v.m.x); bool hit = false; for (int k = 0; k < SEGS && !hit; k++) { float sx = k ? v.body.s[k].x : v.m.x, sy = k ? v.body.s[k].y : v.m.y, t = tclamp((sx - ox) * c + (sy - y) * s, 0.f, l); hit = dist(sx, sy, ox + c * t, y + s * t) < (k ? 6 : 9); } if (hit) addHit(o, i, RAIL); }
     act(p, o);
 }
