@@ -31,12 +31,12 @@ static View viewOf(const Part& q) { return { (q.x >> 4) + q.cx, q.cy }; }
 static void putPart(Writer& w, const Part& p) {
     w.put(p.seq); w.put(p.life); w.put(p.flags); w.put(p.dig); w.put(p.x); w.put(p.aim); w.put(p.y); w.put(p.vx); w.put(p.vy); w.put(p.cx); w.put(p.cy); int n = tmin((int)p.shots.size(), 40); w.put((u8)n);
     for (int i = 0; i < n; i++) { const ShotW& s = p.shots[i]; w.put(s.id); w.put(s.kind); w.put(s.x); w.put(s.y); w.put(s.ang); w.put(s.fuse); } n = tmin((int)p.ops.size(), 120); w.put((u8)n);
-    for (int i = 0; i < n; i++) { const Op& o = p.ops[i]; w.put(o.k); if (o.k == OP_DROWN) continue; w.put(o.ax); w.put(o.ay); if (o.k <= OP_BORE) { w.put(o.bx); w.put(o.by); } for (int j = 0; j < opRays(o.k); j++) { w.put(o.px[j]); w.put(o.py[j]); } if (o.k == OP_SHOTGUN) w.put(o.dug); if (opHits(o.k)) { w.put(o.n); for (int j = 0; j < o.n; j++) { w.put(o.who[j]); w.put(o.dmg[j]); } } }
+    for (int i = 0; i < n; i++) { const Op& o = p.ops[i]; w.put(o.k); if (o.k == OP_DROWN) continue; w.put(o.ax); w.put(o.ay); if (o.k <= OP_BORE) { w.put(o.bx); w.put(o.by); } for (int j = 0; j < opRays(o.k); j++) { w.put(o.px[j]); w.put(o.py[j]); } if (opDug(o.k)) w.put(o.dug); if (opHits(o.k)) { w.put(o.n); for (int j = 0; j < o.n; j++) { w.put(o.who[j]); w.put(o.dmg[j]); } } }
 }
 static Part getPart(Reader& r) {
     Part p; p.seq = r.get<u16>(); p.life = r.get<u8>(); p.flags = r.get<u8>(); p.dig = r.get<u8>(); p.x = r.get<u16>(); p.aim = r.get<u16>(); p.y = r.get<short>(); p.vx = r.get<short>(); p.vy = r.get<short>(); p.cx = r.get<short>(); p.cy = r.get<short>(); int n = r.get<u8>(); if (n > 40) r.bad = true;
     for (int i = 0; i < n && !r.bad; i++) { ShotW s; s.id = r.get<u8>(); s.kind = r.get<u8>(); s.x = r.get<u16>(); s.y = r.get<short>(); s.ang = r.get<u8>(); s.fuse = r.get<u8>(); if (s.kind != W_GRENADE) s.kind = W_ROCKET; p.shots.push_back(s); } n = r.get<u8>(); if (n > 120) r.bad = true;
-    for (int i = 0; i < n && !r.bad; i++) { Op o; o.k = r.get<u8>(); if (o.k >= OPS) { r.bad = true; break; } if (o.k != OP_DROWN) { o.ax = r.get<u16>(); o.ay = r.get<u16>(); if (o.k <= OP_BORE) { o.bx = r.get<u16>(); o.by = r.get<u16>(); } const short far_ = (short)((int)RAIL_WAY * 16 + 16); for (int j = 0; j < opRays(o.k); j++) { o.px[j] = tclamp(r.get<short>(), (short)-far_, far_); o.py[j] = tclamp(r.get<short>(), (short)-far_, far_); } if (o.k == OP_SHOTGUN) o.dug = r.get<u8>(); if (opHits(o.k)) { o.n = r.get<u8>(); if (o.n > PLAYERS) { r.bad = true; break; } for (int j = 0; j < o.n; j++) { o.who[j] = r.get<u8>() % PLAYERS; o.dmg[j] = tmin(r.get<u8>(), (u8)HEALTH); } } } p.ops.push_back(o); }
+    for (int i = 0; i < n && !r.bad; i++) { Op o; o.k = r.get<u8>(); if (o.k >= OPS) { r.bad = true; break; } if (o.k != OP_DROWN) { o.ax = r.get<u16>(); o.ay = r.get<u16>(); if (o.k <= OP_BORE) { o.bx = r.get<u16>(); o.by = r.get<u16>(); } const short far_ = (short)((int)RAIL_WAY * 16 + 16); for (int j = 0; j < opRays(o.k); j++) { o.px[j] = tclamp(r.get<short>(), (short)-far_, far_); o.py[j] = tclamp(r.get<short>(), (short)-far_, far_); } if (opDug(o.k)) o.dug = r.get<u8>(); if (opHits(o.k)) { o.n = r.get<u8>(); if (o.n > PLAYERS) { r.bad = true; break; } for (int j = 0; j < o.n; j++) { o.who[j] = r.get<u8>() % PLAYERS; o.dmg[j] = tmin(r.get<u8>(), (u8)HEALTH); } } } p.ops.push_back(o); }
     return p;
 }
 static Bytes packBundle(const Bundle& b) {
@@ -79,10 +79,10 @@ static void loadIsles(int map, uint32_t seed) {
     clearMatch();
 }
 static void clearMatch() {
-    g_rng = (GetTickCount() * 48271u) | 1; g_proj.clear(); g_bits.clear(); g_booms.clear(); g_beams.clear(); g_nails.clear(); g_flashes.clear(); g_puffs.clear(); g_gibs.clear(); g_shake = 0; g_heartOn = true; g_heartT = 0; for (auto& q : g_items) { q.on = true; q.t = 0; }
+    g_rng = (GetTickCount() * 48271u) | 1; g_proj.clear(); g_bits.clear(); g_booms.clear(); g_beams.clear(); g_nails.clear(); g_rays.clear(); g_flashes.clear(); g_puffs.clear(); g_gibs.clear(); g_shake = 0; g_heartOn = true; g_heartT = 0; for (auto& q : g_items) { q.on = true; q.t = 0; }
 }
 static void applyEv(const Ev& e) {
-    static const char* const DID[WEAPONS] = { " shot ", " rocketed ", " blew up ", " railed " }; Pl& p = g_pl[e.a % PLAYERS]; const std::string n = p.name;
+    static const char* const DID[WEAPONS] = { " shot ", " rocketed ", " blew up ", " railed ", " lasered " }; Pl& p = g_pl[e.a % PLAYERS]; const std::string n = p.name;
     switch (e.k) {
     case EV_HEART: {   // b: how much health that was. 0: somebody who had it all took it away from the others
         g_heartOn = false; g_heartT = HEART_BACK; sfxAt(S_HEAL, 1, e.b ? 1 : .6f, g_heart.x, g_heart.y); if (!inSight(g_heart.x, g_heart.y)) break; float x = nearX(g_heart.x, g_camX + W / 2); g_flashes.push_back({ x, g_heart.y, 0, e.b ? FL_HEART : FL_DENIED });
@@ -240,7 +240,7 @@ static void lookAround() {   // for games on this network, while the menu is ope
 // ---- a tick ----
 static void shiftIsles(int maps) {   // moves everything by whole maps, which nobody can see
     float d = (float)maps * WW; g_lap -= d; g_camX += d; g_mx += d; for (auto& p : g_pl) { p.m.x += d; p.camX += d; p.mx += d; p.fx += d; p.tx += d; p.b.gx += d; p.b.lx += d; for (auto& q : p.body.s) q.x += d; for (auto& q : p.shots) { q.x += d; q.tx += d; } }
-    for (auto& q : g_proj) q.x += d; for (auto& q : g_bits) q.x += d; for (auto& q : g_booms) q.x += d; for (auto& q : g_beams) q.x += d; for (auto& q : g_nails) q.x += d; for (auto& q : g_flashes) q.x += d; for (auto& q : g_gibs) q.x += d; for (auto& q : g_puffs) q.x += d;
+    for (auto& q : g_proj) q.x += d; for (auto& q : g_bits) q.x += d; for (auto& q : g_booms) q.x += d; for (auto& q : g_beams) q.x += d; for (auto& q : g_nails) q.x += d; for (auto& q : g_flashes) q.x += d; for (auto& q : g_rays) q.x += d; for (auto& q : g_gibs) q.x += d; for (auto& q : g_puffs) q.x += d;
 }
 static void comeNear(Pl& p, float x) { float d = nearX(p.m.x, x) - p.m.x; if (!d) return; p.m.x += d; p.camX += d; p.mx += d; p.fx += d; p.tx += d; p.b.gx += d; p.b.lx += d; for (auto& q : p.body.s) q.x += d; }   // everybody at the copy of the map that the picture shows
 static void follow(const Pl& p, float lookX, float lookY, float& cx, float& cy) {   // the camera looks ahead, but never above the top of the map or below its bottom. Whoever falls in is awaited where they land

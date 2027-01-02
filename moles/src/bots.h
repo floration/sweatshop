@@ -14,7 +14,7 @@ static float tryOut(const Pl& p, float a, float gx, float gy, int steer = 0) {  
     return best + dist(x, y, gx, gy) * .25f;
 }
 static int pickWeapon(float d) {   // for somebody that far away
-    int r = xrand(g_rng) % 20; if (d < 170) return r < 9 ? W_SHOTGUN : r < 14 ? W_ROCKET : r < 17 ? W_GRENADE : W_RAIL; return r < 11 ? W_ROCKET : r < 17 || d > 230 ? W_RAIL : W_GRENADE;
+    int r = xrand(g_rng) % 20; if (d < 170) return r < 7 ? W_SHOTGUN : r < 11 ? W_ROCKET : r < 14 ? W_GRENADE : r < 17 ? W_LASER : W_RAIL; return r < 9 ? W_ROCKET : r < 12 ? W_LASER : r < 17 || d > 230 ? W_RAIL : W_GRENADE;
 }
 static Input think(Pl& p) {
     Input in; Brain& b = p.b; Mole& m = p.m; uint32_t& r = g_rng; in.tx = m.x + cosf(b.a) * 100; in.ty = m.y + sinf(b.a) * 100; if (m.dead || g_still) { b.since = 0; b.seen = 0; b.heart = false; b.item = 0; return in; }
@@ -42,7 +42,7 @@ static Input think(Pl& p) {
     bool see = foe && !foe->safe && fabsf(fx - m.x) < 310 && fabsf(fy - m.y) < 175; b.seen = see ? b.seen + 1 : 0; if (b.fireT) b.fireT--; if (see && b.fireT == 14) b.want = pickWeapon(fd); in.sel = b.want;
     if (see && b.seen > 24 && !b.fireT && p.wep == b.want && !p.draw && !p.cool[p.wep]) {
         int w = p.wep; float v = w == W_GRENADE ? LOB : w == W_ROCKET ? ROCKET_AIR - 1.5f : 1e6f, t = fd / v, x = fx + foe->m.vx * t * .8f, y = fy + foe->m.vy * t * .8f; if (w == W_GRENADE) { x -= m.vx * .5f * t; y -= (m.vy * .5f + G_ISLE * t * .5f) * t; }
-        float miss = w == W_RAIL ? .11f : .16f; b.sa = atan2f(y - m.y, x - m.x) + rnd(-miss, miss); in.fire = true; b.fireT = w == W_SHOTGUN ? 18 + xrand(r) % 30 : 38 + xrand(r) % 60;
+        float miss = w == W_RAIL ? .11f : .16f; b.sa = atan2f(y - m.y, x - m.x) + rnd(-miss, miss); in.fire = true; b.fireT = w == W_LASER ? (xrand(r) % 14 ? 0 : 40 + xrand(r) % 50) : w == W_SHOTGUN ? 18 + xrand(r) % 30 : 38 + xrand(r) % 60;   // the laser in bursts of about 14
     }
     return in;
 }

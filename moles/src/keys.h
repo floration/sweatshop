@@ -2,10 +2,10 @@
 // The hotkeys and the settings, and their two menus. Part of main.cpp. Everything one can do in a match is an action with up to two keys,
 // buttons of the mouse or ways to turn its wheel. They are kept in moles_settings.txt next to the exe, one thing per line.
 enum { A_LEFT, A_RIGHT, A_JUMP, A_EAT, A_SHOOT, A_WEAPON, A_NEXT = A_WEAPON + WEAPONS, A_PREV, A_SCORE, ACTS };
-static const char* const ACT_NAME[ACTS] = { "Left", "Right", "Jump", "Eat", "Shoot", "Shotgun", "Rocket", "Grenade", "Railgun", "Next weapon", "Previous weapon", "Score" };
-static const char* const ACT_ID[ACTS] = { "left", "right", "jump", "eat", "shoot", "weapon1", "weapon2", "weapon3", "weapon4", "next", "previous", "score" };   // in the file
+static const char* const ACT_NAME[ACTS] = { "Left", "Right", "Jump", "Eat", "Shoot", "Shotgun", "Rocket", "Grenade", "Railgun", "Laser", "Next weapon", "Previous weapon", "Score" };
+static const char* const ACT_ID[ACTS] = { "left", "right", "jump", "eat", "shoot", "weapon1", "weapon2", "weapon3", "weapon4", "weapon5", "next", "previous", "score" };   // in the file
 enum { K_WHEELUP = 256, K_WHEELDOWN };   // after the codes of Windows, in which the buttons of the mouse are keys too
-static const int KEY0[ACTS][2] = { { 'A', VK_LEFT }, { 'D', VK_RIGHT }, { 'W', VK_UP }, { VK_RBUTTON, VK_SPACE }, { VK_LBUTTON, 0 }, { '1', 0 }, { '2', 0 }, { '3', 0 }, { '4', 0 }, { K_WHEELDOWN, 0 }, { K_WHEELUP, 0 }, { VK_TAB, 0 } };
+static const int KEY0[ACTS][2] = { { 'A', VK_LEFT }, { 'D', VK_RIGHT }, { 'W', VK_UP }, { VK_RBUTTON, VK_SPACE }, { VK_LBUTTON, 0 }, { '1', 0 }, { '2', 0 }, { '3', 0 }, { '4', 0 }, { '5', 0 }, { K_WHEELDOWN, 0 }, { K_WHEELUP, 0 }, { VK_TAB, 0 } };
 static int g_keys[ACTS][2]; static int g_bind = -1;   // g_bind: waiting for a key for this action * 2 + which of the two
 static bool g_clickOld = false;   // the button that is being held closed a menu, and must not fire the weapon as well
 static void keysReset() { memcpy(g_keys, KEY0, sizeof KEY0); }
@@ -36,7 +36,7 @@ static void panel(const char* title) { rectFill(110, 8, W - 220, 344, TK(0)); re
 static void drawKeys(float time) {
     panel("Hotkeys"); if (g_bind >= 0) {   // the next key it is, whatever it is
         int k = 0; if (g_wheel) k = g_wheel < 0 ? K_WHEELUP : K_WHEELDOWN; for (int i = 1; i < 256 && !k; i++) if (g_hit[i] && i != VK_ESCAPE && i != VK_F11) k = i; if (k) { bindKey(g_bind, k == VK_DELETE || k == VK_BACK ? 0 : k); g_bind = -1; g_lmbHit = false; sfx(S_CLICK); settings(true); } }
-    int y = 50; for (int a = 0; a < ACTS; a++, y += 20) { text(136, y + 4, ACT_NAME[a], TK(7)); for (int i = 0; i < 2; i++) { bool on = g_bind == a * 2 + i; if (buttonAt(276 + i * 118, y, 112, on ? fmodf(time, .8f) < .5f ? "Press a key" : "" : keyName(g_keys[a][i]).c_str(), 18)) g_bind = a * 2 + i; } }
+    int y = 44; for (int a = 0; a < ACTS; a++, y += 19) { text(136, y + 4, ACT_NAME[a], TK(7)); for (int i = 0; i < 2; i++) { bool on = g_bind == a * 2 + i; if (buttonAt(276 + i * 118, y, 112, on ? fmodf(time, .8f) < .5f ? "Press a key" : "" : keyName(g_keys[a][i]).c_str(), 18)) g_bind = a * 2 + i; } }
     textC(W / 2, 297, g_bind >= 0 ? "Esc leaves it as it is, Delete clears it" : "Click one to change it. Esc and F11 stay what they are", TK(6));
     if (buttonAt(W / 2 - 148, 318, 144, "Back to the defaults")) { keysReset(); g_bind = -1; settings(true); } if (buttonAt(W / 2 + 4, 318, 144, "Back")) closeMenu();
 }

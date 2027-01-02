@@ -10,12 +10,13 @@ struct Bit { float x, y, vx, vy; int life; u32 c; int size; float tx = 0, ty = 0
 struct Puff { float x, y, vx, vy, r; int t, life, slot; };   // a bubble of smoke behind a rocket or a grenade
 struct Boom { float x, y, r; int t, slot; };      // slot: whose it is, for its colors
 struct Beam { float x, y, dx, dy; int t, slot; float ph; };   // what a railgun leaves in the air; ph: where its wave starts (railOff)
+struct Ray { float x, y, dx, dy; int t, slot; bool soil; };   // one shot of the laser, for a few ticks; soil: it ended in the ground
 struct Flash { float x, y; int t, kind; };   // stars and a bang where something was picked up (drawFlash in forge.h)
 enum { FL_HEAL, FL_SPEED, FL_HEART, FL_DENIED }; static const int FLASH_LIFE = 50;
 struct Nail { float x, y, c, s, len; int t, slot; };   // what a shotgun fires, on its way from x, y: c, s is its direction
 struct Input { int mx = 0, sel = -1; bool up = false, fire = false, press = false, dig = false; float tx = 0, ty = 0; };   // sel: the weapon to take, or -1
 
-static std::vector<Proj> g_proj; static std::vector<Bit> g_bits; static std::vector<Boom> g_booms; static std::vector<Beam> g_beams; static std::vector<Nail> g_nails; static std::vector<Puff> g_puffs; static std::vector<Flash> g_flashes;
+static std::vector<Proj> g_proj; static std::vector<Bit> g_bits; static std::vector<Boom> g_booms; static std::vector<Beam> g_beams; static std::vector<Nail> g_nails; static std::vector<Ray> g_rays; static std::vector<Puff> g_puffs; static std::vector<Flash> g_flashes;
 static int g_tick, g_deadT, g_msgT; static char g_msg[64];
 static float g_camX, g_camY, g_shake, g_mx, g_my;   // g_mx, g_my: where the mouse points, in the world
 
@@ -61,7 +62,7 @@ static void drawWorld(float time) {
     int sx = fl(g_camX + sinf(time * 71) * g_shake), sy = tmin(fl(g_camY + cosf(time * 83) * g_shake), WH - H); g_scrX = sx; g_scrY = sy;
     isleSky(sx, sy, time); readSky(); lookAt(sx, sy); par(H / 30, [&](int part) { drawGround(sx, sy, part * 30, part * 30 + 30); moonlight(sx, sy, part * 30, part * 30 + 30); }); drawHeart(sx, sy, time); drawItems(sx, sy, time); drawSmoke(sx, sy); drawPlayers(sx, sy);
     for (auto& b : g_bits) { if (b.tx || b.ty) { float k = tmin(1.f, b.life / 5.f), x = b.x - sx, y = b.y - sy; lineThick(x, y, x + b.tx * k, y + b.ty * k, 1, b.c); } else rectFill(fl(b.x) - sx, fl(b.y) - sy, b.size, b.size, b.c); }
-    for (auto& n : g_nails) drawNail(n, sx, sy); for (auto& b : g_booms) drawBoom(b, sx, sy); for (auto& b : g_beams) drawBeam(b, sx, sy);
+    for (auto& n : g_nails) drawNail(n, sx, sy); for (auto& b : g_booms) drawBoom(b, sx, sy); for (auto& b : g_beams) drawBeam(b, sx, sy); for (auto& b : g_rays) drawRay(b, sx, sy);
     for (auto& f : g_flashes) drawFlash(f.x - sx, f.y - sy, f.t, f.kind);
     drawLake(sx, sy, time); paintWorld();
 }

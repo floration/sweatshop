@@ -69,6 +69,7 @@ static Spit spitOf(float kick, int spit) {
         case W_SHOTGUN: gape = expf(-t * .2f); back = 2.5f * expf(-t * .35f); break;
         case W_ROCKET: gape = 1.3f * sat(1 - (t - 6) / 3); back = 4.5f * expf(-t * .25f); break;
         case W_GRENADE: gape = .9f * sat(1 - (t - 4) / 7); toss = .75f * sinf(PI * sat((t + 2) / 16)); break;
+        case W_LASER: gape = .55f * sat(1 - (t - 4) / 5); back = .8f * expf(-t * .8f); break;   // held half open, it hardly moves
         default: gape = 1.1f * sat(1 - (t - 9) / 5); reach = 6 * sat(1 - (t - 8) / 6); back = 3 * expf(-t * .2f); break; }
     return { t, gape, back, toss, reach };
 }
@@ -80,6 +81,7 @@ static void spitFx(const HeadPose& m, const HeadPose& h, float kick, int spit, c
     case W_SHOTGUN: if (t < 5) for (int i = -2; i <= 2; i++) { float a = i * .2f, c = cosf(a), s = sinf(a), l = 17 - t * 2.5f, d = 2 + t * 2; M(11 + c * d, 6 + s * d, 11 + c * (d + l), 6 + s * (d + l), t < 2 ? 1.8f : 1.1f, i & 1 ? S[11] : S[0]); } break;
     case W_ROCKET: if (t < 9) { ring(mx, my, 4 + t * 1.5f, t < 4 ? 2.f : 1.2f, S[10], .95f - t * .1f); if (kick > .45f) M(11, 6, 15 + 9 * kick, 6, 2, S[0]); } for (int k = -1; k <= 1; k += 2) if (float q = 3.4f - t * .25f; q > .6f) { float px, py; m.at(9 - t * .5f, 6 + k * (4 + t * 1.1f), px, py); circleFill(px, py, q, S[7]); circleFill(px, py, q * .5f, S[8]); } break;
     case W_GRENADE: for (int i = 0; i < 7; i++) { float u = t - i * .7f; if (u < 0 || u > 11) continue; float px, py; m.at(11 + u * (1.1f + i * .16f), 4 - i * .7f, px, py); py += u * u * .09f - u * .5f; circleFill(px, py, 1.9f - u * .12f, S[i & 1 ? 9 : 11]); } break;
+    case W_LASER: break;
     default: if (t < 13) for (int k = 0; k < 2; k++) { const int n = (int)(time * 30) * 2 + k; float ax = 11, ay = 3, o = gape * 6.5f, bx = 12 + reach, by = 5 + o * 1.2f, u = ax, v = ay; for (int i = 1; i <= 5; i++) { float q = i / 5.f, j = i < 5 ? ((hash2(n * 9 + i, 77) & 255) / 255.f - .5f) * 7 : 0, e = lerpf(ax, bx, q) + j + 2, g = lerpf(ay, by, q); L(u, v, e, g, k ? 1.f : 1.8f, k ? S[0] : S[11]); u = e; v = g; } }
         if (kick > .45f) M(11, 6, 15 + 9 * kick, 6, 1.6f, S[0]); break; }
 }

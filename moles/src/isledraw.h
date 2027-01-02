@@ -84,6 +84,11 @@ static void drawBeam(const Beam& b, int sx, int sy) {
     // its head at the far end, fangs first; it is the last thing to go
     { float hx, hy, ax, ay; at(l + 3 * RAIL_HEAD, 0, hx, hy); at(l - 4, 0, ax, ay); if (hx > -30 && hx < W + 30 && hy > -30 && hy < H + 30) drawRailHead(hx, hy, atan2f(hy - ay, hx - ax), b.slot, k < .6f ? 0 : k < .85f ? 1 : 2); }
 }
+// One shot of the laser: a thin line that is white at first and gone after five ticks, with a spark where it ends
+static void drawRay(const Ray& b, int sx, int sy) {
+    const u32* S = HUE_PAL[b.slot]; const float x = b.x - sx, y = b.y - sy, ex = x + b.dx, ey = y + b.dy; if (b.t < 2) lineThick(x, y, ex, ey, 3, S[b.t ? 9 : 11]); lineThick(x, y, ex, ey, 1, b.t < 2 ? S[0] : b.t < 3 ? S[11] : b.t < 4 ? S[9] : S[7]);
+    if (b.t < 3) { const float r = 2.6f - b.t * .7f; circleFill(ex, ey, r, S[11]); circleFill(ex, ey, r * .5f, S[0]); }
+}
 // ---- the heart in the middle of the map ----
 // A real one, torn out, still beating: two chambers that lean to one side, fat along the grooves, and the stumps of the big vessels
 static float heartShape(float x, float y, int& part) {   // how far outside; part: 0 muscle, 1 a chamber above, 2 a vessel, 3 the dark inside of a cut vessel
@@ -104,9 +109,12 @@ static void drawHeartAt(float X, float Y, float time, float z, bool shine = true
         else if (q == 2) v = v * .8f + .30f;
         u32 c; if (v >= 1) c = v > 1.18f ? S[1] : S[2]; else c = S[tclamp(4 + (int)(v * 7.2f + bayer8(cx + i, cy + j) / 64.f * .9f), 4, 11)]; if (!q && in > .25f) { float hx = x + 4.4f, hy = y + .8f; if (hx * hx * 1.6f + hy * hy < 1.1f) c = S[0]; } pset(cx + i, cy + j, c); }
 }
-static void drawHeart(int sx, int sy, float time) { if (!g_heartOn) return; float x = nearX(g_heart.x, sx + W / 2.f) - sx, y = g_heart.y - sy; if (x < -50 || x > W + 50 || y < -50 || y > H + 50) return; y += 1 + (g_heartCave ? 0 : sinf(time * 1.7f) * 2); drawFrame(x, y, time, .4f); drawHeartAt(x, y, time, .86f); }
+// The glow behind everything that can be picked up: dithered, a shade duller than the thing itself, and it fills its ring
+static void itemGlow(float x, float y, u32 c, float time, float ph) {
+    const float k = .78f + .14f * sinf(time * 3 + ph); const int X = fl(x), Y = fl(y); for (int j = -25; j <= 25; j++) for (int i = -25; i <= 25; i++) { const float d = sqrtf((i + .5f) * (i + .5f) + (j + .5f) * (j + .5f)); if (d < 24.5f) pblend(X + i, Y + j, c, (1 - d / 33) * k); } }
+static void drawHeart(int sx, int sy, float time) { if (!g_heartOn) return; float x = nearX(g_heart.x, sx + W / 2.f) - sx, y = g_heart.y - sy; if (x < -50 || x > W + 50 || y < -50 || y > H + 50) return; y += 1 + (g_heartCave ? 0 : sinf(time * 1.7f) * 2); itemGlow(x, y, SPIDER_PAL[8], time, 0); drawFrame(x, y, time, .4f); drawHeartAt(x, y, time, .86f * ITEM_BIG, false); }
 static void drawItems(int sx, int sy, float time) {
-    for (auto& q : g_items) { if (!q.on) continue; float x = nearX(q.x, sx + W / 2.f) - sx, y = q.y - sy + sinf(time * 2 + q.x) * 2; if (x < -50 || x > W + 50 || y < -50 || y > H + 50) continue; bool heal = q.kind == IT_HEAL; glow(x, y, 24, heal ? SPIDER_PAL[10] : HUE_PAL[2][10], .34f + .12f * sinf(time * 3 + q.x)); drawFrame(x, y, time, q.x * .013f); if (heal) drawPhial(x, y, time); else drawSpur(x, y, time); }
+    for (auto& q : g_items) { if (!q.on) continue; float x = nearX(q.x, sx + W / 2.f) - sx, y = q.y - sy + sinf(time * 2 + q.x) * 2; if (x < -50 || x > W + 50 || y < -50 || y > H + 50) continue; bool heal = q.kind == IT_HEAL; itemGlow(x, y, heal ? SPIDER_PAL[8] : HUE_PAL[2][8], time, q.x); drawFrame(x, y, time, q.x * .013f); if (heal) drawPhial(x, y, time); else drawSpur(x, y, time); }
 }
 static void drawPlayers(int sx, int sy) {
     for (auto& g : g_gibs) drawGib(g, sx, sy);
@@ -139,7 +147,7 @@ static void weaponSlots(const Pl& me, int slot) {
     static int was[WEAPONS], flare[WEAPONS]; const u32* S = HUE_PAL[slot]; const int cy = H - 30;
     for (int i = 0; i < WEAPONS; i++) {
         const bool on = me.wep == i; const int cx = W / 2 + i * SLOT_W - SLOT_W * (WEAPONS - 1) / 2; float u = 1 - me.cool[i] / (float)RELOAD[i]; if (on && me.draw) u = tmin(u, 1 - me.draw / (float)DRAW); const bool ready = u >= 1;
-        if (ready && was[i]) flare[i] = g_tick + (RELOAD[i] > 30 ? 9 : 4); was[i] = !ready; const bool lit = g_tick < flare[i] && flare[i] - g_tick < 10;
+        if (ready && was[i] && RELOAD[i] > 9) flare[i] = g_tick + (RELOAD[i] > 30 ? 9 : 4); was[i] = !ready; const bool lit = g_tick < flare[i] && flare[i] - g_tick < 10;
         drawSlot(cx, cy, slot, i, on, g_tick / 60.f); drawIcon(i, cx, cy - 3, slot, ready); const int w = (int)(ROD * sat(u)); for (int j = 0; j < 3; j++) rectFill(cx - ROD / 2, cy + 11 + j, w, 1, lit ? S[0] : ready ? S[j ? 12 - j * 2 : 0] : S[j ? 9 - j : 9]); if (!ready && w > 1) rectFill(cx - ROD / 2 + w - 2, cy + 11, 2, 3, S[0]); }
 }
 // Where the others are whose heads are outside of the picture, the shorter way around the map, and where the heart is while it can be

@@ -11,13 +11,13 @@ static const u32 METAL[3][8] = {
 static const u32 CLEAR = 0xFFFFFFFFu;
 struct Stamp { int w = 0, h = 0; std::vector<u32> px; void draw(int x, int y) const { for (int j = tmax(0, -y); j < h && y + j < H; j++) for (int i = tmax(0, -x); i < w && x + i < W; i++) { u32 c = px[j * w + i]; if (c != CLEAR) FB[(y + j) * W + x + i] = c; } } };
 template <int FW_, int FH_> struct ForgeT {   // FW_, FH_: the room on its anvil
-    static const int FW = FW_, FH = FH_; struct Px { float z, nx, ny, nz; u8 m; }; Px p[FH][FW]; int w = FW, h = FH; float ox = 0, oy = 0, c = 1, s = 0; bool clean = false;   // clean: no rust comes through the iron
-    void begin(int w_, int h_, float x = 0, float y = 0, float a = 0) { w = tmin(w_, FW); h = tmin(h_, FH); ox = x; oy = y; c = cosf(a); s = sinf(a); for (int j = 0; j < h; j++) for (int i = 0; i < w; i++) p[j][i] = { -99, 0, 0, 1, MT_NONE }; }   // x, y: where 0, 0 is; a: turned by that much
-    void at(float& x, float& y) const { float u = x * c - y * s + ox, v = x * s + y * c + oy; x = u; y = v; }
+    static const int FW = FW_, FH = FH_; struct Px { float z, nx, ny, nz; u8 m; }; Px p[FH][FW]; int w = FW, h = FH; float ox = 0, oy = 0, c = 1, s = 0, sc = 1; bool clean = false;   // clean: no rust comes through the iron. sc: everything that times bigger, set after begin
+    void begin(int w_, int h_, float x = 0, float y = 0, float a = 0) { w = tmin(w_, FW); h = tmin(h_, FH); ox = x; oy = y; c = cosf(a); s = sinf(a); sc = 1; for (int j = 0; j < h; j++) for (int i = 0; i < w; i++) p[j][i] = { -99, 0, 0, 1, MT_NONE }; }   // x, y: where 0, 0 is; a: turned by that much
+    void at(float& x, float& y) const { float u = (x * c - y * s) * sc + ox, v = (x * s + y * c) * sc + oy; x = u; y = v; }
     void put(int x, int y, float z, float nx, float ny, float nz, int m) { if ((unsigned)x < (unsigned)w && (unsigned)y < (unsigned)h && z > p[y][x].z) { float l = 1 / sqrtf(nx * nx + ny * ny + nz * nz); p[y][x] = { z, nx * l, ny * l, nz * l, (u8)m }; } }
     // a rod that gets thinner. edge: ground like a blade, two flat sides that meet in a ridge
     void cone(float x0, float y0, float r0, float x1, float y1, float r1, float z, int m, bool edge = false) {
-        at(x0, y0); at(x1, y1); float ex = x1 - x0, ey = y1 - y0, l2 = tmax(ex * ex + ey * ey, 1e-4f), l = sqrtf(l2), R = tmax(r0, r1) + 1;
+        at(x0, y0); at(x1, y1); r0 *= sc; r1 *= sc; float ex = x1 - x0, ey = y1 - y0, l2 = tmax(ex * ex + ey * ey, 1e-4f), l = sqrtf(l2), R = tmax(r0, r1) + 1;
         for (int y = tmax(0, (int)floorf(tmin(y0, y1) - R)), yy = tmin(h - 1, (int)ceilf(tmax(y0, y1) + R)); y <= yy; y++) for (int x = tmax(0, (int)floorf(tmin(x0, x1) - R)), xx = tmin(w - 1, (int)ceilf(tmax(x0, x1) + R)); x <= xx; x++) {
             float dx = x + .5f - x0, dy = y + .5f - y0, t = sat((dx * ex + dy * ey) / l2), r = tmax(lerpf(r0, r1, t), .56f); dx -= ex * t; dy -= ey * t; float d = sqrtf(dx * dx + dy * dy); if (d > r) continue;
             if (edge) { float q = (dx * -ey + dy * ex) > 0 ? .8f : -.8f; put(x, y, z + (r - d) * .6f, -ey / l * q, ex / l * q, .6f, m); } else put(x, y, z + sqrtf(r * r - d * d), dx, dy, sqrtf(r * r - d * d) + .05f, m); }
@@ -26,13 +26,13 @@ template <int FW_, int FH_> struct ForgeT {   // FW_, FH_: the room on its anvil
         float px = ax, py = ay, pr = r0; for (int i = 1; i <= n; i++) { float t = i / (float)n, u = 1 - t, x = ax * u * u + bx * 2 * u * t + cx * t * t, y = ay * u * u + by * 2 * u * t + cy * t * t, r = lerpf(r0, r1, t); cone(px, py, pr, x, y, r, z, m, edge); px = x; py = y; pr = r; } }
     // a slab with convex corners and ground edges
     void plate(std::vector<std::pair<float, float>> k, float z, float bevel, int m, float bulge = 0) {
-        float a = 0, x0 = 1e9f, x1 = -1e9f, y0 = 1e9f, y1 = -1e9f; const int n = (int)k.size(); for (auto& q : k) at(q.first, q.second); for (int i = 0; i < n; i++) { auto& p0 = k[i]; auto& p1 = k[(i + 1) % n]; a += p0.first * p1.second - p1.first * p0.second; x0 = tmin(x0, p0.first); x1 = tmax(x1, p0.first); y0 = tmin(y0, p0.second); y1 = tmax(y1, p0.second); } if (a < 0) std::reverse(k.begin(), k.end());
+        float a = 0, x0 = 1e9f, x1 = -1e9f, y0 = 1e9f, y1 = -1e9f; const int n = (int)k.size(); bevel *= sc; for (auto& q : k) at(q.first, q.second); for (int i = 0; i < n; i++) { auto& p0 = k[i]; auto& p1 = k[(i + 1) % n]; a += p0.first * p1.second - p1.first * p0.second; x0 = tmin(x0, p0.first); x1 = tmax(x1, p0.first); y0 = tmin(y0, p0.second); y1 = tmax(y1, p0.second); } if (a < 0) std::reverse(k.begin(), k.end());
         for (int y = tmax(0, (int)floorf(y0)); y <= tmin(h - 1, (int)ceilf(y1)); y++) for (int x = tmax(0, (int)floorf(x0)); x <= tmin(w - 1, (int)ceilf(x1)); x++) {
             float best = 1e9f, nx = 0, ny = 0; for (int i = 0; i < n; i++) { auto& p0 = k[i]; auto& p1 = k[(i + 1) % n]; float ex = p1.first - p0.first, ey = p1.second - p0.second, l = sqrtf(ex * ex + ey * ey), d = (ex * (y + .5f - p0.second) - ey * (x + .5f - p0.first)) / l; if (d < best) { best = d; nx = ey / l; ny = -ex / l; } }
             if (best < 0) continue; if (best < bevel) put(x, y, z + best * .8f, nx * .8f, ny * .8f, .6f, m); else put(x, y, z + bevel * .8f, bulge * (x + .5f - (x0 + x1) / 2) / (x1 - x0), bulge * (y + .5f - (y0 + y1) / 2) / (y1 - y0) * 2, 1, m); }
     }
     void dome(float cx, float cy, float rx, float ry, float z, float high, int m) {
-        at(cx, cy); float R = tmax(rx, ry); for (int y = (int)floorf(cy - R); y <= (int)ceilf(cy + R); y++) for (int x = (int)floorf(cx - R); x <= (int)ceilf(cx + R); x++) { float dx = x + .5f - cx, dy = y + .5f - cy, u = (dx * c + dy * s) / rx, v = (dy * c - dx * s) / ry, d = u * u + v * v; if (d <= 1) put(x, y, z + high * sqrtf(1 - d), u * c - v * s, u * s + v * c, sqrtf(1 - d) + .05f, m); } }
+        at(cx, cy); rx *= sc; ry *= sc; float R = tmax(rx, ry); for (int y = (int)floorf(cy - R); y <= (int)ceilf(cy + R); y++) for (int x = (int)floorf(cx - R); x <= (int)ceilf(cx + R); x++) { float dx = x + .5f - cx, dy = y + .5f - cy, u = (dx * c + dy * s) / rx, v = (dy * c - dx * s) / ry, d = u * u + v * v; if (d <= 1) put(x, y, z + high * sqrtf(1 - d), u * c - v * s, u * s + v * c, sqrtf(1 - d) + .05f, m); } }
     // The light. dim: how many shades darker, for what is switched off or far away; below 0 brighter
     void shade(Stamp& out, int slot, int seed, float dim = 0) const {
         const u32* S = HUE_PAL[slot]; const u32 HOT[6] = { S[9], S[11], S[12], S[12], S[0], PURE }; out.w = w; out.h = h; out.px.assign(w * h, CLEAR);
@@ -143,8 +143,12 @@ static void forgeBeam(Forge& f, int lit) {   // the shot of the railgun: a glowi
     f.cone(-25, 0, 1.3f, 19, 0, 2.7f, 3, lit); f.cone(18, 0, 2.7f, 26, 0, .2f, 3, lit);
     for (int i = 0; i < 6; i++) { float x = -18.f + i * 7, k = .68f + i * .064f; f.cone(x, -3.1f * k, 1, x, 3.1f * k, 1, 6, MT_IRON); for (int s = -1; s <= 1; s += 2) { f.cone(x, s * 3 * k, 1.5f, x + 2.6f, s * 6.4f * k, 1.1f, 2, MT_IRON); f.hook(x + 2.6f, s * 6.4f * k, x + 2.2f, s * 9 * k, x - 3, s * 11 * k, 1.2f, .3f, 1, MT_IRON, true, 5); f.cone(x - .6f, s * 10 * k, .7f, x - 3, s * 11 * k, .4f, 4, lit); } }
 }
+static void forgeLaser(Forge& f, int lit) {   // the laser: a crystal in the grip of claws, and the thin ray that comes out of it through two iron eyes
+    f.plate({ { -23, 0 }, { -15.5f, -6.5f }, { -8, 0 }, { -15.5f, 6.5f } }, 6, 2.4f, lit); f.cone(-7, 0, 1.5f, 25.5f, 0, .6f, 5, lit); if (lit == MT_LIFE) f.cone(-4, 0, .4f, 21, 0, .4f, 9, MT_GLINT);
+    for (int s = -1; s <= 1; s += 2) { f.hook(-25, s * 3.f, -22, s * 11.f, -10, s * 8.5f, 2.1f, .3f, 4, MT_IRON, true); f.hook(-9, s * 3.f, -3, s * 7.f, 2, s * 2.f, 1.7f, .2f, 4, MT_IRON, true); f.cone(8, s * 1.6f, 1.1f, 9, s * 5.f, .4f, 3, MT_IRON, true); f.cone(16, s * 1.4f, .9f, 17, s * 4.f, .3f, 3, MT_IRON, true); }
+}
 static void drawIcon(int w, int cx, int cy, int slot, bool ready) {
-    const Stamp& s = stamp(ST_ICON, slot, w, ready, [&](Stamp& o) { Forge& f = g_forge; f.begin(54, 30, 27, 15); int lit = ready ? MT_LIFE : MT_DEAD; if (w == W_SHOTGUN) forgeSpikes(f, lit); else if (w == W_ROCKET) forgeRocket(f, 1, 0, lit); else if (w == W_GRENADE) forgeGrenade(f, .95f, lit); else forgeBeam(f, lit); f.shade(o, slot, w * 17 + 3, ready ? 0 : 1.8f); }); s.draw(cx - 27, cy - 15); }
+    const Stamp& s = stamp(ST_ICON, slot, w, ready, [&](Stamp& o) { Forge& f = g_forge; f.begin(54, 30, 27, 15); int lit = ready ? MT_LIFE : MT_DEAD; if (w == W_SHOTGUN) forgeSpikes(f, lit); else if (w == W_ROCKET) forgeRocket(f, 1, 0, lit); else if (w == W_GRENADE) forgeGrenade(f, .95f, lit); else if (w == W_LASER) forgeLaser(f, lit); else forgeBeam(f, lit); f.shade(o, slot, w * 17 + 3, ready ? 0 : 1.8f); }); s.draw(cx - 27, cy - 15); }
 // A rocket or a grenade in the air, turned to any side. hot: it is about to go off
 static void drawShot(int w, float x, float y, float a, float time, int slot, bool hot) {
     const int A = 48; int q = ((int)floorf(a / TAU * A + .5f) % A + A) % A, n = w == W_ROCKET ? (int)(time * .5f) % 5 : hot;
@@ -182,14 +186,15 @@ static void drawHeartPointer(float x, float y, float a, int lv) {   // the same 
         for (int s = -1; s <= 1; s += 2) { f.hook(10 * k, s * 6 * k, 4 * k, s * 15 * k, -9 * k, s * 9 * k, 2.2f * k, .2f, 5, MT_IRON, true); f.hook(3 * k, s * 11 * k, 0, s * 15 * k, -5 * k, s * 16 * k, 1.4f * k, .2f, 4, MT_IRON, true, 5); } f.shade(o, 0, 13, (POINT_LV - 1 - lv) * .2f); }); s.draw((int)floorf(x) - 23, (int)floorf(y) - 23); }
 
 // ---- two things to pick up ----
+static const float ITEM_BIG = 1.55f;   // how much bigger than they were first drawn: as big as fits into their ring (drawFrame)
 static void drawPhial(float x, float y, float time) {   // blood in glass, in the grip of iron claws
     int n = (int)(time * 6) % 8; const Stamp& s = stamp(ST_PHIAL, 0, n, 0, [&](Stamp& o) {
-        Forge& f = g_forge; f.begin(40, 40, 20, 20); float w = sinf(n * TAU / 8); f.cone(0, -7, 6, 0, 7, 6.6f, 2, MT_DEAD); f.cone(0, -2.5f + w * .6f, 6.1f, 0, 7, 6.7f, 2.2f, MT_LIFE); f.hook(-3.4f, -4, -3.8f, -2.5f, -3.6f, -1, .4f, .4f, 12, MT_GLINT, false, 3);
-        for (int s = -1; s <= 1; s += 2) { f.plate({ { -6.f, s * 8.f }, { 6.f, s * 8.f }, { 4.f, s * 12.5f }, { -4.f, s * 12.5f } }, 7, 1.6f, MT_IRON); f.cone(0, s * 12.f, 2.4f, 0, s * 18.f, .2f, 5, MT_IRON, true); for (int i = -1; i <= 1; i += 2) { f.hook(s * 6.f, i * 9.f, s * 9.5f, i * 5.f, s * 6.f, i * 2.f, 1.6f, .2f, 9, MT_IRON, true); f.hook(s * 5.f, i * 9.f, s * 12.f, i * (10.f + w * .6f), s * 14.f, i * 4.f, 1.8f, .2f, 4, MT_IRON, true); } } f.shade(o, 0, 3); }); s.draw((int)floorf(x) - 20, (int)floorf(y) - 20); }
+        Forge& f = g_forge; f.begin(64, 58, 32, 29); f.sc = ITEM_BIG; float w = sinf(n * TAU / 8); f.cone(0, -7, 6, 0, 7, 6.6f, 2, MT_DEAD); f.cone(0, -2.5f + w * .6f, 6.1f, 0, 7, 6.7f, 2.2f, MT_LIFE); f.hook(-3.4f, -4, -3.8f, -2.5f, -3.6f, -1, .4f, .4f, 12, MT_GLINT, false, 3);
+        for (int s = -1; s <= 1; s += 2) { f.plate({ { -6.f, s * 8.f }, { 6.f, s * 8.f }, { 4.f, s * 12.5f }, { -4.f, s * 12.5f } }, 7, 1.6f, MT_IRON); f.cone(0, s * 12.f, 2.4f, 0, s * 18.f, .2f, 5, MT_IRON, true); for (int i = -1; i <= 1; i += 2) { f.hook(s * 6.f, i * 9.f, s * 9.5f, i * 5.f, s * 6.f, i * 2.f, 1.6f, .2f, 9, MT_IRON, true); f.hook(s * 5.f, i * 9.f, s * 12.f, i * (10.f + w * .6f), s * 14.f, i * 4.f, 1.8f, .2f, 4, MT_IRON, true); } } f.shade(o, 0, 3); }); s.draw((int)floorf(x) - 32, (int)floorf(y) - 29); }
 static void drawSpur(float x, float y, float time) {   // the wheel of a spur, always turning, white hot inside
     int n = (int)(time * 14) % 8; const Stamp& s = stamp(ST_SPUR, 2, n, 0, [&](Stamp& o) {
-        Forge& f = g_forge; f.begin(40, 40, 20, 20, n * TAU / 8 / 7); for (int i = 0; i < 7; i++) { float a = i * TAU / 7, c = cosf(a), s = sinf(a), c1 = cosf(a + .5f), s1 = sinf(a + .5f), c2 = cosf(a + .95f), s2 = sinf(a + .95f); f.hook(c * 7, s * 7, c1 * 15, s1 * 15, c2 * 17, s2 * 17, 3.2f, .2f, 3, i & 1 ? MT_BRASS : MT_IRON, true); }
-        f.dome(0, 0, 9, 9, 4, 3, MT_IRON); f.dome(0, 0, 6, 6, 7.6f, .2f, MT_VOID); f.dome(0, 0, 4.8f, 4.8f, 8, 2.4f, MT_LIFE); f.dome(0, 0, 2.2f, 2.2f, 10.5f, 1, MT_OVER); f.shade(o, 2, 11); }); s.draw((int)floorf(x) - 20, (int)floorf(y) - 20); }
+        Forge& f = g_forge; f.begin(64, 58, 32, 29, n * TAU / 8 / 7); f.sc = ITEM_BIG; for (int i = 0; i < 7; i++) { float a = i * TAU / 7, c = cosf(a), s = sinf(a), c1 = cosf(a + .5f), s1 = sinf(a + .5f), c2 = cosf(a + .95f), s2 = sinf(a + .95f); f.hook(c * 7, s * 7, c1 * 15, s1 * 15, c2 * 17, s2 * 17, 3.2f, .2f, 3, i & 1 ? MT_BRASS : MT_IRON, true); }
+        f.dome(0, 0, 9, 9, 4, 3, MT_IRON); f.dome(0, 0, 6, 6, 7.6f, .2f, MT_VOID); f.dome(0, 0, 4.8f, 4.8f, 8, 2.4f, MT_LIFE); f.dome(0, 0, 2.2f, 2.2f, 10.5f, 1, MT_OVER); f.shade(o, 2, 11); }); s.draw((int)floorf(x) - 32, (int)floorf(y) - 29); }
 
 // ---- the head of what a railgun shoots: plated, with two big fangs that close in front of it, and feelers that lie back. dim: going out ----
 static const float RAIL_HEAD = 1.35f;   // how big it is; the hole it burns into the ground has the same measure (doOp)
@@ -230,12 +235,15 @@ static void drawStar(float cx, float cy, float r, const u32* S, int rays) {   //
     for (int k = 0; k < (rays > 1 ? 8 : 4); k++) { const int from = k < 4 ? R : (int)(r * .45f), to = k < 4 ? (int)(r * 2.5f) : (int)(r * 1.1f); for (int q = from; q <= to; q++) { const float u = (q - from) / (float)tmax(1, to - from); if (q % (u < .35f ? 1 : u < .7f ? 2 : 3)) continue; pset(X + DX[k] * q, Y + DY[k] * q, u < .5f ? S[0] : S[11]); } }
 }
 static void drawFlash(float x, float y, int t, int kind) {
-    const u32* S = kind == FL_SPEED ? HUE_PAL[2] : SPIDER_PAL; const bool dud = kind == FL_DENIED; const int X = (int)floorf(x), Y = (int)floorf(y), seed = kind * 7 + 3; const float big = kind == FL_HEART ? 1.3f : 1; auto h01 = [](u32 h) { return (h & 0xFFFF) / 65535.f; };
-    if (t < 22) { const float u = t / 22.f, rr = (6 + 26 * (1 - (1 - u) * (1 - u))) * big; const int N = 22, Q = (int)(rr + 24 * big) + 2;
+    static const u32 WH[12] = { PURE, PURE, PURE, METAL[0][2], METAL[0][3], METAL[0][3], METAL[0][4], METAL[0][4], METAL[0][4], METAL[0][5], METAL[0][5], METAL[0][6] }; const u32* S = WH; const bool dud = kind == FL_DENIED; const int X = (int)floorf(x), Y = (int)floorf(y), seed = kind * 7 + 3; const float big = kind == FL_HEART ? 1.3f : 1; auto h01 = [](u32 h) { return (h & 0xFFFF) / 65535.f; };
+    if (t < 22) { const float u = t / 22.f, rr = (6 + 26 * (1 - (1 - u) * (1 - u))) * big; const int Q = (int)rr + 2;
         for (int j = -Q; j <= Q; j++) for (int i = -Q; i <= Q; i++) { const float d = sqrtf((float)(i * i + j * j)); if (d < rr - 1 || d > Q) continue; const float a = atan2f((float)j, (float)i), by = bayer8(X + i, Y + j) / 64.f;
             if (d < rr + .6f) { if ((hash2((int)(a * 40), seed) & 3) && by > u * 1.1f - .3f) pset(X + i, Y + j, dud ? S[8] : S[0]); continue; }
-            if (dud) continue; const float sa = (a / TAU + .5f) * N; const int si = (int)floorf(sa) % N; const float f = fabsf(sa - floorf(sa) - .5f) * 2, aim = .45f + .75f * tmax(0.f, cosf(a + .785f)), L = (5 + 19 * h01(hash2(si, seed + 1))) * aim * big * sinf(tmin(1.f, u * 2.2f) * PI * .5f), e = (d - rr) / tmax(L, .01f);
-            if (e >= 1 || f > .85f * (1 - e)) continue; if (by < u * 1.5f - .5f) continue; pset(X + i, Y + j, e > .6f ? S[0] : by < .5f ? S[11] : S[10]); } }
+        }
+        // lightning crackles out of the ring: bolts of a few crooked pieces, some with a fork, and new ones every other tick
+        if (!dud) for (int b = 0; b < 9; b++) { const u32 hb = hash2(b * 13 + (t / 2) * 57, seed + 21); if ((hb & 3) == 0) continue; float a = b * TAU / 9 + h01(hb >> 2) * .6f, px = x + cosf(a) * rr, py = y + sinf(a) * rr; const int n = 3 + (int)(hb >> 20 & 3); const float step = (4 + 5 * h01(hb >> 9)) * big * (1 - .45f * u);
+            for (int k = 0; k < n; k++) { const u32 hk = hash2((int)hb + k * 7, b + 3); a += (h01(hk) - .5f) * 1.5f; const float qx = px + cosf(a) * step, qy = py + sinf(a) * step; lineThick(px, py, qx, qy, 1, k < 2 ? S[0] : S[11]);
+                if (k == 1 && (hk >> 16 & 1)) { const float f = a + (hk >> 17 & 1 ? 1.f : -1.f), fx = qx + cosf(f) * step * .8f, fy = qy + sinf(f) * step * .8f; lineThick(qx, qy, fx, fy, 1, S[11]); lineThick(fx, fy, fx + cosf(f + .6f) * step * .5f, fy + sinf(f + .6f) * step * .5f, 1, S[10]); } px = qx; py = qy; } } }
     if (dud) return; if (t < 3) circleFill(x, y, (7 - t * 2) * big, S[0]);
     if (t >= 3 && t < 40) { const float u = (t - 3) / 37.f; drawStar(x, y, 12 * big * powf(sinf(u * PI), .55f), S, 2); }
     for (int i = 0; i < 6; i++) { const u32 h = hash2(i, seed + 5); const int t0 = 5 + i * 4, life = 16 + (int)(h & 7); if (t < t0 || t >= t0 + life) continue; const float a = i * TAU / 6 + h01(h >> 3) * .9f, d = (13 + 17 * h01(h >> 9)) * big, u = (t - t0) / (float)life;

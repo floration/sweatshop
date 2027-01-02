@@ -63,8 +63,8 @@ static void titleBars(int cx, int y, const char* s, int k, float time) {
 }
 
 // ---- weapons ----
-enum { W_SHOTGUN, W_ROCKET, W_GRENADE, W_RAIL, WEAPONS };
-static const char* const WNAME[WEAPONS] = { "Shotgun", "Rocket", "Grenade", "Railgun" };
+enum { W_SHOTGUN, W_ROCKET, W_GRENADE, W_RAIL, W_LASER, WEAPONS };
+static const char* const WNAME[WEAPONS] = { "Shotgun", "Rocket", "Grenade", "Railgun", "Laser" };
 
 // What makes the islands thick. Below and to the left of every edge, away from the light, follow a few pixels
 // in the two darkest shades of the soil, over the sky and over the walls of tunnels. They touch the soil itself: an edge that has

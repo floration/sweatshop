@@ -10,14 +10,14 @@ static const float EAT0 = 1.1f, EATMAX = 6.6f;   // pixels a tick: the slowest e
 static const float GAIN = (EATMAX - EAT0) / 10400;   // speed for every pixel of soil eaten: full after about 600 pixels of fresh tunnel
 static const float G_ISLE = .14f, ROCKET_AIR = 14, ROCKET_SOIL = 10, LOB = 8.5f, EAT_R = 8.7f, BORE_R = 5.5f;
 static const int FUSE = 120, SAFE = 75, RESPAWN = 100;   // ticks: until a grenade goes off, nobody can hurt you after a start, dead
-static const int RELOAD[WEAPONS] = { 15, 60, 60, 90 }, DRAW = 9;   // ticks: 250 ms, 1 s, 1 s, 1500 ms; and 150 ms to change to another weapon
+static const int RELOAD[WEAPONS] = { 15, 60, 60, 90, 3 }, DRAW = 9;   // ticks: 250 ms, 1 s, 1 s, 1500 ms, 50 ms; and 150 ms to change to another weapon
 static const int HEALTH = 100, HEALTH_MAX = 200, HEART = 100, HEART_BACK = 600;   // what the heart gives, the most one can have, and after how many frames of the host (30 a second) it is back
 static const int HEAL = 50, HEAL_BACK = 450, BOOST_MAX = 4, SPEED_BACK = 900;   // the vial: 50 health, but never above HEALTH. The spur: x1 more top speed until death, four times at most, so x10
-static const float HEART_R = 14;   // how close any part of a body has to come to them
+static const float HEART_R = 26;   // how close any part of a body has to come to them: as far as their ring reaches
 static const float DROP_V = 9, DROP_G = .35f;   // coming in from above the picture: how fast at most, and how much faster every tick
-static const int PELLETS = 5, SHOTGUN = 25, BLAST = 50, RAIL = 50;   // damage: 25 for everybody at least one of the five spines hits, no matter which or how many; 50 for a direct hit or the middle of a blast; 50
+static const int PELLETS = 5, SHOTGUN = 25, BLAST = 50, RAIL = 50, LASER = 5;   // damage: 25 for everybody at least one of the five spines hits, no matter which or how many; 50 for a direct hit or the middle of a blast; 50
 static int g_spines;   // how many of the last shotgun's spines hit somebody, for the self-test
-static const float PELLET_WAY = 230, RAIL_WAY = 367, RAIL_R = 4.5f;   // the railgun reaches from the middle of the screen to its corner
+static const float PELLET_WAY = 230, RAIL_WAY = 734, LASER_WAY = 367, RAIL_R = 4.5f;   // the laser reaches from the middle of the screen to its corner, the railgun twice as far
 static const float PELLET_DEEP = 11, PELLET_R = 5.5f;   // the hole a spine cuts into soil: that many pixels further in, and that wide
 // What the railgun shoots is a centipede: it winds a little, 4.5 pixels to each side, a wave every 58, and it starts straight at the
 // mouth. That is the shape it burns into the ground and the one that is drawn; whom it hits is decided on the straight line. ph: where the wave starts
@@ -32,11 +32,12 @@ static int blastDmg(float u) { if (u >= 1) return 0; float k = u * 1.5f; if (k <
 // What somebody did to the world. Numbers as they go over the wire (1/16 pixel), so that the ground comes out the same on every PC.
 // Lines through the air can start above the map, so the shotgun and the railgun have ay in 1/8 pixel from 1024 above it, and
 // their ends as a way from there (px, py)
-enum { OP_EAT, OP_BORE, OP_ROCKET, OP_GRENADE, OP_SHOTGUN, OP_RAIL, OP_SHOOT, OP_LOB, OP_DROWN, OPS };
+enum { OP_EAT, OP_BORE, OP_ROCKET, OP_GRENADE, OP_SHOTGUN, OP_RAIL, OP_LASER, OP_SHOOT, OP_LOB, OP_DROWN, OPS };
 struct Op { u8 k = 0; u16 ax = 0, ay = 0, bx = 0, by = 0; u8 n = 0, who[PLAYERS] = {}, dmg[PLAYERS] = {}, dug = 0; short px[PELLETS] = {}, py[PELLETS] = {}; };   // who was hit, and how hard; dug: which pellets ended in soil
-static bool opHits(int k) { return k >= OP_ROCKET && k <= OP_RAIL; }
-static int opRays(int k) { return k == OP_SHOTGUN ? PELLETS : k == OP_RAIL ? 1 : 0; }
-static int opWeapon(int k) { return k == OP_SHOTGUN ? W_SHOTGUN : k == OP_RAIL ? W_RAIL : k == OP_GRENADE ? W_GRENADE : W_ROCKET; }
+static bool opHits(int k) { return k >= OP_ROCKET && k <= OP_LASER; }
+static int opRays(int k) { return k == OP_SHOTGUN ? PELLETS : k == OP_RAIL || k == OP_LASER ? 1 : 0; }
+static bool opDug(int k) { return k == OP_SHOTGUN || k == OP_ROCKET || k == OP_GRENADE || k == OP_LASER; }   // dug goes along: which pellets ended in soil; for a blast the way it was flying, in 256ths of a turn; for the laser whether it ended in soil
+static int opWeapon(int k) { return k == OP_SHOTGUN ? W_SHOTGUN : k == OP_RAIL ? W_RAIL : k == OP_LASER ? W_LASER : k == OP_GRENADE ? W_GRENADE : W_ROCKET; }
 static float opY(const Op& o) { return opRays(o.k) ? o.ay / 8.f - 1024 : o.ay / 16.f; }
 struct ShotW { u8 id, kind; u16 x; short y; u8 ang, fuse; };   // a shot in the air
 struct Part { u8 life = 0, flags = 0, dig = 0; u16 seq = 0, x = 0, aim = 0; short y = 0, vx = 0, vy = 0, cx = 0, cy = 0; std::vector<ShotW> shots; std::vector<Op> ops; };   // what one player says 30 times a second. cx, cy: the corner of their picture
@@ -100,6 +101,22 @@ static void shove(Pl& shooter, const Op& o, float x, float y) {   // a blast: ev
     Mole& m = shooter.m; if (!shooter.in || !shooter.mine || m.dead) return; float R = blastR(o.k - OP_ROCKET), bx = nearX(x, m.x), d = dist(m.x, m.y, bx, y); if (d >= R) return;
     float dx = d > .5f ? (m.x - bx) / d : 0, dy = d > .5f ? (m.y - y) / d : -1, k = tmin(1.f, (1 - d / R) * 1.35f), push = 5; m.vx += dx * push * k; m.vy += dy * push * k - push * .2f * k;
 }
+// The hole a blast tears into the ground: a ragged middle, and shards that are thrown out of it to all sides, bent and of different
+// lengths, up to x1.6 longer the way the shot was flying (a), with thin cracks between them. Everything about it comes from the
+// numbers of its Op (seed), so it is the same hole on every PC. Whom a blast hurts has nothing to do with this shape (blastR, blastDmg)
+static int carveBlast(float x, float y, float r, float a, u32 seed) {
+    auto h = [&](int i, int k) { return (hash2((int)(seed & 0xFFFF) + i * 977, (int)(seed >> 16) + k * 131) & 0xFFFF) / 65535.f; };
+    int n = carveDisc(x, y, r * .72f); burnDisc(x, y, r * .72f + 5); const int N = 12;
+    for (int i = 0; i < N; i++) {   // lumps on the rim of the middle, so that it isn't round
+        const float b = i * TAU / N + h(i, 0) * .4f, d = r * (.5f + .2f * h(i, 1)); n += carveDisc(x + cosf(b) * d, y + sinf(b) * d, r * (.22f + .16f * h(i, 2))); }
+    for (int i = 0; i < N; i++) {   // the shards
+        if (h(i, 3) < .2f) continue; float b = a + (i + h(i, 4) * .8f) * TAU / N; const float fwd = tmax(0.f, cosf(b - a)), L = r * (.75f + .55f * h(i, 5)) * (1 + .6f * fwd * fwd); float w = r * (.10f + .11f * h(i, 6)), px = x + cosf(b) * r * .5f, py = y + sinf(b) * r * .5f;
+        for (int k = 0; k < 4; k++) { b += (h(i, 7 + k) - .5f) * .34f; const float qx = px + cosf(b) * L / 4, qy = py + sinf(b) * L / 4; n += carveCapsule(px, py, qx, qy, tmax(w, .8f)); if (k == 1) burnDisc(qx, qy, w + 4); px = qx; py = qy; w *= .58f; } }
+    for (int i = 0; i < 7; i++) {   // cracks that run on from the hole, each with a fork
+        float b = a + (i + h(i, 12)) * TAU / 7; const float fwd = tmax(0.f, cosf(b - a)), L = r * (.5f + .5f * h(i, 13)) * (1 + .5f * fwd); float px = x + cosf(b) * r * .8f, py = y + sinf(b) * r * .8f;
+        for (int k = 0; k < 4; k++) { b += (h(i, 14 + k) - .5f) * .9f; const float qx = px + cosf(b) * L / 4, qy = py + sinf(b) * L / 4; n += carveCapsule(px, py, qx, qy, k < 2 ? 1.3f : .8f); if (k == 1) { const float f = b + (h(i, 19) < .5f ? .8f : -.8f); n += carveCapsule(qx, qy, qx + cosf(f) * L * .3f, qy + sinf(f) * L * .3f, .8f); } px = qx; py = qy; } }
+    return n;
+}
 static int shortWay(int d) { const int w = WW * 16; d = (d + w / 2) % w; return (d < 0 ? d + w : d) - w / 2; }   // the way around the map that is shorter, in 1/16 pixel
 static int doOp(Pl& p, const Op& o, bool fx) {
     float x = o.ax / 16.f, y = opY(o), dx = shortWay(o.bx - o.ax) / 16.f, by = o.by / 16.f, X = nearX(x, g_camX + W / 2); bool seen = fx && inSight(x, y); int n = 0, slot = (int)(&p - g_pl); const u32* S = HUE_PAL[slot];
@@ -108,7 +125,7 @@ static int doOp(Pl& p, const Op& o, bool fx) {
     case OP_BORE: if (seen) debris(X + dx, by, 6, 5, 1.6f); n = carveCapsule(x, y, x + dx, by, BORE_R); if (n && fx && g_tick % 4 < 2) sfxAt(S_DRILL, .8f, 1, x, y); break;
     case OP_ROCKET: case OP_GRENADE: {
         float r = BOOM_R[o.k - OP_ROCKET]; if (seen) { debris(X, y, r, (int)(r * r * .12f), 1.5f + r * .05f); sparks(X, y, 14, S); g_booms.push_back({ X, y, r, 0, slot }); g_shake = tmin(14.f, g_shake + r * .2f * sat(1.3f - apart(x, y, g_camX + W / 2, g_camY + H / 2) / 330)); }
-        n = carveDisc(x, y, r); burnDisc(x, y, r + 4); if (fx) { sfxAt(S_BOOM, 1, 1, x, y); shove(p, o, x, y); } break; }
+        n = carveBlast(x, y, r, o.dug * (TAU / 256), hash2(o.ax, o.ay)); if (fx) { sfxAt(S_BOOM, 1, 1, x, y); shove(p, o, x, y); } break; }
     case OP_SHOTGUN:
         for (int i = 0; i < PELLETS; i++) {
             float ex = o.px[i] / 16.f, ey = o.py[i] / 16.f, l = tmax(1.f, dist(0, 0, ex, ey)); if (seen) g_nails.push_back({ X, y, ex / l, ey / l, l, 0, slot });
@@ -122,6 +139,9 @@ static int doOp(Pl& p, const Op& o, bool fx) {
         const float K = RAIL_HEAD; n += carveDisc(ax + c * 3 * K, ay + s * 3 * K, 7 * K); burnDisc(ax + c * 4 * K, ay + s * 4 * K, 10 * K);
         for (int sd = -1; sd <= 1; sd += 2) { const float fx0 = ax + c * 6 * K - s * sd * 6 * K, fy0 = ay + s * 6 * K + c * sd * 6 * K, gx = ax + c * 14.5f * K - s * sd * 9.5f * K, gy = ay + s * 14.5f * K + c * sd * 9.5f * K, hx = ax + c * 21 * K - s * sd * 2.5f * K, hy = ay + s * 21 * K + c * sd * 2.5f * K; n += carveCapsule(fx0, fy0, gx, gy, 2.6f); n += carveCapsule(gx, gy, hx, hy, 1.8f); }
         if (!fx) break; if (!g_headless) g_beams.push_back({ X, y, ex, ey, 0, slot, ph }); p.kick = 1; p.spit = W_RAIL; sfxAt(S_RAIL, 1, 1, x, y); if (&p == &g_pl[g_self]) g_shake = tmax(g_shake, 4.f); for (int j = 0; j < o.n; j++) fling(g_pl[o.who[j]], ex / l, ey / l, 3.5f, .8f, 0); break; }
+    case OP_LASER: {   // a thin ray that ends at the first thing in its way. It leaves the ground as it is, only scorched
+        const float ex = o.px[0] / 16.f, ey = o.py[0] / 16.f; if (o.dug) burnDisc(x + ex, y + ey, 3); if (!fx) break; if (!g_headless && g_rays.size() < 200) g_rays.push_back({ X, y, ex, ey, 0, slot, o.dug != 0 });
+        if (inSight(x + ex, y + ey) && (o.dug || o.n)) sparks(X + ex, y + ey, 2, S); p.kick = 1; p.spit = W_LASER; sfxAt(S_TICK, .7f, .55f + (g_tick % 3) * .04f, x, y); break; }
     case OP_SHOOT: case OP_LOB: if (fx) { p.kick = 1; p.spit = o.k == OP_LOB ? W_GRENADE : W_ROCKET; sfxAt(S_SHOOT, 1, o.k == OP_LOB ? .55f : .8f, x, y); } break;
     }
     return n;
@@ -184,14 +204,19 @@ static void fireRail(Pl& p, float a) {   // through everything: soil, and everyb
     for (int i = 0; i < PLAYERS; i++) { Pl& v = g_pl[i]; if (i == me || !v.in || v.m.dead) continue; float ox = nearX(x, v.m.x); bool hit = false; for (int k = 0; k < SEGS && !hit; k++) { float sx = k ? v.body.s[k].x : v.m.x, sy = k ? v.body.s[k].y : v.m.y, t = tclamp((sx - ox) * c + (sy - y) * s, 0.f, l); hit = dist(sx, sy, ox + c * t, y + s * t) < (k ? 6 : 9); } if (hit) addHit(o, i, RAIL); }
     act(p, o);
 }
+static void fireLaser(Pl& p, float a) {   // a ray that ends at the first thing it meets: somebody, soil or the lake
+    int me = (int)(&p - g_pl); float x0, y0; a = mouth(p, a, x0, y0); const float c = cosf(a), s = sinf(a); float x = x0, y = y0; Op o = lineOp(OP_LASER, x0, y0, x0, y0);
+    for (float t = 0; t < LASER_WAY; t += 1) { x += c; y += s; int who = hitWho(x, y, 6, me); if (who >= 0) { addHit(o, who, LASER); break; } if (g_solid.get(fl(x), fl(y))) { o.dug = 1; break; } if (y >= LAKE) break; }
+    o.px[0] = (short)fl((x - x0) * 16); o.py[0] = (short)fl((y - y0) * 16); act(p, o);
+}
 static void shoot(Pl& p, int w, float a) {
-    p.cool[w] = RELOAD[w]; if (w == W_SHOTGUN) { fireShotgun(p, a); return; } if (w == W_RAIL) { fireRail(p, a); return; }
+    p.cool[w] = RELOAD[w]; if (w == W_SHOTGUN) { fireShotgun(p, a); return; } if (w == W_RAIL) { fireRail(p, a); return; } if (w == W_LASER) { fireLaser(p, a); return; }
     Mole& m = p.m; float x, y; a = mouth(p, a, x, y); Proj q = {}; q.kind = w; q.x = x; q.y = y; q.owner = (int)(&p - g_pl); q.id = ++p.nextId; float v = w == W_ROCKET ? ROCKET_AIR : LOB; q.vx = cosf(a) * v; q.vy = sinf(a) * v;
     if (w == W_GRENADE) { q.vx += m.vx * .5f; q.vy += m.vy * .5f; q.fuse = FUSE; } else q.fuse = 100;
     g_proj.push_back(q); act(p, lineOp(w == W_GRENADE ? OP_LOB : OP_SHOOT, x, y, x, y));
 }
 static void goOff(const Proj& q, int direct) {
-    Pl& p = g_pl[q.owner]; int kind = q.kind == W_GRENADE; Op o = lineOp(OP_ROCKET + kind, q.x, q.y, q.x, q.y); float R = blastR(kind);
+    Pl& p = g_pl[q.owner]; int kind = q.kind == W_GRENADE; Op o = lineOp(OP_ROCKET + kind, q.x, q.y, q.x, q.y); float R = blastR(kind); o.dug = (u8)(int)floorf((fabsf(q.vx) + fabsf(q.vy) > 1 ? atan2f(q.vy, q.vx) : -PI / 2) / TAU * 256 + 256.5f);   // which way it was flying; one that lay still blows upward
     for (int i = 0; i < PLAYERS; i++) { Pl& v = g_pl[i]; if (i == q.owner || !v.in || v.m.dead) continue; int dmg = i == direct ? BLAST : blastDmg(tmax(0.f, bodyDist(v, q.x, q.y)) / R); if (dmg > 0) addHit(o, i, dmg); }
     act(p, o);
 }
@@ -235,6 +260,7 @@ static void fxTick() {
     n = 0; for (auto& b : g_booms) if (++b.t < 26) g_booms[n++] = b; g_booms.resize(n);
     n = 0; for (auto& b : g_nails) if (++b.t * NAIL_V < b.len + NAIL_V) g_nails[n++] = b; g_nails.resize(n);
     n = 0; for (auto& b : g_beams) if (++b.t < 30) g_beams[n++] = b; g_beams.resize(n);
+    n = 0; for (auto& b : g_rays) if (++b.t < 5) g_rays[n++] = b; g_rays.resize(n);
     n = 0; for (auto& p : g_flashes) if (++p.t < FLASH_LIFE) g_flashes[n++] = p; g_flashes.resize(n);
 }
 

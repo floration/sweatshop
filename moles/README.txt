@@ -8,7 +8,7 @@ Windows, raw C++17 and Vulkan, no libraries. Run moles_prebuilt.exe.
 CONTROLS
   Right mouse, Space   hold to eat toward the mouse
   Left mouse           shoot, hold to keep firing
-  1 2 3 4, wheel       shotgun, rocket, grenade, railgun
+  1 2 3 4 5, wheel     shotgun, rocket, grenade, railgun, laser
   A D                  walk, steer in the air
   W                    jump
   Tab                  score
@@ -48,16 +48,22 @@ WEAPONS
   2 Rocket     50 damage on a direct hit, one every second. Flies at 14 pixels a tick and bores through soil at 10
   3 Grenade    50 damage on a direct hit, one every second. Bounces, blinks and goes off after 2 seconds, or at once when it
                touches somebody
-  4 Railgun    50 damage, one shot every 1500 ms. Hits at once, goes through soil and everybody in the way, 367 pixels far:
-               from the middle of the screen to its corner, so straight up it leaves the picture. Whom it hits is decided
+  4 Railgun    50 damage, one shot every 1500 ms. Hits at once, goes through soil and everybody in the way, 734 pixels far:
+               twice the way from the middle of the screen to its corner. Whom it hits is decided
                on the straight line. What flies is a centipede with a fanged head: it winds 4.5 pixels to each side, and
                that shape, head and fangs too, is what it burns into the ground (railOff in src\isleplay.h).
                It goes out segment by segment, from the mouth to the far end, the head last
+  5 Laser      5 damage per hit, one hit every 50 ms (100 damage a second). Hits at once, 367 pixels far: from the middle
+               of the screen to its corner. It stops at the first player, at soil and at the lake. It doesn't dig, it
+               only scorches the soil, and it throws nobody
   Rockets and grenades leave smoke in the color of whoever fired them: small bubbles that grow together, painted like the
   clouds of the sky, with the light on their upper edge (drawSmoke in src\isledraw.h).
   Blasts       50 damage in the middle, still 40 at two thirds of the radius, then quickly down to 0 at the edge (blastDmg).
                They reach 53 pixels for a rocket, 59 for a grenade, and throw whoever they hurt hard enough to be hit again in
                the air. Your own only throw you
+  Blast holes  What a blast takes out of the soil is not a disc: a ragged core, 12 bent shards and 7 thin forked cracks,
+               up to x1.6 longer in the direction the shot was flying (carveBlast in src\isleplay.h). A grenade that
+               lay still blows upward. Whom a blast hurts is still decided by the plain radius above
   All of it is spat out: the jaws fly open with every shot, for each weapon in its own way (drawHead in src\centipede.h).
   The slots at the bottom show what comes out. The rod under each fills up while it reloads, and it stays dark until it is ready.
   The one in use has its legs out, and lights run around its frame.
@@ -71,8 +77,11 @@ HEALTH
   Vial    five on each map: +50, up to 100. At 100 or more you can't take it. Back after 15 seconds
   Spur    four on each map: +1 to your highest speed until you die, from x6 up to x10. At x10 you can't take it. Back after 30
           seconds
-  All three sit in a spiked ring of polished iron that turns slowly, with lights running around it. Taking one sets off a
-  bang and stars in its color (drawFrame, drawFlash in src\forge.h); no text says what you got.
+  You take one when any part of your body is within 26 pixels of its middle.
+  All three sit in a spiked ring of polished iron that turns slowly, with lights running around it. They are drawn x1.55
+  as large as before and fill the ring, and behind each one the ring is filled with a dithered glow, a step duller than its
+  own color (itemGlow in src\isledraw.h). Taking any of them sets off the same white flash: a ring that widens, stars, and
+  crackling lightning that jumps off it (drawFrame, drawFlash in src\forge.h); no text says what you got.
   Whoever is killed by a shot flies apart. Falling into the lake drowns you and takes one kill off your score. 1.7 seconds
   later you start again, far from everybody else. You always drop in from above the picture, and can't be hurt while you fall
   and for 1.4 seconds after you land.
