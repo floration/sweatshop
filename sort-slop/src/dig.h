@@ -21,7 +21,7 @@
     }
     void yardPhysics(float dt) {
         Site& q = y(); dacc = tmin(dacc + dt, 4 * H120); float hv[SN_N] = {}, hr[SN_N] = {}; int hn[SN_N] = {};
-        while (dacc >= H120) { dacc -= H120; if (st == ST_DIG) q.drive(H120); q.carry(); q.w.step(H120 * .25f); for (Kin& k : q.w.kin) { k.x = k.xn; k.q = k.qn; } for (const Hit& h : q.w.hits) { int k = KINDS[h.kind].s.snd; float R = STUFF[h.kind].sh.R, g = h.v * powf(R, .8f); if (g > hv[k]) { hv[k] = g; hr[k] = R; } hn[k]++; } q.rescue(rn); }
+        while (dacc >= H120) { dacc -= H120; if (st == ST_DIG) q.drive(H120); q.carry(); q.w.step(H120 * .25f); for (Kin& k : q.w.kin) { k.x = k.xn; k.q = k.qn; } { const float f = 1 - 1.5f * H120; for (Body& k : q.w.b) if (k.st == 0 && k.x.y < STUFF[k.kind].sh.R * 1.1f + 2) { k.w = k.w * f; k.v.x *= f; k.v.z *= f; } }   /* rough ground: round things do not roll on forever */ for (const Hit& h : q.w.hits) { int k = KINDS[h.kind].s.snd; float R = STUFF[h.kind].sh.R, g = h.v * powf(R, .8f); if (g > hv[k]) { hv[k] = g; hr[k] = R; } hn[k]++; } q.rescue(rn); }
         if (!a) return; static const float BASE[SN_N] = { 2, 4, 9, 6, 12, 15, 3.5f, 4.5f, 8 }; for (int k = 0; k < SN_N; k++) if (hn[k]) { int m = tmin(3, 1 + hn[k] / 8); for (int i = 0; i < m; i++) a->play(k, clampf(hv[k] * .00012f, 0, .45f) * (i ? .6f : 1), clampf(powf(BASE[k] / tmax(.5f, hr[k]), .55f) * .5f, .16f, .7f) * rn.f(.85f, 1.15f), rn.f(-.35f, .35f)); if (hv[k] > 2500) a->play(S_TABLE, clampf(hv[k] * .00004f, 0, .4f), rn.f(.45f, .7f)); }
     }
     void yardTick(float dt) {   /* counting, a truck, being done */

@@ -72,6 +72,9 @@ TOOLS
   1 Vacuum   Hold: picks up one kind, whichever it touches first. Let go: drops
              it. Hold until you are over the bin. It takes 45 cubic
              centimeters or 600 pieces; the plates go one at a time.
+             It also works straight in the drum: hold it into the pile and it
+             takes the kind under the nozzle, 170 pieces a second. Let go
+             over the drum and they go back in.
   2 Scoop    Hold on the drum or on the table to fill it, let go to tip it
              out. Wheel: small x0.5, medium x1, big x2, huge x4. Tip it over the drum to
              put things back.

@@ -5,7 +5,7 @@
 
 enum { ST_TITLE, ST_WALK, ST_WORK, ST_YARD, ST_DIG };   /* ST_YARD: on foot in the yard; ST_DIG: in an excavator */ enum { T_VAC, T_SCOOP, T_MAG, T_SCRAPE, T_SIEVE, T_N };
 static const char* const TOOLN[T_N] = { "VACUUM", "SCOOP", "MAGNET", "SCRAPER", "SIEVE" };
-static const char* const TOOLH[T_N] = { "HOLD TO PICK UP ONE KIND, LET GO TO DROP IT", "HOLD ON THE DRUM OR THE TABLE TO FILL, LET GO TO TIP.  WHEEL: SIZE", "HOLD TO SWITCH ON, LET GO TO DROP", "HOLD AND PUSH", "HOLD TO LIFT, WITH THE RIGHT BUTTON TOO: TIP OVER.  SPACE: SHAKE.  WHEEL: MESH.  5: PUT AWAY" };
+static const char* const TOOLH[T_N] = { "HOLD ON THE TABLE OR IN THE DRUM TO PICK UP ONE KIND, LET GO TO DROP IT", "HOLD ON THE DRUM OR THE TABLE TO FILL, LET GO TO TIP.  WHEEL: SIZE", "HOLD TO SWITCH ON, LET GO TO DROP", "HOLD AND PUSH", "HOLD TO LIFT, WITH THE RIGHT BUTTON TOO: TIP OVER.  SPACE: SHAKE.  WHEEL: MESH.  5: PUT AWAY" };
 static const float HX = TW * 500, HZ = TD * 500, FAR_Z = -HZ - BD * 1000, BM = BD * 500, LIFT = 25, H120 = 1 / 120.f; static const vec3 DC = { DX * 1000, 0, DZ * 1000 };
 struct Held { int i; vec3 l, from; quat q; float t; };
 
@@ -96,9 +96,25 @@ struct Game {
     static float sq(float x) { return x * x; }
     vec3 chamber(int i, float R, float& y) const { float g = i * 2.39996f, q = tmax(0.f, 22.5f - R) * sqrtf(fmodf(i * .618034f + .5f, 1.f)); return V(q * cosf(g), y, q * sinf(g)); }
 
+    // the kind that shows in the drum right under the nozzle (the same layout the drum is drawn with)
+    int under() {
+        Station& q = c(); const Pile& pl = pile[cur]; const Drum& D = DRUM[cur]; const float kx = P.x - DC.x, kz = P.z - DC.z; int best = -1; float bd = 1e9f;
+        for (size_t n = 0; n < pl.p.size(); n++) { const PileP& p = pl.p[n]; if (!p.vis) continue; float dx = p.x - .5f * pl.tile - kx, dz = p.z - .5f * pl.tile - kz; const float tx = -roundf(dx / pl.tile), tz = -roundf(dz / pl.tile); dx += tx * pl.tile; dz += tz * pl.tile; const float d = dx * dx + dz * dz; if (d >= bd) continue; u32 h = hash3((int)tx, (int)tz, (int)n, 77 + cur); int same = 0, pick[9]; for (int j = 0; j < D.kn; j++) if (KINDS[D.k0 + j].mesh == KINDS[p.kind].mesh && q.rem[j] > 0) pick[same++] = j; if (!same) continue; bd = d; best = D.k0 + pick[h % same]; }
+        if (best < 0) for (int j = 0; j < D.kn; j++) if (q.rem[j] > 0) best = D.k0 + j;
+        return best;
+    }
+    // the vacuum held into the drum: one kind, straight out of the pile
+    void drumVac(float dt) {
+        Station& q = c(); const Drum& D = DRUM[cur]; if (q.left() <= 0) { if (held.empty()) say("THIS DRUM IS EMPTY"); return; } take += dt * 170; int n = tmin(6, (int)take), got = 0; take -= (int)take;
+        for (int k = 0; k < n; k++) {
+            if (heldVol > 45000 || held.size() >= 600) { if (fmodf(time, .5f) < dt) snd(S_CLICK, .3f, .7f); break; } const int kd = heldKind >= 0 ? heldKind : under(); if (kd < D.k0 || kd >= D.k0 + D.kn || q.rem[kd - D.k0] <= 0) break; const float R = STUFF[kd].sh.R; if (R > 23 && !held.empty()) break;
+            heldKind = kd; q.rem[kd - D.k0]--; Held h; h.from = tp + V(rn.f(-7, 7), -tmin(R, 12.f), rn.f(-7, 7)); h.q = R > 23 ? qaxis(V(0, 1, 0), PI / 2) * qaxis(V(1, 0, 0), rn.f(-.15f, .15f)) : qaxis(V(0, 1, 0), rn.f(0, 2 * PI)) * qaxis(V(1, 0, 0), rn.f(0, 2 * PI)); h.t = 0; float y = R > 23 ? -STUFF[kd].sh.r : 64 + R + heldVol / (PI * 23 * 23 * .55f); h.l = R > 23 ? V(0, y, 0) : chamber((int)held.size(), R, y); h.l.y = tmin(h.l.y, 138 - R);
+            h.i = q.w.add(kd, h.from, h.q); q.w.b[h.i].seed = (u8)rn.i(256); q.w.b[h.i].st = 2; held.push_back(h); heldVol += STUFF[kd].sh.vol; got++; if (k < 2) snd(KINDS[kd].s.snd, .10f, rn.f(1.1f, 1.4f));
+        } if (got) { q.dig(P, 45, 15.f * got / D.portion); q.hide.clear(); q.shade.clear(); q.done = false; }
+    }
     bool vacBin() const { return P.z < -HZ - 14; }   // pieces right at the edge still belong to the table
     void pickVac(float dt) {
-        Station& q = c(); bool bin = vacBin(); if (onDrum || (bin && !held.empty())) return; take += dt * 170; int n = tmin(6, (int)take); take -= (int)take; float tipR = 10; bool any = false;
+        Station& q = c(); bool bin = vacBin(); if (onDrum) { drumVac(dt); return; } if (bin && !held.empty()) return; take += dt * 170; int n = tmin(6, (int)take); take -= (int)take; float tipR = 10; bool any = false;
         for (int k = 0; k < n; k++) {
             if (heldVol > 45000 || held.size() >= 600) { if (fmodf(time, .5f) < dt) snd(S_CLICK, .3f, .7f); break; } int best = -1; float bd = 1e9f; for (int i = 0; i < (int)q.w.b.size(); i++) { const Body& b = q.w.b[i]; if (b.st > 1 || (heldKind >= 0 && b.kind != heldKind)) continue; float R = STUFF[b.kind].sh.R, dx = b.x.x - tp.x, dz = b.x.z - tp.z, d = dx * dx + dz * dz; if (d > sq(tipR + R * .8f) || b.x.y < tp.y - 12 - R * 2 || b.x.y > tp.y + 40) continue; d += sq(b.x.y - tp.y) * .6f; if (d < bd) { bd = d; best = i; } }
             if (best < 0) break; Body& b = q.w.b[best]; if (heldKind >= 0 && !held.empty() && STUFF[b.kind].sh.R > 23) break; heldKind = b.kind; Held h; h.i = best; h.from = b.x; h.q = b.q; h.t = 0; if (STUFF[b.kind].sh.R > 23) h.q = qaxis(V(0, 1, 0), PI / 2) * qaxis(V(1, 0, 0), rn.f(-.15f, .15f));   /* long things hang level and point into the bin */ float R = STUFF[b.kind].sh.R, y = R > 23 ? -STUFF[b.kind].sh.r : 64 + R + heldVol / (PI * 23 * 23 * .55f); h.l = R > 23 ? V(0, y, 0) : chamber((int)held.size(), R, y); h.l.y = tmin(h.l.y, 138 - R); b.st = 2; held.push_back(h); heldVol += STUFF[b.kind].sh.vol; any = true; if (k < 2) snd(KINDS[b.kind].s.snd, .10f, rn.f(1.1f, 1.4f));
@@ -126,7 +142,7 @@ struct Game {
     vec3 toolTarget() {
         const bool bin = Station::overBin(P); const float over = inSieve(P, 20) ? 78.f : 0; vec3 q = P;
         switch (tool) {
-        case T_VAC: if (mode == 2) { q = lock; return q; } if (onDrum) return V(P.x, 60, P.z); q.y = (in.ld && !onCard ? 2.f : 16.f) + hovY; if (vacBin()) { if (!held.empty()) q.y = 16; return c().binClamp(q, 14); } q.z = tmax(q.z, -HZ + 1); return q;
+        case T_VAC: if (mode == 2) { q = lock; return q; } if (onDrum) { const float y = Station::surf(c().level) + c().dentAt(P.x, P.z); return V(P.x, in.ld && !onCard ? y + 5 : tmax(60.f, y + 50), P.z); } q.y = (in.ld && !onCard ? 2.f : 16.f) + hovY; if (vacBin()) { if (!held.empty()) q.y = 16; return c().binClamp(q, 14); } q.z = tmax(q.z, -HZ + 1); return q;
         case T_SCOOP: if (mode == 3) return lock; if (onDrum) { float y = Station::surf(c().level) + c().dentAt(P.x, P.z); float d = mode == 1 ? sinf(clampf(mt / .5f, 0, 1) * PI) : 0; return V(P.x, y + lerpf(held.empty() ? 55.f : 90.f, -6, d), P.z); } q.y = tmax(over, 0.f) + (held.empty() ? 30 : 62); if (mode == 1 && held.empty()) q.y = 3; return q;
         case T_MAG: q.y = mode == 1 ? (bin || P.z < -HZ + 30 ? 46.f : 15.f) : 50; if (over > 0) q.y += 28; return q;
         case T_SCRAPE: q.x = clampf(q.x, -HX + 10, HX - 10); q.z = clampf(q.z, -HZ - 14, HZ - 8); q.y = mode == 1 ? .5f : 45; return q;
@@ -141,7 +157,7 @@ struct Game {
         if (in.wheel != 0 && !mode && held.empty()) { int d = in.wheel > 0 ? 1 : -1; if (tool == T_SCOOP) { int z = size; size = tmax(0, tmin(3, size + d)); if (z != size) snd(S_CLICK, .2f, 1.2f); } if (tool == T_SIEVE && svOn) { int z = tmax(0, tmin(4, svM + d)); if (z != svM) { if (sieveFull()) say("THE SIEVE STILL HAS SOMETHING IN IT"); else { svM = z; sieveKin(); snd(S_TIN, .2f, 1.3f); } } } }
         hovY = 0; if (tool == T_VAC && !onDrum) hovY = vacBin() ? q.topAt(P.x, P.z, 3, -BH * 1000) : q.topAt(P.x, P.z, 3, inSieve(P) ? svX.y : 0);
         if (tool == T_VAC) {
-            if (mode == 0 && in.ld && !onCard && !onDrum && (in.lh || mt > 0)) { if (in.lh) { mode = 1; take = 1; } } if (mode == 1) { vec3 d = tp - toolTarget(); if (len(d) < 14 || !held.empty()) pickVac(dt); if (up) { if (held.empty()) mode = 0; else if (onDrum) { std::vector<int> ix; for (Held& h : held) ix.push_back(h.i); toDrum(ix); mode = 0; } else { mode = 2; mt = 0; blow = 0; lock = Station::overBin(P) ? q.binClamp(P, STUFF[heldKind].sh.R + 8) : V(clampf(P.x, -HX + 30, HX - 30), 0, clampf(P.z, -HZ + 30, HZ - 30)); lock.y = Station::overBin(P) ? 14 : q.topAt(lock.x, lock.z, 12, inSieve(P) ? svX.y : 0) + 14; } } }
+            if (mode == 0 && in.ld && !onCard && (in.lh || mt > 0)) { if (in.lh) { mode = 1; take = 1; } } if (mode == 1) { vec3 d = tp - toolTarget(); if (len(d) < 14 || !held.empty()) pickVac(dt); if (up) { if (held.empty()) mode = 0; else if (onDrum) { std::vector<int> ix; for (Held& h : held) ix.push_back(h.i); toDrum(ix); mode = 0; } else { mode = 2; mt = 0; blow = 0; lock = Station::overBin(P) ? q.binClamp(P, STUFF[heldKind].sh.R + 8) : V(clampf(P.x, -HX + 30, HX - 30), 0, clampf(P.z, -HZ + 30, HZ - 30)); lock.y = Station::overBin(P) ? 14 : q.topAt(lock.x, lock.z, 12, inSieve(P) ? svX.y : 0) + 14; } } }
             if (mode == 2) { float R = STUFF[heldKind].sh.R; const bool big = R > 23; lock.y = tmax(lock.y, Station::overBin(lock) ? 14.f : q.topAt(lock.x, lock.z, 8) + (big ? 24 : R) + 6); blow += dt * tmin(260.f, 1100 / R); vec3 e = tp - lock; while (blow >= 1 && !held.empty() && len(V(e.x, 0, e.z)) < 12) { blow -= 1; Held h = held.back(); held.pop_back(); float an = rn.f(0, 2 * PI), rr = rn.f(0, 1) * (big ? 3 : 8 + R * .5f); let(h, tp + V(rr * cosf(an), -(big ? 5 : R) - rn.f(0, 3) - blow * 7, rr * sinf(an)), V(rn.f(-30, 30), big ? -200.f : -520.f, rn.f(-30, 30))); if (big) c().w.b[h.i].w = V(0, 0, 0); } blow = tmin(blow, 4.f); if (held.empty()) { mode = 0; heldVol = 0; heldKind = -1; } }
         }
         if (tool == T_SCOOP) {
