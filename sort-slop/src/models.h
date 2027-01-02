@@ -4,12 +4,12 @@
 #include "pile.h"
 #include "font.h"
 
-enum { MS_ROOM = ME_ITEMS, MS_DRUM, MS_CORE, MS_TABLE, MS_LAMP, MS_LABEL0, MS_LABEL9 = MS_LABEL0 + 9, MS_WAND, MS_SCOOP, MS_MAGNET, MS_SCRAPER, MS_SIEVE0, MS_SIEVE4 = MS_SIEVE0 + 4, MS_PROPS, MS_LID, MS_FILL, M_N };
-enum { KM_RICE = 10, KM_LENTIL, KM_PLASTIC, KM_BEAN, KM_PEA, KM_PEBBLE, KM_GEM, KM_COIN, KM_CAP, KM_TIN, KM_BALL, KM_BEAD, KM_BRASS, KM_STAINLESS, KM_ZINC, KM_MARBLE, KM_FLOOR = 30, KM_BLOCK, KM_SHEET, KM_PAINT, KM_GALV, KM_BRUSHED, KM_TOP, KM_WOOD, KM_LAMP, KM_TEXT, KM_PAPER, KM_RUBBER, KM_CARD };
+enum { MS_ROOM = ME_ITEMS, MS_DRUM, MS_CORE, MS_TABLE, MS_LAMP, MS_LABEL0, MS_LABEL9 = MS_LABEL0 + DRUMS - 1, MS_WAND, MS_SCOOP, MS_MAGNET, MS_SCRAPER, MS_SIEVE0, MS_SIEVE4 = MS_SIEVE0 + 4, MS_PROPS, MS_LID, MS_FILL, M_N };
+enum { KM_RICE = 10, KM_LENTIL, KM_PLASTIC, KM_BEAN, KM_PEA, KM_PEBBLE, KM_GEM, KM_COIN, KM_CAP, KM_TIN, KM_BALL, KM_BEAD, KM_BRASS, KM_STAINLESS, KM_ZINC, KM_MARBLE, KM_ORGANIC, KM_MINERAL, KM_STEEL, KM_GRAIN, KM_FLOOR = 30, KM_BLOCK, KM_SHEET, KM_PAINT, KM_GALV, KM_BRUSHED, KM_TOP, KM_WOOD, KM_LAMP, KM_TEXT, KM_PAPER, KM_RUBBER, KM_CARD };
 // the place, in meters
 static const float TW = .86f, TD = .45f, BD = .26f, BH = .11f, TY = .86f, DX = -.805f, DZ = -.01f, DR = .286f, DH = .88f, LAMPY = 2.25f;
-static const float SPX = 2.15f, SPZ = 3.4f, RX = 7.2f, RZ0 = -5.4f, RZ1 = 5.6f, RY = 4.3f;
-static vec3 stationAt(int i) { return V(((i % 5) - 2) * SPX + .2f, 0, i < 5 ? -2.0f : -2.0f + SPZ); }
+static const float SPX = 2.15f, SPZ = 3.4f, RX = 7.2f, RZ0 = -5.4f, RZ1 = 12.4f, RY = 4.3f;
+static vec3 stationAt(int i) { return V(((i % 5) - 2) * SPX + .2f, 0, -2.0f + (i / 5) * SPZ); }   // four rows of five; the last place of the last row holds a pallet
 static const float MESH[5] = { 3.5f, 7.0f, 12.5f, 18.5f, 20.0f }; static const char* const MESHN[5] = { "3.5 MM", "7 MM", "12.5 MM", "18.5 MM", "20 MM" }; static const float WIRE[5] = { .40f, .55f, .8f, .9f, 1.0f }; static const float SVH = 100;
 
 struct Models {
@@ -33,8 +33,9 @@ struct Models {
     static void out3(MB& k, vec3 a, vec3 b, vec3 c) { vec3 n = cross(b - a, c - a); if (dot(n, n) < 1e-9f) return; if (dot(n, a + b + c) < 0) std::swap(b, c); k.tri3(a, b, c); }
     static std::vector<vec3> ngon(int n, float r, float y, float tw = 0, float sx = 1, float sz = 1) { std::vector<vec3> o; for (int i = 0; i < n; i++) { float a = (i + tw) * 2 * PI / n; o.push_back(V(r * cosf(a) * sx, y, r * sinf(a) * sz)); } return o; }
 
+#include "more.h"
     static void item(MB& k, int id, int lod) {
-        k.t = mS(.001f); k.col(0xffffff);
+        k.t = mS(.001f); k.col(0xffffff); if (id >= ME_ROSE) { more(k, id, lod); return; }
         switch (id) {
         case ME_RICE: k.mat(.42f, 0, KM_RICE); skinOf(k, lod ? 5 : 10, lod ? 4 : 9, [](float u, float a) { float x = -cosf(PI * u), r = powf(tmax(0.f, 1 - powf(fabsf(x), 2.7f)), .55f) * 1.02f; if (u <= 0 || u >= 1) r = 0; return V(x * 3.27f, r * cosf(a) * .94f + .10f * x * x, r * sinf(a) * 1.04f); }); break;
         case ME_LENTIL: k.mat(.5f, 0, KM_LENTIL); skinOf(k, lod ? 7 : 16, lod ? 4 : 8, [](float u, float a) { float y = cosf(PI * u), r = powf(tmax(0.f, sinf(PI * u)), .82f); return V(r * cosf(a) * 2.45f, y * 1.12f, r * sinf(a) * 2.42f); }); break;
@@ -82,7 +83,7 @@ struct Models {
             k.mat(.6f, 0, KM_FLOOR); auto grid = [&](vec3 o, vec3 u, vec3 v, int n, int m) { for (int i = 0; i < n; i++) for (int j = 0; j < m; j++) k.quad(o + u * (i / (float)n) + v * (j / (float)m), o + u * ((i + 1) / (float)n) + v * (j / (float)m), o + u * ((i + 1) / (float)n) + v * ((j + 1) / (float)m), o + u * (i / (float)n) + v * ((j + 1) / (float)m)); }; const float D = RZ1 - RZ0, W = 2 * RX;
             grid(V(-RX, 0, RZ0), V(W, 0, 0), V(0, 0, D), 6, 5); k.mat(.75f, 0, KM_BLOCK); grid(V(-RX, 0, RZ0), V(W, 0, 0), V(0, RY, 0), 6, 2); grid(V(-RX, 0, RZ1), V(W, 0, 0), V(0, RY, 0), 6, 2); grid(V(-RX, 0, RZ0), V(0, 0, D), V(0, RY, 0), 5, 2); grid(V(RX, 0, RZ0), V(0, 0, D), V(0, RY, 0), 5, 2); k.mat(.6f, 0, KM_SHEET); grid(V(-RX, RY, RZ0), V(W, 0, 0), V(0, 0, D), 6, 5);
             k.col(0x4a5256).mat(.5f, 0, KM_PAINT); for (int i = -2; i <= 2; i++) { float x = i * 3.1f; k.bx(x, RY - .16f, (RZ0 + RZ1) / 2, .012f, .14f, D / 2, .002f); k.bx(x, RY - .02f, (RZ0 + RZ1) / 2, .09f, .012f, D / 2, .003f); k.bx(x, RY - .31f, (RZ0 + RZ1) / 2, .09f, .012f, D / 2, .003f); for (float z : { RZ0 + .12f, RZ1 - .12f }) { k.bx(x, RY / 2 - .16f, z, .012f, RY / 2 - .16f, .10f, .002f); k.bx(x, RY / 2 - .16f, z - .10f, .09f, RY / 2 - .16f, .010f, .002f); k.bx(x, RY / 2 - .16f, z + .10f, .09f, RY / 2 - .16f, .010f, .002f); } }
-            for (int j = 0; j < 2; j++) { float z = j ? -2.0f + SPZ - .05f : -2.05f; k.col(0xb8bcbc).mat(.4f, 1, KM_GALV); k.cyl(V(-RX, LAMPY + .72f, z), V(RX, LAMPY + .72f, z), .013f, .013f, 10, false); }
+            for (int j = 0; j < SLOTS / 5; j++) { float z = -2.05f + j * SPZ; k.col(0xb8bcbc).mat(.4f, 1, KM_GALV); k.cyl(V(-RX, LAMPY + .72f, z), V(RX, LAMPY + .72f, z), .013f, .013f, 10, false); }
             k.col(0xb04a1e).mat(.4f, 0, KM_PAINT); k.cyl(V(-RX, 3.55f, RZ0 + .22f), V(RX, 3.55f, RZ0 + .22f), .05f, .05f, 18, false); k.col(0xb8bcbc).mat(.4f, 1, KM_GALV); k.cyl(V(-RX, 3.35f, RZ0 + .18f), V(RX, 3.35f, RZ0 + .18f), .025f, .025f, 12, false); k.cyl(V(-RX + .15f, 0, -3.4f), V(-RX + .15f, RY, -3.4f), .04f, .04f, 14, false);
             k.col(0x9aa09e).mat(.5f, 1, KM_GALV); for (int i = 0; i < 26; i++) k.bx(-3.1f * .5f - 3.1f, .06f + i * .12f, RZ0 + .05f, 1.25f, .055f, .016f, .012f); k.col(0xc79a1c).mat(.45f, 0, KM_PAINT); for (int s = -1; s <= 1; s += 2) k.bx(-4.65f + s * 1.32f, 1.62f, RZ0 + .07f, .06f, 1.62f, .05f, .006f); k.bx(-4.65f, 3.27f, RZ0 + .07f, 1.38f, .09f, .05f, .006f);
         }
@@ -114,8 +115,8 @@ struct Models {
         if (id == MS_PROPS) {
             Rng r; r.s = 77; auto shelf = [&](float x, float z, float ry, int lv) { M34 b = mT(x, 0, z) * mRY(ry); k.t = b; k.col(0x2b4a6e).mat(.45f, 0, KM_PAINT); for (int a = -1; a <= 1; a += 2) for (int c = -1; c <= 1; c += 2) k.bx(a * 1.1f, 1.2f, c * .26f, .022f, 1.2f, .022f, .003f); for (int l = 0; l < lv; l++) { float y = .14f + l * .62f; k.t = b; k.col(0xc8641a).mat(.45f, 0, KM_PAINT); for (int c = -1; c <= 1; c += 2) k.bx(0, y - .03f, c * .26f, 1.1f, .035f, .016f, .003f); k.col(0xffffff).mat(.75f, 0, KM_WOOD); k.bx(0, y + .012f, 0, 1.09f, .010f, .27f, .002f);
                 for (float X = -1.0f; X < .9f;) { float w = r.f(.16f, .30f), h = r.f(.14f, .40f), d = r.f(.16f, .23f); k.t = b * mT(X + w * .5f, y + .022f, r.f(-.02f, .02f)) * mRY(r.f(-.06f, .06f)); int q = r.i(5); if (q < 3) { k.col(q == 1 ? 0xa67c4e : 0xb48a58).mat(.85f, 0, KM_CARD); k.bx(0, h / 2, 0, w / 2 - .01f, h / 2, d, .003f); k.col(0xcdb98e).mat(.35f, 0, 0); k.bx(0, h + .0005f, 0, .026f, .0008f, d, .0002f); k.bx(0, h - .04f, d + .0005f, .026f, .04f, .0008f, .0002f); k.col(0xefebdf).mat(.8f, 0, KM_PAPER); k.bx(w * .18f, h * .45f, d + .0006f, .035f, .025f, .0006f, .0001f); } else if (q == 3) { k.col(0x5c6b74).mat(.45f, 0, KM_PLASTIC); h = tmin(h, .2f); k.bx(0, h / 2, 0, w / 2 - .01f, h / 2, d, .008f); k.col(0x4b5860); k.bx(0, h, 0, w / 2, .012f, d + .008f, .005f); } else { k.col(0xe8e6de).mat(.3f, 0, KM_PLASTIC); k.lathe({ {0,0},{.075f,0},{.078f,.01f},{.078f,.17f},{.07f,.19f},{.05f,.195f},{.05f,.215f},{0,.215f} }, 24); } X += w + r.f(.01f, .08f); } } };
-            shelf(2.6f, RZ0 + .45f, 0, 4); shelf(5.0f, RZ0 + .45f, 0, 4); shelf(-.2f, RZ0 + .45f, 0, 4); shelf(-RX + .45f, 2.9f, PI / 2, 4); shelf(-RX + .45f, .5f, PI / 2, 4); shelf(4.4f, RZ1 - .45f, PI, 4); shelf(1.9f, RZ1 - .45f, PI, 4);
-            for (int i = 0; i < 3; i++) { float x = i < 2 ? RX - .75f : -3.0f, z = i == 0 ? -4.2f : i == 1 ? 4.2f : RZ1 - .85f; k.t = mT(x, 0, z); k.col(0xffffff).mat(.8f, 0, KM_WOOD); for (int j = -3; j <= 3; j++) k.bx(j * .165f, .130f, 0, .060f, .011f, .58f, .002f); for (int j = -1; j <= 1; j++) k.bx(0, .066f, j * .53f, .56f, .053f, .045f, .002f); for (int j = -3; j <= 3; j += 2) k.bx(j * .165f, .010f, 0, .055f, .009f, .58f, .002f); if (i == 2) for (int a = 0; a < 3; a++) for (int q = 0; q < 2; q++) for (int c = 0; c < 2; c++) { k.t = mT(x - .27f + q * .54f, .142f + a * .17f, z - .28f + c * .56f) * mRY(r.f(-.05f, .05f)); k.col(0xd8cfb4).mat(.9f, 0, KM_CARD); k.box(V(0, .085f, 0), V(.25f, .082f, .26f), .06f); } }
+            shelf(2.6f, RZ0 + .45f, 0, 4); shelf(5.0f, RZ0 + .45f, 0, 4); shelf(-.2f, RZ0 + .45f, 0, 4); shelf(-RX + .45f, 2.9f, PI / 2, 4); shelf(-RX + .45f, .5f, PI / 2, 4); shelf(-RX + .45f, 6.4f, PI / 2, 4); shelf(-RX + .45f, 9.2f, PI / 2, 4);shelf(4.4f, RZ1 - .45f, PI, 4); shelf(1.9f, RZ1 - .45f, PI, 4);
+            for (int i = 0; i < 3; i++) { float x = i < 2 ? RX - .75f : stationAt(SLOTS - 1).x - .33f, z = i == 0 ? -4.2f : i == 1 ? 4.2f : stationAt(SLOTS - 1).z - .1f; k.t = mT(x, 0, z); k.col(0xffffff).mat(.8f, 0, KM_WOOD); for (int j = -3; j <= 3; j++) k.bx(j * .165f, .130f, 0, .060f, .011f, .58f, .002f); for (int j = -1; j <= 1; j++) k.bx(0, .066f, j * .53f, .56f, .053f, .045f, .002f); for (int j = -3; j <= 3; j += 2) k.bx(j * .165f, .010f, 0, .055f, .009f, .58f, .002f); if (i == 2) for (int a = 0; a < 3; a++) for (int q = 0; q < 2; q++) for (int c = 0; c < 2; c++) { k.t = mT(x - .27f + q * .54f, .142f + a * .17f, z - .28f + c * .56f) * mRY(r.f(-.05f, .05f)); k.col(0xd8cfb4).mat(.9f, 0, KM_CARD); k.box(V(0, .085f, 0), V(.25f, .082f, .26f), .06f); } }
         }
     }
     void build(const Font& f) {

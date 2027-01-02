@@ -11,14 +11,15 @@ static void enq(quat q, i16* o) { q = qnorm(q); o[0] = (i16)(q.x * 32767); o[1] 
 // a random point on the skin of a shape, in its own frame
 static vec3 skin(const Shape& s, Rng& r) {
     vec3 e = s.t == SH_BOX ? V(s.a, s.b, s.c) : s.t == SH_DISC ? V(s.a, s.b, s.a) : s.t == SH_SEG ? V(s.a, 0, 0) : V(0, 0, 0), h = e + V(s.r, s.r, s.r) * 1.6f, p = V(r.f(-h.x, h.x), r.f(-h.y, h.y), r.f(-h.z, h.z)); int k = r.i(3); (k == 0 ? p.x : k == 1 ? p.y : p.z) = (k == 0 ? h.x : k == 1 ? h.y : h.z) * (r.i(2) ? 1 : -1);
-    vec3 q; if (s.t == SH_HULL) { vec3 d = norm(p); return supp(s, d) + d * s.r; } nearOn(s, p, q); return q + norm(p - q) * s.r;
+    vec3 q; if (s.t == SH_HULL) { vec3 d = norm(p); if (s.R > 20 && r.i(4)) { float a = r.f(), b = r.f(); if (a + b > 1) { a = 1 - a; b = 1 - b; } return s.h[r.i(s.nh)] * a + s.h[r.i(s.nh)] * b + s.h[r.i(s.nh)] * (1 - a - b) + d * s.r; } return supp(s, d) + d * s.r; }   /* long things: anywhere between the corners, not only at them */ nearOn(s, p, q); return q + norm(p - q) * s.r;
 }
 static int pileCount(const Drum& d) { float v = 0; for (int i = 0; i < d.kn; i++) v += KINDS[d.k0 + i].s.sh.vol / d.kn; return tmin(3400, (int)(d.tile * d.tile * d.deep * .58f / v)); }
 
 static Pile bakePile(int id) {
     const Drum& d = DRUM[id]; World w; w.st = STUFF.data(); w.per = d.tile; w.floorY = 0; Rng r; r.s = 7777 + id * 131; const int N = pileCount(d); float R = 0; for (int i = 0; i < d.kn; i++) R = tmax(R, KINDS[d.k0 + i].s.sh.R);
-    int g = tmax(1, (int)(d.tile / (2 * R * (KINDS[d.k0].s.sh.t == SH_POINT ? 1.35f : 1)))), n = 0; const float c = d.tile / g; for (int y = 0; n < N; y++) for (int i = 0; i < g * g && n < N; i++, n++) { int k = d.k0 + r.i(d.kn); float j = tmax(0.f, c / 2 - KINDS[k].s.sh.R); w.add(k, V((i % g + .5f) * c + r.f(-j, j), R + 1 + y * 2 * R * 1.02f, (i / g + .5f) * c + r.f(-j, j)), qrandom(r), V(r.f(-60, 60), -300, r.f(-60, 60)), V(r.f(-4, 4), r.f(-4, 4), r.f(-4, 4))); }
-    float t = 0; for (; t < 7; t += 1 / 120.f) { w.step(1 / 120.f); if (t > 1.5f && w.nAct < N / 200) break; }
+    const bool lng = R > 40; float TK = 0; for (int i = 0; i < d.kn; i++) TK = tmax(TK, thick(KINDS[d.k0 + i].s.sh)); const float lay = lng ? 2 * TK + 2 : 2 * R * 1.02f;   /* long things are dropped lying down, layer on layer, or the stack would be sixty meters high */
+    int g = tmax(1, (int)(d.tile / (2 * R * (KINDS[d.k0].s.sh.t == SH_POINT ? 1.35f : 1)))), n = 0; const float c = d.tile / g; for (int y = 0; n < N; y++) for (int i = 0; i < g * g && n < N; i++, n++) { int k = d.k0 + r.i(d.kn); float j = tmax(0.f, c / 2 - KINDS[k].s.sh.R); quat q = lng ? qaxis(V(0, 1, 0), r.f(0, 2 * PI)) * qaxis(V(1, 0, 0), r.f(0, 2 * PI)) * qaxis(V(0, 0, 1), r.f(-.12f, .12f)) : qrandom(r); w.add(k, V((i % g + .5f) * c + r.f(-j, j), (lng ? TK : R) + 1 + y * lay, (i / g + .5f) * c + r.f(-j, j)), q, V(r.f(-60, 60), -300, r.f(-60, 60)), V(r.f(-4, 4), r.f(-4, 4), r.f(-4, 4))); }
+    float t = 0; for (; t < (lng ? 14 : 7); t += 1 / 120.f) { w.step(1 / 120.f); if (t > 1.5f && w.nAct < N / 200) break; }
     // what can be seen from above and from the sides
     Pile o; o.tile = d.tile; float lo = 1e9f; for (int i = 0; i < d.kn; i++) lo = tmin(lo, KINDS[d.k0 + i].s.sh.R); const int G = tmin(900, tmax(64, (int)(d.tile / (lo * .30f)))); const float ic = G / d.tile; std::vector<u8> vis(N, 0); std::vector<float> top;
     static const float T[5][2] = { {0,0},{.9f,0},{-.9f,0},{0,.9f},{0,-.9f} }; for (int k = 0; k < 5; k++) {

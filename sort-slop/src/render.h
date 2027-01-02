@@ -50,7 +50,7 @@ static PFN_vkGetInstanceProcAddr vkGetInstanceProcAddr_;
 #define VKC(e) do { VkResult r_ = (e); if (r_ < 0) fatal("Vulkan call failed (%d)\n%s\n%s:%d", (int)r_, #e, __FILE__, __LINE__); } while (0)
 
 struct Renderer {
-    static const int FIF = 2, SHA = 4096, SHB = 4096, ENV = 512; static const VkFormat SF = VK_FORMAT_R16G16B16A16_SFLOAT, DF = VK_FORMAT_D32_SFLOAT; static const VkDeviceSize IB = 8 * 1024 * 1024, UB = 4 * 1024 * 1024; static const u32 STILL = 720000;
+    static const int FIF = 2, SHA = 4096, SHB = 4096, ENV = 512; static const VkFormat SF = VK_FORMAT_R16G16B16A16_SFLOAT, DF = VK_FORMAT_D32_SFLOAT; static const VkDeviceSize IB = 8 * 1024 * 1024, UB = 4 * 1024 * 1024; static const u32 STILL = 72000 * DRUMS;
     struct Buf { VkBuffer b; VkDeviceMemory m; u8* p; VkDeviceSize size; }; struct Img { VkImage i; VkDeviceMemory m; VkImageView v; int w, h; }; struct Push { u32 view, flag; float f[2]; float p[4]; };
     HMODULE dll; VkInstance inst; VkPhysicalDevice pd; VkDevice dev; VkQueue q; u32 qf; VkSurfaceKHR surf; VkPhysicalDeviceProperties props; VkPhysicalDeviceMemoryProperties mp; HWND hwnd; VkSampleCountFlagBits MSN = VK_SAMPLE_COUNT_4_BIT; bool aniso = false, vsync = true;
     VkSwapchainKHR sc = 0; VkFormat scFmt; VkExtent2D ext; std::vector<VkImage> scImg; std::vector<VkImageView> scView; std::vector<VkSemaphore> semDone; bool dirty = false, headless = false, canGrab = false; int headW = 1600, headH = 900;

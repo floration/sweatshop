@@ -1,6 +1,6 @@
 55 GALLONS
 ==========
-Ten open 55 gallon drums, each filled to about 90 percent with things that
+Nineteen open 55 gallon drums, each filled to about 90 percent with things that
 were mixed up. Every drum has its own table with a row of bins behind it.
 Scoop some out, sort it, and keep going until the drum is empty.
 
@@ -17,6 +17,17 @@ THE DRUMS
   8  beads in five colors                       104,000
   9  brass nuts, washers, screws                 60,000
   10 four kinds of glass marbles                 20,800
+  11 dried flowers: rose buds, chamomile, marigolds, lavender  32,000
+  12 fruit: cherries, blueberries, grapes, kumquats, strawberries  8,000
+  13 rocks and minerals: pyrite, quartz points, obsidian, malachite,
+     rose quartz                                 18,000
+  14 seeds and legumes: chickpeas, kidney beans, sunflower seeds,
+     pumpkin seeds, corn, almonds                44,000
+  15 toys: dice, jacks, toy cars, bouncy balls, spinning tops  5,600
+  16 cutlery: teaspoons, spoons, forks, knives    2,400
+  17 tools: stubby, small and big screwdrivers, 8 and 13 mm wrenches  2,000
+  18 tool bits: Phillips, flat, Torx and hex bits, 3 and 6 mm drills  24,000
+  19 fasteners: nails, hex bolts, wing nuts, wall plugs, lock washers  24,000
 
 WALKING
   W A S D or arrows   walk            Shift   walk faster
@@ -38,7 +49,9 @@ TOOLS
              put things back.
   3 Magnet   Hold to switch it on, let go to drop. It takes the steel screws,
              the ball bearings and the bottle caps. Brass and stainless do not
-             stick.
+             stick. In the newer drums it takes the jacks, the knives (not the
+             spoons and forks), every tool, bit and drill, and the fasteners
+             except the plastic wall plugs.
   4 Scraper  Hold and push things over the far edge into a bin.
   5 Sieve    Scoop into it, then hold Space to shake. Hold the left button to
              lift it, and the right button too to tip it over a bin. Wheel
@@ -74,9 +87,10 @@ fill one drum up again from the pause menu while you stand at it.
 BUILDING
   Run build.bat. It finds Visual Studio or its Build Tools, or g++ otherwise.
   With the Vulkan SDK the shaders are compiled again, without it the ones in
-  src\spv are used. After building, a bot works all ten tables; only if that
+  src\spv are used. After building, a bot works all nineteen tables; only if that
   passes does the exe become sort-slop_prebuilt.exe. Logs are in obj\.
-  An empty file called shots.req next to build.bat makes pictures in shots\,
+  An empty file called shots.req next to build.bat makes pictures in shots\
+  (with the word "new" in it, only of drums 11 to 19),
   one called bake.req settles the drum piles again. Each is used up by a build.
 
 Raw C++17, Win32 and Vulkan, no libraries. The lettering ("Tare"), the coins,
