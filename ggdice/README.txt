@@ -8,10 +8,13 @@ WHAT IT DOES
   hundred-sided zocchihedron. And any other number: type D17 or 4d33 at "Any die at all" on the Table page, or turn the
   Sides dial of a die. Everything from D1 to D250. An odd die (D3, D9, D17...) has every number exactly once. Nothing lies
   opposite a side on such a die, so there it has a small blank foot, a blunted corner, and the numbered sides are a little
-  domed: it always comes to rest on a foot, with a number straight up. D3, D5 and D7 are bars with pointed ends, the others
-  balls. "Style" under the Sides dial gives the same number of sides another form: ball, pill, crystal bar, spinning top
-  (D3 to D20), double pyramid or twisted (even ones up to D24). In these every side can be turned into every other one, so
-  they are fair by their shape alone. Those without a side opposite a number have blank feet too.
+  domed: it always comes to rest on a foot, with a number straight up. D3 is a bar with pointed ends, the others are balls.
+  D5 and D7 are short prisms like the ones in the shops: the lowest and the highest number are on the two ends, the others
+  stand on both sides of every long edge. When an end is up, read it; when an edge is up, read the number along it. They
+  are not fair by symmetry but by their thickness, which was set by throwing them. A material with another bounce or weight
+  shifts that by a few percent. "Style" under the Sides dial gives the same number of sides another form: ball, pill,
+  crystal bar, spinning top (D3 to D20), double pyramid or twisted (even ones up to D24). In these every side can be turned
+  into every other one, so they are fair by their shape alone. Those without a side opposite a number have blank feet too.
   The feet of the ball-like odd dice from D9 to D63 are trimmed by many thousand throws until all numbers come up nearly
   alike. Up to 12 dice and 256 sides in a set, each from 5 to 80 mm. Everything is ray traced: light bends through the
   resin, bounces off flakes of glitter and gold leaf, and throws colored light on the table. The picture gets cleaner the
@@ -96,7 +99,7 @@ BUILDING
   If obj\autotest exists the build also runs the self test (pictures and logs in test_results\), only one part if the
   file says "theme", "looks", "shapes", "cam" (camera, throws, any-number dice), "matter" (how materials behave), "odd"
   and "oddroll" (odd dice), "tune" (trims their feet again and writes src\feet.h; takes an hour, and is needed after
-  changing how dice roll; "tune D13 D19 ." does only those) or "even" (fairness) or "styles" (pills, tops...) or
+  changing how dice roll; "tune D13 D19 ." does only those) or "even" (fairness) or "styles" (pills, tops...) or "prism" (D5, D7) or
   "tower" (every kind of tower), all but the pictures if it says "short".
 
   src\model.h  dice, lights, props, save format          src\props.h  building towers, cups and trays, placing them

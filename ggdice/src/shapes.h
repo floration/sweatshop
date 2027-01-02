@@ -15,29 +15,32 @@ static quat qbetween(vec3 a, vec3 b) { float d = dot(a, b); if (d < -.9999f) { v
 
 // files hold these numbers: only ever add behind the last one
 enum { D4, D6, D8, D10, D100, D12, D20, D30, D2, D3, D5, D7, D14, D16, D18, D24, D48, D60, D120, DR12, DC6, DC8, DZ, SHAPES };
-static const char* SHAPE_NAME[SHAPES] = { "D4", "D6", "D8", "D10", "D%", "D12", "D20", "D30", "D2 coin", "D3", "D5", "D7", "D14", "D16", "D18", "D24", "D48", "D60", "D120", "D12 rhombic", "D6 crystal", "D8 crystal", "D100 zocchihedron" };
+static const char* SHAPE_NAME[SHAPES] = { "D4", "D6", "D8", "D10", "D%", "D12", "D20", "D30", "D2 coin", "D3", "D5 crystal", "D7 crystal", "D14", "D16", "D18", "D24", "D48", "D60", "D120", "D12 rhombic", "D6 crystal", "D8 crystal", "D100 zocchihedron" };
 static const char* SHAPE_TAG[SHAPES] = { "D4", "D6", "D8", "D10", "D%", "D12", "D20", "D30", "D2", "D3", "D5", "D7", "D14", "D16", "D18", "D24", "D48", "D60", "D120", "R12", "C6", "C8", "D100" };   // short, for small places
 static const int SHAPE_ORDER[SHAPES] = { D4, D6, D8, D10, D100, D12, D20, D30, D2, D3, D5, D7, D14, D16, D18, D24, D48, D60, D120, DZ, DR12, DC6, DC8 };   // as listed in the menu
-struct Shape { std::vector<vec3> n, c, up, verts; std::vector<std::vector<int>> fv; std::vector<int> num, spin, opp; std::vector<float> dist; std::vector<float> rest, bulge, share; bool odd = false, bar = false, orb = false; int sides = 0, like = 0; float d = 1, half = 1, R = 1, clip = 0, near_ = 2; };   // rest: how high the middle lies with this side up. odd: an odd number of sides, each number once, and opposite every one a small blank foot to stand on; the numbered sides are a little domed (bulge: how far), so it cannot stay on one. like: it rolls like a solid with that many sides. near_: two odd sides closer than this (as a cosine) are neighbors. unit scale: R is the distance to the furthest corner. dist: of every plane; d: of the numbered ones. spin: numbers in a row over neighboring sides. clip: a ball the corners are ground down to, 0 for none
+struct Shape { std::vector<vec3> n, c, up, verts; std::vector<std::vector<int>> fv; std::vector<int> num, spin, opp; std::vector<float> dist; std::vector<float> rest, bulge, share; bool odd = false, bar = false, orb = false; int sides = 0, like = 0; float d = 1, half = 1, R = 1, clip = 0, near_ = 2; std::vector<float> room; int low = 0, edges = 0;
+    vec3 top(int f) const { return f < low ? n[f] * -1 : n[f]; }   // what points straight up when side f counts
+    int printed(int g, int lower) const { return (g + (edges + (lower ? -1 : 1)) / 2) % edges; } };   // low: the first so many sides count when they lie on the table, as on a D4. edges: a prism with that many long sides. One of those lies down, an edge points up, and its number stands on both sides of that edge: printed() is which result long side g carries near its upper or lower edge. room: half the size of the label of each plane. rest: how high the middle lies with this side up. odd: an odd number of sides, each number once, and opposite every one a small blank foot to stand on; the numbered sides are a little domed (bulge: how far), so it cannot stay on one. like: it rolls like a solid with that many sides. near_: two odd sides closer than this (as a cosine) are neighbors. unit scale: R is the distance to the furthest corner. dist: of every plane; d: of the numbered ones. spin: numbers in a row over neighboring sides. clip: a ball the corners are ground down to, 0 for none
 static const int DN = 64, NMAX = 250;   // shape DN + n: a die with any number n of results, cut the first time somebody asks for it (needShape)
 // The same number of sides can come in another form. Files hold shape ST0 + (style - 1) * 256 + n, so only ever add styles at the end.
 // All of these are fair because every side can be turned into every other one. Where no side lies opposite another, there are feet
 // as on the odd dice (Shape::odd). orb: a ball with round flats, whose corners are only the rims of those. bar: lies along x
-enum { ST_CLASSIC, ST_BALL, ST_PILL, ST_CRYSTAL, ST_TOP, ST_DOUBLE, ST_TWIST, STYLES };
-static const char* STYLE[STYLES] = { "Classic", "Ball", "Pill", "Crystal bar", "Spinning top", "Double pyramid", "Twisted" };
-static const char* STYLE_SHORT[STYLES] = { "", "ball", "pill", "crystal", "top", "double", "twist" };
+enum { ST_CLASSIC, ST_BALL, ST_PILL, ST_CRYSTAL, ST_TOP, ST_DOUBLE, ST_TWIST, ST_PRISM, STYLES };   // prism: the D5 and D7 of the shops, not fair by symmetry but by how thick they are
+static const char* STYLE[STYLES] = { "Classic", "Ball", "Pill", "Crystal bar", "Spinning top", "Double pyramid", "Twisted", "Prism" };
+static const char* STYLE_SHORT[STYLES] = { "", "ball", "pill", "crystal", "top", "double", "twist", "" };
 static const int ST0 = 512, SHAPEN = ST0 + (STYLES - 1) * 256;
 static Shape g_shape[SHAPEN];
 static bool canStyle(int st, int n) {
-    switch (st) { case ST_CLASSIC: return true; case ST_BALL: return n == 3 || n == 5 || n == 7 || n == 30 || (n >= 4 && n <= 26 && n % 2 == 0); case ST_PILL: case ST_CRYSTAL: case ST_TOP: return n >= 3 && n <= 20; case ST_DOUBLE: return n >= 6 && n <= 24 && n % 2 == 0; case ST_TWIST: return n >= 4 && n <= 24 && n % 2 == 0; } return false;
+    switch (st) { case ST_CLASSIC: return true; case ST_BALL: return n == 3 || n == 5 || n == 7 || n == 30 || (n >= 4 && n <= 26 && n % 2 == 0); case ST_PILL: case ST_CRYSTAL: case ST_TOP: return n >= 3 && n <= 20; case ST_DOUBLE: return n >= 6 && n <= 24 && n % 2 == 0; case ST_TWIST: return n >= 4 && n <= 24 && n % 2 == 0; case ST_PRISM: return n == 5 || n == 7; } return false;
 }
 static bool anyN(int n) { return n >= 1 && n <= NMAX; }   // there is room for 256 sides
-static int dieFor(int n) { static const int F[19][2] = { { 2, D2 }, { 3, D3 }, { 4, D4 }, { 5, D5 }, { 6, D6 }, { 7, D7 }, { 8, D8 }, { 10, D10 }, { 12, D12 }, { 14, D14 }, { 16, D16 }, { 18, D18 }, { 20, D20 }, { 24, D24 }, { 30, D30 }, { 48, D48 }, { 60, D60 }, { 100, DZ }, { 120, D120 } }; for (auto& f : F) if (f[0] == n) return f[1]; return DN + n; }   // the ones everybody knows keep their own shape
-static int dieOf(int st, int n) { if (!st || !canStyle(st, n)) return dieFor(n); if (st == ST_CRYSTAL) { if (n == 3 || n == 5 || n == 7) return dieFor(n); if (n == 6) return DC6; if (n == 8) return DC8; } return ST0 + (st - 1) * 256 + n; }   // some crystals have been there from the start
+static const int PRISM5 = ST0 + (ST_PRISM - 1) * 256 + 5, PRISM7 = PRISM5 + 2;
+static int dieFor(int n) { static const int F[19][2] = { { 2, D2 }, { 3, D3 }, { 4, D4 }, { 5, PRISM5 }, { 6, D6 }, { 7, PRISM7 }, { 8, D8 }, { 10, D10 }, { 12, D12 }, { 14, D14 }, { 16, D16 }, { 18, D18 }, { 20, D20 }, { 24, D24 }, { 30, D30 }, { 48, D48 }, { 60, D60 }, { 100, DZ }, { 120, D120 } }; for (auto& f : F) if (f[0] == n) return f[1]; return DN + n; }   // the ones everybody knows keep their own shape
+static int dieOf(int st, int n) { if (!st || !canStyle(st, n)) return dieFor(n); if (st == ST_CRYSTAL) { if (n == 3) return D3; if (n == 5) return D5; if (n == 7) return D7; if (n == 6) return DC6; if (n == 8) return DC8; } return ST0 + (st - 1) * 256 + n; }   // some crystals have been there from the start
 static int styleOf(int k) { return k >= ST0 ? (k - ST0) / 256 + 1 : k == DC6 || k == DC8 || k == D3 || k == D5 || k == D7 ? ST_CRYSTAL : ST_CLASSIC; }
 static bool shapeOk(int k) { if (k >= ST0) return k < SHAPEN && canStyle(styleOf(k), (k - ST0) % 256) && dieOf(styleOf(k), (k - ST0) % 256) == k; return k >= 0 && (k < SHAPES || (k > DN && k <= DN + NMAX && anyN(k - DN) && dieFor(k - DN) == k)); }
-static int plainOf(int k) { return k == DC6 ? D6 : k == DC8 ? D8 : k == DR12 ? D12 : k >= ST0 && (k - ST0) % 256 != 10 ? dieFor((k - ST0) % 256) : k; }   // what a game takes it for. Not the D10: that one counts from 0
-static const char* shapeName(int k) { static char t[SHAPEN][16]; if (k < SHAPES) return SHAPE_NAME[k]; if (k >= ST0) snprintf(t[k], 16, "D%d %s", (k - ST0) % 256, STYLE_SHORT[styleOf(k)]); else snprintf(t[k], 16, "D%d", k - DN); return t[k]; }
+static int plainOf(int k) { return k == DC6 ? D6 : k == DC8 ? D8 : k == DR12 ? D12 : k == D5 ? PRISM5 : k == D7 ? PRISM7 : k >= ST0 && (k - ST0) % 256 != 10 ? dieFor((k - ST0) % 256) : k; }   // what a game takes it for. Not the D10: that one counts from 0
+static const char* shapeName(int k) { static char t[SHAPEN][16]; if (k < SHAPES) return SHAPE_NAME[k]; if (k >= ST0) snprintf(t[k], 16, styleOf(k) == ST_PRISM ? "D%d" : "D%d %s", (k - ST0) % 256, STYLE_SHORT[styleOf(k)]); else snprintf(t[k], 16, "D%d", k - DN); return t[k]; }
 static const char* shapeTag(int k) { static char t[256][8]; if (k < SHAPES) return SHAPE_TAG[k]; if (k < ST0) return shapeName(k); const int n = (k - ST0) % 256; snprintf(t[n], 8, "D%d", n); return t[n]; }
 static bool zeroBased(int k) { return k == D10 || k == D100; }
 
@@ -72,13 +75,14 @@ static std::vector<float> g_trim;   // while tuning: these instead
 static int g_layout = -1;   // and this layout of the spots
 static int layoutOf(int n) { if (g_layout >= 0) return g_layout; for (auto& t : ODD_FEET) if (t.n == n) return t.layout; return 0; }
 static float footSize(int n, int i) { if (i < (int)g_trim.size()) return g_trim[i]; for (auto& t : ODD_FEET) if (t.n == n) return .2f + (t.p[i] - 48) * .006f; return .34f; }
+static float g_thick[2] = { 1.078f, .96f };   // half the thickness of the D5 and D7 prism, where the middle of an end is 1 away from its edges. Only this decides how often they land on an end: the self test "prism" measures it
 static void makeShape(int key) {
-    const int st = key >= ST0 ? styleOf(key) : 0, many = st ? (key - ST0) % 256 : 0; const bool orb = st == ST_BALL; const int k = !st ? key : orb && many % 2 == 0 && many > 4 ? dieFor(many) : -1;   // an even ball has its flats where the classic one has its sides
+    const int st = key >= ST0 ? styleOf(key) : 0, many = st ? (key - ST0) % 256 : 0, pm = st == ST_PRISM ? many - 2 : 0; const bool orb = st == ST_BALL; const int k = !st ? key : orb && many % 2 == 0 && many > 4 ? dieFor(many) : -1;   // an even ball has its flats where the classic one has its sides
     const float P = 1.6180339887f; auto cyc = [](std::vector<vec3>& v, float a, float b, float c) { for (int i = 0; i < 8; i++) { float x = i & 1 ? -a : a, y = i & 2 ? -b : b, z = i & 4 ? -c : c; if ((a == 0 && (i & 1)) || (b == 0 && (i & 2)) || (c == 0 && (i & 4))) continue; v.push_back(vec3(x, y, z)); v.push_back(vec3(z, x, y)); v.push_back(vec3(y, z, x)); } };
     static const float SIZE[SHAPES] = { 1.32f, 1.28f, 1.18f, 1.2f, 1.2f, 1.14f, 1.2f, 1.26f, 1.3f, 1.75f, 1.65f, 1.65f, 1.24f, 1.26f, 1.28f, 1.24f, 1.4f, 1.45f, 1.7f, 1.24f, 1.6f, 1.6f, 1.75f };
     const int gen = k > DN ? k - DN : 0, cut = gen, log_ = st == ST_PILL || st == ST_CRYSTAL ? many : k == D3 ? 3 : k == D5 ? 5 : k == D7 ? 7 : 0;   // log_: the small odd ones are bars with that many sides and pointed ends
     const bool odd = log_ ? log_ % 2 == 1 : st ? st == ST_TOP || st == ST_TWIST || (st == ST_DOUBLE && many / 2 % 2) || (orb && k < 0) : gen > 1 && gen % 2, coin = k == D2 || gen == 1, ball = !st && (k == DZ || cut > 28 || (odd && !log_)), round_ = ball && !odd && (k == DZ || cut >= 60);
-    static const float STSIZE[STYLES] = { 0, 1.22f, 1.85f, 1.65f, 1.55f, 1.6f, 1.5f }; const float size = st ? STSIZE[st] : gen == 1 ? SIZE[D2] : gen && odd ? 1.3f + .45f * std::max(0.f, (gen - 21) / 72.f) : gen ? (ball ? 1.3f + .45f * (cut - 28) / 72 : 1.28f) : SIZE[k];   // many sides: a ball with flats on it
+    static const float STSIZE[STYLES] = { 0, 1.22f, 1.85f, 1.65f, 1.55f, 1.6f, 1.5f, 1.25f }; const float size = st ? STSIZE[st] : gen == 1 ? SIZE[D2] : gen && odd ? 1.3f + .45f * std::max(0.f, (gen - 21) / 72.f) : gen ? (ball ? 1.3f + .45f * (cut - 28) / 72 : 1.28f) : SIZE[k];   // many sides: a ball with flats on it
     {
         Shape& s = g_shape[key]; s = Shape(); std::vector<vec3>& n = s.n; s.R = 1; s.odd = odd; s.bar = log_ != 0; s.orb = orb; int kites = k == D10 || k == D100 ? 5 : k == D14 ? 7 : k == D18 ? 9 : gen > 1 && !odd && cut <= 26 ? cut / 2 : 0, prism = k == DC6 ? 6 : k == DC8 ? 8 : 0;
         if (k == D4) n = { vec3(1, 1, 1), vec3(1, -1, -1), vec3(-1, 1, -1), vec3(-1, -1, 1) };
@@ -97,6 +101,7 @@ static void makeShape(int key) {
         if (coin) n = { vec3(0, 1, 0), vec3(0, -1, 0) };
         for (int i = 0; i < prism; i++) { float a = i * 2 * PI / prism; n.push_back(vec3(0, cosf(a), sinf(a))); }
         for (int i = 0; i < log_; i++) { float a = i * 2 * PI / log_; n.push_back(vec3(0, cosf(a), sinf(a))); }
+        for (int i = 0; i < pm; i++) { float a = i * 2 * PI / pm; n.push_back(vec3(0, cosf(a), sinf(a))); } if (pm) { n.push_back(vec3(1, 0, 0)); n.push_back(vec3(-1, 0, 0)); s.edges = pm; } s.low = k == D4 ? 4 : pm;
         float tilt = 0; if (st == ST_TOP || (orb && odd && many != 4)) { tilt = orb ? .3f + .03f * many : .6f; for (int i = 0; i < many; i++) { float a = i * 2 * PI / many; n.push_back(vec3(cosf(a) * cosf(tilt), sinf(tilt), sinf(a) * cosf(tilt))); } }   // all numbers on the upper half, all feet on the lower
         if (orb && many == 4) n = { vec3(1, 1, 1), vec3(1, -1, -1), vec3(-1, 1, -1), vec3(-1, -1, 1) };
         if (st == ST_DOUBLE || st == ST_TWIST) { const int m = many / 2; tilt = m == 2 ? .6f : m == 3 ? .36f : lerpf(.45f, .62f, sat((m - 4) / 8.f)); for (int i = 0; i < many; i++) { float a = ((i >> 1) + (st == ST_TWIST && (i & 1) ? .25f : 0)) * 2 * PI / m; n.push_back(vec3(cosf(a) * cosf(tilt), (i & 1 ? -1.f : 1.f) * sinf(tilt), sinf(a) * cosf(tilt))); } }   // two pyramids base to base; twisted: the lower one is turned by a quarter of a side
@@ -119,7 +124,7 @@ static void makeShape(int key) {
             }
             for (auto& q : keep) { n.push_back(q); n.push_back(q * -1); }
         }
-        s.sides = (int)n.size(); s.dist.assign(n.size(), 1.f); auto extra = [&](vec3 q, float d) { n.push_back(q); s.dist.push_back(d / len(q)); };
+        s.sides = (int)n.size(); s.dist.assign(n.size(), 1.f); if (pm) s.dist[pm] = s.dist[pm + 1] = g_thick[pm > 3]; auto extra = [&](vec3 q, float d) { n.push_back(q); s.dist.push_back(d / len(q)); };
         if (coin) for (int i = 0; i < 24; i++) { float a = i * PI / 12; extra(vec3(cosf(a), 0, sinf(a)), 6.6f); }
         for (auto& v : n) v = norm(v); float clip = 0, gap = 9; if (orb) { std::vector<vec3> u = n; if (odd) for (auto& v : n) u.push_back(v * -1); for (size_t a = 0; a < u.size(); a++) for (size_t b = a + 1; b < u.size(); b++) gap = std::min(gap, acosf(clampf(dot(u[a], u[b]), -1, 1)) * .42f); clip = 1 / cosf(gap); }   // the flats never quite touch
         std::vector<float> dome(s.sides, 1.f); if (odd) {   // the feet: a corner cut off opposite every number
@@ -141,18 +146,20 @@ static void makeShape(int key) {
         for (int f = 0; f < N; f++) {
             vec3 c; for (int i = 0; i < (int)s.verts.size(); i++) if (dot(s.verts[i], n[f]) > s.dist[f] - 2e-3f) { s.fv[f].push_back(i); c = c + s.verts[i]; } c = c * (1.f / std::max<size_t>(1, s.fv[f].size()));
             vec3 up(0, 1, 0); float best = -1; for (int i : s.fv[f]) { float w = len(s.verts[i] - c); if (kites) w = fabsf(s.verts[i].y); if (w > best + 1e-3f) { best = w; up = s.verts[i] - c; } }
-            if (k == D6) up = fabsf(n[f].y) > .9f ? vec3(0, 0, -1) : vec3(0, 1, 0); if (k == D10 || k == D100) c = c - norm(up) * (s.R * .04f); if (coin) up = vec3(0, 0, -1); if (prism || log_) up = cross(vec3(1, 0, 0), n[f]); if (st >= ST_TOP) up = vec3(0, n[f].y < 0 ? -1.f : 1.f, 0); if (ball || orb || (st && fabsf(n[f].y) > .95f)) { c = n[f] * s.dist[f]; up = fabsf(n[f].y) > .95f ? vec3(0, 0, -1) : vec3(0, 1, 0); }
+            if (k == D6) up = fabsf(n[f].y) > .9f ? vec3(0, 0, -1) : vec3(0, 1, 0); if (k == D10 || k == D100) c = c - norm(up) * (s.R * .04f); if (coin) up = vec3(0, 0, -1); if (prism || log_) up = cross(vec3(1, 0, 0), n[f]); if (st >= ST_TOP) up = vec3(0, n[f].y < 0 ? -1.f : 1.f, 0); if (ball || orb || (st && fabsf(n[f].y) > .95f)) { c = n[f] * s.dist[f]; up = fabsf(n[f].y) > .95f ? vec3(0, 0, -1) : vec3(0, 1, 0); } if (pm) { c = n[f] * s.dist[f]; up = f < pm ? cross(vec3(1, 0, 0), n[f]) : vec3(0, -1, 0); }
             auto room = [&](vec3 q, int* near_) { float in = 1e9f; for (int g = 0; g < N; g++) if (g != f) { float t = dot(n[f], n[g]); if (t > -.99f) { float e = (s.dist[g] - dot(q, n[g])) / sqrtf(std::max(1e-6f, 1 - t * t)); if (e < in) { in = e; if (near_) *near_ = g; } } } return in; };
-            if (!old && !round_ && !orb && f < s.sides) { float st = s.R * .05f; for (int it = 0; it < 400; it++, st *= .985f) { int g = 0; room(c, &g); vec3 w = n[g] - n[f] * dot(n[g], n[f]); c = c - norm(w) * st; } }   /* the middle of the biggest circle that fits */
+            if (!old && !round_ && !orb && !pm && f < s.sides) { float st = s.R * .05f; for (int it = 0; it < 400; it++, st *= .985f) { int g = 0; room(c, &g); vec3 w = n[g] - n[f] * dot(n[g], n[f]); c = c - norm(w) * st; } }   /* the middle of the biggest circle that fits */
             s.c.push_back(c); s.up.push_back(norm(up - n[f] * dot(up, n[f]))); if (f < s.sides) s.half = std::min(s.half, k == D4 ? best * 1.0f : room(c, nullptr));
         }
         if (round_) { float mean = 0; for (int a = 0; a < N; a++) { float m = -1; for (int b = 0; b < N; b++) if (a != b) m = std::max(m, dot(n[a], n[b])); mean += acosf(m) / N; } s.clip = s.d / cosf(mean * .5f); s.half = s.d * tanf(mean * .5f) * .96f; }
         if (orb) { s.clip = clip * sc; s.half = sqrtf(s.clip * s.clip - sc * sc) * .97f; }
+        s.room.assign(N, s.half); for (int f = 0; f < pm + 2 && pm; f++) s.room[f] = sc * (f < pm ? tanf(PI / pm) : 1.f) * .98f;   /* a long side carries two numbers, one over the other */
         s.like = odd ? std::max(28, 2 * s.sides) : orb || log_ >= 8 || prism >= 8 || (st && many >= 14) ? std::max(28, s.sides) : s.sides; for (int f = 0; f < N; f++) { if (f < s.sides) s.rest.push_back(k == D4 ? s.d : odd ? s.dist[s.sides + f] : s.dist[f]); float m = 0; for (int i : s.fv[f]) m = std::max(m, len(s.verts[i]) * 1.005f); s.bulge.push_back(log_ && f < s.sides ? dome[f] * sc : m); }
-        bool z = zeroBased(key); numberFaces(s, z); if (gen == 1) { s.num = { 1, 1 }; s.spin = s.num; } else spinFaces(s, z);   /* a D1 is a coin with a 1 on both sides */
+        bool z = zeroBased(key); numberFaces(s, z); if (gen == 1) { s.num = { 1, 1 }; s.spin = s.num; } else if (pm) { s.num = pm == 3 ? std::vector<int>{ 2, 3, 4, 5, 1 } : std::vector<int>{ 5, 2, 6, 3, 4, 7, 1 }; spinFaces(s, z); /* lowest and highest on the ends, so that the average stays the same however often it lands on one */ } else spinFaces(s, z);   /* a D1 is a coin with a 1 on both sides */
         if (orb) { s.verts.clear(); const int M = N > 16 ? 8 : 12; for (int f = 0; f < N; f++) { s.fv[f].clear(); const float r = sqrtf(std::max(0.f, s.clip * s.clip - s.dist[f] * s.dist[f])); const vec3 e = cross(s.up[f], n[f]); for (int i = 0; i < M; i++) { const float a = i * 2 * PI / M; s.fv[f].push_back((int)s.verts.size()); s.verts.push_back(n[f] * s.dist[f] + e * (cosf(a) * r) + s.up[f] * (sinf(a) * r)); } } }   /* the corners were only needed to number it: what is left of them are the rims */
     }
 }
-static void makeShapes() { for (int k = 0; k < SHAPES; k++) makeShape(k); }
+static void makeShapes() { for (int k = 0; k < SHAPES; k++) makeShape(k); makeShape(PRISM5); makeShape(PRISM7); }
+static int fromMenu(int k) { return k == D5 ? PRISM5 : k == D7 ? PRISM7 : k; }   // the long crystals are only in the Style menu
 static void needShape(int k) { if (g_shape[k].sides == 0) makeShape(k); }
 static int countOf(int shape) { const Shape& s = g_shape[shape]; return *std::max_element(s.num.begin(), s.num.end()) - (zeroBased(shape) ? 0 : 1) + 1; }   // how many different results

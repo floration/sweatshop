@@ -22,7 +22,7 @@ struct World {
     static vec3 corner(const Body& b, const vec3& v) { return qrot(b.q, v * b.size); }
     static float radius(const Body& b) { return g_shape[b.shape].R * b.size; }
     static quat randomQ(Rng& r) { quat q; float l; do { q = { r.range(-1, 1), r.range(-1, 1), r.range(-1, 1), r.range(-1, 1) }; l = q.x * q.x + q.y * q.y + q.z * q.z + q.w * q.w; } while (l > 1 || l < .01f); return qnorm(q); }   // points in the ball, so that no direction is favored
-    static int upFace(const Body& b, float* how = nullptr) { const Shape& s = g_shape[b.shape]; int best = 0; float m = -2; for (int f = 0; f < s.sides; f++) { float y = qrot(b.q, s.n[f]).y; if (b.shape == D4) y = -y; if (y > m) { m = y; best = f; } } if (how) *how = m; return best; }
+    static int upFace(const Body& b, float* how = nullptr) { const Shape& s = g_shape[b.shape]; int best = 0; float m = -2; for (int f = 0; f < s.sides; f++) { float y = qrot(b.q, s.n[f]).y; if (f < s.low) y = -y; if (y > m) { m = y; best = f; } } if (how) *how = m; return best; }
     void push(Body& a, Body* o, vec3 at, vec3 n, float deep, float dt, float bounce, float mu, vec3 sv = vec3()) {   // n points into a; sv: how fast the other surface moves
         bounce = std::min(.93f, bounce * (o ? sqrtf(a.acts.bounce * o->acts.bounce) : a.acts.bounce)); mu *= o ? sqrtf(a.acts.grip * o->acts.grip) : a.acts.grip;   // rubber jumps and grips, gold drops dead, ice slides
         vec3 ra = at - a.p, rb = o ? at - o->p : vec3(), v = a.v + cross(a.w, ra) - sv; if (o) v = v - o->v - cross(o->w, rb); float vn = dot(v, n), Ia = 1 / inertia(a), Ib = o ? 1 / inertia(*o) : 0, Ma = 1 / mass(a), Mb = o ? 1 / mass(*o) : 0;
@@ -119,7 +119,7 @@ struct World {
         }
         if (k) end = t + .8f; if (again) { calm = 0; return false; } for (auto& a : b) settle(a); running = false; return true;
     }
-    static void settle(Body& a) { const Shape& s = g_shape[a.shape]; int f = upFace(a); vec3 n = qrot(a.q, s.n[f]); a.q = qnorm(qmul(qbetween(n, vec3(0, a.shape == D4 ? -1.f : 1.f, 0)), a.q)); a.p.y = s.rest[f] * a.size; a.v = a.w = vec3(); a.held = false; }
+    static void settle(Body& a) { const Shape& s = g_shape[a.shape]; int f = upFace(a); vec3 n = qrot(a.q, s.n[f]); a.q = qnorm(qmul(qbetween(n, vec3(0, f < s.low ? -1.f : 1.f, 0)), a.q)); a.p.y = s.rest[f] * a.size; a.v = a.w = vec3(); a.held = false; }
     void begin(int m) { mode = m; G = m == ROLL_HAND ? 34 * clampf(big / 1.32f, .5f, 1.f) : 62; freed.clear(); t = end = 0; calm = saved = 0; running = !b.empty(); for (auto& a : b) a.held = a.tip = false; }
     void toss(Rng& r) {
         // a real throw: from outside the picture in a high arc, down on the near half of the table, and tumbling on across it
@@ -141,7 +141,7 @@ struct World {
         else if (how == ROLL_CUP && g.cup >= 0) { vec3 d(g.cupAt.x - mid.x, 0, g.cupAt.z - mid.z); float l = std::max(.1f, len(d)), out = std::min(g.area * .3f, l - 2.3f * g.cupR - g.cupH * .65f); cupRoll(g.cupAt + vec3(0, g.cupY0, 0), g.cupR, g.cupH, mid + d * (out / l), r); }   // poured well away from where the cup goes back to
         else toss(r);
     }
-    static void faceUp(Body& a, int f, float yaw) { const Shape& s = g_shape[a.shape]; quat q = qbetween(s.n[f], vec3(0, a.shape == D4 ? -1.f : 1.f, 0)); vec3 up = qrot(q, s.up[f]); float a0 = atan2f(up.x, up.z); a.q = qnorm(qmul(qaxis(vec3(0, 1, 0), PI - a0 + yaw), q)); a.p.y = s.rest[f] * a.size; }
+    static void faceUp(Body& a, int f, float yaw) { const Shape& s = g_shape[a.shape]; quat q = qbetween(s.n[f], vec3(0, f < s.low ? -1.f : 1.f, 0)); vec3 up = qrot(q, s.up[f]); float a0 = atan2f(up.x, up.z); a.q = qnorm(qmul(qaxis(vec3(0, 1, 0), PI - a0 + yaw), q)); a.p.y = s.rest[f] * a.size; }
     void lineUp(const std::vector<vec3>& spot) {   // highest number up, turned toward the camera
         Rng r(5); for (size_t i = 0; i < b.size(); i++) { Body& a = b[i]; const Shape& s = g_shape[a.shape]; int f = 0; const std::vector<int>& num = a.spin ? s.spin : s.num; for (int g = 0; g < s.sides; g++) if (num[g] > num[f]) f = g; a.v = a.w = vec3(); a.held = false; a.in = true; a.p = mid + (i < spot.size() ? spot[i] : vec3()); faceUp(a, f, r.range(-.3f, .3f)); } running = false;
     }
