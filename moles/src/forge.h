@@ -10,8 +10,8 @@ static const u32 METAL[3][8] = {
     { RAW(0x080304), RAW(0x1a0b0a), RAW(0x2e1410), RAW(0x472218), RAW(0x633626), RAW(0x86543e), RAW(0xb58a70), RAW(0xecd2bc) } };
 static const u32 CLEAR = 0xFFFFFFFFu;
 struct Stamp { int w = 0, h = 0; std::vector<u32> px; void draw(int x, int y) const { for (int j = tmax(0, -y); j < h && y + j < H; j++) for (int i = tmax(0, -x); i < w && x + i < W; i++) { u32 c = px[j * w + i]; if (c != CLEAR) FB[(y + j) * W + x + i] = c; } } };
-struct Forge {
-    static const int FW = 300, FH = 58; struct Px { float z, nx, ny, nz; u8 m; }; Px p[FH][FW]; int w = FW, h = FH; float ox = 0, oy = 0, c = 1, s = 0;
+template <int FW_, int FH_> struct ForgeT {   // FW_, FH_: the room on its anvil
+    static const int FW = FW_, FH = FH_; struct Px { float z, nx, ny, nz; u8 m; }; Px p[FH][FW]; int w = FW, h = FH; float ox = 0, oy = 0, c = 1, s = 0;
     void begin(int w_, int h_, float x = 0, float y = 0, float a = 0) { w = tmin(w_, FW); h = tmin(h_, FH); ox = x; oy = y; c = cosf(a); s = sinf(a); for (int j = 0; j < h; j++) for (int i = 0; i < w; i++) p[j][i] = { -99, 0, 0, 1, MT_NONE }; }   // x, y: where 0, 0 is; a: turned by that much
     void at(float& x, float& y) const { float u = x * c - y * s + ox, v = x * s + y * c + oy; x = u; y = v; }
     void put(int x, int y, float z, float nx, float ny, float nz, int m) { if ((unsigned)x < (unsigned)w && (unsigned)y < (unsigned)h && z > p[y][x].z) { float l = 1 / sqrtf(nx * nx + ny * ny + nz * nz); p[y][x] = { z, nx * l, ny * l, nz * l, (u8)m }; } }
@@ -55,6 +55,7 @@ struct Forge {
         }
     }
 };
+typedef ForgeT<300, 58> Forge;
 static Forge g_forge;
 static float barR(int i, int k) { return (hash2(i * 31 + 7, k * 17 + 3) & 1023) / 1023.f; }
 // Small pictures that are needed again and again, each made the first time somebody asks for it. What: one of these, everything else is up to it
