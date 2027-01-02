@@ -21,6 +21,9 @@ static const Shot SHOTS[6] = { { "1920 x 1080", 1920, 1080 }, { "2560 x 1440", 2
 static const char* QUALITY[3] = { "Quick", "Good", "Spotless" };
 static const int QFRAMES[3] = { 60, 150, 420 };
 struct Step { std::string text, name; };
+// what an impossible die (styles from ST_TESS on) or a die with a second one inside remembers between two frames
+struct Fx { bool init = false; quat in, inT, l, r; vec3 ax{ 0, 1, 0 }; float sgn = 1, seed = 0, bead = 0, bead0 = 0, beadT = 0; int walls[3] = { 7, 7, 7 }, depth = 0; std::vector<int> more; float cam[21][7]; };   // in: how the small die lies in the big one. l, r: the tesseract, turned in four dimensions (every corner v becomes l v r). ax, sgn: the plane it turns in during this roll. bead: where the light on the Moebius band is, in sides. walls: the sides lightning struck, 7 none. depth, cam: how deep the fractal went and the way of the eye down there (place, direction, distance to the surface). more: sides that count on top of the one in A.rolled
+struct PaneAt { float x0, y0, x1, y1; int die; float level; };
 struct App {
     HWND hwnd = 0; std::string home, status; double statusT = 0; bool wantFrame = true, noShell = false, sound = true, quit = false; SetDef set; Stage g; World w; Rng rng{ 1 }; int sel = 0, face = 0, tab = 0, on = ON_DIE, selP = 0, selL = 0, dock = 0, hand = ROLL_HAND, scroll = 0; bool all = true, close = false, place = false, hidden = false;
     float yaw = .12f, pitch = .62f, dist = 12.5f; vec3 aim; float yawT = .12f, pitchT = .62f, distT = 12.5f; vec3 aimT; int grab = -1, drag = 0, dragX = 0, dragY = 0, lastX = 0, lastY = 0; vec3 grabV, grabO; bool moved = false;
@@ -28,8 +31,21 @@ struct App {
     int keep = 0; float bonus = 0; std::vector<std::string> log; std::vector<int> totals; int shot = 1, quality = 1; Look clip; std::string clipFont; bool hasClip = false, mine = false; Reading read; int gstate = 0;
     int framed = 0;   // who chose the camera: 0 the hand on the wheel, 1 the lined up table, 2 the result, 3 a throw
     bool motion = true, live = false; float clock = 0; int fairSpin = 0;   // motion: colors, lights and liquids may move by themselves; live: something on the table does right now; clock: their time in seconds. read: what the last roll came to. gstate: what the game remembers. mine: games keep my dice and table
+    std::vector<Fx> fx; Rng fxRng{ 77 }; bool reveal = false, fxReady = true; float fxT = 0, fxLen = 0, fxAfter = 0; std::vector<PaneAt> panes;   // reveal: the dice lie still and the impossible ones are showing what they came to, for fxLen seconds, fxT of them gone. fxAfter: seconds since that was over. panes: where the views into the fractals are, in parts of the window
     DieDef& D() { return set.d[sel]; } SceneDef& S() { return set.s; }
 } A;
+static int fxKind(const DieDef& d) { const int k = g_shape[d.shape].fx; return k >= ST_TESS ? k : 0; }
+static bool twin(const DieDef& d) { return !fxKind(d) && (int)(d.look.f[F_CORE] + .5f) == CO_DIE && d.look.f[F_CAGE] <= .005f && d.look.f[F_METAL] < .5f; }   // a small die shut in a bigger one: it tumbles by itself and counts too
+static int tessFace(const quat& l, const quat& r) {   // the square of the tesseract that is nearest to the eye in the fourth direction. There are 24: two of the four axes are fixed at one end each. The shader finds it the same way
+    float w[4]; for (int k = 0; k < 4; k++) { quat e = { k == 0 ? 1.f : 0.f, k == 1 ? 1.f : 0.f, k == 2 ? 1.f : 0.f, k == 3 ? 1.f : 0.f }; w[k] = qmul(qmul(l, e), r).w; } int c = 0; for (int k = 1; k < 4; k++) if (fabsf(w[k]) > fabsf(w[c])) c = k; int d = c ? 0 : 1; for (int k = 0; k < 4; k++) if (k != c && fabsf(w[k]) > fabsf(w[d])) d = k; if (c > d) std::swap(c, d);
+    return (c == 0 ? d - 1 : c == 1 ? d + 1 : 5) * 4 + (w[c] < 0 ? 1 : 0) + (w[d] < 0 ? 2 : 0);
+}
+static float bulbDE(vec3 p, int it) {   // how far it is to the Mandelbulb at least. bulb() in common.glsl is the same
+    vec3 z = p; float dr = 1, r = 0; for (int i = 0; i < it; i++) { r = len(z); if (r > 2) break; const float th = acosf(clampf(z.z / std::max(r, 1e-9f), -1, 1)) * 8, ph = atan2f(z.y, z.x) * 8, r7 = r * r * r * r * r * r * r; dr = r7 * 8 * dr + 1; z = vec3(sinf(th) * cosf(ph), sinf(ph) * sinf(th), cosf(th)) * (r7 * r) + p; } return .5f * logf(std::max(r, 1e-9f)) * r / dr;
+}
+static int bulbIts(float dist) { return std::max(7, std::min(14, 7 + (int)(log2f(2.6f / std::max(dist, 1e-5f)) * .7f))); }   // finer the closer the eye is
+static bool bulbRay(vec3 o, vec3 d, float eps, int it, float& t) { t = 0; for (int k = 0; k < 400; k++) { const float e = bulbDE(o + d * t, it); if (e < eps * std::max(t, .02f)) return true; t += e * .7f; if (t > 6) return false; } return true; }
+static float fxLevelTime(int depth) { return clampf(4.5f / std::max(1, depth), .3f, .9f); }
 static const int TH = 52, LIGHT_GOAL = 150, VIEW_GOAL = 90;
 static void say(const std::string& s) { A.status = s; A.statusT = nowMs(); A.wantFrame = true; }
 
@@ -41,7 +57,7 @@ static float openSky(const std::vector<Part>& pt, const SceneDef& s, const Stage
 static u32 d_neon(const DieDef& d) { return d.look.c[K_NEON]; }
 static bool hovers(const DieDef& d) { return d.look.f[F_HOVER] > .5f; }
 static bool livesOn(const DieDef& d, const Body& b) {   // does this die move or change while it just lies there
-    int ch = (int)d.look.f[F_CHANGE], co = (int)d.look.f[F_CORE]; if (ch == CH_FADE || ch == CH_CYCLE || hovers(d)) return true; if (d.look.f[F_CAGE] > 0 || co < CO_LIQUID) return false;
+    int ch = (int)d.look.f[F_CHANGE], co = (int)d.look.f[F_CORE]; if (fxKind(d)) return fxKind(d) == ST_STORM; /* the clouds never stand still */ if (ch == CH_FADE || ch == CH_CYCLE || hovers(d)) return true; if (d.look.f[F_CAGE] > 0 || co < CO_LIQUID) return false;
     return co == CO_POTION || co == CO_LIQUID || co == CO_FLOATING || co == CO_LED || co == CO_HOLE || (co == CO_HOURGLASS && b.rest < 21);
 }
 static void fillScene(GScene& g, const SetDef& set, const World& w, const Stage& st, float aspect, vec3 eye, vec3 aim, float focus) {
@@ -66,13 +82,83 @@ static void fillScene(GScene& g, const SetDef& set, const World& w, const Stage&
     g.cnt[3] = ng; g.cnt2[0] = (int)st.zone.size(); for (size_t i = 0; i < st.zone.size(); i++) { const Zone& z = st.zone[i]; GZone& o = g.zone[i]; o.p[0] = z.x; o.p[1] = z.z; o.p[2] = cosf(z.yaw); o.p[3] = sinf(z.yaw); o.s[0] = (float)z.shape; o.s[1] = z.hx; o.s[2] = z.hz; o.s[3] = (float)z.mat; lin(z.col, o.c); o.c[3] = MAT_GLOSS[z.mat]; lin(z.col, o.d, MAT_DARK[z.mat]); }
     int ff = 0, cells = 0; for (size_t i = 0; i < set.d.size(); i++) {   // ff counts planes, cells only the ones with a number
         const DieDef& d = set.d[i]; const Shape& sh = g_shape[d.shape]; const Body b = posed(w.b[i]); GDie& o = g.dice[i]; float z = d.size; put(o.ax, qrot(b.q, vec3(1, 0, 0))); put(o.ay, qrot(b.q, vec3(0, 1, 0))); put(o.az, qrot(b.q, vec3(0, 0, 1))); put(o.pos, b.p, sh.R * z); o.info[0] = (float)ff; o.info[1] = (float)sh.n.size(); o.info[2] = (.0032f + d.look.f[F_ROUND] * .1f) * sh.R * z; o.info[3] = (float)cells; cells += sh.sides;
-        const float cg = d.look.f[F_CAGE]; const int co = (int)d.look.f[F_CORE]; const bool wet = cg <= 0 && co >= CO_LIQUID && co <= CO_FLOATING; o.ax[3] = wet ? b.sx : 0; o.ay[3] = wet ? b.sz : 0; o.az[3] = A.motion && livesOn(d, w.b[i]) ? b.rest : co == CO_HOURGLASS && A.motion ? 21.f : 9.f; o.ext[0] = sh.clip * z; o.ext[1] = cg > .005f ? std::min((.030f + .10f * cg) * sh.R, sh.half * .45f) * z : 0; o.ext[2] = (float)sh.sides; const int upf = World::upFace(b); o.ext[3] = upf + 256.f * (d.shape == D4 ? 1 : sh.edges || d.face[0].kind == FK_PIPS ? 2 : 0) + (sh.edges && upf < sh.low ? 1024.f : 0.f);
-        static_assert(sizeof d.look.f <= sizeof o.s, "the shader needs room for every setting"); memcpy(o.s, d.look.f, sizeof d.look.f); for (int c = 0; c < NK; c++) lin(d.look.c[c], o.c[c]); o.c[0][3] = st.grp.empty() ? 1.f : openSky(pt, s, st, b.p); for (size_t f2 = 0; f2 < sh.n.size(); f2++, ff++) { GFace& q = g.faces[ff]; put(q.n, sh.n[f2], sh.dist[f2] * z); put(q.c, sh.c[f2] * z, sh.room[f2] * z); put(q.u, cross(sh.up[f2], sh.n[f2])); put(q.v, sh.up[f2]); }
+        const int fxk = fxKind(d); Look lk = d.look; const Fx* x = &set == &A.set && i < A.fx.size() ? &A.fx[i] : nullptr;
+        if (fxk) {   // an impossible die is a clear vessel for what goes on inside; whatever else the look says has no place in it
+            static const int F0[] = { F_METAL, F_CAGE, F_OPA_A, F_OPA_B, F_PATTERN, F_GLIT, F_FOIL, F_INCL, F_ROUGH, F_CRACK, F_SOFT, F_GRATE, F_DICHRO, F_CHANGE, F_LIQUID, F_IRID }; for (int q : F0) lk.f[q] = 0; lk.f[F_TINT] = fxk == ST_MORPH ? .01f : std::min(lk.f[F_TINT], .12f); lk.f[F_CORESZ] = 1; lk.f[F_CORE] = fxk == ST_TESS ? (float)CO_TESS : fxk == ST_STORM ? (float)CO_STORM : fxk == ST_FRACTAL ? (float)CO_BULB : fxk == ST_MOEBIUS ? (float)CO_MOEBIUS : (float)CO_MORPH;
+            if (fxk != ST_STORM) { lk.f[F_TRIM] = lk.f[F_EDGE] = 0; } if (fxk == ST_MORPH) lk.f[F_IOR] = 1.03f; /* liquid metal needs no glass around it */ else lk.f[F_IOR] = std::min(lk.f[F_IOR], 1.6f);
+        }
+        if (sh.fx == ST_STAR) { lk.f[F_CAGE] = 0; lk.f[F_TRIM] = lk.f[F_EDGE] = 0; if (lk.f[F_METAL] < .5f) lk.f[F_OPA_A] = lk.f[F_OPA_B] = 1; }
+        const float cg = lk.f[F_CAGE]; const int co = (int)lk.f[F_CORE]; const bool wet = cg <= 0 && co >= CO_LIQUID && co <= CO_FLOATING; o.ax[3] = wet ? b.sx : 0; o.ay[3] = wet ? b.sz : 0; o.az[3] = A.motion && livesOn(d, w.b[i]) ? b.rest : co == CO_HOURGLASS && A.motion ? 21.f : 9.f; o.ext[0] = sh.clip * z; o.ext[1] = cg > .005f ? std::min((.030f + .10f * cg) * sh.R, sh.half * .45f) * z : 0; o.ext[2] = (float)sh.sides; const int upf = World::upFace(b); o.ext[3] = upf + 256.f * (d.shape == D4 ? 1 : sh.edges || d.face[0].kind == FK_PIPS ? 2 : 0) + (sh.edges && upf < sh.low ? 1024.f : 0.f);
+        static_assert(sizeof d.look.f <= sizeof o.s, "the shader needs room for every setting"); memcpy(o.s, lk.f, sizeof lk.f); for (int c = 0; c < NK; c++) lin(lk.c[c], o.c[c]); o.c[0][3] = st.grp.empty() ? 1.f : openSky(pt, s, st, b.p);
+        const bool ball = fxk && fxk != ST_STORM; if (ball) o.ext[2] = 0;   /* nothing is written on the glass: the flats are only there for the physics */
+        for (size_t f2 = 0; f2 < sh.n.size(); f2++, ff++) { GFace& q = g.faces[ff]; put(q.n, sh.n[f2], ball ? sh.clip * z * 1.03f : sh.dist[f2] * z); put(q.c, sh.c[f2] * z, sh.room[f2] * z); put(q.u, cross(sh.up[f2], sh.n[f2])); put(q.v, sh.up[f2]); }
+        for (size_t f2 = 0; f2 < sh.sn.size(); f2++, ff++) put(g.faces[ff].n, sh.sn[f2], sh.sd[f2] * z);   /* the planes of a star, behind those of its hull */
+        // c[1..9].w: what only these dice need. c[9].w says which kind: 1 a second die inside, 2 tesseract, 3 storm, 4 fractal, 5 liquid metal, 6 Moebius band, 7 star
+        auto P = [&](int k, float v) { o.c[k][3] = v; }; const bool still = !w.running && !(x && A.reveal);
+        if (sh.fx == ST_STAR) { P(9, 7); P(1, (float)sh.sn.size()); P(2, (float)sh.sm); }
+        if (x && twin(d)) { P(9, 1); P(1, x->in.x); P(2, x->in.y); P(3, x->in.z); P(4, x->in.w); }
+        if (fxk == ST_TESS) { quat l = x ? x->l : quat{ .18f, .42f, -.31f, .83f }, r = x ? x->r : quat{ -.35f, .12f, .55f, .75f }; l = qnorm(l); r = qnorm(r); if (r.w < 0) { l = { -l.x, -l.y, -l.z, -l.w }; r = { -r.x, -r.y, -r.z, -r.w }; } P(9, 2); P(1, l.x); P(2, l.y); P(3, l.z); P(4, l.w); P(5, r.x); P(6, r.y); P(7, r.z); }
+        if (fxk == ST_STORM) { P(9, 3); P(1, x ? (float)(x->walls[0] + 8 * x->walls[1] + 64 * x->walls[2]) : 511.f); P(2, x ? x->seed : 1.f); P(8, x && A.reveal ? A.fxT : 99.f); }
+        if (fxk == ST_FRACTAL) P(9, 4);
+        if (fxk == ST_MORPH) { P(9, 5); P(8, w.running && x ? 0.f : x && A.reveal ? smooth01(A.fxT / 1.5f) : 1.f); P(2, x ? x->seed : 1.f); }
+        if (fxk == ST_MOEBIUS) { P(9, 6); P(1, x ? x->bead : upf + .5f); P(2, (float)sh.sides); P(8, still ? 1.f : 0.f); }
+    }
+    // the views into the fractals: one pane for each of those dice, zooming in as deep as it went
+    A.panes.clear(); if (&set == &A.set && (A.reveal || A.showRoll)) {
+        std::vector<int> who; bool only = true; for (size_t i = 0; i < set.d.size() && i < A.fx.size(); i++) { if (fxKind(set.d[i]) == ST_FRACTAL && A.fx[i].depth > 0) who.push_back((int)i); else only = false; } const int n = (int)who.size();
+        if (n) {
+            const float W = (float)std::max(1, A.uw), H = (float)std::max(1, A.uh), hx0 = A.hidden ? .03f : (A.side + 22) / W, hx1 = 1 - hx0, hy0 = A.hidden ? .06f : 96 / H, hy1 = A.hidden ? .92f : 1 - 214 / H, shrunk = smooth01((A.fxAfter - 2.5f) / .8f), tall = lerpf(only ? 1.f : .52f, .26f, A.reveal ? 0 : shrunk);   /* when it is over they make room for the table again */
+            const int cols = n < 2 ? 1 : n < 3 || n == 4 ? 2 : n < 7 ? 3 : 4, rows = (n + cols - 1) / cols; const float ph = (hy1 - hy0) * tall / rows, pw = std::min((hx1 - hx0) / cols, ph * H / W * 1.5f), x0 = (hx0 + hx1) / 2 - pw * std::min(n, cols) / 2;
+            for (int k = 0; k < n; k++) {
+                const Fx& f = A.fx[who[k]]; const float lv = A.reveal ? std::min((float)f.depth, A.fxT / fxLevelTime(f.depth)) : (float)f.depth; const int a = std::min((int)lv, f.depth), b2 = std::min(a + 1, f.depth); const float u = smooth01(lv - a); vec3 p0(f.cam[a][0], f.cam[a][1], f.cam[a][2]), p1(f.cam[b2][0], f.cam[b2][1], f.cam[b2][2]), d0(f.cam[a][3], f.cam[a][4], f.cam[a][5]), d1(f.cam[b2][3], f.cam[b2][4], f.cam[b2][5]);
+                const float dist = f.cam[a][6] * powf(f.cam[b2][6] / f.cam[a][6], u), e = f.cam[a][6] == f.cam[b2][6] ? u : (dist - f.cam[a][6]) / (f.cam[b2][6] - f.cam[a][6]); /* the eye slows down as it comes closer */ const float gap = .006f; PaneAt r = { x0 + (k % cols) * pw + gap, hy0 + (k / cols) * ph + gap * W / H, x0 + (k % cols + 1) * pw - gap, hy0 + (k / cols + 1) * ph - gap * W / H, who[k], lv };
+                put(g.pane[k * 3], mix(p0, p1, e), dist); put(g.pane[k * 3 + 1], norm(mix(d0, d1, u)), lv); g.pane[k * 3 + 2][0] = r.x0; g.pane[k * 3 + 2][1] = r.y0; g.pane[k * 3 + 2][2] = r.x1; g.pane[k * 3 + 2][3] = r.y1; A.panes.push_back(r);
+            }
+            g.cnt2[1] = n;
+        }
     }
 }
 static void fitBody(Body& b, const DieDef& d) { b.shape = d.shape; b.size = d.size; b.spin = d.spin; b.acts = actsOf(d.look); b.heavy = powf(b.acts.dens / 1.2f, .7f); b.mag = d.look.f[F_MAGNET]; }
-static void restage() { makeStage(A.set, A.g); A.w.use(A.g); auto& b = A.w.b; b.resize(A.set.d.size()); for (size_t i = 0; i < b.size(); i++) fitBody(b[i], A.set.d[i]); }
-static void lineUp() { restage(); A.w.lineUp(A.g.spot); A.showRoll = false; for (auto& b : A.w.b) { b.rest = A.noShell ? 9.f : 0.f; b.sx = b.sz = b.ux = b.uz = 0; b.lv = vec3(); } }
+static void restage() { makeStage(A.set, A.g); A.w.use(A.g); auto& b = A.w.b; b.resize(A.set.d.size()); for (size_t i = 0; i < b.size(); i++) fitBody(b[i], A.set.d[i]); A.fx.resize(b.size()); for (auto& x : A.fx) if (!x.init) { x.init = true; x.in = World::randomQ(A.fxRng); x.inT = x.in; x.l = World::randomQ(A.fxRng); x.r = World::randomQ(A.fxRng); x.seed = A.fxRng.f() * 64; } }
+// ---- the impossible dice and the die inside a die: what they show while they roll, and what they come to ----
+static void fxClear() { A.reveal = false; A.fxReady = true; A.fxT = A.fxLen = A.fxAfter = 0; for (auto& x : A.fx) { x.more.clear(); x.depth = 0; x.walls[0] = x.walls[1] = x.walls[2] = 7; } }
+static vec3 fxAxis() { vec3 v; do v = vec3(A.fxRng.range(-1, 1), A.fxRng.range(-1, 1), A.fxRng.range(-1, 1)); while (dot(v, v) > 1 || dot(v, v) < .01f); return norm(v); }
+static void fxStart() {   // a roll begins
+    fxClear(); A.fxReady = false; for (size_t i = 0; i < A.fx.size(); i++) { Fx& x = A.fx[i]; x.seed = A.fxRng.f() * 64; x.ax = fxAxis(); x.sgn = A.fxRng.chance(.5f) ? 1.f : -1.f; }   // the tesseract: a turn in the plane of the fourth direction and ax, or in the plane across both
+}
+static void fxTurn(Fx& x, float a) { const float s = sinf(a * .5f), c = cosf(a * .5f); quat L = { x.ax.x * s, x.ax.y * s, x.ax.z * s, c }, R = { x.ax.x * s * x.sgn, x.ax.y * s * x.sgn, x.ax.z * s * x.sgn, c }; x.l = qnorm(qmul(L, x.l)); x.r = qnorm(qmul(x.r, R)); }
+static void fxPath(Fx& x, int sides) {   // the fractal: a point somewhere on what the eye sees, closer, a point on what it sees now, and so on. How many times is the result
+    Rng& r = A.fxRng; x.depth = 1 + r.i(sides); const float zoom = std::min(3.f, powf(800.f, 1.f / sides)); vec3 d = fxAxis(); if (fabsf(d.y) > .8f) d = norm(vec3(d.x, d.y * .5f, d.z)); vec3 p = d * -2.6f; float t = 1.5f; bulbRay(p, d, .002f, 8, t); float dist = std::max(t, .5f);
+    auto keep = [&](int k) { x.cam[k][0] = p.x; x.cam[k][1] = p.y; x.cam[k][2] = p.z; x.cam[k][3] = d.x; x.cam[k][4] = d.y; x.cam[k][5] = d.z; x.cam[k][6] = dist; }; keep(0);
+    for (int k = 1; k <= x.depth && k < 21; k++) {
+        const vec3 rt = norm(cross(d, fabsf(d.y) > .9f ? vec3(1, 0, 0) : vec3(0, 1, 0))), up = cross(rt, d); vec3 e = d; float te = dist; bool ok = false; for (int go = 0; go < 12 && !ok; go++) { const float m = go < 8 ? .3f : .1f; e = norm(d + rt * (r.range(-m, m)) + up * (r.range(-m, m))); ok = bulbRay(p, e, .0015f, bulbIts(dist), te) && te < dist * 3 && te > dist * .3f; } if (!ok) { e = d; te = dist; }
+        const vec3 hit = p + e * te; dist /= zoom; p = hit - e * dist; d = e; keep(k);
+    }
+}
+static float fxLenOf(int i) { const DieDef& d = A.set.d[i]; const int k = fxKind(d); return twin(d) ? .6f : k == ST_TESS ? 1.8f : k == ST_STORM ? .5f + .7f * (d.opt + 1) : k == ST_FRACTAL ? A.fx[i].depth * fxLevelTime(A.fx[i].depth) + 1.2f : k == ST_MORPH ? 1.6f : k == ST_MOEBIUS ? 1.8f : 0.f; }
+static void fxDecide(bool anim) {   // the dice lie still. anim: there is time to show how it ends
+    A.fxReady = true; A.fxLen = 0; Rng& r = A.fxRng; for (size_t i = 0; i < A.fx.size() && i < A.set.d.size(); i++) {
+        Fx& x = A.fx[i]; const DieDef& d = A.set.d[i]; const Shape& s = g_shape[d.shape]; const Body& b = A.w.b[i]; const int k = fxKind(d), up = World::upFace(b); x.more.clear();
+        if (twin(d)) { if (!anim) x.in = World::randomQ(r); const vec3 U = qrot(qconj(b.q), vec3(0, 1, 0)); int f = 0; float m = -2; for (int g = 0; g < s.sides; g++) { const float y = dot(qrot(x.in, s.n[g]), U) * (g < s.low ? -1 : 1); if (y > m) { m = y; f = g; } } x.inT = qnorm(qmul(qbetween(qrot(x.in, s.n[f]), U * (f < s.low ? -1.f : 1.f)), x.in)); x.more.push_back(f); if (!anim) x.in = x.inT; }
+        if (k == ST_TESS && !anim) { x.ax = fxAxis(); x.sgn = r.chance(.5f) ? 1.f : -1.f; fxTurn(x, r.range(.6f * PI, 2.6f * PI)); }
+        if (k == ST_STORM) { int at = -1; for (int q = 0; q < 3; q++) { if (q > d.opt) { x.walls[q] = 7; continue; } int w; do w = r.i(6); while (w == at); x.walls[q] = at = w; if (q) x.more.push_back(w); } }   /* every strike jumps on to another wall */
+        if (k == ST_FRACTAL) fxPath(x, s.sides);
+        if (k == ST_MOEBIUS) { const float n = (float)s.sides; x.bead0 = x.bead; x.beadT = floorf(x.bead / n) * n + up + .5f; while (x.beadT < x.bead0 + n * .75f) x.beadT += n; if (!anim) x.bead = x.beadT; }
+        A.fxLen = std::max(A.fxLen, fxLenOf((int)i));
+    }
+}
+static void fxTick(float dt) {
+    const bool run = A.w.running; if (!run && !A.reveal) { if (A.showRoll) A.fxAfter += dt; return; }
+    for (size_t i = 0; i < A.fx.size() && i < A.set.d.size(); i++) {
+        Fx& x = A.fx[i]; const DieDef& d = A.set.d[i]; const int k = fxKind(d);
+        if (k == ST_TESS) fxTurn(x, dt * 3.2f * (run ? 1.f : sat(1 - A.fxT / 1.6f)));   /* it turns on while the ball around it already lies still, and what it shows when it stops counts */
+        if (k == ST_MOEBIUS) { if (run) x.bead += dt * 7; else { const float u = sat(A.fxT / 1.7f); x.bead = x.bead0 + (x.beadT - x.bead0) * (1 - (1 - u) * (1 - u)); } }
+        if (twin(d)) { if (run) x.in = qnorm(qmul(qaxis(vec3(sinf(x.seed * 1.7f + A.w.t * 2.1f), cosf(x.seed + A.w.t * 1.3f), sinf(x.seed * .7f + A.w.t * .9f) + .01f), dt * 9), x.in)); else { quat g = x.inT; if (g.x * x.in.x + g.y * x.in.y + g.z * x.in.z + g.w * x.in.w < 0) g = { -g.x, -g.y, -g.z, -g.w }; const float e = 1 - expf(-dt * 9); x.in = qnorm({ lerpf(x.in.x, g.x, e), lerpf(x.in.y, g.y, e), lerpf(x.in.z, g.z, e), lerpf(x.in.w, g.w, e) }); } }
+    }
+}
+static int valueOf(int i) { const DieDef& d = A.set.d[i]; int v = numOf(d, A.rolled[i]) * (d.shape == D100 ? 10 : 1); if (i < (int)A.fx.size()) for (int f : A.fx[i].more) v += numOf(d, f); return v; }   // what a die came to: two numbers where there is a second die inside, one for every wall the lightning struck
+static std::string rollTag(int i) { const DieDef& d = A.set.d[i]; std::string t = faceName(d, A.rolled[i]); if (i < (int)A.fx.size()) for (int f : A.fx[i].more) t += " + " + faceName(d, f); return t; }
+static void lineUp() { restage(); fxClear(); A.w.lineUp(A.g.spot); A.showRoll = false; for (auto& b : A.w.b) { b.rest = A.noShell ? 9.f : 0.f; b.sx = b.sz = b.ux = b.uz = 0; b.lv = vec3(); } }
 // what goes on while nobody touches the dice: liquids swing until they are level, hovering dice rise from their stands and turn
 static void liven(float dt) {
     A.live = false; if (A.motion && !A.noShell) A.clock = fmodf(A.clock + dt, 600.f);
@@ -157,20 +243,26 @@ static void duplicatePicked() {
 // ---- rolling ----
 static void roll() {
     A.close = false; int kind = A.hand == ROLL_CUP ? PR_CUP : PR_TOWER; restage(); if (A.hand != ROLL_HAND && (A.hand == ROLL_CUP ? A.g.cup : A.g.tower) < 0) { bool back = false; for (auto& p : A.S().prop) if (p.kind == kind && !back) { p.on = back = true; } if (!back && !addProp(kind)) return; lineUp(); say(kind == PR_CUP ? "Brought a cup to the table" : "Brought a tower to the table"); }
-    aimAtThrow(); A.showRoll = false; A.grab = -1; A.w.eye = PI / 2 - A.yawT; A.w.start(A.g, A.hand, A.rng);
+    aimAtThrow(); A.showRoll = false; A.grab = -1; A.w.eye = PI / 2 - A.yawT; A.w.start(A.g, A.hand, A.rng); fxStart();
 }
 static void lookAtRoll() { std::vector<Ball> v; ballsOfDice(v, 2.4f); frameBalls(v, std::min(.8f, fillOf()), 124); A.framed = 2; }   // the dice went somewhere: bring all of them, and the numbers over them, into view, below the ribbon with the result
 static void reframe() { int f = A.framed; if (A.close || !f) return; if (f == 2) lookAtRoll(); else if (f == 3) aimAtThrow(); else setAim(); }   // the window changed its size
 static void rollDone() {
     lookAtRoll();
-    A.showRoll = true; A.rolled.clear(); for (auto& b : A.w.b) A.rolled.push_back(World::upFace(b)); std::string t; std::vector<int> v; for (size_t i = 0; i < A.rolled.size(); i++) { const DieDef& d = A.set.d[i]; int f = A.rolled[i]; if (faceCounts(d, f)) v.push_back(numOf(d, f) * (d.shape == D100 ? 10 : 1)); else t += (t.empty() ? "" : ", ") + faceName(d, f); }
+    if (!A.fxReady) fxDecide(false); A.reveal = false; A.fxAfter = 0;
+    A.showRoll = true; A.rolled.clear(); for (auto& b : A.w.b) A.rolled.push_back(World::upFace(b));
+    for (size_t i = 0; i < A.rolled.size() && i < A.fx.size(); i++) {   // the impossible ones: not what lies on top
+        Fx& x = A.fx[i]; const DieDef& d = A.set.d[i]; const Shape& s = g_shape[d.shape]; const int k = fxKind(d); if (twin(d)) x.in = x.inT; if (k == ST_MOEBIUS) x.bead = x.beadT; if (k == ST_TESS) A.rolled[i] = std::min(tessFace(x.l, x.r), s.sides - 1); if (k == ST_STORM && x.walls[0] < 6) A.rolled[i] = x.walls[0];
+        if (k == ST_FRACTAL) for (int f = 0; f < s.sides; f++) if ((d.spin ? s.spin[f] : s.num[f]) == x.depth) A.rolled[i] = f;
+    }
+    std::string t; std::vector<int> v; for (size_t i = 0; i < A.rolled.size(); i++) { const DieDef& d = A.set.d[i]; int f = A.rolled[i]; if (faceCounts(d, f)) v.push_back(valueOf((int)i)); else t += (t.empty() ? "" : ", ") + rollTag((int)i); }
     if (A.log.size() > 199) A.log.erase(A.log.begin()); A.wantFrame = true;
     if (gameFits(A.set)) {   // the game says what it means
         A.read = readGame(A.set, A.rolled, (int)A.bonus, A.gstate); Reading& r = A.read; std::string dice; for (size_t i = 0; i < A.rolled.size(); i++) dice += (i ? " " : "") + faceName(A.set.d[i], A.rolled[i]); if (r.sum) A.totals.push_back(r.total); A.log.push_back((r.sum ? std::to_string(r.total) : "-") + "\t" + (r.big.empty() ? dice : r.big)); if (r.big.empty()) r.big = "Total " + std::to_string(r.total); return;
     }
-    A.read = Reading(); if (A.keep != KEEP_ALL && v.size() > 1) { int lo = -1, hi = -1; auto val = [&](int i) { return numOf(A.set.d[i], A.rolled[i]) * (A.set.d[i].shape == D100 ? 10 : 1); }; A.read.out.assign(A.rolled.size(), 0); for (int i = 0; i < (int)A.rolled.size(); i++) if (faceCounts(A.set.d[i], A.rolled[i])) { if (lo < 0 || val(i) < val(lo)) lo = i; if (hi < 0 || val(i) > val(hi)) hi = i; } for (int i = 0; i < (int)A.rolled.size(); i++) if (faceCounts(A.set.d[i], A.rolled[i])) A.read.out[i] = A.keep == DROP_LOW ? i == lo : i != (A.keep == KEEP_HIGH ? hi : lo); }
+    A.read = Reading(); if (A.keep != KEEP_ALL && v.size() > 1) { int lo = -1, hi = -1; auto val = [&](int i) { return valueOf(i); }; A.read.out.assign(A.rolled.size(), 0); for (int i = 0; i < (int)A.rolled.size(); i++) if (faceCounts(A.set.d[i], A.rolled[i])) { if (lo < 0 || val(i) < val(lo)) lo = i; if (hi < 0 || val(i) > val(hi)) hi = i; } for (int i = 0; i < (int)A.rolled.size(); i++) if (faceCounts(A.set.d[i], A.rolled[i])) A.read.out[i] = A.keep == DROP_LOW ? i == lo : i != (A.keep == KEEP_HIGH ? hi : lo); }
     if (v.size() > 1 || (v.size() == 1 && A.bonus != 0)) A.read.big = A.keep == KEEP_HIGH ? "Highest " : A.keep == KEEP_LOW ? "Lowest " : "Total ";
-    int sum = (int)A.bonus; std::string parts; if (!v.empty()) { int lo = *std::min_element(v.begin(), v.end()), hi = *std::max_element(v.begin(), v.end()); if (A.keep == KEEP_HIGH) sum += hi; else if (A.keep == KEEP_LOW) sum += lo; else { for (int q : v) sum += q; if (A.keep == DROP_LOW && v.size() > 1) sum -= lo; } for (int q : v) parts += (parts.empty() ? "" : " ") + std::to_string(q); A.totals.push_back(sum); if (!A.read.big.empty()) A.read.big += std::to_string(sum); parts = std::to_string(sum) + "\t" + parts; if (A.bonus != 0) parts += (A.bonus > 0 ? " +" : " ") + std::to_string((int)A.bonus); } else parts = "-\t"; if (!t.empty()) parts += (v.empty() ? "" : ", ") + t; A.log.push_back(parts); if (A.log.size() > 200) A.log.erase(A.log.begin()); A.wantFrame = true;
+    int sum = (int)A.bonus; std::string parts; if (!v.empty()) { int lo = *std::min_element(v.begin(), v.end()), hi = *std::max_element(v.begin(), v.end()); if (A.keep == KEEP_HIGH) sum += hi; else if (A.keep == KEEP_LOW) sum += lo; else { for (int q : v) sum += q; if (A.keep == DROP_LOW && v.size() > 1) sum -= lo; } for (size_t i = 0; i < A.rolled.size(); i++) if (faceCounts(A.set.d[i], A.rolled[i])) { std::string q = rollTag((int)i); if (q.find(' ') != std::string::npos) q = "(" + q + ")"; parts += (parts.empty() ? "" : " ") + q; } A.totals.push_back(sum); if (!A.read.big.empty()) A.read.big += std::to_string(sum); parts = std::to_string(sum) + "\t" + parts; if (A.bonus != 0) parts += (A.bonus > 0 ? " +" : " ") + std::to_string((int)A.bonus); } else parts = "-\t"; if (!t.empty()) parts += (v.empty() ? "" : ", ") + t; A.log.push_back(parts); if (A.log.size() > 200) A.log.erase(A.log.begin()); A.wantFrame = true;
 }
 static std::vector<int> fairness(int shape, int n, const Look* k = nullptr, int first = 0) {   // really thrown, one at a time, on every other core
     std::vector<int> c(g_shape[shape].sides, 0); std::vector<int> r(n); parallelFor(n, 8, [&](int a, int b) { for (int i = a; i < b; i++) { World w; w.b.resize(1); w.b[0].shape = shape; if (k) { w.b[0].acts = actsOf(*k); w.b[0].heavy = powf(w.b[0].acts.dens / 1.2f, .7f); } Rng q((i + first) * 7919 + shape * 131 + 17); w.toss(q); while (!w.advance(.05f, q)) w.hits.clear(); r[i] = World::upFace(w.b[0]); } }); for (int f : r) c[f]++; return c;
@@ -240,4 +332,4 @@ static void appInit() {
     if (!A.home.empty()) { std::vector<u8> f; SetDef s; if (readFile(A.home + "autosave.dice", f) && loadText(std::string(f.begin(), f.end()), s)) A.set = s; if (readFile(A.home + "looks.txt", f)) looksLoad(std::string(f.begin(), f.end())); if (readFile(A.home + "recent.txt", f)) { std::string t(f.begin(), f.end()); size_t p = 0; while (p < t.size() && A.recent.size() < 6) { size_t e = t.find('\n', p); if (e == std::string::npos) e = t.size(); if (e > p) A.recent.push_back(t.substr(p, e - p)); p = e + 1; } } }
     lineUp(); setAim(); A.aim = A.aimT; A.dist = A.distT; remember(false); keptLoad(); A.lastT = nowMs();
 }
-static bool appBusy() { return A.w.running || A.grab >= 0 || A.viewN < VIEW_GOAL || A.lightN < LIGHT_GOAL || fabsf(A.dist - A.distT) > .002f || len(A.aim - A.aimT) > .002f || fabsf(A.yaw - A.yawT) > .0005f || fabsf(A.pitch - A.pitchT) > .0005f; }
+static bool appBusy() { return A.w.running || A.reveal || (A.showRoll && !A.panes.empty() && A.fxAfter < 3.5f) || A.grab >= 0 || A.viewN < VIEW_GOAL || A.lightN < LIGHT_GOAL || fabsf(A.dist - A.distT) > .002f || len(A.aim - A.aimT) > .002f || fabsf(A.yaw - A.yawT) > .0005f || fabsf(A.pitch - A.pitchT) > .0005f; }

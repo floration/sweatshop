@@ -20,6 +20,30 @@ WHAT IT DOES
   resin, bounces off flakes of glitter and gold leaf, and throws colored light on the table. The picture gets cleaner the
   longer you leave it alone, then the graphics card goes idle.
 
+  Strange dice, in "Style" and at the end of the list behind the + on the Table page:
+    Teetotum          the spinning top: it is not thrown but set on its point and spun.
+    Stick             long D4, D6 or D8 bars. Weighted sphere: a ball with numbers all around (D6 to D26 even, and D30)
+                      that a weight inside turns until one is straight up. Stellated: star shaped D6, D12, D20; they
+                      roll as their hull and are never see-through.
+    Knucklebone       four sides worth 1, 3, 4 and 6 as the Greeks and Romans counted. Not fair, like the real thing:
+                      measured 3: 43.8%, 4: 41.4%, 1: 7.3%, 6: 7.5%.
+    Throwing stick    half a round stick, flat side up counts 1, round side up 0. Measured 53.6% to 46.4%.
+    Tesseract         a hypercube with 16 corners, 32 edges and 24 square sides, seen as its shadow in 3D. Every roll
+                      turns it in a random plane of four dimensions; the square that ends up nearest to us in the
+                      fourth direction is lit and gives 1 to 24.
+    Fractal           a Mandelbulb. A roll picks a point on it and dives in; how deep it goes (1 to the number of
+                      sides) is the result. Every fractal die rolled gets its own window into its dive.
+    Lightning         a glass cube with a thunderstorm inside; the wall the lightning strikes gives the number.
+                      "Lightning" under Style: one strike, or two or three that chain from wall to wall and add up.
+    Liquid chrome     flows without a form while it rolls, then sets into a number.
+    Moebius band      a band with one side; a light runs along it and stops on a number.
+    Dice in dice      (a look on the Looks page) the small die inside is rolled as well and added: "3 + 5".
+  The tesseract, fractal, chrome and Moebius dice live in a weighted glass ball. Their results are drawn by the roll, not
+  by which side is up. Numbers tab, "Numbering", for a D6: Efron's four dice (each beats the next 24 times of 36),
+  Sicherman's pair (same totals as two normal dice), Miwin's three (17 of 36) and Fudge/Fate (+, blank, -). The Book has
+  sets of all of these, "Ancient dice" and "Impossible dice". Long sticks poured from a cup often land across each other
+  and are picked up and dropped again by themselves.
+
   Dice      Body: clear, cloudy or solid resin, or solid metal; twelve patterns, among them circuit, rings, hex mesh and
             data; soft or razor edges; a liquid surface (with metal: liquid chrome); frosting; shimmer; brilliance up to
             diamond; rainbow fire; neon tubes along the edges, and patterns that shine by themselves
@@ -100,7 +124,7 @@ BUILDING
   file says "theme", "looks", "shapes", "cam" (camera, throws, any-number dice), "matter" (how materials behave), "odd"
   and "oddroll" (odd dice), "tune" (trims their feet again and writes src\feet.h; takes an hour, and is needed after
   changing how dice roll; "tune D13 D19 ." does only those) or "even" (fairness) or "styles" (pills, tops...) or "prism" (D5, D7) or
-  "tower" (every kind of tower), all but the pictures if it says "short".
+  "tower" (every kind of tower) or "weird" (strange and impossible dice, other numberings), all but the pictures if it says "short".
 
   src\model.h  dice, lights, props, save format          src\props.h  building towers, cups and trays, placing them
   src\art.h    letters, symbols, engraving               src\phys.h   rolling

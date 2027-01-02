@@ -76,11 +76,12 @@ layout(std430, binding = 0) readonly buffer Scene {
     vec4 lit[32];     // eight distant lamps: direction + half width, color + half height, right + shape, up + softness
     vec4 tab[4];      // kind gloss scene-size light-map-half-size, color a, color b, lens radius + time + black light + how warm the lamps are
     ivec4 cnt;        // dice, distant lamps, glowing balls, props
-    ivec4 cnt2;       // zones, -, -, -
+    ivec4 cnt2;       // zones, views into fractals, -, -
     Orb orb[8];
     Zone zone[8];
     Group grp[36];    // MAXGRP and MAXPART in vk.h
     Part part[400];
+    vec4 pane[36];    // a view into a fractal: eye + distance to the surface, direction + depth, left top right bottom in parts of the picture
     Die dice[12];
     Face faces[];
 };
@@ -190,8 +191,18 @@ bool sharpHit(int i, vec3 o, vec3 d, out float tn, out float tf) {
 bool caged(int i) { return FULL && dice[i].ext.y > 0.0; }
 float coreR(int i) { return caged(i) ? min(dice[i].pos.w * 0.62, max(0.0, faces[int(dice[i].info.x)].n.w - dice[i].ext.y * 1.3)) * dice[i].s[4].w : dice[i].pos.w * dice[i].s[4].w * 0.62; }
 // local space; true when the ray enters the die in front of o. In a cage it may also have found the ball in the middle: then g is longer than 1
+// a stellated die: every point that lies outside fewer than m of its planes (they come behind the planes of the hull). This is the m-th largest
+// distance to them, which never overestimates how far the surface is, so a ray may walk by it
+float starAt(int i, vec3 p, out vec3 n) {
+    int a = int(dice[i].info.x) + int(dice[i].info.y), many = int(dice[i].c[1].w), m = int(dice[i].c[2].w); vec4 top = vec4(-1e9); ivec4 id = ivec4(0);
+    for (int f = 0; f < many; f++) { vec4 q = faces[a + f].n; float h = dot(p, q.xyz) - q.w; int at = f; for (int z = 0; z < 4; z++) if (h > top[z]) { float th = top[z]; int ti = id[z]; top[z] = h; id[z] = at; h = th; at = ti; } }
+    n = faces[a + id[m - 1]].n.xyz; return top[m - 1];
+}
+vec4 qm(vec4 a, vec4 b) { return vec4(a.w * b.xyz + b.w * a.xyz + cross(a.xyz, b.xyz), a.w * b.w - dot(a.xyz, b.xyz)); }   // quaternions: x y z w
+vec3 qr(vec4 q, vec3 v) { vec3 t = 2.0 * cross(q.xyz, v); return v + q.w * t + cross(q.xyz, t); }
 bool enter(int i, vec3 o, vec3 d, out float t, out vec3 g) {
     float tn, tf; g = vec3(0); t = 0.0; if (!sharpHit(i, o, d, tn, tf) || tn < 0.0) return false; t = tn; float f = 1.0;
+    if (dice[i].c[9].w > 6.5) { float R = dice[i].pos.w; for (int k = 0; k < 60; k++) { f = starAt(i, o + d * t, g); if (f < 5e-4 * R) return true; t += f; if (t > tf) return false; } return false; }
     if (caged(i)) {
         float R = dice[i].pos.w, tc = 1e9; if (dice[i].s[4].z > 0.5) { float rc = coreR(i), b = dot(o, d), q = b * b - dot(o, o) + rc * rc; if (q > 0.0) tc = -b - sqrt(q); } float far = min(tf, tc);
         vec3 p = o; int ph = -1; for (int k = 0; k < 95; k++) {   // first the way to the metal, then four probes for its slope: one loop, so that the big function is compiled only once
@@ -428,6 +439,44 @@ vec2 creature(int k, vec3 p) {
         float st = cap(p, vec3(0, 0.12, 0), vec3(0.06, -0.86, -0.04), 0.030, 0.024); vec3 q = a - vec3(0.24, -0.42 , 0.0); q.xy = mat2(0.80, 0.60, -0.60, 0.80) * q.xy; q.y += q.x * q.x * 0.8; st = min(st, ell(q, vec3(0.25, 0.020, 0.105)) * 0.8); return near2(o, vec2(st, 5.0)); }
     p.yz = mat2(0.62, 0.785, -0.785, 0.62) * p.yz; float r = length(p.xz), g = atan(p.x, p.z), h = smoothstep(0.70, 0.73, r) + smoothstep(0.028, 0.018, length(vec2(mod(g, 0.2094) - 0.1047, 1.0) * vec2(r, r - 0.62))) + smoothstep(0.02, -0.02, r - 0.30 - 0.18 * pow(abs(cos(g * 4.0)), 3.0)) - smoothstep(0.02, -0.02, abs(r - 0.17) - 0.025); vec2 e = vec2(r - 0.80 - 0.006 * sin(g * 5.0 + 1.0), abs(p.y) - 0.055 - 0.016 * h); return vec2((min(max(e.x, e.y), 0.0) + length(max(e, 0.0)) - 0.012) * 0.7, 7.0);   // an old coin
 }
+// ---- what the impossible dice are made of ----
+// the Mandelbulb: how far it is at least. trap: how close the point came to the middle on its way, for the color. bulbDE() in app.h is the same
+float bulb(vec3 p, int it, out float trap) {
+    vec3 z = p; float dr = 1.0, r = 0.0; trap = 1e9; for (int i = 0; i < it; i++) { r = length(z); if (r > 2.0) break; float th = acos(clamp(z.z / max(r, 1e-9), -1.0, 1.0)) * 8.0, ph = atan(z.y, z.x + 1e-12) * 8.0, r7 = r * r * r * r * r * r * r; dr = r7 * 8.0 * dr + 1.0; z = vec3(sin(th) * cos(ph), sin(ph) * sin(th), cos(th)) * (r7 * r) + p; trap = min(trap, length(z)); }
+    return 0.5 * log(max(r, 1e-9)) * r / dr;
+}
+float capHit(vec3 ro, vec3 rd, vec3 pa, vec3 pb, float r) {   // where a ray meets a rod with round ends, -1 if nowhere
+    vec3 ba = pb - pa, oa = ro - pa; float baba = dot(ba, ba), bard = dot(ba, rd), baoa = dot(ba, oa), rdoa = dot(rd, oa), oaoa = dot(oa, oa), a = baba - bard * bard, b = baba * rdoa - baoa * bard, c = baba * oaoa - baoa * baoa - r * r * baba, h = b * b - a * c;
+    if (h >= 0.0 && a > 1e-9) { float t = (-b - sqrt(h)) / a, y = baoa + t * bard; if (y > 0.0 && y < baba) return t; oa = y <= 0.0 ? oa : ro - pb; b = dot(rd, oa); c = dot(oa, oa) - r * r; h = b * b - c; if (h > 0.0) return -b - sqrt(h); } return -1.0;
+}
+float segDist(vec3 p, vec3 d, float len, vec3 a, vec3 b) {   // how close the piece of a ray from p comes to the line from a to b
+    vec3 e = b - a, w = p - a; float ee = dot(e, e), de = dot(d, e), dw = dot(d, w), ew = dot(e, w), D = ee - de * de, s = D > 1e-7 ? clamp((de * ew - dw * ee) / D, 0.0, len) : 0.0, t = clamp((ew + s * de) / ee, 0.0, 1.0); s = clamp(t * de - dw, 0.0, len); return length(w + d * s - e * t);
+}
+vec4 g_fx = vec4(0); int g_fxCell = 0;   // for fxField: how far the liquid metal has set, the time, its own number; the picture of the number it sets into
+// 24 the fractal, 25 a Moebius band (around y), 26 liquid metal that sets into a number (x right, y up, z toward the eye). In a ball of radius 1
+float fxField(int k, vec3 q) {
+    if (k == 24) { float tr; return bulb(q * 1.3, 6, tr) / 1.3; }
+    if (k == 25) { float th = atan(q.z, q.x); if (th < 0.0) th += 6.2831853; vec2 s = vec2(length(q.xz) - 0.58, q.y); float h = th * 0.5, ch = cos(h), sh = sin(h); vec2 e = abs(vec2(ch * s.x + sh * s.y, ch * s.y - sh * s.x)) - vec2(0.27, 0.028); return length(max(e, 0.0)) + min(max(e.x, e.y), 0.0) - 0.012; }   // the strip turns half around on its way once around
+    float b = 1e9, T = g_fx.y; for (int j = 0; j < 5; j++) { float fj = float(j); vec3 c = vec3(0.36 * sin(T * 1.3 + fj * 2.1 + g_fx.z), -0.40 + 0.24 * sin(T * 1.7 + fj * 1.3), 0.36 * cos(T * 1.1 + fj * 2.9 + g_fx.z)); b = smin(b, length(q - c) - 0.27, 0.3); }
+    vec2 uv = vec2(q.x, q.y + 0.22) / 0.74; float m = max(abs(uv.x), abs(uv.y)), g = m < 0.97 ? (0.5 - textureLod(atlas, (vec2(g_fxCell & 15, g_fxCell >> 4) + vec2(uv.x, -uv.y) * 0.5 + 0.5) / 16.0, 0.0).r) * 0.162 : 0.05 + (m - 0.97) * 0.74;
+    float ball = length(q - vec3(0.0, -0.08, 0.0)) - 0.78;   // at rest: a ball of metal with the number standing out of it, front and back
+    return mix(smin(b, ball + 0.25, 0.3), smin(ball, max(g, length(q) - 0.95), 0.03), g_fx.x);
+}
+// a miniature thunderstorm in a glass cube, along the way of the light from p: clouds under the lid, and lightning from there to the walls it struck
+void storm(int i, vec3 p, vec3 d, float len, inout vec3 thr, inout vec3 col) {
+    if (len <= 0.0) return; int a = int(dice[i].info.x); float hw = faces[a].n.w, T = tab[3].y, tm = dice[i].c[8].w, seed = dice[i].c[2].w; vec3 U = toL(i, vec3(0, 1, 0)), bc = mix(dice[i].c[C_CORE].rgb, vec3(0.75, 0.85, 1.0), 0.6); int walls = int(dice[i].c[1].w + 0.5), si = int(seed * 16.0);
+    float flick = pow(max(0.0, sin(T * 9.0 + seed) * sin(T * 3.7 + seed * 2.0)), 10.0), flash = 0.0; vec3 S = U * 0.42 * hw, glow = vec3(0);
+    for (int k = 0; k < 3; k++) {
+        int wl = walls >> (3 * k) & 7; if (wl > 5) break; Face F = faces[a + wl]; vec3 h3 = hash3(ivec3(wl, k, si), 7u), E = F.n.xyz * F.n.w * 0.985 + (F.u.xyz * (h3.x - 0.5) + F.v.xyz * (h3.y - 0.5)) * 1.3 * F.n.w; float age = tm - (0.25 + 0.7 * float(k)); if (age < 0.0) break;
+        float br = 0.22 + 9.0 * exp(-age * 4.5) + 0.12 * flick, near = 1e9; vec3 A = S; for (int j = 1; j <= 6; j++) { vec3 B = mix(S, E, float(j) / 6.0); if (j < 6) B += (hash3(ivec3(j, k + 7 * wl, si), 9u) - 0.5) * 0.34 * hw; near = min(near, segDist(p, d, len, A, B)); A = B; }
+        float w = 0.012 * hw; glow += bc * br * (w * w / (near * near + w * w) * 3.0 + exp(-near / (0.09 * hw)) * 0.5); vec3 q = p - E; float tq = clamp(-dot(q, d), 0.0, len), de = length(q + d * tq), r = 0.07 * hw; glow += bc * br * r * r / (de * de + r * r) * 1.6; flash += exp(-age * 4.5); S = E;   /* the next one starts where this one struck */
+    }
+    const int N = 10; float j0 = rnd(), dt = len / float(N); for (int s = 0; s < N; s++) {
+        vec3 x = p + d * ((float(s) + j0) * dt); float h = dot(x, U) / hw; vec3 nz = noise(x / hw * 0.16 + vec3(T * 0.012, 0.0, seed * 0.1)); float dens = smoothstep(0.15, 0.55, h + (nz.x - 0.5) * 1.1) * (0.4 + 1.6 * nz.y), op = 1.0 - exp(-dens * dt / hw * 2.6);
+        vec3 lit = vec3(0.16, 0.18, 0.24) * (irr(vec3(0, 1, 0)) + 0.1) + bc * (flick * 0.9 + flash * 1.5 + 0.05) * nz.y; col += thr * op * lit; thr *= 1.0 - op;
+    }
+    col += thr * glow;
+}
 // goes through the middle. True when the light ends there; otherwise p and d are where it comes out
 bool coreWalk(int i, int k, float rc, inout vec3 p, inout vec3 d, inout vec3 thr, inout vec3 col) {
     vec3 u = p / rc, c = dice[i].c[C_CORE].rgb, wp = toW(i, u), wd = toW(i, d); float tb = max(0.0, -2.0 * dot(u, d)), T = tab[3].y; vec3 amb = irr(vec3(0, 1, 0)) * 0.3, up = normalize(vec3(dice[i].ax.w, 1.0, dice[i].ay.w));
@@ -449,9 +498,10 @@ bool coreWalk(int i, int k, float rc, inout vec3 p, inout vec3 d, inout vec3 thr
         }
     } else if (k == 10 || k == 11) {   // the same die once more
         vec3 o = u, e = d; float S = k == 10 ? 0.98 : 0.66, R = dice[i].pos.w; if (k == 11) { vec3 Y = toL(i, vec3(0, 1, 0)); float a = T * 2.0943951, sa = sin(a), ca = cos(a); o = o * ca + cross(Y, o) * sa + Y * dot(Y, o) * (1.0 - ca); e = e * ca + cross(Y, e) * sa + Y * dot(Y, e) * (1.0 - ca); }
+        vec4 qi = vec4(dice[i].c[1].w, dice[i].c[2].w, dice[i].c[3].w, dice[i].c[4].w); bool tw = k == 10 && abs(dice[i].c[9].w - 1.0) < 0.5; if (tw) { S = 0.9; o = qr(vec4(-qi.xyz, qi.w), o); e = qr(vec4(-qi.xyz, qi.w), e); }   // shut in, and lying its own way
         int a = int(dice[i].info.x), n = int(dice[i].info.y), b = -1; float tn = -1e9, tf = 1e9; for (int f = 0; f < n; f++) { vec4 q = faces[a + f].n; float h = dot(o, q.xyz) - q.w / R * S, v = dot(e, q.xyz); if (abs(v) < 1e-6) { if (h > 0.0) tf = -1e9; continue; } float t = -h / v; if (v < 0.0) { if (t > tn) { tn = t; b = f; } } else tf = min(tf, t); } bool hit = b >= 0 && tn < tf && tn > 0.0;
         if (k == 11) for (int m = 0; m < 2; m++) { vec3 z = vec3(0, m == 0 ? 0.86 : -0.86, 0), w = wp - z; float bb = dot(w, wd), D = bb * bb - dot(w, w) + 0.0400; if (D <= 0.0) continue; float t = -bb - sqrt(D); if (t > 0.0 && (!hit || t < tn)) { vec3 q = (w + wd * t) / 0.2, mc = m == 0 ? vec3(0.65, 0.03, 0.03) : vec3(0.04, 0.10, 0.55); if (abs(q.y) < 0.18) mc = vec3(0.7); eb = mc; es = vec3(0.12); en = q; er = reflect(wd, q); end = true; break; } }
-        if (hit && !end) { Face F = faces[a + b]; vec3 x = o + e * tn, fc = F.c.xyz / R * S; vec2 q = vec2(dot(x - fc, F.u.xyz), -dot(x - fc, F.v.xyz)) / (F.c.w / R * S); float ink = 0.0; if (b < int(dice[i].ext.z) && max(abs(q.x), abs(q.y)) < 0.985) { int cell = int(dice[i].info.w) + b; ink = smoothstep(0.47, 0.53, textureLod(atlas, (vec2(cell & 15, cell >> 4) + q * 0.5 + 0.5) / 16.0, 0.0).r); } vec3 nn = F.n.xyz; if (k == 11) { vec3 Y = toL(i, vec3(0, 1, 0)); float an = -T * 2.0943951, sa = sin(an), ca = cos(an); nn = nn * ca + cross(Y, nn) * sa + Y * dot(Y, nn) * (1.0 - ca); } nn = toW(i, nn); float Fr = schlick(-dot(nn, wd), 0.05); eb = mix(c, dice[i].c[C_INK].rgb, ink) * (1.0 - Fr); es = vec3(Fr); en = nn; er = reflect(wd, nn); end = true; }
+        if (hit && !end) { Face F = faces[a + b]; vec3 x = o + e * tn, fc = F.c.xyz / R * S; vec2 q = vec2(dot(x - fc, F.u.xyz), -dot(x - fc, F.v.xyz)) / (F.c.w / R * S); float ink = 0.0; if (b < int(dice[i].ext.z) && max(abs(q.x), abs(q.y)) < 0.985) { int cell = int(dice[i].info.w) + b; ink = smoothstep(0.47, 0.53, textureLod(atlas, (vec2(cell & 15, cell >> 4) + q * 0.5 + 0.5) / 16.0, 0.0).r); } vec3 nn = F.n.xyz; if (k == 11) { vec3 Y = toL(i, vec3(0, 1, 0)); float an = -T * 2.0943951, sa = sin(an), ca = cos(an); nn = nn * ca + cross(Y, nn) * sa + Y * dot(Y, nn) * (1.0 - ca); } if (tw) nn = qr(qi, nn); nn = toW(i, nn); float Fr = schlick(-dot(nn, wd), 0.05); eb = mix(c, dice[i].c[C_INK].rgb, ink) * (1.0 - Fr); es = vec3(Fr); en = nn; er = reflect(wd, nn); end = true; }
     } else if (k == 12) {   // six lights on wires around a small battery
         float bb = dot(u, d), D = bb * bb - dot(u, u) + 0.0324, tc = D > 0.0 ? -bb - sqrt(D) : 1e9; vec3 cn = u + d * tc; float d0 = bb, best = tc; vec3 bn = normalize(cn); int what = tc < 1e8 ? 1 : 0;
         for (int j = 0; j < 3; j++) { vec3 e = vec3(j == 0, j == 1, j == 2); float b = dot(d, e), Q = 1.0 - b * b; if (Q < 1e-3) continue; float e0 = dot(e, u), s = (b * e0 - d0) / Q, z = (e0 - b * d0) / Q; vec3 q = u + d * s - e * z; if (dot(q, q) < 0.0003 && abs(z) < 0.70 && s > 0.0 && s < best) { best = s; bn = normalize(q - d * 0.01); what = 2; } }
@@ -459,6 +509,42 @@ bool coreWalk(int i, int k, float rc, inout vec3 p, inout vec3 d, inout vec3 thr
         if (what > 0) { en = toW(i, bn); er = reflect(wd, en); eb = what == 1 ? vec3(0.03, 0.03, 0.035) : vec3(0.4, 0.25, 0.1); es = what == 1 ? vec3(0.06) : vec3(0.32, 0.2, 0.08); if (what == 1) col += thr * c * 0.05; end = true; }
     } else if (k == 13) {   // light bends around it, and matter falls in
         vec3 x = wp, v = wd, A = normalize(vec3(0.30, 1.0, 0.22)), X = normalize(cross(A, vec3(0, 0, 1))), Y = cross(A, X), hh = cross(x, v); float h2 = dot(hh, hh), side = dot(x, A); for (int s = 0; s < 90; s++) { float r = length(x); if (r < 0.215) return true; if (r > 1.001 && dot(x, v) > 0.0) break; float ds = clamp(r * 0.10, 0.02, 0.06); v = normalize(v - x * (0.30 * h2 / (r * r * r * r * r)) * ds); vec3 y = x + v * ds; float z = dot(y, A); if (z * side < 0.0) { vec3 q = mix(x, y, abs(side) / (abs(side) + abs(z))); float rr = length(q), g = atan(dot(q, Y), dot(q, X)); if (rr > 0.36 && rr < 0.95) { float a = g + 2.2 / rr - T * 2.0943951, n = noise(vec3(cos(a) * 0.22, sin(a) * 0.22, rr * 1.7)).x, de = smoothstep(0.36, 0.42, rr) * smoothstep(0.95, 0.62, rr) * (0.25 + 1.1 * n); vec3 tg = normalize(cross(A, q)); float dop = 1.0 - 0.55 * dot(tg, v); col += thr * mix(c, vec3(1.0, 0.95, 0.85), smoothstep(0.62, 0.36, rr) * 0.75) * de * dop * dop * 5.0 * pow(0.36 / rr, 1.3); thr *= 1.0 - 0.7 * clamp(de, 0.0, 1.0); } } side = z; x = y; } p = toL(i, normalize(x)) * rc; d = toL(i, v); return false;
+    } else if (k == 22) {   // a tesseract: 16 corners, 32 edges, turned in four dimensions and seen from the fourth
+        vec4 L = vec4(dice[i].c[1].w, dice[i].c[2].w, dice[i].c[3].w, dice[i].c[4].w); vec3 rv = vec3(dice[i].c[5].w, dice[i].c[6].w, dice[i].c[7].w); vec4 Rq = vec4(rv, sqrt(max(0.0, 1.0 - dot(rv, rv)))), E[4]; for (int j = 0; j < 4; j++) E[j] = qm(qm(L, vec4(j == 0, j == 1, j == 2, j == 3)), Rq);
+        int ca = 0; for (int j = 1; j < 4; j++) if (abs(E[j].w) > abs(E[ca].w)) ca = j; int cb = ca == 0 ? 1 : 0; for (int j = 0; j < 4; j++) if (j != ca && abs(E[j].w) > abs(E[cb].w)) cb = j; if (ca > cb) { int z = ca; ca = cb; cb = z; }   // the square nearest to the eye in the fourth direction: tessFace() in app.h
+        int face = (ca == 0 ? cb - 1 : ca == 1 ? cb + 1 : 5) * 4 + (E[ca].w < 0.0 ? 1 : 0) + (E[cb].w < 0.0 ? 2 : 0); float best = 1e9; vec3 bn = vec3(0, 1, 0), V[16];
+        for (int v = 0; v < 16; v++) { vec4 q = E[0] * float((v & 1) * 2 - 1) + E[1] * float((v >> 1 & 1) * 2 - 1) + E[2] * float((v >> 2 & 1) * 2 - 1) + E[3] * float((v >> 3 & 1) * 2 - 1); V[v] = q.xyz * (1.1 / (3.2 - q.w)); }
+        for (int v = 0; v < 16; v++) for (int b = 0; b < 4; b++) { if ((v >> b & 1) != 0) continue; vec3 A = V[v], B = V[v | 1 << b]; float t = capHit(u, d, A, B, 0.024); if (t > 0.0 && t < best) { best = t; vec3 x = u + d * t, e = B - A; bn = normalize(x - A - e * clamp(dot(x - A, e) / dot(e, e), 0.0, 1.0)); } }
+        {   // that square, lit, with its number
+            int m0 = 0; for (int j = 0; j < 4; j++) if (j != ca && j != cb) { m0 = j; break; } int m1 = 6 - ca - cb - m0; vec4 base = E[ca] * sign(E[ca].w) + E[cb] * sign(E[cb].w); vec3 P[4]; for (int j = 0; j < 4; j++) { vec4 q = base + E[m0] * (j == 1 || j == 2 ? 1.0 : -1.0) + E[m1] * (j > 1 ? 1.0 : -1.0); P[j] = q.xyz * (1.1 / (3.2 - q.w)); }
+            vec3 nq = cross(P[1] - P[0], P[3] - P[0]); for (int tr = 0; tr < 2; tr++) { vec3 e1 = P[tr + 1] - P[0], e2 = P[tr + 2] - P[0], pv = cross(d, e2); float det = dot(e1, pv); if (abs(det) < 1e-7) continue; vec3 tv = u - P[0]; float b1 = dot(tv, pv) / det; vec3 qv = cross(tv, e1); float b2 = dot(d, qv) / det, t = dot(e2, qv) / det; if (b1 < 0.0 || b2 < 0.0 || b1 + b2 > 1.0 || t <= 0.0 || t > best) continue;
+                vec2 uv = tr == 0 ? vec2(b1 + b2, b2) : vec2(b1, b1 + b2); if (dot(nq, d) > 0.0) uv.x = 1.0 - uv.x; uv = (uv - 0.5) * 2.5; float ink = 0.0; if (max(abs(uv.x), abs(uv.y)) < 0.97) { int cell = int(dice[i].info.w) + face; ink = smoothstep(0.47, 0.53, textureLod(atlas, (vec2(cell & 15, cell >> 4) + vec2(uv.x, -uv.y) * 0.5 + 0.5) / 16.0, 0.0).r); }
+                col += thr * (c * 0.55 + vec3(2.2) * ink); thr *= 0.6; }
+        }
+        if (best < 1e8) { en = toW(i, bn); er = reflect(wd, en); eb = c * 0.12; es = mix(vec3(0.75), c, 0.45); col += thr * c * 0.75; end = true; }
+    } else if (k >= 24) {   // a fractal, a Moebius band, or liquid metal: one way there for all three
+        vec3 o = u, e = d; mat3 M = mat3(1.0); if (k != 24) { vec3 f = cam[0].xyz - dice[i].pos.xyz; f = normalize(vec3(f.x, 0.0, f.z) + vec3(1e-4, 0.0, 0.0)); vec3 Y = k == 25 ? normalize(vec3(f.x * 0.75, 0.66, f.z * 0.75)) : normalize(vec3(-f.x * 0.3, 0.95, -f.z * 0.3)), X = normalize(cross(Y, f)); M = mat3(X, Y, cross(X, Y)); o = wp * M; e = wd * M; }
+        g_fx = vec4(dice[i].c[8].w, T, dice[i].c[2].w, 0.0); g_fxCell = int(dice[i].info.w) + (int(dice[i].ext.w) & 255); float t = 0.0, tbead = 1e9, n = max(dice[i].c[2].w, 1.0), bt = mod(dice[i].c[1].w, n); vec3 x = o, g = vec3(0), bc = vec3(0), neon = dice[i].c[C_NEON].rgb; int ph = -1;
+        if (k == 25) {   // the light that runs along the band: its one side is twice around
+            float tp = bt / n * 12.5663706, th = mod(tp, 6.2831853), h = th * 0.5, sd = tp < 6.2831853 ? 0.125 : -0.125; vec2 s = vec2(-sin(h) * sd, cos(h) * sd); bc = vec3((0.58 + s.x) * cos(th), s.y, (0.58 + s.x) * sin(th)); vec3 w = o - bc; float b = dot(w, e), D = b * b - dot(w, w) + 0.0064; if (D > 0.0 && -b - sqrt(D) > 0.0) tbead = -b - sqrt(D); float dd = length(w - e * b); col += thr * neon * exp(-dd * dd * 30.0) * 0.7;
+        }
+        for (int s = 0; s < 88; s++) {   // the way there, then four probes for the slope
+            vec3 q = vec3((ph + 3) >> 1 & 1, ph >> 1 & 1, ph & 1) * 2.0 - 1.0; float z = fxField(k, ph < 0 ? o + e * t : x + q * 0.003);
+            if (ph < 0) { if (z < 0.0025 || s == 82) { if (z > 0.012) break; x = o + e * t; ph = 0; } else { t += max(z * 0.7, 0.003); if (t >= tb || t > tbead) break; } } else { g += q * z; if (++ph == 4) break; }
+        }
+        if (ph == 4) {
+            g = normalize(g + 1e-7); en = M * g; if (k == 24) en = toW(i, g); er = reflect(wd, en);
+            if (k == 24) { float rr = length(x), oc = smoothstep(0.15, 0.8, rr); eb = mix(c * 0.2, mix(c, vec3(1), 0.45), smoothstep(0.4, 0.85, rr + (noise(x * 0.8).x - 0.5) * 0.2)) * oc; es = vec3(0.06) * oc; }
+            else if (k == 25) {   // the numbers stand along its one side
+                float th = atan(x.z, x.x); if (th < 0.0) th += 6.2831853; vec2 sq = vec2(length(x.xz) - 0.58, x.y); float h = th * 0.5; vec2 r = vec2(cos(h) * sq.x + sin(h) * sq.y, cos(h) * sq.y - sin(h) * sq.x); float tp = th + (r.y < 0.0 ? 6.2831853 : 0.0), seg = tp / 12.5663706 * n, L = 12.5663706 * 0.58 / n, sc = min(0.22, L * 0.42); vec2 uv = vec2((fract(seg) - 0.5) * L, r.x * sign(r.y)) / sc; float ink = 0.0; int idx = int(seg);
+                if (abs(r.y) > 0.02 && max(abs(uv.x), abs(uv.y)) < 0.97) { int cell = int(dice[i].info.w) + idx; ink = smoothstep(0.47, 0.53, textureLod(atlas, (vec2(cell & 15, cell >> 4) + uv * 0.5 + 0.5) / 16.0, 0.0).r); }
+                vec3 ic = dice[i].c[C_INK].rgb; eb = mix(c * 0.45, ic, ink); es = mix(c * 0.55 + 0.04, vec3(0.05), ink); if (idx == int(bt)) col += thr * (ink * ic * 2.5 + neon * 0.12) * dice[i].c[8].w;   /* the side the light stopped on */
+            } else {   // liquid metal mirrors a bright room of its own, or it would be black in a dark one: sky above, a dark line at the horizon, warm floor below
+                vec3 ca = dice[i].c[C_A].rgb; eb = ca * 0.03; es = mix(vec3(0.93), ca, 0.35); float hy = er.y, rim = pow(1.0 - abs(dot(wd, en)), 3.0);
+                vec3 room = hy > 0.0 ? mix(vec3(0.95, 0.97, 1.0), vec3(0.16, 0.24, 0.42), smoothstep(0.0, 0.85, hy)) : mix(vec3(0.03), vec3(0.42, 0.34, 0.28), smoothstep(0.0, 0.55, -hy)); room *= smoothstep(0.0, 0.05, abs(hy)) * 0.85 + 0.15;
+                col += thr * (es * room * 0.55 + neon * rim * 0.5); }
+            end = true;
+        } else if (tbead < tb) { vec3 bn = normalize(o + e * tbead - bc); en = M * bn; er = reflect(wd, en); eb = vec3(0); es = vec3(0.25); col += thr * (neon * 4.0 + 0.8); end = true; }
     } else {
         int top = int(dice[i].ext.w) & 255; Face F = faces[int(dice[i].info.x) + top]; vec3 Y = int(dice[i].ext.z) == 4 || dice[i].ext.w > 1023.5 ? -F.n.xyz : F.n.xyz, X = F.u.xyz, Z = cross(X, Y); mat3 M = mat3(X, Y, Z); vec3 o = u * M, e = d * M; float t = 0.0, oc = 1.0; vec2 h = vec2(1.0, 0.0); vec3 x = o, g = vec3(0); int ph = -1;
         for (int s = 0; s < 88; s++) {   // the way there, four probes for the slope, one for how much is in the way of the light
@@ -516,7 +602,7 @@ vec3 outside(vec3 p, vec3 d, int skip) {
     else if (hit) c = glanceDie(id, lp, g, d); else if (tt < 1e8) c = tableCol(p.xz + d.xz * tt); else c = env(d); g_vis = v0; g_pos = p0; g_A = sA; g_B = sB; g_C = sC; g_G = sG; return c;
 }
 
-float midR(int i, int core) { float R = dice[i].pos.w; return sv(i, S_CORESZ) * (core < 7 ? R * 0.62 : min(R * 0.70, faces[int(dice[i].info.x)].n.w * 0.90)); }   // how big the middle is; the newer ones never touch the sides
+float midR(int i, int core) { float R = dice[i].pos.w; return sv(i, S_CORESZ) * (core == 26 ? R * 0.97 : core < 7 ? R * 0.62 : min(R * 0.70, faces[int(dice[i].info.x)].n.w * 0.90)); }   // how big the middle is; the newer ones never touch the sides
 #ifndef LITE
 // follows the light through the die from a point just inside it. ior: for the color at hand. The very first round only looks at what the
 // surface mirrors (from rp along rd, into refl); a solid die is done after that. This way the surroundings are compiled in once
@@ -525,9 +611,10 @@ vec3 insideDie(int i, vec3 p, vec3 d, float ior, vec3 rp, vec3 rd, bool solid, o
     for (int s = -1; s < 9; s++) {
         vec3 oP = rp, oD = rd, w = vec3(1); if (s >= 0) {
         vec3 g, n = vec3(0); float te = leave(i, p, d, g), h = 0.0, tt; vec3 nn; int ev = 0; float t = te, hh;
-        if (core > 0) { float b = dot(p, d), c = dot(p, p) - rc * rc, q = b * b - c; if (q > 0.0) { tt = -b - sqrt(q); if (tt > 0.0 && tt < t) { t = tt; ev = 1; } } }
+        if (core > 0 && core != 23) { float b = dot(p, d), c = dot(p, p) - rc * rc, q = b * b - c; if (q > 0.0) { tt = -b - sqrt(q); if (tt > 0.0 && tt < t) { t = tt; ev = 1; } } }
         if (s < 4) for (int z = 0; z < 3; z++) { if ((z == 0 ? gl : z == 1 ? fo : ik == 0 ? 0.0 : inc) <= 0.005) continue; float cs = z == 0 ? mix(0.05, 0.17, sv(i, S_GLITSZ)) : z == 1 ? mix(0.22, 0.62, sv(i, S_FOILSZ)) : ik == 1 ? 0.24 : 0.46, dn = z == 0 ? gl * gl * 0.55 : z == 1 ? fo * 0.95 : inc * (ik == 1 ? 0.75 : 0.62); if (flakes(p, d, t, R * cs, dn, z < 2 ? z : ik + 1, z == 0 ? 11u : z == 1 ? 37u : 53u, tt, nn, hh)) { t = tt; n = nn; h = hh; ev = z < 2 ? 2 + z : 4 + ik; } }   // glitter, leaf, bubbles or petals
         if (FULL && s < 4 && inc > 0.005 && ik == 0 && needles(p, d, t, R, inc, tt, nn)) { t = tt; n = nn; ev = 4; }
+        if (FULL && core == 23 && s < 4) storm(i, p, d, t, thr, col);
         medium(i, p, d, t, s == 0 ? 18 : s == 1 ? 9 : 5, thr, col); if (max(thr.r, max(thr.g, thr.b)) < 0.012) break;
         if (ev == 1) { p += d * t; if (!FULL || core < 7) { col += thr * coreCol(i, normalize(p), d); return col; } if (coreWalk(i, core, rc, p, d, thr, col)) return col; continue; }
         if (ev >= 2) {   // caught in the resin: glitter, leaf, needles, bubbles, petals

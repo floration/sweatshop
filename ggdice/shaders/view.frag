@@ -44,8 +44,27 @@ vec3 look(vec3 ro, vec3 rd, int ch) {
     }
     return col;
 }
+#ifndef LITE
+// a window into a fractal die: the picture dives along the path the roll chose. false when this spot belongs to the room
+bool paneAt(vec2 uv, out vec3 c) {
+    for (int k = 0; k < cnt2.y; k++) {
+        vec4 r = pane[k * 3 + 2]; if (uv.x < r.x || uv.x > r.z || uv.y < r.y || uv.y > r.w) continue;
+        vec2 px = vec2(r.z - r.x, r.w - r.y) * pc.res.xy, q = ((uv - r.xy) / (r.zw - r.xy) * 2.0 - 1.0) * vec2(px.x / px.y, -1.0); vec2 bd = min(uv - r.xy, r.zw - uv) * pc.res.xy; if (min(bd.x, bd.y) < 2.0) { c = vec3(0.9, 0.75, 0.4); return true; }
+        vec3 ro = pane[k * 3].xyz, f = normalize(pane[k * 3 + 1].xyz), rt = normalize(cross(f, abs(f.y) > 0.9 ? vec3(1, 0, 0) : vec3(0, 1, 0))), up = cross(rt, f), rd = normalize(f + (rt * q.x + up * q.y) * 0.55); float dist = max(pane[k * 3].w, 1e-5), lv = pane[k * 3 + 1].w;
+        int it = clamp(7 + int(log2(2.6 / dist) * 0.7), 7, 14); float t = 0.0, trap = 1.0, e = 1.0; int n = 0; bool hit = false; for (; n < 90; n++) { e = bulb(ro + rd * t, it, trap); if (e < 0.0012 * max(t, dist * 0.05)) { hit = true; break; } t += e; if (t > 6.0) break; }
+        if (!hit) { c = mix(vec3(0.010, 0.012, 0.030), vec3(0.05, 0.03, 0.10), 0.5 + 0.5 * rd.y); return true; }
+        vec3 p = ro + rd * t; float h = max(e, 2e-6) , tr; vec2 o2 = vec2(1, -1) * h; vec3 nn = normalize(o2.xyy * bulb(p + o2.xyy, it, tr) + o2.yyx * bulb(p + o2.yyx, it, tr) + o2.yxy * bulb(p + o2.yxy, it, tr) + o2.xxx * bulb(p + o2.xxx, it, tr));
+        vec3 base = 0.5 + 0.5 * cos(6.2832 * (trap * 1.3 + lv * 0.11 + vec3(0.0, 0.33, 0.62))); float ao = 1.0 - float(n) / 90.0, df = max(0.0, dot(nn, normalize(vec3(0.5, 0.8, 0.3) - f * 0.6)));
+        c = base * (0.10 + 0.9 * df) * ao * ao + vec3(0.9) * pow(max(0.0, dot(reflect(rd, nn), normalize(vec3(0.5, 0.8, 0.3)))), 24.0) * ao * 0.5; return true;
+    }
+    return false;
+}
+#endif
 void main() {
     seedRnd(uvec2(gl_FragCoord.xy), uint(pc.fr.x)); vec3 c = vec3(0);
+#ifndef LITE
+    if (cnt2.y > 0) { vec2 j = vec2(rnd(), rnd()) - 0.5; vec3 pc_; if (paneAt((gl_FragCoord.xy + j) / pc.res.xy, pc_)) { o = vec4(pc_, pc.res.z); return; } }
+#endif
     for (int s = 0; s < pc.fr.y; s++) {
         vec2 j = vec2(rnd() + rnd(), rnd() + rnd()) - 1.0, q = ((gl_FragCoord.xy + j * 0.75) / pc.res.xy * 2.0 - 1.0) * vec2(1, -1); float tf = cam[2].w;
         vec3 rd = cam[3].xyz + cam[1].xyz * q.x * tf * cam[1].w + cam[2].xyz * q.y * tf, ro = cam[0].xyz; float lens = tab[3].x;
