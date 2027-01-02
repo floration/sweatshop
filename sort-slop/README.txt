@@ -7,16 +7,16 @@ Scoop some out, sort it, and keep going until the drum is empty.
 Run sort-slop_prebuilt.exe. Windows, 64 bit, a graphics card with Vulkan 1.3.
 
 THE DRUMS
-  1  rice and red lentils                       36,000 pieces
-  2  2x4 bricks, 4x6 plates, studs (3 colors each)  1,080
-  3  black beans and green peas                 10,400
-  4  pebbles and tiny gemstones                  8,800
-  5  US coins, penny to dollar, with half dollars  3,600
-  6  seven kinds of bottle caps                  1,400
-  7  ball bearings, 10, 5 and 2.5 mm            15,600
-  8  beads in five colors                       10,400
-  9  brass nuts, washers, screws                 6,000
-  10 four kinds of glass marbles                 2,080
+  1  rice and red lentils                       360,000 pieces
+  2  2x4 bricks, 4x6 plates, studs (3 colors each)  10,800
+  3  black beans and green peas                 104,000
+  4  pebbles and tiny gemstones                  88,000
+  5  US coins, penny to dollar, with half dollars  36,000
+  6  seven kinds of bottle caps                  14,000
+  7  ball bearings, 10, 5 and 2.5 mm            156,000
+  8  beads in five colors                       104,000
+  9  brass nuts, washers, screws                 60,000
+  10 four kinds of glass marbles                 20,800
 
 WALKING
   W A S D or arrows   walk            Shift   walk faster
@@ -52,11 +52,21 @@ TOOLS
                       plates stay
 
 WHAT IS SIMULATED
-  Every piece outside the drum is a real body with weight, friction and its own
-  shape, and it stays one in the bins, all 36,000 grains of rice and lentils if
-  you get that far. What is still in the drum is not simulated: it is a pile
-  that was settled with the same physics beforehand, and it sinks as you scoop.
-  A drum is 40 medium scoops. A real drum of rice would be millions of grains.
+  Every piece you take out of the drum is a real body with weight, friction and
+  its own shape. What is still in the drum is not simulated: it is a pile that
+  was settled with the same physics beforehand, and it sinks as you scoop.
+  A drum is 400 medium scoops. A real drum of rice would be millions of grains.
+
+  To keep it fast:
+  - In a bin, pieces that are buried under others stop being bodies. They stay
+    counted and the pile keeps its shape, with the top layers still loose. A
+    wrong piece that got buried stays wrong, so fix mistakes while they are on
+    top.
+  - A bin that is full to the brim is swapped for an empty one. What was in it
+    stays counted.
+  - When thousands of pieces move at once they come to rest sooner, and if the
+    PC still cannot keep up, time at the table runs slower instead of the
+    picture stuttering.
 
 The save file is sort-slop.sav, next to the exe. Delete it to start over, or
 fill one drum up again from the pause menu while you stand at it.

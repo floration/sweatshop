@@ -4,7 +4,7 @@
 #include "pile.h"
 #include "font.h"
 
-enum { MS_ROOM = ME_ITEMS, MS_DRUM, MS_CORE, MS_TABLE, MS_LAMP, MS_LABEL0, MS_LABEL9 = MS_LABEL0 + 9, MS_WAND, MS_SCOOP, MS_MAGNET, MS_SCRAPER, MS_SIEVE0, MS_SIEVE4 = MS_SIEVE0 + 4, MS_PROPS, MS_LID, M_N };
+enum { MS_ROOM = ME_ITEMS, MS_DRUM, MS_CORE, MS_TABLE, MS_LAMP, MS_LABEL0, MS_LABEL9 = MS_LABEL0 + 9, MS_WAND, MS_SCOOP, MS_MAGNET, MS_SCRAPER, MS_SIEVE0, MS_SIEVE4 = MS_SIEVE0 + 4, MS_PROPS, MS_LID, MS_FILL, M_N };
 enum { KM_RICE = 10, KM_LENTIL, KM_PLASTIC, KM_BEAN, KM_PEA, KM_PEBBLE, KM_GEM, KM_COIN, KM_CAP, KM_TIN, KM_BALL, KM_BEAD, KM_BRASS, KM_STAINLESS, KM_ZINC, KM_MARBLE, KM_FLOOR = 30, KM_BLOCK, KM_SHEET, KM_PAINT, KM_GALV, KM_BRUSHED, KM_TOP, KM_WOOD, KM_LAMP, KM_TEXT, KM_PAPER, KM_RUBBER, KM_CARD };
 // the place, in meters
 static const float TW = .86f, TD = .45f, BD = .26f, BH = .11f, TY = .86f, DX = -.805f, DZ = -.01f, DR = .286f, DH = .88f, LAMPY = 2.25f;
@@ -87,6 +87,7 @@ struct Models {
             k.col(0x9aa09e).mat(.5f, 1, KM_GALV); for (int i = 0; i < 26; i++) k.bx(-3.1f * .5f - 3.1f, .06f + i * .12f, RZ0 + .05f, 1.25f, .055f, .016f, .012f); k.col(0xc79a1c).mat(.45f, 0, KM_PAINT); for (int s = -1; s <= 1; s += 2) k.bx(-4.65f + s * 1.32f, 1.62f, RZ0 + .07f, .06f, 1.62f, .05f, .006f); k.bx(-4.65f, 3.27f, RZ0 + .07f, 1.38f, .09f, .05f, .006f);
         }
         if (id == MS_DRUM) drumShell(k, false); if (id == MS_LID) drumShell(k, true);
+        if (id == MS_FILL) { k.mat(.95f, 0, 0); k.bx(0, -.02f, 0, .0052f, .02f, .0052f, .0004f); }
         if (id == MS_CORE) { k.mat(.95f, 0, 0); k.lathe({ {DR - .001f,0},{0,.0001f} }, 48); }
         if (id == MS_TABLE) {
             const float hx = TW / 2, hz = TD / 2, zb = -hz - BD; k.col(0xffffff).mat(.62f, 0, KM_TOP); k.bx(0, TY - .010f, 0, hx, .010f, hz, .0015f); k.mat(.36f, 1, KM_GALV); for (int s = -1; s <= 1; s += 2) { k.bx(s * (hx + .007f), TY - .002f, .0f, .007f, .020f, hz + .007f, .002f); k.bx(s * (hx + .007f), TY - .045f, zb + BD / 2, .007f, .075f, BD / 2 + .005f, .002f); } k.bx(0, TY - .002f, hz + .007f, hx + .014f, .020f, .007f, .002f);

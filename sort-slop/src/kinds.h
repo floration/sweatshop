@@ -6,7 +6,7 @@ enum { ME_RICE, ME_LENTIL, ME_BRICK, ME_PLATE, ME_STUD, ME_BEAN, ME_PEA, ME_PEB0
 enum { SN_GRAIN, SN_BEAN, SN_PLASTIC, SN_STONE, SN_COIN, SN_TIN, SN_STEEL, SN_BEAD, SN_GLASS, SN_N };
 struct Kind { const char* name; int drum; Stuff s; int mesh; u32 col; int var; float scale; };
 struct Drum { const char* name; int k0, kn, portion; float tile, deep; u32 paint; };   // portion: pieces in one medium scoop; tile, deep: the patch of pile that is settled once and repeated
-static const int SCOOPS = 40, DRUMS = 10;
+static const int SCOOPS = 400, DRUMS = 10;
 
 static std::vector<Kind> KINDS; static std::vector<Stuff> STUFF; static std::vector<Drum> DRUM;
 static vec3 H_PEB[14], H_NUT[12], H_SCREW[16], H_GEM[14];
