@@ -23,7 +23,7 @@ static void ownMatch(const Level& l, const char* name) {
 }
 static void editTests() {
     LOG("---- the level editor ----"); g_bots = 0; g_levelDir = "test_results\\levels\\"; for (const char* n : { "Skull Hill", "unsaved", "Second" }) DeleteFileA(levelPath(n).c_str()); g_levels.clear(); g_setMap = 0; toTitle();
-    edPress(320, 260); expect(g_mode == M_EDIT && WW == 2048 && WH == 1536 && !edDirty(), "the main menu leads to the editor"); edShot("g0_new");
+    g_page = P_OPTIONS; edPress(320, 212); expect(g_mode == M_EDIT && WW == 2048 && WH == 1536 && !edDirty(), "the main menu leads to the editor"); edShot("g0_new");
     // every text fits into its button
     { int over_ = 0; for (int i = 0; i < ZONES; i++) over_ += textW(ZONE_NAME[i] + 4) > EPW - 50; for (auto s : SKY_NAME) over_ += textW(s) > EPW - 50; for (auto s : TINT_NAME) over_ += textW(fmt("Color: %s", s).c_str()) > EPW - 50; over_ += textW("Graves and trees: off") > EPW - 16; expect(!over_, "the texts of the editor fit"); }
     // painting

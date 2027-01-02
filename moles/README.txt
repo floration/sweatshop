@@ -14,10 +14,18 @@ CONTROLS
   Tab                  score
   Esc                  menu; the match goes on behind it
   F11 or Alt+Enter     full screen
-  Hotkeys, in the main and the pause menu, changes all of them except Esc and F11, with two keys or mouse buttons for each.
+  Hotkeys, under Options and in the pause menu, changes all of them except Esc and F11, with two keys or mouse buttons for each.
   Settings has what your centipede looks like, the volume of sound and music, and vsync. All of it is kept in
   moles_settings.txt next to the exe.
   The mouse stays inside the window while you play; the menu or alt-tab sets it free.
+
+MAIN MENU
+  First only a blinking "Press start": any key or click goes on to the title with Play game, Options and Quit.
+  Play game       map, kills to win, a bot match, hosting, joining, and the games found on this network
+  Options         hotkeys, settings, how to play, and the level editor
+  Esc goes back a page. Behind it all is a throat of flesh that never ends (src\tunnel.h): rings of wet cords that come
+  closer and squeeze, eyes that blink and follow the mouse, maws, threads of slime, and something at the far end that looks
+  back. Every ring is a layer of its own and shifts with the mouse by as much as it is near.
 
 STYLES
   Five looks for your centipede, in the settings, also during a match: Bone, Forged (riveted plates), Flayed (muscle, its ribs are
@@ -105,13 +113,13 @@ PLAYING TOGETHER
                    Run it again after every new version.
     Windows        server\start_server.bat
     Settings       --map 1 or 2, --kills 20, --bots 3, --port 47620, --name Server, after either of the two
-  UDP port 47620 has to be open there. To join, type its address in the main menu (address:port if the port is another one).
+  UDP port 47620 has to be open there. To join, type its address under Play game in the main menu (address:port if the port is another one).
   How it works (src\match.h): every PC works out its own centipede, so moving, digging and shooting never wait for the network.
   30 times a second the host sends everybody what everybody did. The ground is never sent, only the digging, and comes out the
   same everywhere. Whoever shoots decides whether it hit, the host counts health, kills and the heart.
 
 LEVEL EDITOR
-  In the main menu. Everything is in the panel on the left:
+  Under Options in the main menu. Everything is in the panel on the left:
     Brush           left mouse paints soil, right mouse erases
     Line            hold, drag, let go. With the right mouse it cuts
     Fill            left fills a closed hole, right removes a whole connected piece
@@ -189,4 +197,5 @@ FILES
   src\draw.h     font, sprites, ground              src\audio.h     synthesized sounds
   src\forge.h    the iron: HUD, pickups, shots      src\music.h     synthesized music
   src\keys.h     hotkeys, settings and their menus  src\styles.h   what centipedes can look like
+  src\tunnel.h   the throat behind the main menu    src\logos.h    concepts for a title logo (pictures only)
   src\vk.h       Vulkan presenter                   src\tests.h, isletest.h, edittest.h, hudtest.h   the self-test
