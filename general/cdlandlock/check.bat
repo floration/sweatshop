@@ -1,9 +1,9 @@
 @echo off
-rem Makes landlock.patch and compiles it for Linux with ggcrop's Zig, if that is there.
+rem Makes sandbox.patch and compiles it for Linux with ggcrop's Zig, if that is there.
 rem When obj\autotest exists: builds the whole server with it and tests it in a VM, see test\vm.sh.
 setlocal
 cd /d "%~dp0"
-if not exist ..\cocainediesel\source echo landlock: no Cocaine Diesel source here& exit /b 0
+if not exist ..\cocainediesel\source echo sandbox: no Cocaine Diesel source here& exit /b 0
 if not exist obj mkdir obj
 set "VM="
 if exist obj\autotest set "VM=--vm"

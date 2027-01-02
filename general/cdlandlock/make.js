@@ -1,4 +1,4 @@
-// Makes landlock.patch for the game and checks that it compiles for Linux.
+// Makes sandbox.patch for the game and checks that it compiles for Linux.
 // With --vm also builds the whole dedicated server with it and packs the disk of the test VM.
 // Usage: node make.js <cocainediesel folder> <zig.exe> [--vm]
 const fs = require('fs'), path = require('path'), os = require('os'), crypto = require('crypto');
@@ -17,13 +17,13 @@ const swap = (s, a, b) => {
 // the patch
 const header = read(path.join(game, 'source/server/server.h')), main = read(path.join(game, 'source/server/sv_main.cpp'));
 const tracy = read(path.join(game, 'source/qcommon/tracy.h'));
-const landlock = read(path.join(__dirname, 'sv_landlock.cpp'));
+const sandbox = read(path.join(__dirname, 'sv_sandbox.cpp'));
 const patched = {
-	'source/server/server.h': swap(header, '//\n// sv_demos.c\n//\n', '//\n// sv_landlock.cpp\n//\nvoid SV_Landlock();\n\n//\n// sv_demos.c\n//\n'),
+	'source/server/server.h': swap(header, '//\n// sv_demos.c\n//\n', '//\n// sv_sandbox.cpp\n//\nvoid SV_Sandbox();\n\n//\n// sv_demos.c\n//\n'),
 	// dev builds don't get it, they have Tracy and want to write wherever
 	'source/server/sv_main.cpp': swap(main, '\tif( is_dedicated_server ) {\n\t\tif( !SV_Map(',
-		'\tif( is_dedicated_server ) {\n\t\tif( is_public_build ) {\n\t\t\tSV_Landlock();\n\t\t}\n\n\t\tif( !SV_Map('),
-	'source/server/sv_landlock.cpp': landlock,
+		'\tif( is_dedicated_server ) {\n\t\tif( is_public_build ) {\n\t\t\tSV_Sandbox();\n\t\t}\n\n\t\tif( !SV_Map('),
+	'source/server/sv_sandbox.cpp': sandbox,
 	'source/qcommon/tracy.h': swap(tracy, '#define TracyPlotSample( label, value ) ( void ) sizeof( value )\n',
 		'#define TracyPlotSample( label, value ) ( void ) sizeof( value )\n\n// TracyC.h defines this one with or without TRACY_ENABLE\n#undef TracyCSetThreadName\n#define TracyCSetThreadName( name )\n'),
 };
@@ -34,9 +34,9 @@ write(path.join(obj, 'a/source/qcommon/tracy.h'), tracy);
 for (const [f, s] of Object.entries(patched)) write(path.join(obj, 'b', f), s);
 const diff = spawnSync('git', ['-c', 'core.autocrlf=false', '-c', 'core.safecrlf=false', 'diff', '--no-index', '--no-prefix', '--no-color', 'a', 'b'], { cwd: obj, encoding: 'utf8' });
 if (diff.status !== 1) throw new Error('git diff: ' + diff.stderr);
-fs.writeFileSync(path.join(__dirname, 'landlock.patch'), diff.stdout);
+fs.writeFileSync(path.join(__dirname, 'sandbox.patch'), diff.stdout);
 
-if (!fs.existsSync(zig)) { console.log('landlock: no Zig here, the patch is made but not compiled'); process.exit(0); }
+if (!fs.existsSync(zig)) { console.log('sandbox: no Zig here, the patch is made but not compiled'); process.exit(0); }
 
 // a copy of the source with the patch in it, the game's folder stays as it is
 fs.rmSync(src, { recursive: true, force: true });
@@ -47,9 +47,9 @@ if (vm) {
 	fs.copyFileSync(path.join(__dirname, 'test/sv_probe.cpp'), path.join(src, 'source/server/sv_probe.cpp'));
 	// these pass a whole struct to %s, which only works on Windows. not part of the patch
 	const bomb = path.join(src, 'source/game/gt_bomb.cpp');
-	write(bomb, read(bomb).replace(/(G_DebugPrint\( .*gameState\.players\[ (?:PLAYERNUM\( ent \)|player_num) \])/g, '$1.name'));
+	write(bomb, read(bomb).replace(/(G_DebugPrint\( .*gameState\.players\[ (?:PLAYERNUM\( ent \)|player_num) \])(?!\.name)/g, '$1.name'));
 	const f = path.join(src, 'source/server/sv_main.cpp');
-	write(f, swap(swap(read(f), '\t\t\tSV_Landlock();\n', '\t\t\tvoid InitProbe();\n\t\t\tInitProbe();\n\t\t\tif( getenv( "UNBOXED" ) == NULL ) SV_Landlock();\n'), '#include "server/server.h"\n', '#include "server/server.h"\n#include <stdlib.h>\n'));
+	write(f, swap(swap(read(f), '\t\t\tSV_Sandbox();\n', '\t\t\tvoid InitProbe();\n\t\t\tInitProbe();\n\t\t\tif( getenv( "UNBOXED" ) == NULL ) SV_Sandbox();\n'), '#include "server/server.h"\n', '#include "server/server.h"\n#include <stdlib.h>\n'));
 }
 
 // what make.lua uses for a release build, minus the debug info
@@ -68,9 +68,9 @@ const run = args => new Promise((resolve, reject) => {
 const walk = d => fs.readdirSync(d, { withFileTypes: true }).flatMap(e => e.isDirectory() ? walk(path.join(d, e.name)) : [path.join(d, e.name)]);
 async function build() {
 	fs.mkdirSync(path.join(obj, 'o'), { recursive: true });
-	await run([...flags, ...strict, '-c', '-o', path.join(obj, 'o/landlock_check.o'), path.join(src, 'source/server/sv_landlock.cpp')]);
+	await run([...flags, ...strict, '-c', '-o', path.join(obj, 'o/sandbox_check.o'), path.join(src, 'source/server/sv_sandbox.cpp')]);
 	await run([...flags, ...strict, '-c', '-o', path.join(obj, 'o/main_check.o'), path.join(obj, 'src/source/server/sv_main.cpp')]);
-	console.log('landlock: patch made, compiles for Linux');
+	console.log('sandbox: patch made, compiles for Linux');
 	if (!vm) return;
 
 	const files = [...['game', 'gameshared', 'qcommon', 'server'].flatMap(d => walk(path.join(src, 'source', d))).filter(f => f.endsWith('.cpp')),
@@ -85,7 +85,7 @@ async function build() {
 		objects.push(o);
 		if (!fs.existsSync(o) || !fs.existsSync(o + '.sha') || fs.readFileSync(o + '.sha', 'utf8') !== hash) todo.push([f, o, hash]);
 	}
-	console.log(`landlock: compiling ${todo.length} of ${files.length} files of the server`);
+	console.log(`sandbox: compiling${todo.length} of ${files.length} files of the server`);
 	await Promise.all(Array.from({ length: 6 }, async () => {
 		while (todo.length) {
 			const [f, o, hash] = todo.shift();
@@ -132,6 +132,6 @@ async function build() {
 	file('srv/cd/base/maps/second.cdmap.zst', fs.readFileSync(path.join(game, 'base/maps/carfentanil.cdmap.zst')), undefined, 1000);
 	add('TRAILER!!!', 0);
 	fs.writeFileSync(path.join(obj, 'disk.cpio'), Buffer.concat(parts));
-	console.log('landlock: test server built');
+	console.log('sandbox: test server built');
 }
 build().catch(e => { console.log(e.message); process.exit(1); });

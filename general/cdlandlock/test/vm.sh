@@ -62,4 +62,4 @@ check jammy "" landlock1
 check noble "" landlock4
 check resolute "" landlock8
 check resolute "lsm=yama" off
-echo "landlock: all VM tests ok"
+echo "sandbox: all VM tests ok"

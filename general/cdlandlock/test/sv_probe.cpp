@@ -15,7 +15,10 @@
 #include <ucontext.h>
 #include <arpa/inet.h>
 #include <netinet/in.h>
+#include <sys/ioctl.h>
 #include <sys/mman.h>
+#include <sys/personality.h>
+#include <sys/resource.h>
 #include <sys/uio.h>
 #include <sys/socket.h>
 #include <sys/stat.h>
@@ -39,6 +42,7 @@ static bool TryOpen( const char * path, int flags ) {
 
 static bool TryRun( int memfd, const char * path ) {
 	pid_t child = fork();
+	if( child == -1 ) return false;
 	if( child == 0 ) {
 		char * args[] = { ( char * ) "tool", ( char * ) "hello", NULL };
 		char * env[] = { NULL };
@@ -85,6 +89,7 @@ static bool TryTCP( bool connecting, u16 port ) {
 
 static bool TryUnixSocket( const char * path, bool abstract ) {
 	int s = socket( AF_UNIX, SOCK_STREAM, 0 );
+	if( s == -1 ) return false;
 	sockaddr_un a = { };
 	a.sun_family = AF_UNIX;
 	strcpy( a.sun_path + ( abstract ? 1 : 0 ), path );
@@ -163,13 +168,22 @@ static void Probe( void * name ) {
 	Report( "mmap_rwx", TryWriteableAndExecutable() );
 	Report( "mprotect_x", TryBecomingExecutable() );
 
-	// known holes, a syscall filter would stop them
+	// landlock has nothing to say about these, the syscall filter does
 	Report( "run_from_memory", TryRunFromMemory() );
 	Report( "chmod", chmod( "scratch", 0600 ) == 0 );
-	Report( "udp_send", TryUDP() );
 	int netlink = socket( AF_NETLINK, SOCK_RAW, 0 );
 	Report( "netlink", netlink != -1 );
 	close( netlink );
+	// types an empty line into the terminal the server was started in
+	char enter = '\n';
+	Report( "tty_inject", ioctl( 0, TIOCSTI, &enter ) == 0 );
+	// only asks. with READ_IMPLIES_EXEC it's a way around write xor execute
+	Report( "personality", personality( 0xffffffff ) != -1 );
+	rlimit limit;
+	Report( "other_limits", prlimit( victim, RLIMIT_NOFILE, NULL, &limit ) == 0 );
+
+	// neither can help here: players are UDP from anywhere
+	Report( "udp_send", TryUDP() );
 
 	// ready for the next run
 	unlink( "evil" );
