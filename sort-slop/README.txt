@@ -34,7 +34,7 @@ TOOLS
              it. Hold until you are over the bin. It takes 45 cubic
              centimeters or 600 pieces; the plates go one at a time.
   2 Scoop    Hold on the drum or on the table to fill it, let go to tip it
-             out. Wheel: small x0.5, medium x1, big x2. Tip it over the drum to
+             out. Wheel: small x0.5, medium x1, big x2, huge x4. Tip it over the drum to
              put things back.
   3 Magnet   Hold to switch it on, let go to drop. It takes the steel screws,
              the ball bearings and the bottle caps. Brass and stainless do not
