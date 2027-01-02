@@ -32,26 +32,43 @@ static bool ffGlyphs(const wchar_t* face, int weight, int px, const char* word, 
 }
 // Where every letter goes. kind: 0 a line that wavers, 1 an arch, 2 two rows pushed into each other, 3 rising, with a huge first letter, 4 the ends larger than the middle
 // k: pixels of the picture for one of a letter. The word never stands straight: every letter leans, sits higher or lower and is a little larger or smaller
+// the row, counted from the baseline, where the font itself is cut through: the emptiest one in the middle of the capitals
+static float ffCutRow(const std::vector<FGlyph>& G) {
+    int top = 0; for (auto& g : G) top = tmin(top, g.oy); if (top >= -4) return top * .5f; std::vector<int> n(-top + 1, 0); for (auto& g : G) for (int y = 0; y < g.h; y++) { const int r = -(g.oy + y); if (r < 0 || r > -top) continue; for (int x = 0; x < g.w; x++) n[r] += g.m[y * g.w + x]; }
+    int best = -top / 2, low = 1 << 30; for (int r = (int)(-top * .25f); r <= (int)(-top * .75f); r++) { const int c = n[tmax(0, r - 1)] + n[r] * 2 + n[tmin(-top, r + 1)]; if (c < low) { low = c; best = r; } } return (float)-best;
+}
 static void ffLayout(const std::vector<FGlyph>& G, float k, int kind, u32 seed, float track, std::vector<FPut>& out) {
     out.clear(); const int n = (int)G.size(); auto R = [&](int i, int q) { return (hash2(i * 53 + (int)seed, q * 29 + 3) & 1023) / 1023.f; }; int top = 0, bot = 0; for (auto& g : G) { top = tmin(top, g.oy); bot = tmax(bot, g.oy + g.h); } const float Hh = (bot - top) * k;
     auto line = [&](int a, int b, float cx, float y0, int row, float width) {
-        std::vector<float> s(n, 1.f); float total = 0; for (int i = a; i < b; i++) { const float u = b - a > 1 ? (i - a) / (b - a - 1.f) * 2 - 1 : 0; s[i] = (kind == 3 ? (i == 0 ? 1.55f : 1) : kind == 4 ? 1 + .42f * u * u : 1) * (.93f + .16f * R(i, 1)); total += G[i].adv * k * s[i] * track; }
+        std::vector<float> s(n, 1.f); float total = 0; for (int i = a; i < b; i++) { const float u = b - a > 1 ? (i - a) / (b - a - 1.f) * 2 - 1 : 0; s[i] = (kind >= 5 ? (i == a || i == b - 1 ? 1.26f : i == a + 1 || i == b - 2 ? 1.08f : 1.f) : kind == 3 ? (i == 0 ? 1.55f : 1) : kind == 4 ? 1 + .42f * u * u : 1) * (.93f + .16f * R(i, 1)); total += G[i].adv * k * s[i] * track; }
         const float fit = tmin(1.f, width / tmax(1.f, total)); float x = cx - total * fit * .5f;
         for (int i = a; i < b; i++) { const float u = b - a > 1 ? (i - a) / (b - a - 1.f) * 2 - 1 : 0, sc = s[i] * fit; float y = y0 + (R(i, 2) - .5f) * 6, an = (R(i, 3) - .5f) * .13f;
             if (kind == 0) y += sinf(i * 1.1f + seed) * 3.5f; else if (kind == 1) { y += 7 - 16 * (1 - u * u); an += u * .17f; } else if (kind == 3) { y += 7 - u * 8 + (i == 0 ? 6 : 0); an -= .05f; } else if (kind == 4) y += (s[i] - 1) * Hh * .42f;
+            else if (kind >= 5) { y = y0 + (R(i, 2) - .5f) * 2 + ffCutRow(G) * k * (1 - sc) - 8; if (kind == 5) an += u * .10f; else if (kind == 6) { y += 7 - 15 * (1 - u * u); an += u * .15f; } else if (kind == 8) { y -= u * 9; an -= .05f; } }   // balanced: both ends large, and every letter has its middle on the line of the cut
             out.push_back({ i, x, y, an, sc, row }); x += G[i].adv * k * sc * track; } };
     if (kind == 2) { const int cut = n > 6 ? 5 : n / 2; line(0, cut, 215, 66, 0, 360); line(cut, n, 315, 66 + Hh * .92f, 1, 440); } else line(0, n, 280, 110, 0, 462);
 }
+// The centipede designs (goochie: "6 looks most like a centipede"): no two letters alike, even the same letter twice, because each is
+// bent and sheared its own way; a tunnel is cut through the whole word the way a centipede eats one through the ground, and it bleeds
+// from the upper lip of that cut; the only stones sit in the counters of the R's. var: 0 straight, 1 on an arch, 2 the tunnel ends round inside the last letter, 3 rising
+struct FFOpt { bool on = false; int var = 0; const char* word = 0; }; static FFOpt g_ff;
 static void ffForge(BigForge& f, const std::vector<FGlyph>& G, const std::vector<FPut>& P, float k, u32 seed) {
-    const int FW = BigForge::FW, FH = BigForge::FH; f.begin(FW, FH); f.clean = true; std::vector<float> lev((size_t)FW * FH, -1.f), d((size_t)FW * FH, 0.f); std::vector<u8> M((size_t)FW * FH);
+    const int FW = BigForge::FW, FH = BigForge::FH; f.begin(FW, FH); f.clean = true; std::vector<float> lev((size_t)FW * FH, -1.f), d((size_t)FW * FH, 0.f); std::vector<u8> M((size_t)FW * FH), M0((size_t)FW * FH);
     auto R = [&](int i, int q) { return (hash2(i * 131 + (int)seed, q * 17 + 5) & 1023) / 1023.f; };
+    const bool X = g_ff.on; float cutBase = 0; { int c = 0; for (auto& p : P) { const FGlyph& g = G[p.g]; if (!g.w) continue; cutBase += p.y + ffCutRow(G) * k * p.s; c++; } if (c) cutBase /= c; }
+    const float cutEnd = X && g_ff.var == 2 && !P.empty() ? P.back().x + G[P.back().g].adv * k * P.back().s * .5f : 1e9f;
+    auto cutY = [&](float x) { const float u = tclamp((x - 280) / 215.f, -1.f, 1.f); return cutBase + (g_ff.var == 1 ? 7 - 15 * (1 - u * u) : g_ff.var == 3 ? -u * 9 + 2.5f * sinf(x / 48.f + 1) : 1.3f * sinf(x / 37.f + seed)); };
+    auto cutW = [&](float x) { return 1.7f + .7f * vnoise(x / 23.f, 2, 60 + seed); };
+    auto inCut = [&](float x, float y) { if (!X) return false; if (x > cutEnd) { const float dx = x - cutEnd, dy = y - cutY(cutEnd), w = cutW(cutEnd); return dx * dx + dy * dy < w * w; } return fabsf(y - cutY(x)) < cutW(x); };
     struct Box { int x0 = 0, y0 = 0, x1 = -1, y1 = -1, fx = 0, fy = 0; float zl = 0, fat = 0; }; std::vector<Box> box; struct Riv { float x, y, z; }; std::vector<Riv> riv; const float B = 2.2f;
     for (size_t i = 0; i < P.size(); i++) {
-        const FPut& p = P[i]; const FGlyph& g = G[p.g]; Box bx; bx.zl = 12 + (float)((i * 7) % 3) * 2.2f + p.row * 1.1f; const float sc = k * p.s, ca = cosf(p.a) / sc, sa = sinf(p.a) / sc; std::fill(M.begin(), M.end(), (u8)0);
+        const FPut& p = P[i]; const FGlyph& g = G[p.g]; Box bx; bx.zl = 12 + (float)((i * 7) % 3) * 2.2f + p.row * 1.1f; const float sc = k * p.s, ca = cosf(p.a) / sc, sa = sinf(p.a) / sc; std::fill(M.begin(), M.end(), (u8)0); std::fill(M0.begin(), M0.end(), (u8)0);
+        const float GH = tmax(8.f, (float)g.h), shear = X ? (R((int)i, 60) - .5f) * .16f : 0, bend = X ? GH * .06f : 0;
         const int rad = (int)((abs(g.ox) + g.w + abs(g.oy) + g.h) * sc) + 3; int x0 = FW, y0 = FH, x1 = -1, y1 = -1, ov = 0; float ovx = 0, ovy = 0, ovz = 0;
         for (int y = tmax(2, (int)p.y - rad); y <= tmin(FH - 3, (int)p.y + rad); y++) for (int x = tmax(2, (int)p.x - rad); x <= tmin(FW - 3, (int)p.x + rad); x++) {
-            int n = 0; for (int q = 0; q < 4; q++) { const float dx = x + .25f + (q & 1) * .5f - p.x, dy = y + .25f + (q >> 1) * .5f - p.y; n += g.at((int)floorf(dx * ca + dy * sa) - g.ox, (int)floorf(-dx * sa + dy * ca) - g.oy); }
-            if (n < 2) continue; const int o = y * FW + x; M[o] = 1; x0 = tmin(x0, x); x1 = tmax(x1, x); y0 = tmin(y0, y); y1 = tmax(y1, y); if (lev[o] >= 0) { ovx += x; ovy += y; ovz = tmax(ovz, lev[o]); ov++; } }
+            int n = 0; for (int q = 0; q < 4; q++) { const float dx = x + .25f + (q & 1) * .5f - p.x, dy = y + .25f + (q >> 1) * .5f - p.y; float gu = dx * ca + dy * sa, gv = -dx * sa + dy * ca; if (X) { const float wu = (vnoise(gu / (GH * .4f) + 50, gv / (GH * .4f) + 50, 300 + (int)i * 7) - .5f) * bend, wv = (vnoise(gu / (GH * .4f) + 50, gv / (GH * .4f) + 50, 301 + (int)i * 7) - .5f) * bend; gu += shear * gv + wu; gv += wv; }
+                n += g.at((int)floorf(gu) - g.ox, (int)floorf(gv) - g.oy); }
+            if (n < 2) continue; const int o = y * FW + x; M0[o] = 1; x0 = tmin(x0, x); x1 = tmax(x1, x); y0 = tmin(y0, y); y1 = tmax(y1, y); if (inCut(x + .5f, y + .5f)) continue; M[o] = 1; x0 = tmin(x0, x); x1 = tmax(x1, x); y0 = tmin(y0, y); y1 = tmax(y1, y); if (lev[o] >= 0) { ovx += x; ovy += y; ovz = tmax(ovz, lev[o]); ov++; } }
         if (x1 < 0) { box.push_back(bx); continue; }
         for (int y = y0 - 1; y <= y1 + 1; y++) for (int x = x0 - 1; x <= x1 + 1; x++) d[y * FW + x] = M[y * FW + x] ? 1e6f : 0;   // how far inside
         for (int y = y0; y <= y1; y++) for (int x = x0; x <= x1; x++) { float& v = d[y * FW + x]; if (v == 0) continue; v = tmin(v, tmin(tmin(d[y * FW + x - 1] + 1, d[(y - 1) * FW + x] + 1), tmin(d[(y - 1) * FW + x - 1] + 1.414f, d[(y - 1) * FW + x + 1] + 1.414f))); }
@@ -60,18 +77,28 @@ static void ffForge(BigForge& f, const std::vector<FGlyph>& G, const std::vector
             if (dd < B && gl > .01f) f.put(x, y, bx.zl + dd * .8f, -gx / gl * .8f, -gy / gl * .8f, .6f, MT_IRON);   // a ground edge, then a face that a hammer has been over
             else f.put(x, y, bx.zl + B * .8f + tmin(dd - B, 3.f) * .12f, (vnoise(x / 6.f, y / 6.f, 7 + seed) - .5f) * .24f - gx * .07f, (vnoise(x / 6.f + 9, y / 6.f, 8 + seed) - .5f) * .24f - gy * .07f, 1, MT_IRON);
             lev[o] = tmax(lev[o], bx.zl); if (d[o] > bx.fat) { bx.fat = d[o]; bx.fx = x; bx.fy = y; } }
+        if (X && g_ff.word && (g_ff.word[p.g] | 32) == 'r') {   // the stone in its counter: what is empty inside the letter and cannot be reached from outside
+            const int bw = x1 - x0 + 3; std::vector<u8> seen((size_t)bw * (y1 - y0 + 3), 0); std::vector<int> st; auto sid = [&](int x, int y) { return (y - y0 + 1) * bw + x - x0 + 1; };
+            auto push = [&](int x, int y) { if (x < x0 - 1 || x > x1 + 1 || y < y0 - 1 || y > y1 + 1 || M0[y * FW + x] || seen[sid(x, y)]) return; seen[sid(x, y)] = 1; st.push_back(y * FW + x); };
+            auto flood = [&](int sx, int sy, float& area, float& mx, float& my, int& ax, int& bx2, int& ay, int& by2) { push(sx, sy); while (!st.empty()) { const int o = st.back(), x = o % FW, y = o / FW; st.pop_back(); area++; mx += x; my += y; ax = tmin(ax, x); bx2 = tmax(bx2, x); ay = tmin(ay, y); by2 = tmax(by2, y); push(x + 1, y); push(x - 1, y); push(x, y + 1); push(x, y - 1); } };
+            float ba = 0, bmx = 0, bmy = 0; int bax = 0, bbx = 0, bay = 0, bby = 0; { float a = 0, mx = 0, my = 0; int ax = FW, bx2 = 0, ay = FH, by2 = 0; flood(x0 - 1, y0 - 1, a, mx, my, ax, bx2, ay, by2); }
+            for (int y = y0; y <= y1; y++) for (int x = x0; x <= x1; x++) { if (M0[y * FW + x] || seen[sid(x, y)]) continue; float a = 0, mx = 0, my = 0; int ax = FW, bx2 = 0, ay = FH, by2 = 0; flood(x, y, a, mx, my, ax, bx2, ay, by2); if (a > ba) { ba = a; bmx = mx / a; bmy = my / a; bax = ax; bbx = bx2; bay = ay; bby = by2; } }
+            if (ba >= 8 && !inCut(bmx + .5f, bmy + .5f)) { const float rx = (bbx - bax + 1) * .5f + .5f, ry = (bby - bay + 1) * .5f + .5f; f.dome(bmx + .5f, bmy + .5f, rx + 1, ry + 1, bx.zl + .3f, .2f, MT_VOID); f.dome(bmx + .5f, bmy + .5f, rx, ry, bx.zl + .7f, 1.5f, MT_LIFE); LOG("letter %d: a stone in its counter, %.0f pixels", (int)i + 1, ba); } }
         bx.x0 = x0; bx.y0 = y0; bx.x1 = x1; bx.y1 = y1; box.push_back(bx); if (ov > 5) riv.push_back({ ovx / ov, ovy / ov, tmax(ovz, bx.zl) });
     }
     if (box.empty() || box[0].x1 < 0) return;
     // where two letters lie on each other they are riveted
     for (auto& r : riv) f.dome(r.x + .5f, r.y + .5f, 2, 2, r.z + B * .8f + .8f, 1.9f, MT_IRON);
     // the first letter has the eye, some others a smaller window or a rivet in their widest place
-    for (size_t i = 0; i < box.size(); i++) { const Box& b = box[i]; if (b.x1 < 0) continue; const float z = b.zl + B * .8f + .6f, x = b.fx + .5f, y = b.fy + .5f;
+    if (!X) for (size_t i = 0; i < box.size(); i++) { const Box& b = box[i]; if (b.x1 < 0) continue; const float z = b.zl + B * .8f + .6f, x = b.fx + .5f, y = b.fy + .5f;
         if (!i && b.fat >= 2.6f) { const float r = tmin(b.fat - .6f, 5.2f); f.dome(x, y, r, r, z, .2f, MT_VOID); f.dome(x, y, r - 1.1f, r - 1.1f, z + .3f, 1.5f, MT_LIFE); }
         else if (i && b.fat >= 3.4f && R((int)i, 40) < .17f) { const float r = tmin(b.fat - 1.2f, 3.2f); f.dome(x, y, r, r * 1.25f, z, .2f, MT_VOID); f.dome(x, y, r - .9f, r * 1.25f - .9f, z + .3f, 1.2f, MT_LIFE); }
         else if (i && b.fat >= 2.6f && R((int)i, 41) < .5f) f.dome(x, y, 1.7f, 1.7f, z, 1.6f, MT_IRON); }
     // what grows out of it. Every root is as wide as the stem it comes from and lies just under it, so the stem goes on as a leg
     std::vector<int> bot(FW, -1), top(FW, FH); int xa = FW, xb = 0; for (int y = 0; y < FH; y++) for (int x = 0; x < FW; x++) if (lev[y * FW + x] >= 0) { bot[x] = tmax(bot[x], y); top[x] = tmin(top[x], y); xa = tmin(xa, x); xb = tmax(xb, x); }
+    if (X) for (int x = xa + 3; x < tmin(xb, (int)tmin(cutEnd, 9999.f)); x += 14 + (int)(R(x, 70) * 30)) {   // it bleeds from the upper lip of the cut, across the gap and down the lower half
+        const int yt = (int)(cutY((float)x) - cutW((float)x)) - 1; if (yt < 1 || yt >= FH || lev[yt * FW + x] < 0) continue; const float l = 4 + R(x, 71) * 13, z = lev[yt * FW + x] + B * .8f + .7f;
+        f.cone(x + .5f, (float)yt, 1.1f, x + .5f, yt + l, .7f, z, MT_LIFE); f.dome(x + .5f, yt + l + 1, 1.5f, 2.1f, z + .1f, 1.3f, MT_LIFE); }
     const float mid = (xa + xb) * .5f; auto stem = [&](int& x, int y, float& hw) { int l = 0, r = 0; while (l < 6 && x - l - 1 > 0 && lev[y * FW + x - l - 1] >= 0) l++; while (r < 6 && x + r + 1 < FW && lev[y * FW + x + r + 1] >= 0) r++; x += (r - l) / 2; hw = tclamp((l + r + 1) * .5f, 1.3f, 4.2f); };
     int last = -99; for (int x0 = 5; x0 < FW - 5; x0++) {   // below: legs with a knee, thorns, scythes, blood that drips, stumps
         if (bot[x0] < 0) continue; bool low = true; for (int j = -4; j <= 4; j++) low &= bot[x0 + j] <= bot[x0]; if (!low || x0 - last < 6 + (int)(R(x0, 1) * 6)) continue; last = x0;
@@ -79,7 +106,7 @@ static void ffForge(BigForge& f, const std::vector<FGlyph>& G, const std::vector
         if (t < .16f) continue;
         if (t < .42f) { const float kx = x + side * (2 + R(x0, 6) * 5) * s, ky = y + (7 + R(x0, 7) * 6) * s, fx = kx + side * (6 + R(x0, 8) * 9) * s, fy = ky + (8 + R(x0, 9) * 10) * s; f.cone((float)x, y - 1.f, hw, kx, ky, hw * .7f, z, MT_IRON); f.dome(kx, ky, hw * .85f + .7f, hw * .85f + .7f, z + .2f, hw * .8f, MT_IRON); f.hook(kx, ky, fx + side, ky + 3 * s, fx, fy, hw * .75f, .2f, z - .3f, MT_IRON, true, 6); }
         else if (t < .62f) f.cone((float)x, y - 1.f, hw, x + (R(x0, 6) - .5f) * 9, y + (5 + R(x0, 7) * 14) * s, .2f, z, MT_IRON, true);
-        else if (t < .80f) f.hook((float)x, y - 1.f, x + side * 2, y + (10 + R(x0, 6) * 7) * s, x + side * (13 + R(x0, 7) * 13) * s, y + (5 + R(x0, 8) * 11) * s, hw, .2f, z, MT_IRON, true, 8);
+        else if (t < (X ? .70f : .80f)) f.hook((float)x, y - 1.f, x + side * 2, y + (10 + R(x0, 6) * 7) * s, x + side * (13 + R(x0, 7) * 13) * s, y + (5 + R(x0, 8) * 11) * s, hw, .2f, z, MT_IRON, true, 8);
         else if (t < .90f) { const float l = 5 + R(x0, 6) * 14; f.cone((float)x, y - 1.f, 1.1f, (float)x, y + l, .7f, z + 1, MT_LIFE); f.dome((float)x, y + l + 1, 1.5f, 2.2f, z + 1.1f, 1.4f, MT_LIFE); }
         else f.hook((float)x, y - 1.f, x + side, y + 5.f, x + side * 5, y + 3.f, hw * .8f, .5f, z, MT_IRON, false, 4);
     }
@@ -107,6 +134,8 @@ static void fontTests() {
     LOG("---- the forged logo in ten fonts ----");
     if (FILE* fp = fopen("obj/fonts.txt", "rb")) { char line[700]; int n = 0; while (fgets(line, sizeof line, fp)) { line[strcspn(line, "\r\n")] = 0; if (!line[0]) continue; const std::wstring nm = ffLoad(line); LOG("font file %d of obj\\fonts.txt: %ls", ++n, nm.empty() ? L"could not be read" : nm.c_str()); } fclose(fp); }
     static const FConcept FC[] = {   // first the two fonts goochie sent, each four ways; the earlier ten only fill up if one of them can't be read
+        { "Cut straight through", "uploads/Diacrisis.otf", 0, 400, "GRAVECRAWLER", 5, .92f }, { "Cut on an arch", "uploads/Diacrisis.otf", 0, 400, "GRAVECRAWLER", 6, .92f },
+        { "A tunnel that ends in the last R", "uploads/Diacrisis.otf", 0, 400, "GRAVECRAWLER", 7, .92f }, { "Rising", "uploads/Diacrisis.otf", 0, 400, "GRAVECRAWLER", 8, .92f },
         { "Thin Worms, line", "uploads/MB-Thin_Worms.ttf", 0, 400, "Gravecrawler", 0, .92f }, { "Diacrisis, line", "uploads/Diacrisis.otf", 0, 400, "Gravecrawler", 0, .92f },
         { "Thin Worms, big ends", "uploads/MB-Thin_Worms.ttf", 0, 400, "GRAVECRAWLER", 4, .92f }, { "Diacrisis, big ends", "uploads/Diacrisis.otf", 0, 400, "GRAVECRAWLER", 4, .92f },
         { "Thin Worms, arch", "uploads/MB-Thin_Worms.ttf", 0, 400, "GRAVECRAWLER", 1, .90f }, { "Diacrisis, rising", "uploads/Diacrisis.otf", 0, 400, "Gravecrawler", 3, .90f },
@@ -117,9 +146,9 @@ static void fontTests() {
         { "Palatino", 0, L"Palatino Linotype", 700, "GRAVECRAWLER", 3, .88f }, { "Double Homicide", "assets/doublehomicide.ttf", 0, 400, "GRAVECRAWLER", 0, .93f }, { "Megalomania", "../duel/assets/megalomania.ttf", 0, 400, "GRAVECRAWLER", 4, .93f }, { "Georgia", 0, L"Georgia", 700, "GRAVECRAWLER", 0, .90f } };
     static BigForge* f = new BigForge; int made = 0; const int SS = 2;
     for (const FConcept& c : FC) {
-        if (made >= 8) break; std::wstring face = c.face ? c.face : L""; if (c.file) face = ffLoad(c.file); std::vector<FGlyph> G; if (face.empty() || !ffGlyphs(face.c_str(), c.weight, 120, c.word, G)) { LOG("%s: not on this PC, left out", c.label); continue; }
-        float adv = 0; int top = 0, bot = 0; for (auto& g : G) { adv += g.adv; top = tmin(top, g.oy); bot = tmax(bot, g.oy + g.h); } const bool two = c.layout == 2; int rowAdv = 0, a2 = 0; for (size_t i = 0; i < G.size(); i++) (i < 5 ? rowAdv : a2) += G[i].adv; if (two) adv = (float)tmax(rowAdv, a2); else adv *= c.layout == 3 ? 1.06f : c.layout == 4 ? 1.14f : 1;
-        const float k1 = tmin((two ? 430.f : 455.f) / (adv * c.track), (two ? 60.f : c.layout == 4 ? 66.f : c.layout == 3 ? 62.f : 84.f) / tmax(1, bot - top)); const int px = tclamp((int)(120 * k1 * SS), 24, 420);
+        if (made >= 4) break; g_ff.on = c.layout >= 5; g_ff.var = c.layout - 5; g_ff.word = c.word; std::wstring face = c.face ? c.face : L""; if (c.file) face = ffLoad(c.file); std::vector<FGlyph> G; if (face.empty() || !ffGlyphs(face.c_str(), c.weight, 120, c.word, G)) { LOG("%s: not on this PC, left out", c.label); continue; }
+        float adv = 0; int top = 0, bot = 0; for (auto& g : G) { adv += g.adv; top = tmin(top, g.oy); bot = tmax(bot, g.oy + g.h); } const bool two = c.layout == 2; int rowAdv = 0, a2 = 0; for (size_t i = 0; i < G.size(); i++) (i < 5 ? rowAdv : a2) += G[i].adv; if (two) adv = (float)tmax(rowAdv, a2); else adv *= c.layout == 3 ? 1.06f : c.layout == 4 ? 1.14f : c.layout >= 5 ? 1.1f : 1;
+        const float k1 = tmin((two ? 430.f : 455.f) / (adv * c.track), (two ? 60.f : c.layout == 4 ? 66.f : c.layout == 3 ? 62.f : c.layout >= 5 ? 72.f : 84.f) / tmax(1, bot - top)); const int px = tclamp((int)(120 * k1 * SS), 24, 420);
         if (!ffGlyphs(face.c_str(), c.weight, px, c.word, G)) continue; std::vector<FPut> P; const u32 seed = 100 + made * 37; ffLayout(G, 1.f / SS, c.layout, seed, c.track, P); ffForge(*f, G, P, 1.f / SS, seed);
         static Stamp s; f->shade(s, 0, 41 + made, -.55f); ffSheen(s, .18f + made * .07f);
         if (made % 2 == 0) for (u32& q : FB) q = METAL[0][1]; const int y = made % 2 * 180; s.draw(40, y + 8); text(6, y + 4, fmt("%d  %s", made + 1, c.label).c_str(), METAL[0][6]); LOG("%d %s: %d pixels high", made + 1, c.label, px / SS);
