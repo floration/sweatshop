@@ -23,10 +23,11 @@ MAIN MENU
   First only a blinking "Press start": any key or click goes on to the title with Play game, Options and Quit.
   Play game       map, kills to win, a bot match, hosting, joining, and the games found on this network
   Options         hotkeys, settings, how to play, and the level editor
-  Esc goes back a page. Behind it all is a throat of flesh that never ends (src\tunnel.h): rings of wet cords that come
-  closer and squeeze, eyes that blink and follow the mouse, maws, threads of slime, and something at the far end that looks
-  back. Every ring is a layer of its own and shifts with the mouse by as much as it is near. The near rings are nearly
-  black, the middle ones are lit from the upper left, the far ones sink into a dull glow.
+  Esc goes back a page. Behind it all is a throat of flesh that never ends (src\tunnel.h): rings that come closer and
+  squeeze, each made of something else: fat folded lobes, plated tentacles, ribs with thin teeth of bone, balls full of
+  pustules, eyes that weep long drips, limbs with hands that reach into the opening, stitched tubes. Eyes blink and follow
+  the mouse, there are maws and threads of slime, and something at the far end looks back. Every ring is a layer of its
+  own and shifts with the mouse by as much as it is near. The near rings are dark, the middle ones are lit from the upper left, the far ones sink into a dull glow.
 
 STYLES
   Five looks for your centipede, in the settings, also during a match: Bone, Forged (riveted plates), Flayed (muscle, its ribs are
