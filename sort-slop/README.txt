@@ -39,6 +39,18 @@ THE YARD
   4  tires and drums: tires, steel drums, gas bottles, traffic cones  160
   5  appliances: washing machines, microwaves, old TVs, water heaters  120
 
+THE LITTLE BENCH
+  In the back right corner of the hall stands a workbench with five tins of
+  things a millimeter or two across, each with its own small sorting tray.
+  Vacuum, magnet and sieve are far too coarse for them: there you only have
+  the scoop (to get some out of the tin), the scraper and the tweezers.
+  A tin holds 20 medium scoops.
+  20 tiny seeds: poppy, chia, sesame, mustard, amaranth               2,400
+  21 micro bearings: 2 mm, 1.5 mm, 1 mm                               3,000
+  22 sand: quartz, basalt, garnet and olivine grains                  2,200
+  23 seed beads: cobalt, pink, green, orange, black, amber            2,200
+  24 watch parts: screws, gears, jewels, nuts, washers                1,800
+
 WALKING
   W A S D or arrows   walk            Shift   walk faster
   Mouse               look            E or left button   step up to a table,
@@ -131,6 +143,7 @@ BUILDING
   sort-slop_prebuilt.exe. Logs are in obj\.
   An empty file called shots.req next to build.bat makes pictures in shots\
   (with the word "new" in it, only of drums 11 to 19; with "yard", only the yard;
+  with "tiny", only the little bench;
   with "tweezers", only the tweezers; with "wear", close-ups of used pieces),
   one called bake.req settles the drum piles again. Each is used up by a build.
 
