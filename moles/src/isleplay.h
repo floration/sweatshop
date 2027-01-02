@@ -116,12 +116,19 @@ static int carveBlast(float x, float y, float r, float a, u32 seed) {
     int n = carveDisc(x, y, r * .72f); burnDisc(x, y, r * .72f + 5); const int N = 12;
     for (int i = 0; i < N; i++) {   // lumps on the rim of the middle, so that it isn't round
         const float b = i * TAU / N + h(i, 0) * .4f, d = r * (.5f + .2f * h(i, 1)); n += carveDisc(x + cosf(b) * d, y + sinf(b) * d, r * (.22f + .16f * h(i, 2))); }
-    for (int i = 0; i < N; i++) {   // the shards
+    // a hairline: many short steps that jitter like a tear, never a straight piece, thinner towards its end. It keeps going outward,
+    // and a fork leaves it at a small angle and also runs outward, so that no two of them ever box anything in
+    auto hair = [&](float px, float py, float b, float L, int id, bool fork, auto& self) -> void {
+        const int steps = tmax(3, (int)(L / 3)); const float turn = (h(id, 30) - .5f) * .05f;
+        for (int k = 0; k < steps; k++) { b += (h(id, 31 + k % 60) - .5f) * .75f + turn; const float st = 2.2f + 1.6f * h(id, 100 + k % 60), qx = px + cosf(b) * st, qy = py + sinf(b) * st; n += carveCapsule(px, py, qx, qy, k * 3 < steps ? 1.2f : .8f);
+            if (fork && k == steps / 3 + (int)(h(id, 29) * 3)) self(qx, qy, b + (h(id, 28) < .5f ? 1 : -1) * (.3f + .3f * h(id, 27)), L * (.35f + .3f * h(id, 26)), id + 64, false, self);
+            px = qx; py = qy; } };
+    for (int i = 0; i < N; i++) {   // the shards: they bend a little with every piece and thin out to a point, and some tear on as a hairline
         if (h(i, 3) < .2f) continue; float b = a + (i + h(i, 4) * .8f) * TAU / N; const float fwd = tmax(0.f, cosf(b - a)), L = r * (.75f + .55f * h(i, 5)) * (1 + .6f * fwd * fwd); float w = r * (.10f + .11f * h(i, 6)), px = x + cosf(b) * r * .5f, py = y + sinf(b) * r * .5f;
-        for (int k = 0; k < 4; k++) { b += (h(i, 7 + k) - .5f) * .34f; const float qx = px + cosf(b) * L / 4, qy = py + sinf(b) * L / 4; n += carveCapsule(px, py, qx, qy, tmax(w, .8f)); if (k == 1) burnDisc(qx, qy, w + 4); px = qx; py = qy; w *= .58f; } }
-    for (int i = 0; i < 7; i++) {   // cracks that run on from the hole, each with a fork
-        float b = a + (i + h(i, 12)) * TAU / 7; const float fwd = tmax(0.f, cosf(b - a)), L = r * (.5f + .5f * h(i, 13)) * (1 + .5f * fwd); float px = x + cosf(b) * r * .8f, py = y + sinf(b) * r * .8f;
-        for (int k = 0; k < 4; k++) { b += (h(i, 14 + k) - .5f) * .9f; const float qx = px + cosf(b) * L / 4, qy = py + sinf(b) * L / 4; n += carveCapsule(px, py, qx, qy, k < 2 ? 1.3f : .8f); if (k == 1) { const float f = b + (h(i, 19) < .5f ? .8f : -.8f); n += carveCapsule(qx, qy, qx + cosf(f) * L * .3f, qy + sinf(f) * L * .3f, .8f); } px = qx; py = qy; } }
+        for (int k = 0; k < 7; k++) { b += (h(i, 7 + k) - .5f) * .3f; const float qx = px + cosf(b) * L / 7, qy = py + sinf(b) * L / 7; n += carveCapsule(px, py, qx, qy, tmax(w, .8f)); if (k == 2) burnDisc(qx, qy, w + 4); px = qx; py = qy; w *= .74f; }
+        if (h(i, 20) < .55f) hair(px, py, b, r * (.25f + .7f * h(i, 21)) * (1 + .5f * fwd), i + 200, h(i, 22) < .5f, hair); }
+    for (int i = 0; i < 4; i++) {   // and a few hairlines of their own, from the rim
+        if (h(i, 12) < .25f) continue; const float b = a + (i + h(i, 13)) * TAU / 4, fwd = tmax(0.f, cosf(b - a)); hair(x + cosf(b) * r * .8f, y + sinf(b) * r * .8f, b, r * (.3f + .9f * h(i, 14) * h(i, 15)) * (1 + .5f * fwd), i + 400, true, hair); }
     return n;
 }
 static int shortWay(int d) { const int w = WW * 16; d = (d + w / 2) % w; return (d < 0 ? d + w : d) - w / 2; }   // the way around the map that is shorter, in 1/16 pixel

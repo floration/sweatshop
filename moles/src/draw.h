@@ -86,8 +86,10 @@ static void drawGround(int camx, int camy, int y0, int y1) {
         for (int x = 0; x < W; x += 64) {
             int wx = x + camx; u64 s = g_solid.get64(wx, wy), b = g_back.get64(wx, wy) & ~s; if (!(s | b)) continue; u64 burn = g_burn.get64(wx, wy);
             u64 sh = b & (g_solid.get64(wx - 1, wy - 1) | g_solid.get64(wx - 3, wy - 3) | g_solid.get64(wx - 5, wy - 5));
-            // scorched earth is a mask too: black wherever this row of the char pattern has a bit
-            static const u64 CHAR[4] = { 0x7777777777777777ull, 0x5555555555555555ull, 0xDDDDDDDDDDDDDDDDull, 0x5555555555555555ull }; int rot = wx & 3; u64 ch = CHAR[wy & 3]; if (rot) ch = ch >> rot | ch << (64 - rot); u64 ink = burn & ch;
+            // scorched earth is a mask too. Soot: black next to the hole, then every other pixel, then a few dots where it ends,
+            // by how far inside the mask a pixel is
+            u64 ink = 0; if (burn) { const u64 in2 = burn & g_burn.get64(wx - 2, wy) & g_burn.get64(wx + 2, wy) & g_burn.get64(wx, wy - 2) & g_burn.get64(wx, wy + 2), in4 = in2 ? in2 & g_burn.get64(wx - 4, wy) & g_burn.get64(wx + 4, wy) & g_burn.get64(wx, wy - 4) & g_burn.get64(wx, wy + 4) : 0;
+                const u64 chk = (wx + wy) & 1 ? 0x5555555555555555ull : 0xAAAAAAAAAAAAAAAAull, dots = wy & 1 ? 0 : 0x1111111111111111ull << ((4 - ((wx + (wy & 2)) & 3)) & 3); ink = in4 | (in2 & chk) | (burn & dots); }
             for (u64 v = s; v; v &= v - 1) { int i = ctz(v); if (x + i >= W) break; out[x + i] = TK(ink >> i & 1 ? 0 : look[x + i] & G_SHADE); }
             for (u64 v = b; v; v &= v - 1) { int i = ctz(v); if (x + i >= W) break; out[x + i] = TK(!((sh | burn) >> i & 1) && look[x + i] & G_WALL); }
         }
