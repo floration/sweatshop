@@ -99,6 +99,13 @@
         if (wall_) {
             if (was > 11) dent(k, (was - 8) * (wing ? 11.0f : 7.0f), -1, -1, p), o.v = o.v * .25f;
         }
+        if (!down) for (size_t j = 0; j < m.size(); j++) { // and out of each other
+            const Machine& e = m[j];
+            if ((int)j == k || !e.alive || !isAir(e.kind) || isGiant(e.kind)) continue;
+            const vec3 d = p - e.p;
+            const float l = len(d), room = (K.rad + CRAFT[e.kind].rad) * .9f;
+            if (l < room) p += (l > .1f ? d * (1 / l) : V((int)j < k ? 1.0f : -1.0f, 0, 0)) * tmin(room - l, 6 * DT);
+        }
         if (p.y < land_) {
             const float hard = -o.v.y - 7, fast = flat(o.v) - (wing ? 40 : 15);
             if (hard > 0 || fast > 0) dent(k, (tmax(0.0f, hard) * 24 + tmax(0.0f, fast) * 14) / (drop_ ? upg(o, V_OWN) : 1), -1, -1, p);

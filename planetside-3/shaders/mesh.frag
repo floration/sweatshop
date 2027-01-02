@@ -68,7 +68,7 @@ vec3 skinned(int zone, vec3 p, inout float rough, inout float metal, inout float
     } else if (pat == 10) f = 3. - smoothstep(.0058, .0065, abs(s.y - .083)) - smoothstep(.0016, .0022, abs(s.y - .0965)) - smoothstep(.0020, .0026, abs(s.y - .0705));
     else if (pat == 11) {
         float h = (noise(p * vec3(18, 18, 13)) * .8 + noise(p * 40.) * .2) * 11.;
-        f = 1. - smoothstep(.07, .15, abs(fract(h) - .5));
+        f = mix(1. - smoothstep(.07, .15, abs(fract(h) - .5)), .22, smoothstep(.25, .8, fwidth(h))); // lines finer than a pixel would only flicker
     } else if (pat == 12) {
         shards(s * 30. + noise(p * 60.) * .5, e);
         f = 1. - smoothstep(.025, .085, e), k = .8 + .4 * hash(vec3(shards(s * 30., e), 3.));
@@ -115,7 +115,7 @@ void main() {
             c = t.rgb * mix(vec3(1), C.rgb / .16, t.a), rough = s.z, metal = s.w;
             if (K != 0u && t.a > .02) { // a vehicle or an armor in a skin: where it would have the army's color. Bit 7: the pattern is as big as a vehicle needs it
                 float R = .5, Me = 0., We = 0.;
-                vec3 q = skinned(1, L * ((K >> 7 & 1u) != 0u ? .11 : .36), R, Me, We, shine);
+                vec3 q = skinned(1, L * ((K >> 7 & 1u) != 0u ? .08 : .36), R, Me, We, shine);
                 c = mix(c, q * clamp(t.r / .16, .35, 1.6), t.a), rough = mix(rough, max(R, .2), t.a), metal = mix(metal, Me, t.a), shine *= t.a;
             }
             // the same sum as in tools/kit.py, turned round
@@ -169,7 +169,7 @@ void main() {
             float near_ = 1. - smoothstep(10., 60., length(P - g.cam.xyz)), dirt = noise(L * 1.7 + 3.);
             if (M.z > .5 && WEARS[mat] > 0.) wear = max(wear, smoothstep(.42, .62, noise(L * 34.) * .55 + noise(L * 7.) * .45) * .75 * near_);
             int zone = K != 0u ? int(U.x * 65535. + .5) : 0;
-            if (zone > 0) c = skinned(min(zone, 9) > 3 ? 1 : zone, L * (zone <= 3 ? 1. : (K >> 7 & 1u) != 0u ? .11 : .36),rough, metal, wear, shine) * mix(1., t.z * 2., .7), lamp = 0.;
+            if (zone > 0) c = skinned(min(zone, 9) > 3 ? 1 : zone, L * (zone <= 3 ? 1. : large ? .018 : (K >> 7 & 1u) != 0u ? .08 : .36), rough, metal, wear, shine) * mix(1., t.z * 2., .7), lamp = 0.;
             if (hull) { // long welded plates, rivets along them, rust and soot running down
                 const vec2 PL = vec2(11.5, 4.6);
                 float big = craft ? .24 : 1.;

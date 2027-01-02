@@ -137,6 +137,37 @@ static int testWar(int secs, u32 seed, int per, int map) {
                 still += q.ride < 0 && q.stuck > .6f;
             }
             for (const Machine& m : g.m) mach += m.alive;
+            static std::vector<vec3> was;
+            was.resize(g.f.size(), V(1e9f, 0, 0));
+            struct Clump { vec3 p; int n, who; };
+            std::vector<Clump> clump;
+            int idle = 0;
+            for (size_t i = 0; i < g.f.size(); i++) { // who stands where it stood two minutes ago, although there is somewhere to go
+                const Fighter& q = g.f[i];
+                if (q.alive && q.ride < 0 && q.goal >= 0 && flat(q.p - was[i]) < 4 && flat(w.beacon[q.goal] - q.p) > 60) {
+                    idle++;
+                    bool got_ = false;
+                    for (Clump& c : clump) if (flat(c.p - q.p) < 12) { c.n++, got_ = true; break; }
+                    if (!got_) clump.push_back({ q.p, 1, (int)i });
+                }
+                was[i] = q.alive && q.ride < 0 ? q.p : V(1e9f, 0, 0);
+            }
+            std::sort(clump.begin(), clump.end(), [](const Clump& x, const Clump& y) { return x.n > y.n; });
+            LOG("   %d do not get on, at %d places", idle, (int)clump.size());
+            for (size_t k = 0; k < clump.size() && k < 3; k++)
+                for (size_t i = clump[k].who, n = 0; i < g.f.size() && n < 2; i++) {
+                    const Fighter& q = g.f[i];
+                    if (!q.alive || q.ride >= 0 || q.goal < 0 || flat(q.p - clump[k].p) > 12 || flat(w.beacon[q.goal] - q.p) < 60) continue;
+                    n++;
+                    int at = 0;
+                    for (int j = 1; j < w.sites; j++) if (flat(q.p - w.site[j].p) < flat(q.p - w.site[at].p)) at = j;
+                    const vec3 d = q.p - w.site[at].p, l = World::toBox({ V(0, 0, 0), V(0, 0, 0), 0, cosf(w.site[at].yaw), sinf(w.site[at].yaw), false }, d);
+                    const int goes = q.via ? g.viaWay(q) : q.errand ? w.powerWay(w.beaconSite[q.goal]) : q.goal, c = World::navAt(q.p.z) * World::NAV + World::navAt(q.p.x);
+                    const vec3 t = w.toward(q.p, goes) - q.p;
+                    vec3 sh = q.p;
+                    const bool touch = w.shove(sh, .36f, 1.8f);
+                    LOG("   %d at %s (kind %d) %.1f %.1f %.1f: fighter %d of %d wants %.1f %.1f, mark %.1f %.1f, wishes %.2f %.2f, pace %.2f stuck %.1f, ground %d, land %.1f under it, touches %d, shut %d way %d gates %d, via %d errand %d friend %d foe %d craft %d wall %.1f job %d slot %d safe %.1f", clump[k].n, w.site[at].name, w.site[at].kind, l.x, l.y, l.z, (int)i, q.crew, t.x, t.z, q.mark.x - q.p.x, q.mark.z - q.p.z, q.c.fwd, q.c.side, q.pace, q.stuck, q.ground, q.p.y - w.heightAt(q.p.x, q.p.z), touch, w.shut[c], w.way[goes][c], w.gate[c], q.via, q.errand, q.friend_, q.foe, q.foeCraft, q.wall, q.job, q.slot, q.safe);
+                }
             LOG("%4ds alive %d near beacons %d machines %d stuck %d | held %d %d %d | deaths %d revives %d captures %d gave up %d machine jams %d | wins %d %d %d", s / 60, al, near_, mach, still, g.owned(0), g.owned(1), g.owned(2), g.stat[0], g.stat[1], g.stat[4], g.stat[2], g.stat[3], g.wins[0], g.wins[1], g.wins[2]);
         }
     }
@@ -1398,6 +1429,7 @@ static int testRules() { // things that once went wrong: nothing passes through 
     LOG("rules: %d wrong", bad);
     return bad ? 7 : 0;
 }
+#include "played.h"
 static int runTests(const char* cmd) {
     const char* p = strstr(cmd, "--") + 2;
     int a = 0, b = 1, c = 3000;
@@ -1408,6 +1440,7 @@ static int runTests(const char* cmd) {
     if (!strncmp(p, "models", 6)) return testModels();
     if (!strncmp(p, "perf", 4)) return a = 1600, b = 900, sscanf(p, "perf %d %d", &a, &b), testPerf(a, b);
     if (sscanf(p, "shots %d", &a) == 1) return testShots(a);
+    if (sscanf(p, "play %d", &a) == 1) return testPlay(a, 330);
     LOG("unknown test: %s", p);
     return 5;
 }

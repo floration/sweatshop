@@ -100,6 +100,16 @@ AMMO TYPES (usbTypeF: "there should be more than 1 ammo type...")
 - bought as bits PARTS and up of Cfg::parts, picked in Cfg::ammo (saved as "piercing", so old saves keep theirs). Only you have them, not the bots
 - each has a band on the magazine (M_AP + type - 1), a color for its line, and its name under the gun's in the HUD. Sentries no longer use your ammo
 
+PLAYED AS THREE PLAYERS (usbTypeF: "play some of the game as a new player, level 30, level 50 prestige 5 / and find things that work, ... dont work, weirdness")
+- src/played.h, test lines "play 0/1/2": a script plays 15 minutes, 75 pictures each (shots\play0_00.png ...), and every 30 s the log counts who stands
+  around, is in a wall, sunk, or a vehicle that does not move. Its "accuracy" is always 0 and its killer distance is measured late: flaws of the script
+- fixed: crowds standing still for ever in doorways (World::toward named a spot bots stood on already). "war 481 7 3000 9/4/3" prints who does not get on
+  and where: after 8 minutes 28 / 14 / 109 of about 8,400, before 466 / 146 / about 260 (that last one after half of the fix)
+- fixed: spawn room of a relay that steered into its wall, vehicles inside each other, skins that were noise on giants and planes, arms and legs standing
+  upright, kills by a sentry from "916 m", orders and challenges you cannot do yet, a deploy point in an overrun base, overlapping names and marks
+- left: cable stations still jam in two corners; about 60 bots touch walls at redoubts on THE ASCENT; 4 to 8 vehicles stand there for minutes;
+  the ground is nearly black at dusk, at night and in storms. A fresh player's first lives on CABLEFALL now last 180, 62 and 37 s (6 to 16 s before the safer deploy point)
+
 HOW IT IS BUILT
 - jobs: J_RIFLE J_RECON J_JUMP J_MEDIC J_ENGI J_HEAVY J_SABO J_SHIELD J_CREWMAN J_MASON, in the order of the first ten kinds of guns.h: class gun = job,
   second class gun = KD_TUBED + job. JOBLEVEL = KINDLEVEL[job].

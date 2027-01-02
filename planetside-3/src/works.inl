@@ -276,7 +276,7 @@
             if (t < 1) {
                 const float a = dot(q.v, n);
                 q.v = (q.v - n * a) * .6f - n * (a * .25f), q.spin *= .6f;
-                if (len(q.v) < 1.2f) q.spin = 0, q.p.y = w->floorAt(q.p + V(0, .2f, 0), .1f) + .07f;
+                if (len(q.v) < 1.2f) q.spin = 0, q.n = w->normalAt(q.p.x, q.p.z),q.p.y = w->floorAt(q.p + V(0, .2f, 0), .1f) + .07f;
             } else q.p += q.v * DT;
             if (tick % 3 == 0 && q.t < 1) spark(q.p, V(0, 0, 0), .5f, .04f, .09f, V(.28f, .01f, .01f), .8f, 3, 0, 1, -6);
         }

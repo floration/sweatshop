@@ -166,6 +166,7 @@ Checks: write lines into test.req and run build.bat. Each line is one run: "war 
 "campaign 20" (that many whole wars), "models", "rules", "sound", "window", "perf" (alone in the file), and "shots 0" to "shots 12":
 0 menus and trophy hall, 1 on foot, 2 machines, 3 bases, 4 and 5 speed, 6 hits, 7 range, 8 the first mission, 9 every map in two weathers,
 10 THE ASCENT, 11 a battle drawn as a map, 12 falling bodies.
+"play 0", "play 1", "play 2": a scripted player fights for 15 minutes as a new player, at rank 30, at rank 50 with prestige 5.
 Results are printed, pictures are in shots.
 
 The sculpted models in assets/models.pak were made in Blender by the scripts in tools; building the game does not need it. Writing items

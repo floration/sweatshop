@@ -420,15 +420,16 @@ struct World {
         const std::vector<u8>& w = way[b];
         if (w[(size_t)j * NAV + i] == 255) { // off the map: find the nearest cell that knows
             for (int strict = 1; strict >= 0; strict--) // pressed against a rock no line is clear: then just the nearest one
-                for (int r = 1; r < 7; r++) {
+                for (int r = strict ? 0 : 1; r < 7; r++) {
                     float best = 1e9f;
                     vec3 to = p;
-                    for (int k = 0; k < 8; k++) {
-                        int x = i + dx(k) * r, z = j + dz(k) * r;
-                        if (x < 0 || z < 0 || x >= NAV || z >= NAV || w[(size_t)z * NAV + x] == 255) continue;
-                        float l = flat(navMid(x, z) - p);
-                        if (l < best && (!strict || lane(p, navMid(x, z)))) best = l, to = navMid(x, z);
-                    }
+                    for (int z = j - r; z <= j + r; z++) // the whole ring, not only its eight corners: a spawn room is left through its door
+                        for (int x = i - r; x <= i + r; x += abs(z - j) == r ? 1 : tmax(1, 2 * r)) {
+                            if (x < 0 || z < 0 || x >= NAV || z >= NAV || w[(size_t)z * NAV + x] == 255) continue;
+                            const vec3 m = navMid(x, z);
+                            const float l = flat(m - p);
+                            if (l < best && (!strict || lane(p, m))) best = l, to = m;
+                        }
                     if (best < 1e8f) return to;
                 }
             return target[b];
@@ -436,7 +437,16 @@ struct World {
         vec3 last = navMid(i, j);
         {   // where the next cell is hidden behind a corner, go to the middle of this one first
             u8 k = w[(size_t)j * NAV + i];
-            if (flat(last - p) > (ahead > 4 ? 3.0f : .8f) && !lane(p, navMid(i + dx(k), j + dz(k)))) return last;
+            const vec3 next = navMid(i + dx(k), j + dz(k));
+            if (flat(last - p) > (ahead > 4 ? 3.0f : .8f) && !lane(p, next, ahead > 4 ? .40f : .34f)) { // .34: somebody who leans on a wall may walk along it
+                if (ahead <= 4) // or to any place on the line between the two: a crowd in a doorway cannot all stand in one middle
+                    for (float t : { .75f, .5f, .25f }) {
+                        const vec3 on = mix(last, next, t);
+                        if (flat(on - p) < .7f) return next; // already on that line
+                        if (lane(p, on, .34f)) return on;
+                    }
+                return last;
+            }
         }
         for (int n = 0; n < ahead; n++) {
             u8 k = w[(size_t)j * NAV + i];

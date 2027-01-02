@@ -555,6 +555,10 @@ struct Stage {
         for (const Chunk_& q : g.bits) {
             if (!v->sees(q.p, 1)) continue;
             Xf m = aimXf(q.p, q.yaw, q.what ? q.yaw * .7f + PI / 2 : q.yaw);
+            if (q.spin == 0 && q.what) { // come to rest: flat on the ground, whichever way it points
+                const vec3 up = q.n, z = norm(aimDir(q.yaw, 0) - up * dot(aimDir(q.yaw, 0), up));
+                m.y = z * -1.0f, m.z = up, m.x = cross(m.y, m.z), m.t = q.p + up * .03f; // the limb hangs down its own -y
+            }
             put(M_LIMB0 + (q.what == 0 ? 2 : q.what < 3 ? 0 : 1), m, paintCol(q.crew), smooth(24, 22, q.t) * .999f + .001f);
         }
         // the doors of the spawn rooms: a field only its owners pass

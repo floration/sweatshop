@@ -45,6 +45,7 @@ struct App {
     Pen u;
     Hold1 held;
     std::vector<u32> base, map; // the bare map, and the one with the crews' colors
+    int offered = -2; // the base the game proposes to arrive at, as long as you have not clicked one yourself
     int owners[SITES], page = PG_TITLE, from = PG_TITLE, job = J_MEDIC, pick = -1, ride = -1, lives = 0, seen[8] = {};
     float played = 0;
     bool quit = false, save = false, cfgDirty = false, paused = false, mapOpen = false, watch = true, newMap = true, mapSent = false, playing = false, tapFire = false, tapJump = false, hush = false;
@@ -314,7 +315,7 @@ struct App {
         for (int i = 0; i < 3; i++) {
             const int t = cfg.todo[i];
             g.todo[i] = { t / 10000 % O_KINDS, t / 100 % 100, t % 100 };
-            if (g.todo[i].kind == O_SUPPORT && !g.calls) g.todo[i].need = 0; // it cannot be done yet: another one
+            if (!g.canDo(g.todo[i].kind)) g.todo[i].need = 0; // it cannot be done yet: another one
             if (!g.todo[i].need) g.newOrder(i);
         }
         for (int& s : seen) s = 0;
@@ -682,20 +683,33 @@ struct App {
                 bool sel = pick == (int)i + SITES, hot = u.in(px - 13, py - 13, 26, 26);
                 u.over = u.over || hot;
                 u.disc(px, py, 11, sel ? GOLD : hot ? INK : rgba(CREWCOL[crew])), u.arc(px, py, 3, 3, .8f, 6.6f, { .03f, .05f, .06f, 1 });
-                if (hot && u.click) pick = (int)i + SITES, u.click = false, u.heard = true;
+                if (hot && u.click) pick = (int)i + SITES, offered = -2, u.click = false, u.heard = true;
             }
         }
+        float wide[SITES] = {}, line[SITES] = {};
         for (int i = 0; i < w->sites; i++) {
             float px = X(w->site[i].p.x), py = Y(w->site[i].p.z), r = big ? 15.0f : 9.0f;
             bool hot = big && u.in(px - 24, py - 24, 48, 48), own = g.spawnsAt(crew, i);
             if (g.hold[i].cut >= 1) u.line(px - r, py - r * 1.9f, px + r, py - r * 1.9f, 4, BAD); // no light, no deploying
             if (g.aim_[crew][0] == i) u.ring(px, py, r * 2.3f + 3 * sinf(time * 4), GOLD);
             if (big && pick == i) u.ring(px, py, r * 1.9f, INK);
-            siteMark(px, py, hot && own ? r * 1.2f : r, i, big);
+            siteMark(px, py, hot && own ? r * 1.2f : r, i, false);
+            if (big) { // the name below its base, or above it where another name is in the way
+                const float half = tmin(176.0f, u.width(T_SMALL, w->site[i].name)) / 2 + 4;
+                float at = py + r * 1.5f;
+                for (int go = 0; go < 2; go++) {
+                    bool free = true;
+                    for (int k = 0; k < i; k++) free = free && (fabsf(px - X(w->site[k].p.x)) > half + wide[k] || fabsf(at - line[k]) > 22);
+                    if (free) break;
+                    at = go ? py + r * 1.5f : py - r * 1.5f - 26; // neither is free: below
+                }
+                wide[i] = half, line[i] = at;
+                u.fit(T_SMALL, px, at, w->site[i].name, INK, .5f, 176);
+            }
             u.over = u.over || (hot && own);
             if (hot && u.click) {
                 u.click = false;
-                if (own) pick = i, u.heard = true;
+                if (own) pick = i, offered = -2, u.heard = true;
                 else g.tell(S_NO, .5f);
             }
         }
@@ -731,11 +745,18 @@ struct App {
             snprintf(s, sizeof s, "%s  GET UP WHERE YOU FELL  %d", key(KB_USE), (int)ceilf(q.body));
             if (u.button(x, y + S + 8, S, 54, s, true, FOAM, true)) { standUp(); return; }
         } else u.fit(T_SMALL, x, y + S + 18, cfg.prestige >= 6 ? "Click a base of your color, or any place within 500 m of one. White ring: you arrive here. Gold ring: your army pushes here. Red line: no power, no way in." : "Click a base of your color. White ring: you arrive here. Gold ring: your army pushes here. Red line: no power, no way in.", INK, 0, u.W - 2 * EDGE - 240);
-        if (pick != PODPICK && (pick < 0 || (pick < SITES ? !g.spawnsAt(q.crew, pick) : !g.m[pick - SITES].alive || !g.m[pick - SITES].parked || g.m[pick - SITES].crew != q.crew))) { // the closest one to the fighting
+        if (pick != PODPICK && (pick < 0 || pick == offered || (pick < SITES ? !g.spawnsAt(q.crew, pick) : !g.m[pick - SITES].alive || !g.m[pick - SITES].parked || g.m[pick - SITES].crew != q.crew))) { // the closest one to the fighting
             float b = 1e9f;
             vec3 to = w->site[g.aim_[q.crew][0]].p;
-            for (int i = 0; i < w->sites; i++)
-                if (g.spawnsAt(q.crew, i) && flat(w->site[i].p - to) < b) b = flat(w->site[i].p - to), pick = i;
+            const int was = pick;
+            for (int i = 0; i < w->sites; i++) {
+                if (!g.spawnsAt(q.crew, i)) continue;
+                int foes = 0;
+                for (int c = 0; c < CREWS; c++) if (c != q.crew) foes += g.hold[i].count[c];
+                const float d = flat(w->site[i].p - to) + (foes > 20 && foes > g.hold[i].count[q.crew] * 1.5f ? 1e5f : 0) - (i == was ? 250.0f : 0); // not into a base that is being overrun, unless you click it
+                if (d < b) b = d, pick = i;
+            }
+            offered = pick;
         }
         drawMap(x, y, S, true);
         // three choices, top to bottom: who, with what, and how you arrive. Then one button
@@ -917,10 +938,11 @@ struct App {
         const int r = rankOf(cfg.xp), a = xpFor(r), b_ = xpFor(r + 1);
         char b[64];
         snprintf(b, sizeof b, w_ > 600 ? "RANK %d  %s" : "%d  %s", r, rankName(r));
+        const float left = w_ - u.width(T_TEXT, b) - 14;
         u.text(T_TEXT, x, y, b, INK);
         if (r < RANKS) snprintf(b, sizeof b, w_ > 600 ? "%s points to rank %d" : "%s to go", num(b_ - cfg.xp), r + 1);
         else snprintf(b, sizeof b, "highest rank");
-        u.text(T_SMALL, x + w_, y + 4, b, DIM, 1);
+        u.fit(T_SMALL, x + w_, y + 4, b, DIM, 1, left);
         u.bar(x, y + 32, w_, 7, r < RANKS ? (float)(cfg.xp - a) / (b_ - a) : 1, GOLD);
     }
 #include "report.inl"
@@ -986,7 +1008,11 @@ struct App {
                 u.tri(x - s - 2, y - s - 1, x + s + 2, y - s - 1, x, y + s + 1, { 0, 0, 0, .6f }), u.tri(x - s, y - s, x + s, y - s, x, y + s - 1, GOLD);
                 if (k == named) u.text(T_SMALL, x, y - 34, g.nameOf(g.me + k), INK, .5f);
             }
-            if (g.order && onGlass(g.orderAt + V(0, .6f, 0), x, y)) u.ring(x, y, 14, GOLD), u.disc(x, y, 4, GOLD), u.text(T_SMALL, x, y + 18, "FIRETEAM", GOLD, .5f);
+            if (g.order && onGlass(g.orderAt + V(0, .6f, 0), x, y)) u.ring(x, y, 14, GOLD), u.disc(x, y, 4, GOLD);
+            if (g.order && onGlass(g.orderAt + V(0, .6f, 0), x, y) && !(fabsf(x - W / 2) < 200 && fabsf(y + 20 - H / 2) < 70)) { // no word where you aim, nor on the name of the base
+                float bx, by;
+                if (!onGlass(w->site[g.aim_[q.crew][0]].p + V(0, 30, 0), bx, by) || fabsf(bx - x) > 230 || fabsf(by - y) > 44) u.text(T_SMALL, x, y + 18, "FIRETEAM", GOLD, .5f);
+            }
             int marks = 0;
             if (g.scan > 0)
                 for (const Fighter& e : g.f)
@@ -1009,10 +1035,11 @@ struct App {
             vec3 p = w->site[to].p + V(0, 30, 0);
             onGlass(p, x, y, &back);
             if (back) x = x < W / 2 ? W - 60 : 60, y = H * .5f;
-            x = clampf(x, 530, W - 170), y = clampf(y, 150, H - 260);
+            x = clampf(x, 530, W - 170), y = clampf(y, x > W - 760 && g.feed.size() ? 116 + 26.0f * g.feed.size() : 150, H - 260); // below the list of kills
             siteMark(x, y, 13, to, false);
             snprintf(b, sizeof b, "%s  %d m", w->site[to].name, (int)flat(q.p - w->site[to].p));
-            u.text(T_SMALL, clampf(x, 170, W - 170), y + 22, b, GOLD, .5f);
+            const bool over = fabsf(x - W / 2) < 260 && y > H / 2 - 75 && y < H / 2 + 20; // the name goes above its mark where you aim
+            u.text(T_SMALL, clampf(x, 170, W - 170), over ? y - 46 : y + 22, b, GOLD, .5f);
         }
         if (here >= 0 && w->site[here].home < 0) {
             const Site& s = w->site[here];
@@ -1181,8 +1208,8 @@ struct App {
         u.panel(40, by, 400, 92, SEA);
         if (m) {
             const float most = g.hpOf(*m);
-            u.fit(T_HEAD, 58, by + 4, craftName(m->kind, m->make), mine, 0, 262);
             snprintf(b, sizeof b, "%d", (int)ceilf(m->hp));
+            u.fit(T_HEAD, 58, by + 4, craftName(m->kind, m->make), mine, 0, 350 - u.width(T_HEAD, b));
             u.text(T_HEAD, 422, by + 4, b, INK, 1);
             u.bar(58, by + 48, 364, 22, m->hp / most, m->hp < most * .3f ? BAD : INK);
         } else {
