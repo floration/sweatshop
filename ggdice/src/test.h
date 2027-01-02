@@ -52,6 +52,7 @@ static void chromeTest() {
 struct Contact {
     std::string name; int w, h, cols, rows, n = 0, page = 0; std::vector<u8> o; std::string list; Contact(const char* s, int W, int H, int c, int r) : name(s), w(W), h(H), cols(c), rows(r), o((size_t)W * H * c * r * 3, 0) {}
     void add(const char* what, int frames = 110) { std::vector<u32> v; for (int i = 0; i < frames; i++) if (!appFrame(w, h, 1, i == frames - 1 ? &v : nullptr)) { check(false, what); return; } int cx = n % cols * w, cy = n / cols * h; for (int y = 0; y < h; y++) for (int x = 0; x < w; x++) { u8* p = &o[((size_t)(cy + y) * w * cols + cx + x) * 3]; u32 q = v[(size_t)y * w + x]; p[0] = (u8)q; p[1] = (u8)(q >> 8); p[2] = (u8)(q >> 16); } list += std::string(n ? ", " : "") + what; if (++n == cols * rows) flush(); }
+    void put(const char* what, const std::vector<u32>& v) { if (v.size() < (size_t)w * h) { check(false, what); return; } int cx = n % cols * w, cy = n / cols * h; for (int y = 0; y < h; y++) for (int x = 0; x < w; x++) { u8* p = &o[((size_t)(cy + y) * w * cols + cx + x) * 3]; u32 q = v[(size_t)y * w + x]; p[0] = (u8)q; p[1] = (u8)(q >> 8); p[2] = (u8)(q >> 16); } list += std::string(n ? ", " : "") + what; if (++n == cols * rows) flush(); }
     void flush() { if (!n) return; writePng("test_results\\" + name + std::to_string(page) + ".png", w * cols, h * rows, 3, 8, o.data()); LOG("%s%d: %s", name.c_str(), page, list.c_str()); page++; n = 0; list.clear(); std::fill(o.begin(), o.end(), (u8)0); }
 };
 static void onStage(std::initializer_list<int> shapes, const Look& k, const std::string& font, float size = 1) {
@@ -120,6 +121,24 @@ static void prismTest(bool scan) {   // the D5 and D7 prisms. scan: tries severa
         for (auto& w : A.w.b) { const Shape& s = g_shape[w.shape]; const int f = go < 5 ? go % s.sides : go % s.edges; World::faceUp(w, f, go < 5 ? 0 : .5f); } A.pitch = A.pitchT = go & 1 ? 1.05f : .6f; setAim(); A.aim = A.aimT; A.dist = A.distT = A.distT * .75f; A.status.clear(); c.add(std::to_string(go).c_str(), 80); } c.flush(); } A.hidden = false;
     { fileNew(1); A.set.d = { newDie(PRISM5), newDie(PRISM7) }; for (auto& d : A.set.d) for (auto& f : d.face) f.kind = FK_NUMBER; A.sel = 1; A.all = false; A.on = ON_DIE; A.tab = 2; A.dock = 0; lineUp(); setAim(); uiShot("prism_faces", 1600, 900, 80); A.tab = 0; mouse(5, 500, false); tap("Style"); check(ui.pop == 1 && ui.popItems.size() == 5, "a D7 comes in five styles"); uiShot("prism_menu", 1600, 900, 20); tap("item3"); appFrame(1600, 900, 1); check(A.D().shape == D7, "and can be the crystal bar"); setSides(5); check(A.D().shape == D5, "which stays one with 5 sides"); setSides(7, ST_CLASSIC); setSides(5); check(A.D().shape == PRISM5, "and the classic one stays classic");
       A.set.d = { newDie(PRISM5), newDie(PRISM7) }; for (auto& d : A.set.d) for (auto& f : d.face) f.kind = FK_NUMBER; lineUp(); updateAtlas(A.set); for (int i = 0; i < 2; i++) { Mesh m = dieMesh(A.set.d[i], cellOf(i), 200); meshCheck(m, shapeName(A.set.d[i].shape)); } fileNew(0); }
+}
+// how grainy a picture is: how far every pixel is from the mean of its four neighbors, in steps of 255
+static float grain(const std::vector<u32>& v, int w, int h) { if (v.size() < (size_t)w * h) return 0; double s = 0; auto L = [&](int x, int y) { u32 q = v[(size_t)y * w + x]; return (q & 255) * .3f + (q >> 8 & 255) * .59f + (q >> 16 & 255) * .11f; }; for (int y = 1; y < h - 1; y++) for (int x = 1; x < w - 1; x++) s += fabsf(L(x, y) - (L(x - 1, y) + L(x + 1, y) + L(x, y - 1) + L(x, y + 1)) * .25f); return (float)(s / ((w - 2.0) * (h - 2))); }
+static void swiftTest() {   // the swift picture against the true one: grain and time while the camera turns and while dice roll, and that both end in the same picture
+    const int W = 960, H = 600; appFrame(W, H, 1); A.hidden = true; const bool keep = A.swift; char b[300];
+    for (int sc : { 0, 8 }) { Contact c(sc ? "swift_tavern_" : "swift_plain_", W, H, 4, 2); std::vector<u32> still[2]; float ms[2] = {}, gr[2] = {}, ms2[2] = {}, gr2[2] = {}, gs[2] = {};
+        for (int m = 0; m < 2; m++) { A.swift = m == 1; fileNew(sc); std::vector<u32> v; for (int i = 0; i < 60; i++) appFrame(W, H, 1);
+            for (int i = 0; i < 40; i++) { A.yawT += .03f; appFrame(W, H, 1, i == 39 ? &v : nullptr); if (i >= 10) ms[m] += A.ms / 30; } gr[m] = grain(v, W, H); c.put(m ? "swift, camera turning" : "true, camera turning", v);
+            for (int i = 0; i < 25; i++) appFrame(W, H, 1, i == 24 ? &v : nullptr); c.put(m ? "swift, a moment after" : "true, a moment after", v);
+            for (int i = 0; i < 110; i++) appFrame(W, H, 1, i == 109 ? &still[m] : nullptr); gs[m] = grain(still[m], W, H); c.put(m ? "swift, standing still" : "true, standing still", still[m]);
+            A.rng = Rng(5); A.hand = ROLL_HAND; roll(); for (int i = 0; i < 70; i++) { appFrame(W, H, 1, i == 69 ? &v : nullptr); if (i >= 20) ms2[m] += A.ms / 50; } gr2[m] = grain(v, W, H); c.put(m ? "swift, dice rolling" : "true, dice rolling", v); A.w.running = false;
+        }
+        c.flush(); double d = 0; for (size_t i = 0; i < still[0].size() && i < still[1].size(); i++) for (int k = 0; k < 3; k++) d += abs((int)(still[0][i] >> (k * 8) & 255) - (int)(still[1][i] >> (k * 8) & 255)); d /= std::max<size_t>(1, still[0].size() * 3);
+        LOG("%s: camera turning, true %.1f ms and grain %.2f, swift %.1f ms and grain %.2f", sc ? "tavern" : "plain", ms[0], gr[0], ms[1], gr[1]); LOG("%s: dice rolling, true %.1f ms and grain %.2f, swift %.1f ms and grain %.2f", sc ? "tavern" : "plain", ms2[0], gr2[0], ms2[1], gr2[1]);
+        snprintf(b, sizeof b, "%s: swift is calmer while the camera turns (%.2f against %.2f) and while dice roll (%.2f against %.2f)", sc ? "tavern" : "plain", gr[1], gr[0], gr2[1], gr2[0]); check(gr[1] < gr[0] && gr2[1] < gr2[0], b);
+        snprintf(b, sizeof b, "%s: standing still both come to the same picture, %.2f of 255 apart (grain %.2f and %.2f)", sc ? "tavern" : "plain", d, gs[0], gs[1]); check(d < 3, b);
+    }
+    A.swift = keep; A.hidden = false;
 }
 static void rollNow(int seed) { A.rng = Rng(seed); A.hand = ROLL_HAND; roll(); for (int f = 0; f < 3600 && A.w.running; f++) { if (A.w.advance(1 / 60.f, A.rng)) rollDone(); A.w.hits.clear(); } A.aim = A.aimT; A.dist = A.distT; }
 static void weirdTest() {   // the strange dice: knucklebones, sticks, teetotums, other numbers, and the impossible ones. Two minutes
@@ -214,6 +233,7 @@ static int runTest() {
     }
     if (only("prism")) { prismTest(only("thick")); return ended("PRISMS PASSED"); }
     if (only("weird")) { weirdTest(); return ended("STRANGE DICE PASSED"); }
+    if (only("swift")) { swiftTest(); return ended("SWIFT PASSED"); }
     if (only("tower")) { towerTest(); return ended("TOWERS PASSED"); }
     if (only("styles")) { styleTest(); return ended("STYLES PASSED"); }
     if (only("matter")) { matterTest(true); return ended("MATERIALS PASSED"); }

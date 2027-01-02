@@ -82,13 +82,14 @@ layout(std430, binding = 0) readonly buffer Scene {
     Group grp[36];    // MAXGRP and MAXPART in vk.h
     Part part[400];
     vec4 pane[36];    // a view into a fractal: eye + distance to the surface, direction + depth, left top right bottom in parts of the picture
+    vec4 pcam[4];     // the camera of the frame before (vk.h fills it in), to find a spot in the last picture
     Die dice[12];
     Face faces[];
 };
 layout(binding = 1) uniform sampler2D atlas;
 layout(binding = 2) uniform sampler3D noiseT;
 layout(binding = 3) uniform sampler2D lightT;
-layout(push_constant) uniform PC { vec4 res; ivec4 fr; } pc;   // res: w h alpha -, fr: seed spp mode firstChannel
+layout(push_constant) uniform PC { vec4 res; ivec4 fr; } pc;   // res: w h alpha -, fr: seed spp mode firstChannel. mode 2: swift while something moves, without what takes many frames to come out clean
 
 uint g_seed;
 uint pcg(uint v) { uint s = v * 747796405u + 2891336453u; uint w = ((s >> ((s >> 28u) + 4u)) ^ s) * 277803737u; return (w >> 22u) ^ w; }

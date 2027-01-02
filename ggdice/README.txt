@@ -20,6 +20,12 @@ WHAT IT DOES
   resin, bounces off flakes of glitter and gold leaf, and throws colored light on the table. The picture gets cleaner the
   longer you leave it alone, then the graphics card goes idle.
 
+  Swift (Options, the eye next to the colors; on by default): while the camera or the dice move, each new frame is laid
+  over the last picture, carried along with the camera, instead of starting from grain. Lens blur, rough reflections and
+  soft prop shadows are left out for those frames and come back once everything stands still. Standing still, Swift and
+  the true picture end the same (measured 0.4 to 0.5 of 255 apart); moving, Swift has about half the grain or less.
+  It is not reliably faster per frame. Saved pictures and GIFs never use it. Eye closed: the old way.
+
   Strange dice, in "Style" and at the end of the list behind the + on the Table page:
     Teetotum          the spinning top: it is not thrown but set on its point and spun.
     Stick             long D4, D6 or D8 bars. Weighted sphere: a ball with numbers all around (D6 to D26 even, and D30)
@@ -124,7 +130,7 @@ BUILDING
   file says "theme", "looks", "shapes", "cam" (camera, throws, any-number dice), "matter" (how materials behave), "odd"
   and "oddroll" (odd dice), "tune" (trims their feet again and writes src\feet.h; takes an hour, and is needed after
   changing how dice roll; "tune D13 D19 ." does only those) or "even" (fairness) or "styles" (pills, tops...) or "prism" (D5, D7) or
-  "tower" (every kind of tower) or "weird" (strange and impossible dice, other numberings), all but the pictures if it says "short".
+  "tower" (every kind of tower) or "weird" (strange and impossible dice, other numberings) or "swift" (grain and ms, swift against true), all but the pictures if it says "short".
 
   src\model.h  dice, lights, props, save format          src\props.h  building towers, cups and trays, placing them
   src\art.h    letters, symbols, engraving               src\phys.h   rolling

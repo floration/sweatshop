@@ -14,10 +14,13 @@ float open_(vec3 p, vec3 d, float far) {
     return s;
 }
 vec3 propLight(vec3 p, vec3 n) {   // one shadow ray to every lamp, one more for everything around
-    vec3 c = vec3(0); int nb = cnt.y, no = cnt.z; p += n * 2e-3;
+    vec3 c = vec3(0); int nb = cnt.y, no = cnt.z; p += n * 2e-3; bool sw = pc.fr.z == 2;
     for (int k = 0; k <= nb + no; k++) {
         vec3 d, e; float far = 1e9, base = 0.0;
-        if (k < nb) { float A = lampArea(k); d = normalize(lit[k * 4].xyz + lit[k * 4 + 2].xyz * (rnd() * 1.6 - 0.8) * lit[k * 4].w + lit[k * 4 + 3].xyz * (rnd() * 1.6 - 0.8) * lit[k * 4 + 1].w); e = lit[k * 4 + 1].rgb * (A / (1.0 + 0.6 * A)) * 0.8 / PI * max(0.0, dot(n, d)); }
+        if (sw && k < nb) { float A = lampArea(k); d = lit[k * 4].xyz; e = lit[k * 4 + 1].rgb * (A / (1.0 + 0.6 * A)) * 0.8 / PI * max(0.0, dot(n, d)); }
+        else if (sw && k < nb + no) { int j = k - nb; float r = orb[j].p.w; vec3 v = orb[j].p.xyz - p; float l = length(v); d = v / l; far = max(0.0, l - r * 1.1); e = orb[j].c.rgb * r * r / max(l * l, r * r) * max(0.0, dot(n, d)); }
+        else if (sw) { d = normalize(n + vec3(0.0, 0.35, 0.0)); e = d.y < -0.01 ? tableCol(p.xz + d.xz * (p.y / -d.y)) : skyBase(d); base = 0.3; }
+        else if (k < nb) { float A = lampArea(k); d = normalize(lit[k * 4].xyz + lit[k * 4 + 2].xyz * (rnd() * 1.6 - 0.8) * lit[k * 4].w + lit[k * 4 + 3].xyz * (rnd() * 1.6 - 0.8) * lit[k * 4 + 1].w); e = lit[k * 4 + 1].rgb * (A / (1.0 + 0.6 * A)) * 0.8 / PI * max(0.0, dot(n, d)); }
         else if (k < nb + no) { int j = k - nb; float r = orb[j].p.w; vec3 v = orb[j].p.xyz + rndBall() * r * 0.8 - p; float l = length(v); d = v / l; far = max(0.0, l - r * 1.1); e = orb[j].c.rgb * r * r / max(l * l, r * r) * max(0.0, dot(n, d)); }
         else { d = normalize(n + normalize(rndBall()) * 0.999); e = d.y < -0.01 ? tableCol(p.xz + d.xz * (p.y / -d.y)) : skyBase(d); base = 0.1; }
         if (e.r + e.g + e.b < 1e-4) continue; c += e * max(base, open_(p, d, far));
@@ -35,12 +38,12 @@ vec3 look(vec3 ro, vec3 rd, int ch) {
             if (m == M_NEON) return col + thr * mix(a, vec3(1), 0.08 * c * c) * (0.45 + 0.95 * c);   // brightest where it faces the eye, like a lit tube
             vec3 L = propLight(p, h.n); if (m == M_WAX) { float top = part[h.part].y.w - h.lp.y; col += thr * a * vec3(1.0, 0.5, 0.2) * exp(-top * 1.5) * gl; gl = 0.3; }
             vec3 f0 = m == M_METAL ? a : vec3(0.045); vec3 S = (f0 + (1.0 - f0) * pow(1.0 - c, 5.0)) * (m == M_METAL ? 1.0 : smoothstep(0.02, 0.4, gl)); col += thr * (m == M_METAL ? a * 0.18 : a) * L; thr *= S;
-            if (++mir > 2 || max(thr.r, max(thr.g, thr.b)) < 0.02) return col; rd = normalize(reflect(rd, h.n) + rndBall() * (1.0 - gl) * 0.4); if (dot(rd, h.n) < 0.01) rd = normalize(rd + h.n * 0.1); ro = p + h.n * 2e-3; from = 2; continue;
+            if (++mir > 2 || max(thr.r, max(thr.g, thr.b)) < 0.02) return col; rd = normalize(reflect(rd, h.n) + rndBall() * (1.0 - gl) * (pc.fr.z == 2 ? 0.1 : 0.4)); if (dot(rd, h.n) < 0.01) rd = normalize(rd + h.n * 0.1); ro = p + h.n * 2e-3; from = 2; continue;
         }
         if (hit) return col + thr * shadeDie(id, ro + rd * t, lp, g, rd, ch);
         if (tt > 1e8) return col + thr * (from == 0 ? sky[3].rgb : from == 2 ? min(env(rd), vec3(12.0)) : skyBase(rd) * 0.12 + env(rd) * 0.05);
         vec3 p = ro + rd * tt; col += thr * tableCol(p.xz); float gl = g_gloss, away = smoothstep(9.0, 26.0, length(p.xz) / FAR_); if (gl < 0.01 || ++mir > 1 || away > 0.99) return col;
-        float F = schlick(-rd.y, 0.045) * smoothstep(0.0, 0.25, gl) * (1.0 - away); thr *= F; rd = reflect(rd, vec3(0, 1, 0)); rd = normalize(rd + rndBall() * (1.0 - gl) * 0.35); if (rd.y < 0.001) rd.y = 0.001; ro = vec3(p.x, 1e-3, p.z); from = 1;
+        float F = schlick(-rd.y, 0.045) * smoothstep(0.0, 0.25, gl) * (1.0 - away); thr *= F; rd = reflect(rd, vec3(0, 1, 0)); if (pc.fr.z == 2) { thr *= mix(0.65, 1.0, gl); rd = normalize(rd + rndBall() * (1.0 - gl) * 0.09); } else rd = normalize(rd + rndBall() * (1.0 - gl) * 0.35); if (rd.y < 0.001) rd.y = 0.001; ro = vec3(p.x, 1e-3, p.z); from = 1;
     }
     return col;
 }
@@ -68,7 +71,7 @@ void main() {
     for (int s = 0; s < pc.fr.y; s++) {
         vec2 j = vec2(rnd() + rnd(), rnd() + rnd()) - 1.0, q = ((gl_FragCoord.xy + j * 0.75) / pc.res.xy * 2.0 - 1.0) * vec2(1, -1); float tf = cam[2].w;
         vec3 rd = cam[3].xyz + cam[1].xyz * q.x * tf * cam[1].w + cam[2].xyz * q.y * tf, ro = cam[0].xyz; float lens = tab[3].x;
-        if (lens > 0.0) { float a = rnd() * 2.0 * PI, r = sqrt(rnd()) * lens; vec3 off = (cam[1].xyz * cos(a) + cam[2].xyz * sin(a)) * r; vec3 f = ro + rd * cam[3].w; ro += off; rd = f - ro; }
+        if (lens > 0.0 && pc.fr.z != 2) { float a = rnd() * 2.0 * PI, r = sqrt(rnd()) * lens; vec3 off = (cam[1].xyz * cos(a) + cam[2].xyz * sin(a)) * r; vec3 f = ro + rd * cam[3].w; ro += off; rd = f - ro; }
         vec3 v = look(ro, normalize(rd), (s + pc.fr.w) % 3); if (any(isnan(v)) || any(isinf(v))) v = vec3(0); c += min(v, vec3(45.0));
     }
     o = vec4(c / float(pc.fr.y), pc.res.z);
