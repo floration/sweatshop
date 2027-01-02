@@ -42,6 +42,13 @@ void main() { vec3 d = normalize(dir);
         vec4 g = giant(d), k = rocky(d); vec3 c = vec3(0.0); float sd = max(dot(d, v.men[5].xyz), 0.0);
         if (g.a < 0.995 && k.a < 0.995) c = galaxy(d) + vec3(1.0, 0.97, 0.90)*(smoothstep(0.99930, 0.99965, sd)*2.0 + pow(sd, 900.0)*0.55 + pow(sd, 60.0)*0.16);
         c = mix(c, g.rgb, g.a); c = mix(c, k.rgb, k.a); o = vec4(c + (hash(ivec3(gl_FragCoord.xy, 5)) - 0.5)*0.035, 1); return; }   // a little grain, so the dark parts don't band
+    if (ring() && !thermal()) {   // bullseye: the void. Violet cloud banks drifting a long way off, a few cold stars, a faint glow coming up from below
+        vec3 c = skyCol(d); float t = v.cam.w*0.004, w = fbm(d*1.7 + vec3(t, 0.0, -t) + 3.0, 3), n = fbm(d*vec3(2.6, 4.2, 2.6) + w*1.8 + vec3(-t, 0.0, t)*1.5 + 19.0, 5), m = fbm(d*5.5 - w*1.4 + 41.0, 4);
+        float band = exp(-d.y*d.y/0.16), cl = smoothstep(0.46, 0.74, n)*(0.35 + 0.65*band);
+        c += vec3(0.150, 0.060, 0.300)*cl + vec3(0.030, 0.090, 0.330)*smoothstep(0.50, 0.80, m)*(0.25 + 0.75*band)*0.55 + vec3(0.360, 0.200, 0.560)*cl*smoothstep(0.62, 0.82, n)*0.5;
+        float s = n3(d*240.0), tw = 0.75 + 0.25*sin(v.cam.w*1.7 + s*40.0); c += vec3(0.62, 0.74, 1.0)*smoothstep(0.93, 0.985, s)*(1.0 - cl)*tw*smoothstep(-0.35, 0.1, d.y)*0.8;
+        c += vec3(0.020, 0.050, 0.160)*smoothstep(0.0, 1.0, -d.y);
+        o = vec4(c + (hash(ivec3(gl_FragCoord.xy, 5)) - 0.5)*0.02, 1); return; }
     if (tox() && !thermal()) {   // deep blue, the purple fog rising up into it from the horizon
         vec2 q = d.xz/(max(d.y, 0.0) + 0.25)*2.0 + vec2(v.cam.w*0.010, v.cam.w*0.006); float n = vnoise(q, 256, 91)*0.65 + vnoise(q*2.4, 256, 92)*0.35;
         vec3 blue = mix(vec3(0.030, 0.075, 0.420), vec3(0.012, 0.030, 0.230), smoothstep(0.25, 0.95, d.y)) * (0.85 + 0.3*n);

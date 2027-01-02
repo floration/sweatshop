@@ -37,6 +37,7 @@ SUDDEN DEATH  30 seconds into a round (F1 panel: "sudden death after s") every g
            HITBOX     the room throbs red and the ramp leaps ahead: faster, thicker, and climbing three times as quickly
            BLACKOUT   red emergency lamps strobe the room, one corner after another, faster and faster
            CANOPY     the void rises (1.6 m/s) and swallows the jungle from the bottom up
+           BULLSEYE   the ring falls away from the rim inward (3.2 m/s), and a fall is final
          Capture the flag has no sudden death.
 MURK     The dark map of old: rainy wrapping hills with acid pools, lightning, drones and barbed wire.
          Bolt rifle with a thermal scope, a taped-up clay pistol (17 rounds, about 4-5 shots
@@ -124,6 +125,14 @@ CANOPY   A gloomy jungle with no floor. Everybody starts in the air at the top, 
          rope, and whoever blew you off gets the kill if the void takes you within 8 s. Your own rockets never
          kill you, they only throw you, so they're good for a jump. The only light is glowing fungus,
          fireflies, a little sky through the leaves and the rockets. The map is bigger with 5 players or more.
+BULLSEYE A race with no weapons. Everybody starts on a green pad on the rim of a ring of glowing platforms hanging
+         in a dark blue void, 84 m out, facing the middle. The first one to stand on the gold disc in the middle
+         takes the star. The ring is eight slices: one is laid out at random every round (rings of pads with
+         holes, dead ends, at least two ways through at a walking jump, shortcuts you only make at a sprint or
+         by your fingertips, and a few pads nobody can reach) and copied to the other seven, so everyone has
+         the same run. Every pad is the same blue, the hard and impossible ones too. The thin lines join pads
+         that are near each other. Fall and you're put back on your start pad. An edge you reach with your
+         feet up to 0.8 m under it pulls you up.
 
 CAPTURE THE FLAG  (menu: "capture the flag < class >", left/right picks your class. Bots only, offline)
          Murk's map, 4 v 4: green (you and three bots) against red (four bots). No instagib here:
@@ -170,7 +179,7 @@ bolt, the pistol's slide, the magazines and the revolver's cylinder.
 CONTROLS
 --------
 Everywhere: esc menu, tab stars, F1 debug panel, F11 fullscreen, F12 screenshot, F4 fps.
-Command line: --solo --mode pop-a-lot (or murk, infinigib, slope, spires, freight, moons, punchbowl, hitbox, blackout, canopy) plays only that game
+Command line: --solo --mode pop-a-lot (or murk, infinigib, slope, spires, freight, moons, punchbowl, hitbox, blackout, canopy, bullseye) plays only that game
 with bots; add --auto to let a bot play you, --shotevery 600 to save a .bmp every 600 frames.
 In the lobby, the host presses ENTER to start the party.
 When you die you get a couple of seconds of datamoshed death cam (riding your ragdoll's head, through a
@@ -204,6 +213,7 @@ BLACKOUT  wasd move, shift run, space jump, c crouch, left fire, right aim, r re
          your six rounds, blinking while you reload.
 CANOPY   wasd move, shift run, space jump, e grapple, space on the rope reels in and climbs onto the branch, left
          fire (hold to keep firing). The line under the crosshair is full when the next rocket's ready.
+BULLSEYE wasd move, shift run (x1.535), space jump. Nothing else.
 CTF      as murk, plus: 1 / 2 (or q, wheel) the class's two weapons, G grenade, hold space jetpack
          (soldier), space leap (tank), shift ski and e grapple (scout only). N opens the loadout panel
          (a red-orange terminal with the class spinning on a turntable, a blurb, stat bars and its
@@ -221,7 +231,7 @@ with bots, round after round, for testing.
 
 DEBUG PANEL (F1)
 ----------------
-A display with every number in the game, in pages: PARTY, MURK, INFINIGIB, SLOPE, SPIRES, FREIGHT, POP-A-LOT, MOONS, PUNCHBOWL, HITBOX, BLACKOUT, CANOPY.
+A display with every number in the game, in pages: PARTY, MURK, INFINIGIB, SLOPE, SPIRES, FREIGHT, POP-A-LOT, MOONS, PUNCHBOWL, HITBOX, BLACKOUT, CANOPY, BULLSEYE.
 Bot testing (PARTY page): "bots hold fire" (1 = bots never shoot, set by the host),
 "bot markers" (1 = a diamond in each bot's colour over every live bot, with its distance,
 pinned to the screen edge when it's off screen). K kills every live bot (host or solo only).
@@ -248,7 +258,7 @@ so you don't need it), builds multiplayer64.exe and copies it to multiplayer64_p
 No libraries: Win32, winsock, waveOut and vulkan-1.dll loaded at runtime. The Vulkan headers are in vkheaders/.
 The engine is murk's (src/render.h, scene.h, game.h); src/modes.inl holds the rounds, INFINIGIB and SLOPE
 (some comments still use first names: potark is infinigib, skiibal slope, poplot pop-a-lot, panoptik hitbox),
-src/fist.inl is PUNCHBOWL, src/cage.inl is HITBOX, src/dark.inl is BLACKOUT, src/jungle.inl is CANOPY,src/sudden.inl is sudden death (and spires' jetpacks), src/tune.h is the
+src/fist.inl is PUNCHBOWL, src/cage.inl is HITBOX, src/dark.inl is BLACKOUT, src/jungle.inl is CANOPY, src/ring.inl is BULLSEYE, src/sudden.inl is sudden death (and spires' jetpacks), src/tune.h is the
 debug panel's table and src/pose.h is how the soldier moves.
 The soldier is sculpted by tools/clay_soldier.py (Blender, no window) into src/clay_soldier.inc, which is committed, so you
 only need Blender to change him: make a file obj\clay.req and run build.bat.
@@ -256,7 +266,7 @@ The weapons and the hands on them come from tools/clay_weapons.py the same way, 
 Self-tests: if obj\autotest exists, build.bat runs what it lists, a word a line: pose (the soldier in every pose),
 guns (every weapon alone, in your hands, being reloaded and in other people's hands, then every grip, the glove and your hands from close up), perf (four games with vsync off, and where each frame's time goes), simcage
 (hitbox with bots, no window), cageend (hitbox won early, for the confetti), simdark (blackout with bots, no window),
-simmoon, simjungle, simfreight (moons, canopy, freight with bots, no window), void (canopy: the drop, the void taking
+simmoon, simjungle, simfreight (moons, canopy, freight with bots, no window), simring (bullseye: 15 layouts raced by bots), ring (bullseye from above, close up and in sudden death), void (canopy: the drop, the void taking
 you, spectating, sudden death), sky (moons: the planets and galaxy in all three sets of colours), warn (moons: the frisbee warnings), hotgloves (punchbowl in sudden death), hud (the text, at full size), displays (the menu and
 six games' HUDs at 1080p), fontdump (every letter and the unlit cell), orbit (moons: being launched, spectating, sudden death),
 flashes (a minute of blackout, a picture at every flash), or a game's name (20 s of it with bots, hidden). Pictures end up in obj\sheet_*.png.

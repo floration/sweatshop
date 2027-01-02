@@ -5,6 +5,7 @@
 //   poplot: double points, the balloons get away   moons: the moon shrinks, throws are twice as fast
 //   punchbowl: the gloves glow, knockback x3       panoptik: the shots jump up a level and then climb three times as fast (cageHeat)
 //   blackout: red emergency strobes, one lamp at a time, faster and faster (darkPulse)    canopy: the void rises (voidY)
+//   bullseye: the ring falls away from the rim inward, and falling is final (ringGone)
 bool suddenOn = false; float rumbleT = 0;
 float suddenT() const { return !ctf && active && (rstate == RS_PLAY || rstate == RS_RESULT || rstate == RS_MATCHEND) ? tmax(0.0f, playT - T(T_SUDDEN)) : 0.0f; }   // seconds since it began, 0 before
 bool sudden() const { return suddenT() > 0; }

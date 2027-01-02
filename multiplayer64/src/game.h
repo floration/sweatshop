@@ -5,8 +5,8 @@
 #include "world.h"
 #include "tune.h"
 // The party: every round is one of these, picked at random from the pool. Last one standing gets a star.
-enum Mode { MODE_MURK, MODE_POTARK, MODE_SKI, MODE_TOWER, MODE_TRAIN, MODE_LOT, MODE_MOON, MODE_FIST, MODE_CAGE, MODE_DARK, MODE_JUNGLE, MODE_COUNT };
-static const char* MODE_NAME[MODE_COUNT] = { "MURK", "INFINIGIB", "SLOPE", "SPIRES", "FREIGHT", "POP-A-LOT", "MOONS", "PUNCHBOWL", "HITBOX", "BLACKOUT", "CANOPY" };   // the code's comments still use some first names: infinigib was potark, slope skiibal, pop-a-lot poplot, hitbox panoptik
+enum Mode { MODE_MURK, MODE_POTARK, MODE_SKI, MODE_TOWER, MODE_TRAIN, MODE_LOT, MODE_MOON, MODE_FIST, MODE_CAGE, MODE_DARK, MODE_JUNGLE, MODE_RING, MODE_COUNT };
+static const char* MODE_NAME[MODE_COUNT] = { "MURK", "INFINIGIB", "SLOPE", "SPIRES", "FREIGHT", "POP-A-LOT", "MOONS", "PUNCHBOWL", "HITBOX", "BLACKOUT", "CANOPY", "BULLSEYE" };   // the code's comments still use some first names: infinigib was potark, slope skiibal, pop-a-lot poplot, hitbox panoptik
 // POPLOT: a parking lot that repeats forever, 500 balloons over it, submachine guns. Nobody dies: most points when the balloons (or the time) run out wins.
 enum { BAL_WHITE, BAL_RED, BAL_TEAL, BAL_GOLD };
 static const int BAL_PTS[4] = { 1, 5, 10, 50 };
@@ -151,7 +151,7 @@ struct Game {
 
     // ---------------------------------------------------------------- spawning and dying
     vec3 pickSpawn(int self) {
-        if (ctf) return ctfSpawn(self); if (mode == MODE_JUNGLE) return jungleSpawn(self); if (mode == MODE_DARK) return darkSpawn(self); if (mode == MODE_CAGE) return cageSpawn(self); if (mode == MODE_FIST) return fistSpawn(self); if (mode == MODE_SKI) return skiSpawn(self); if (mode == MODE_POTARK) return cubeSpawn(self); if (mode == MODE_TOWER) return towerSpawn(self); if (mode == MODE_MURK) return murkSpawn(self); if (mode == MODE_TRAIN) return trainSpawn(self); if (mode == MODE_LOT) return lotSpawn(self); if (mode == MODE_MOON) return moonSpawn(self);
+        if (ctf) return ctfSpawn(self); if (mode == MODE_RING) return ringSpawn(self); if (mode == MODE_JUNGLE) return jungleSpawn(self); if (mode == MODE_DARK) return darkSpawn(self); if (mode == MODE_CAGE) return cageSpawn(self); if (mode == MODE_FIST) return fistSpawn(self); if (mode == MODE_SKI) return skiSpawn(self); if (mode == MODE_POTARK) return cubeSpawn(self); if (mode == MODE_TOWER) return towerSpawn(self); if (mode == MODE_MURK) return murkSpawn(self); if (mode == MODE_TRAIN) return trainSpawn(self); if (mode == MODE_LOT) return lotSpawn(self); if (mode == MODE_MOON) return moonSpawn(self);
         vec3 best = V(0, 0, 0); float bs = -1; for (int k = 0; k < 40; k++) { float x = rnd() * WORLD, z = rnd() * WORLD; vec3 p;
             if (!world.isl.empty()) { const Island& s = world.isl[rnd32(g_rng) % world.isl.size()]; float a = rnd(0, 2 * PI), d = sqrtf(rnd()) * s.r * .7f; p = canon(s.pos + V(cosf(a) * d, 0, sinf(a) * d)); p.y = world.floorAt(p + V(0, .5f, 0)); }
             else { if (world.normal(x, z).y < 0.88f || world.poolAt(V(x, world.height(x, z), z)) >= 0) continue; p = V(x, world.height(x, z), z); }
@@ -160,7 +160,7 @@ struct Game {
     }
     void doSpawn(int i, vec3 pos, float yaw) { Player& p = pl[i]; p.alive = true; p.hp = 100; p.calmT = 9; p.hooked = p.skiing = p.hazSent = p.flying = p.reeling = false; p.hookCd = .3f; p.hookHeld = p.dashCd = p.bloom = 0; p.pos = canon(pos); p.vel = V(0, 0, 0); p.yaw = yaw; p.pitch = 0; p.stance = 0; p.stanceF = 0; p.weapon = W_RIFLE; p.scoped = p.aiming = false; for (int w = 0; w < W_COUNT; w++) p.ammo[w] = WPN[w].mag; p.reloadT = p.switchT = p.heat = p.kickAnim = p.boltT = 0; p.nextFire = now + 0.4f; p.bornT = now; p.snapN = 0; p.breath = 1; p.grounded = true; memset(&p.b, 0, sizeof p.b); p.b.target = -1; p.b.goal = p.pos; p.b.groundY = p.pos.y; p.b.fromIsl = -1; p.fireLatch = true; if (i == me && au) { au->ui(S_SPAWN, 0.5f); recoil = 0; }
         p.pos = can(pos); p.skiYaw = yaw; p.charge = 0; p.charging = p.tuck = p.braking = false; p.crashT = 0; p.ori = xfLook(V(0, 0, 0), yaw, 0); p.boostCd = 0; p.railT = .6f; p.zoomF = 0; p.roll = 0; p.thrustV = V(0, 0, 0); p.inRound = true; p.lastHit = -1; p.lastHitT = -99; p.airJumped = p.jet = false; p.upV = V(0, 1, 0); p.fuel = 1; p.home = -1; p.fistS = 0; p.guard = false; p.guardF = p.fistGo = 0; if (mode == MODE_CAGE) cageOf[i] = cageNear(p.pos); /* whichever cage you were put in is yours */ if (mode == MODE_LOT) p.weapon = W_MP5; if (mode == MODE_DARK) p.weapon = W_REVOLVER; if (mode == MODE_MOON) moonPlace(i, yaw); if (mode == MODE_JUNGLE) { p.grounded = false; p.airF = 1; p.pitch = -.5f; } /* canopy: you start in the air, looking down */ if (ctf) ctfLoadout(i); }
-    void spawnOwned(int i) { vec3 p = pickSpawn(i); float y = mode == MODE_SKI ? PI : rnd(-PI, PI); if (mode == MODE_FIST) y = yawOf(V(p.x - FIST_C, 0, p.z - FIST_C)); /* backs to each other */ if (mode == MODE_CAGE) y = yawOf(V(CAGE_C - p.x, 0, CAGE_C - p.z)); /* everyone facing the middle, and each other */ if (mode == MODE_DARK) y = yawOf(V(DARK_C - p.x, 0, DARK_C - p.z)); if (ctf) { vec3 d = delta(V(128, 0, 128), p); y = yawOf(V(d.x, 0, d.z)); } if (mode == MODE_TOWER) { vec3 d = delta(towerC, p); y = yawOf(V(d.x, 0, d.z)); } if (mode == MODE_TRAIN) y = (slotOf(i) & 1) ? 0 : PI; if (mode == MODE_LOT) { vec3 d = delta(p, V(LOT_C, 0, LOT_C)); y = yawOf(V(d.x, 0, d.z)); }   // poplot: a ring, everyone facing out
+    void spawnOwned(int i) { vec3 p = pickSpawn(i); float y = mode == MODE_SKI ? PI : rnd(-PI, PI); if (mode == MODE_FIST) y = yawOf(V(p.x - FIST_C, 0, p.z - FIST_C)); /* backs to each other */ if (mode == MODE_CAGE) y = yawOf(V(CAGE_C - p.x, 0, CAGE_C - p.z)); /* everyone facing the middle, and each other */ if (mode == MODE_DARK) y = yawOf(V(DARK_C - p.x, 0, DARK_C - p.z)); if (mode == MODE_RING) y = yawOf(V(RING_C - p.x, 0, RING_C - p.z)); if (ctf) { vec3 d = delta(V(128, 0, 128), p); y = yawOf(V(d.x, 0, d.z)); } if (mode == MODE_TOWER) { vec3 d = delta(towerC, p); y = yawOf(V(d.x, 0, d.z)); } if (mode == MODE_TRAIN) y = (slotOf(i) & 1) ? 0 : PI; if (mode == MODE_LOT) { vec3 d = delta(p, V(LOT_C, 0, LOT_C)); y = yawOf(V(d.x, 0, d.z)); }   // poplot: a ring, everyone facing out
         doSpawn(i, p, y); Msg m; m.w8(E_SPAWN); m.w8(i); m.wv(p); m.wf(y); m.w16(roundNo); emitEvent(m, -1); }
     bool mine(int i) const { return i == me || (pl[i].bot && role != R_CLIENT); }
 
@@ -315,7 +315,7 @@ struct Game {
         bool sprint = c.sprint && c.fwd > 0.1f && c.stance == 0 && !p.scoped && !p.aiming; float sp = p.stanceF > 1 ? lerpf(2.1f, 0.9f, p.stanceF - 1) : lerpf(sprint ? T(T_M_WALK) * 1.535f : T(T_M_WALK), 2.1f, p.stanceF); if (p.scoped) sp *= 0.45f; if (p.aiming) sp *= 0.65f;
         if (ctf) { if (p.cls == CL_TANK) sp = tmin(sp, 6.0f); if (p.chargeT > 0) sp *= 1.7f; }   /* the tank plods; a charged scout flies */
         vec3 f = dirFrom(p.yaw, 0), r = V(cosf(p.yaw), 0, sinf(p.yaw)), w = f * c.fwd + r * c.side; float wl = len(w); if (wl > 1) w = w * (1 / wl); w = w * sp;
-        bool ice = !world.isl.empty(); vec3 n = world.surfNormal(p.pos + V(0, .2f, 0)); float snag = world.wireNear(p.pos); if (snag > 0) w = w * (1 - .75f * snag);
+        const bool isles = !world.isl.empty(), ice = isles && mode != MODE_RING; /* bullseye's pads are islands too, but not slippery ones */ vec3 n = world.surfNormal(p.pos + V(0, .2f, 0)); float snag = world.wireNear(p.pos); if (snag > 0) w = w * (1 - .75f * snag);
         bool skiStart = c.ski && !p.skiing; p.skiing = c.ski; /* nothing takes your skis off: not the rope, not the scope */ float hs = sqrtf(p.vel.x * p.vel.x + p.vel.z * p.vel.z);
         // shift, Tribes style: press it slow and you dash forward onto your skis, hold it and you ski. space jumps
         p.dashCd -= dt; if (skiStart && p.grounded && !p.hooked && p.alive && hs < SKI_DASH && p.dashCd <= 0) {
@@ -362,7 +362,7 @@ struct Game {
             vec3 d = delta(p.anchor, p.pos + V(0, 1, 0)); float L = len(d), away = -dot(p.vel, d) / tmax(L, .01f);
             if ((L < 2.6f && !(ice && p.reeling)) || (p.grounded && L < 6 && away > .5f)) { letGo(i, false); p.hookCd = .25f; if (i == me && au) au->ui(S_MAGOUT, .2f, 1.3f); }
         }
-        world.collide(p.pos, 0.34f); vec3 pn; if (ice && world.islandPush(p.pos, .34f, pn)) { float vn = dot(p.vel, pn); if (vn < 0) p.vel = p.vel - pn * vn; }
+        world.collide(p.pos, 0.34f); vec3 pn; if (isles && world.islandPush(p.pos, .34f, pn)) { float vn = dot(p.vel, pn); if (vn < 0) p.vel = p.vel - pn * vn; }
         for (int j = 0; j < MAXP; j++) if (j != i && pl[j].used && pl[j].alive) { vec3 d = -delta(pl[j].pos, p.pos); float l = sqrtf(d.x * d.x + d.z * d.z); if (l < 0.6f && l > 1e-4f && fabsf(d.y) < 1.5f) { p.pos.x += d.x / l * (0.6f - l) * 0.5f; p.pos.z += d.z / l * (0.6f - l) * 0.5f; } }
         float fl = world.floorAt(p.pos + V(0, 0.2f, 0)); bool was = p.grounded;
         if (p.skiing && was) {   // skis don't climb anything steeper than 60 degrees: a rise that sharp is a wall, so stop against it instead of riding up
@@ -657,9 +657,9 @@ struct Game {
         if (active) for (int i = 0; i < MAXP; i++) {
             Player& p = pl[i]; if (!p.used) continue; if (!p.alive) { p.deadT += dt; if (ctf && mine(i) && rstate == RS_PLAY && p.deadT > CTF_RESPAWN) spawnOwned(i); continue; } if (p.remote) { interpolate(i, dt); continue; }   // no respawns: you wait for the next round
             if (rstate == RS_INTRO) { p.vel = mode == MODE_SKI ? V(0, 0, SKI_START_SPEED) : V(0, 0, 0); /* skiibal: held at the line, but already carrying speed down the hill for when it goes live */ if (local && i == me && !autoplay) { if (mode == MODE_POTARK) cubeLook(i, *local, dt); else if (mode == MODE_MOON) moonLook(i, local->dyaw, local->dpitch); else { p.yaw = wrapAngle(local->yaw); p.pitch = clampf(local->pitch, -1.5f, 1.5f); } } continue; }   // held at the start line
-            if (p.bot || (i == me && autoplay)) { if (ctf) ctfBot(i, dt); else if (mode == MODE_SKI) skiBot(i, dt); else if (mode == MODE_POTARK) cubeBot(i, dt); else if (mode == MODE_TOWER) towerBot(i, dt); else if (mode == MODE_TRAIN) trainBot(i, dt); else if (mode == MODE_LOT) lotBot(i, dt); else if (mode == MODE_MOON) moonBot(i, dt); else if (mode == MODE_FIST) fistBot(i, dt); else if (mode == MODE_CAGE) cageBot(i, dt); else if (mode == MODE_DARK) darkBot(i, dt); else if (mode == MODE_JUNGLE) jungleBot(i, dt); else botThink(i, dt); p.swayT += dt; continue; }
+            if (p.bot || (i == me && autoplay)) { if (ctf) ctfBot(i, dt); else if (mode == MODE_SKI) skiBot(i, dt); else if (mode == MODE_POTARK) cubeBot(i, dt); else if (mode == MODE_TOWER) towerBot(i, dt); else if (mode == MODE_TRAIN) trainBot(i, dt); else if (mode == MODE_LOT) lotBot(i, dt); else if (mode == MODE_MOON) moonBot(i, dt); else if (mode == MODE_FIST) fistBot(i, dt); else if (mode == MODE_CAGE) cageBot(i, dt); else if (mode == MODE_DARK) darkBot(i, dt); else if (mode == MODE_JUNGLE) jungleBot(i, dt); else if (mode == MODE_RING) ringBot(i, dt); else botThink(i, dt); p.swayT += dt; continue; }
             if (local && ctf) { p.swayT += dt; ctfLocal(i, *local, dt); continue; }
-            if (local && mode != MODE_MURK) { p.swayT += dt; if (mode == MODE_SKI) skiLocal(i, *local, dt); else if (mode == MODE_TOWER) towerLocal(i, *local, dt); else if (mode == MODE_TRAIN) trainLocal(i, *local, dt); else if (mode == MODE_LOT) lotLocal(i, *local, dt); else if (mode == MODE_MOON) moonLocal(i, *local, dt); else if (mode == MODE_FIST) fistMove(i, *local, dt); else if (mode == MODE_CAGE) cageLocal(i, *local, dt); else if (mode == MODE_DARK) darkLocal(i, *local, dt); else if (mode == MODE_JUNGLE) jungleLocal(i, *local, dt); else cubeLocal(i, *local, dt); continue; }
+            if (local && mode != MODE_MURK) { p.swayT += dt; if (mode == MODE_SKI) skiLocal(i, *local, dt); else if (mode == MODE_TOWER) towerLocal(i, *local, dt); else if (mode == MODE_TRAIN) trainLocal(i, *local, dt); else if (mode == MODE_LOT) lotLocal(i, *local, dt); else if (mode == MODE_MOON) moonLocal(i, *local, dt); else if (mode == MODE_FIST) fistMove(i, *local, dt); else if (mode == MODE_CAGE) cageLocal(i, *local, dt); else if (mode == MODE_DARK) darkLocal(i, *local, dt); else if (mode == MODE_JUNGLE) jungleLocal(i, *local, dt); else if (mode == MODE_RING) ringLocal(i, *local, dt); else cubeLocal(i, *local, dt); continue; }
             if (local) { p.swayT += dt; bool hold = p.scoped && local->sprint; p.holding = hold && p.breath > 0; p.breath = clampf(p.breath + (p.holding ? -dt / 4.5f : dt / 5), 0, 1); move(i, *local, dt); bool trig = local->fire && !p.fireLatch; if (!local->fire) p.fireLatch = false; if (trig) { p.fireLatch = true; vec3 sw = V(0, 0, 0); if (p.scoped) sw = swayOf(p); float y = p.yaw, pt = p.pitch; p.yaw += sw.x; p.pitch += sw.y; bool f = tryFire(i, 0); p.yaw = y; p.pitch = pt; if (f) { recoil += WPN[p.weapon].kick * (p.stanceF > 1.5f ? .55f : p.stanceF > .5f ? .8f : 1.0f); recoilYaw += WPN[p.weapon].kick * rnd(-.35f, .35f); shake = tmax(shake, p.weapon == W_RIFLE ? .7f : .6f); } } }
         }
         for (int i = 0; i < MAXP; i++) if (pl[i].used && pl[i].alive) bodyTick(pl[i], dt);
@@ -672,6 +672,7 @@ struct Game {
         if (mode == MODE_CAGE) cageStep(dt);     // the shots
         if (mode == MODE_DARK) darkStep(dt);     // the lamps
         if (mode == MODE_JUNGLE) jungleStep(dt); // the void
+        if (mode == MODE_RING) ringStep(dt);     // the rim falling away
         if (mode == MODE_TRAIN) trainStep(dt);  // falls, and the desert carrying off whatever lands on it
         stepBullets(dt); for (size_t i = 0; i < flashes.size();) { flashes[i].age += dt; if (flashes[i].age > (mode == MODE_DARK ? 1.2f : 0.35f)) { flashes[i] = flashes.back(); flashes.pop_back(); } else i++; }
         gibStep(dt);
@@ -685,5 +686,6 @@ struct Game {
 #include "cage.inl"    // panoptik: a bullet hell in a ring of laser cages
 #include "dark.inl"    // blackout: revolvers in a room lit only by muzzle flashes
 #include "jungle.inl"  // canopy: grapples and rockets in the trees over a void
+#include "ring.inl"    // bullseye: a race to the middle over eight identical slices of platforms
 #include "ctf.inl"  // capture the flag on murk's map, copied out like a checkerboard
 };

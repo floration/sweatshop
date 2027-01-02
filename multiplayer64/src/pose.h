@@ -12,7 +12,8 @@ static bool g_rpg = false;                              // skiibal: everybody ca
 static bool g_disc = false;                                 // moons: everybody throws frisbees
 static bool g_fist = false;                                 // punchbowl: floating boxing gloves, and the toxic pool
 static bool g_cage = false;                                 // panoptik: the white room, laser cages, empty hands
-static bool g_dark = false;                                 // blackout: no light but the muzzle flashes
+static bool g_ring = false;                                 // bullseye: a race over pads in a void, empty hands
+static bool g_dark = false;                                // blackout: no light but the muzzle flashes
 static float g_tilt = 0;                                  // the ski run tilted back down the hill
 static const float FOREARM = .25f, ANKLE = .075f;           // elbow to wrist, ankle to the sole
 
@@ -95,7 +96,7 @@ static void poseSoldier(const World& w, const Player& p, float fall, Pose& o) {
     pel.y += up1 * (mid * lerpf(.014f, -.038f, run) - go * lerpf(.018f, .065f, run) * (1 - c1) - .24f * land - .005f * br - (onSkis ? .13f : 0)); pel.x += up1 * (sinf(cyc * 2 * PI) * go * .022f * (1 - run) + .010f * sinf(tq * .53f) * (1 - go)); pel.z += up1 * (.10f * land + (onSkis ? .08f : 0));
     vec3 ln = (lv * .026f + (V(dot(p.vel, R.x), 0, dot(p.vel, R.z)) - lv) * .022f) * (live * gnd * (onSkis ? .25f : 1.0f)); { float l = len(ln); if (l > .30f) ln = ln * (.30f / l); if (ln.z > 0) ln.z *= .5f; }
     vec3 up = norm(mix(mix(V(0, 1, -.07f), V(0, 1, -.30f), c1) + ln + V(0, 0, -.30f * land - .02f * br - .10f * air * smooth(-1, -7, p.vel.y) - (onSkis ? .24f : 0) + .05f * p.kickAnim), V(0, .20f, -1), prone)); if (fall > 0) up = norm(mix(up, V(0.12f, 1, 0.10f), fall * up1));
-    bool rifle = g_rpg || g_gl || g_railgun || p.weapon == W_RIFLE || p.weapon == W_ROCKET || p.weapon == W_RAIL; bool empty = g_cage || g_fist || g_disc;
+    bool rifle = g_rpg || g_gl || g_railgun || p.weapon == W_RIFLE || p.weapon == W_ROCKET || p.weapon == W_RAIL; bool empty = g_cage || g_fist || g_disc || g_ring;
     float tw = -.45f * live * (empty ? .1f : g_bat ? .35f : p.weapon == W_RIFLE ? 1.0f : .15f) * (1 - prone * .7f) - sw * lerpf(.10f, .20f, run) * fwd * (empty ? 1.3f : .7f), pw = sw * lerpf(.07f, .16f, run) * fwd;   // bladed toward the target, the shoulders winding against the hips
     Xf T; T.y = up; T.x = norm(V(cosf(tw), 0, sinf(tw)) - up * dot(V(cosf(tw), 0, sinf(tw)), up)); T.z = cross(T.x, T.y); T.t = pel + up * .06f;
     Xf P; P.t = pel; P.y = norm(mix(V(0, 1, 0), up, lerpf(.55f, 1, tmax(prone, fall))) + V(sinf(cyc * 2 * PI) * go * .05f, 0, 0)); P.x = V(cosf(pw), 0, sinf(pw)); P.z = norm(cross(P.x, P.y)); P.x = cross(P.y, P.z); Xf TW = mul(R, T), PW = mul(R, P); o.add(M_PELVIS, PW); o.add(M_TORSO, TW);

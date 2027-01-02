@@ -160,6 +160,13 @@ struct MeshBuilder {
           mat(.21f, .18f, .18f, 0); for (int k = 0; k < 4; k++) { float a = k * PI * .5f + PI * .25f; box(cosf(a) * 1.0f - .08f, 0, sinf(a) * 1.0f - .08f, cosf(a) * 1.0f + .08f, .975f, sinf(a) * 1.0f + .08f); } }
         end(M_TOWER);
         begin(M_BLOCK); mat(1, 1, 1, 0); box(-1, 0, -1, 1, 1, 1); end(M_BLOCK);   // footprint -1..1, y 0..1, scaled when drawn
+        begin(M_PAD); mat(1, 1, 1, 0);   // bullseye: a round pad, radius 1, top at y = 0, a lip, a dished underside and a stem. All white: the shader and the tint colour it
+        { const int K = 40; static const float PR[7] = { 1.0f, 1.0f, .78f, .30f, .20f, .13f, .05f }, PY[7] = { 0, -.16f, -.34f, -.62f, -2.2f, -7.0f, -16.0f };
+          for (int i = 0; i < K; i++) { float a0 = 2 * PI * i / K, a1 = 2 * PI * (i + 1) / K; vec3 o0 = V(cosf(a0), 0, sinf(a0)), o1 = V(cosf(a1), 0, sinf(a1));
+              tri(V(0, 0, 0), o0, o1, V(0, 1, 0));
+              for (int j = 0; j + 1 < 7; j++) { if (j > 2 && (i & 3)) continue; /* the stem only needs ten sides */ float a4 = 2 * PI * (i + 4) / K; vec3 e0 = o0, e1 = j > 2 ? V(cosf(a4), 0, sinf(a4)) : o1;
+                  vec3 a = e0 * PR[j] + V(0, PY[j], 0), b = e1 * PR[j] + V(0, PY[j], 0), c = e1 * PR[j + 1] + V(0, PY[j + 1], 0), d = e0 * PR[j + 1] + V(0, PY[j + 1], 0); quad(a, b, c, d, e0 + e1 + V(0, j == 1 || j == 2 ? -1.5f : 0.0f, 0)); } } }
+        end(M_PAD);
         begin(M_TRUNK); r = 3131; mat(.20f, .175f, .145f, 0);   // canopy: 12 m of a trunk 1.5 m in radius, fluted, y 0..12. The top ring is the bottom one, so they stack without a seam
         { const int NS = 18, NR = 7; float bump[NR][NS]; for (int i = 0; i < NR; i++) for (int j = 0; j < NS; j++) bump[i][j] = rr(.95f, 1.05f);
           auto Q = [&](int i, int j) { j %= NS; float a = 2 * PI * j / NS, R = 1.5f * (1 + .10f * cosf(a * 4 + .6f) + .05f * cosf(a * 7)) * bump[i % NR][j]; return V(cosf(a) * R, 12.0f * i / NR, sinf(a) * R); };

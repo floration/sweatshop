@@ -284,6 +284,41 @@ struct Scene {
             }
         }
     }
+    // BULLSEYE: the pads, the lines of light strung between them, the slice borders and the rim, the beam over the goal, rocks hanging in the void, drifting motes.
+    // Every pad is the same blue whether you can reach it or not; only the start pads (green) and the goal (gold) differ
+    void ringWorld(FrameDesc& f, int vi, Game& g, float far_) {
+        const ViewDesc& v = f.view[vi]; vec3 cam = v.cam; float tN = f.time; const World& W = g.world; const int S = g.ringS, NI = Game::RING_SL * S; if (S <= 0 || (int)W.isl.size() <= NI) return;
+        const vec3 BLUE = V(.13f, .42f, 1.0f), GREEN = V(.15f, 1.0f, .30f), GOLD = V(1.0f, .55f, .10f), C = V(Game::RING_C, 0, Game::RING_C);
+        for (int i = 0; i <= NI; i++) {
+            const Island& s = W.isl[i]; vec3 rel = vrel(s.pos, cam); float d = len(rel), gone = g.ringGone(i); if (d > far_ + 20 || gone > 9 || !visible(v, rel - V(0, 8, 0), 9 + s.r)) continue;
+            int j = i == NI ? S : i % S; vec3 col = i == NI ? GOLD : j == 0 ? GREEN : BLUE; Xf m = xfLook(s.pos, i == NI ? 0.0f : yawOf(V(C.x - s.pos.x, 0, C.z - s.pos.z)), 0); m.x = m.x * s.r; m.z = m.z * s.r;
+            f.inst[vi][M_PAD].push_back(makeInst(m, col, 0, gone > 0 ? 1.0f : 0.0f, i == NI ? 2.0f : j == 0 ? 1.0f : 0.0f, 9, -5));
+            if (!vi && d > 1.5f && d < 120 && gone < 1.2f) disc(f.fx[0], v, rel + V(0, .15f, 0), s.r * (i == NI ? 2.3f : 1.9f), 0, col * (fogCpu(v, d, 1.0f) * (i == NI ? .17f : .065f)), 0);   // a soft bloom round each
+        }
+        if (vi) return;
+        auto glowLine = [&](vec3 a, vec3 b, vec3 col, float w, float al) {   // a thread of light with a faint halo, never thinner than a pixel
+            if (dot(a, v.f) < 0 && dot(b, v.f) < 0) return; float da = len(a), db = len(b); if (tmin(da, db) > far_) return; float ea = fogCpu(v, da, 1.0f) * al, eb = fogCpu(v, db, 1.0f) * al, pa = da * v.ty / (H_ * .5f), pb = db * v.ty / (H_ * .5f);
+            streak(f.fx[0], a, b, tmax(w, pa * .7f), tmax(w, pb * .7f), col * ea, col * eb); streak(f.fx[0], a, b, tmax(w * 5, pa * 2.2f), tmax(w * 5, pb * 2.2f), col * (ea * .20f), col * (eb * .20f)); };
+        for (int k = 0; k < Game::RING_SL; k++) for (size_t q = 0; q < g.rlink.size(); q++) {   // pad to pad, rim to rim
+            int a = g.ringIsl(k, g.rlink[q].first), b = g.ringIsl(k, g.rlink[q].second); if (g.ringGone(a) > 1.2f || g.ringGone(b) > 1.2f) continue; const Island& A = W.isl[a], & B = W.isl[b];
+            vec3 e = V(B.pos.x - A.pos.x, 0, B.pos.z - A.pos.z); float L = len(e); if (L < .1f) continue; e = e * (1 / L); vec3 pa = vrel(A.pos + e * A.r - V(0, .08f, 0), cam), pb = vrel(B.pos - e * B.r - V(0, .08f, 0), cam); if (tmin(len(pa), len(pb)) > 120) continue;
+            glowLine(pa, pb, BLUE, .016f, .50f); }
+        float sd = g.suddenT() - 2, R1 = g.ringR0 + 5, gr = W.isl[NI].r + .4f, Rr = sd > 0 ? clampf(g.ringR0 + 4 - sd * tmax(.1f, T(T_G_FALL)), gr, R1) : R1, y0 = Game::RING_Y - 1.2f; vec3 rimC = sd > 0 ? V(1.0f, .16f, .12f) : BLUE;   // sudden death: the rim turns red and closes in, and what's outside it falls
+        for (int k = 0; k < Game::RING_SL; k++) { float a = 2 * PI * (k + .5f) / Game::RING_SL; vec3 u = V(cosf(a), 0, sinf(a)); const int N = 10; for (int s = 0; s < N; s++) { float r0 = lerpf(gr, Rr, s / (float)N), r1 = lerpf(gr, Rr, (s + 1) / (float)N); glowLine(vrel(C + u * r0 + V(0, y0, 0), cam), vrel(C + u * r1 + V(0, y0, 0), cam), BLUE, .03f, .42f); } }   // the borders between the slices
+        { const int N = 96; for (int s = 0; s < N; s++) { float a0 = 2 * PI * s / N, a1 = 2 * PI * (s + 1) / N; glowLine(vrel(C + V(cosf(a0) * Rr, y0, sinf(a0) * Rr), cam), vrel(C + V(cosf(a1) * Rr, y0, sinf(a1) * Rr), cam), rimC, .05f, sd > 0 ? .9f : .6f); } }
+        { vec3 gb = vrel(W.isl[NI].pos, cam); float d = len(gb), e = fogCpu(v, d, 1.6f), pu = .85f + .15f * sinf(tN * 2.2f);   // the goal: a column of light you can see from the rim
+          streak(f.fx[0], gb + V(0, .1f, 0), gb + V(0, 70, 0), 2.6f, .6f, GOLD * (e * .16f * pu), V(0, 0, 0)); streak(f.fx[0], gb + V(0, .1f, 0), gb + V(0, 46, 0), .7f, .12f, V(1, .8f, .45f) * (e * .30f * pu), V(0, 0, 0));
+          if (d < 70 && f.lights[0].size() < 6) { Light l = { gb + V(0, 2.5f, 0), 16, GOLD * 1.1f }; f.lights[0].push_back(l); } }
+        for (int k = 0; k < 34; k++) {   // rocks adrift: violet, slowly turning, out beyond the rim and under the ring
+            u32 h = hash2(k, 21, 37), h2 = hash2(k, 9, 53); float a = (h & 0xffff) / 65535.0f * 2 * PI + tN * .004f * ((k & 1) ? 1.0f : -1.0f), rr = 26 + (h >> 16) / 65535.0f * 150, sc = 2.2f + ((h2 >> 8) & 255) / 255.0f * 7.5f, yy = ((h2 >> 16) & 255) / 255.0f;
+            float y = rr < g.ringR0 + 12 ? Game::RING_Y - 20 - yy * 26 : Game::RING_Y - 34 + yy * 74; vec3 p = C + V(cosf(a) * rr, y + sinf(tN * .13f + k) * 1.2f, sinf(a) * rr), rel = vrel(p, cam); if (len(rel) > far_ + sc || !visible(v, rel, sc * 1.3f)) continue;
+            Xf m = xfLook(p, tN * .03f * (1 + (k & 3)) + k, .4f * sinf(k * 1.7f)); scaleXf(m, sc); m.y = m.y * (.55f + .5f * (h2 & 255) / 255.0f); float br = .75f + .5f * ((h >> 8) & 255) / 255.0f; f.inst[0][M_ROCK0 + (k & 1)].push_back(makeInst(m, V(2.1f, 1.35f, 3.3f) * br, 0, 0, 0, 3, 0)); }
+        auto wrapTo = [](float b, float c, float P) { return c + fmodf(fmodf(b - c, P) + P, P) - P * .5f; };
+        for (int k = 0; k < 150; k++) {   // motes of light drifting up out of the dark
+            u32 h = hash2(k, 7, 99), h2 = hash2(k, 13, 5); vec3 q = V(wrapTo((h & 0xffff) / 65535.0f * 70, cam.x, 70), wrapTo((h >> 16) / 65535.0f * 44 + tN * (.25f + .3f * ((h2 >> 16) & 255) / 255.0f), cam.y, 44), wrapTo((h2 & 0xffff) / 65535.0f * 70, cam.z, 70));
+            q = q + V(sinf(tN * .5f + k), 0, cosf(tN * .4f + k * 1.7f)) * .7f; vec3 r = q - cam; float d = len(r); if (d < 1.5f || !visible(v, r, .3f)) continue;
+            float e = fogCpu(v, d, .6f) * (.55f + .45f * sinf(tN * (1 + (k & 3) * .4f) + k * 2.1f)), px = d * v.ty / (H_ * .5f); disc(f.fx[0], v, r, tmax(.02f, px * .8f), 0, V(.45f, .70f, 1.3f) * e, 0); }
+    }
     void world(FrameDesc& f, Game& g, bool hideMe, float scopeZoomTan) {
         (void)scopeZoomTan; g_poseT = f.time; if (g_tilt > 0) skiTrails(f, g);
         for (int vi = 0; vi < (f.scope ? 2 : 1); vi++) {
@@ -321,6 +356,7 @@ struct Scene {
                         if (p.mesh >= M_CAR_FLAT && p.mesh <= M_CAR_HOP) { m.x = m.x * CAR_WIDE;  static const vec3 LIV[6] = { { 1, 1, 1 }, { 1.2f, .85f, .7f }, { .8f, .9f, 1.05f }, { 1.15f, 1.1f, .75f }, { .75f, .72f, .7f }, { .95f, 1.05f, .85f } }; tint = LIV[hash2((int)i, 3, 9) % 6]; }
                         f.inst[vi][p.mesh].push_back(makeInst(m, tint, 0, 0, 0, 7.0f, 0)); } }
             }
+            if (g_ring) ringWorld(f, vi, g, far_); else
             for (size_t i = 0; i < W.isl.size(); i++) { const Island& s = W.isl[i]; vec3 rel = delta(s.pos, v.cam); float b = tmax(s.r, s.h); if (dot(rel, rel) > (far_ + b) * (far_ + b) || !visible(v, rel - V(0, s.h * .4f, 0), b * 1.25f)) continue; Xf m = xfLook(s.pos, s.yaw, 0); m.x = m.x * s.r; m.y = m.y * s.h; m.z = m.z * s.r; f.inst[vi][M_ISLAND].push_back(makeInst(m, V(1, 1, 1), 0, 0, 0, s.r * 2.2f, 0)); }
             for (size_t i = 0; i < W.wires.size(); i++) { const Wire& w = W.wires[i]; vec3 rel = delta(w.a, v.cam); if (dot(rel, rel) > (far_ + 3) * (far_ + 3)) continue; vec3 d = delta(w.b, w.a); Xf m = { norm(cross(V(0, 1, 0), d)), V(0, 1, 0), -d, w.a }; f.inst[vi][M_WIRE].push_back(makeInst(m, V(1, 1, 1), 0, 0, 0, 30, 0)); }
             for (size_t i = 0; i < W.pools.size(); i++) {   // acid follows the ground it lies in
@@ -423,7 +459,7 @@ struct Scene {
                     x += sinf(tN * 1.3f + k) * .6f; z += cosf(tN * 1.1f + k * 1.7f) * .6f; vec3 r = V(x, y, z) - cam; float d = len(r); if (d < .3f) continue; float px = d * v.ty / (H_ * .5f), fl = .5f + .5f * sinf(tN * 9 + k * 3.1f);
                     disc(f.fx[0], v, r, tmax(.025f, px * 1.0f), 0, V(1.5f, .55f, .1f) * (fogCpu(v, d, 1.3f) * (.4f + .6f * fl)), 0); }
             }
-            else if (!vi && !g_cage && !g_dark && !g_jungle) {   // weather: rain on the hills, snow on frost. Nothing is stored; every flake is a hash of its slot and the clock
+            else if (!vi && !g_cage && !g_dark && !g_jungle && !g_ring) {   // weather: rain on the hills, snow on frost. Nothing is stored; every flake is a hash of its slot and the clock
                 float st = frost ? 0.0f : f.storm; int n = frost ? 900 : st > 0 ? 1700 : 700; float P = frost ? 34.0f : 40.0f, Hh = frost ? 20.0f : 14.0f; vec3 cam = v.cam;
                 for (int k = 0; k < n; k++) {
                     u32 h = hash2(k, 7, 99), h2 = hash2(k, 13, 5); float bx = (h & 0xffff) / 65535.0f * P, bz = (h >> 16) / 65535.0f * P, ph = (h2 & 0xffff) / 65535.0f;
@@ -541,7 +577,7 @@ struct Scene {
     // first person: a hand closed round a bar that runs through h along `axis` (toward the thumb), the elbow somewhere toward `elbow`. Camera space, like everything in hands()
     static Xf grip(vec3 h, vec3 axis, vec3 elbow, float side) { Xf A; A.t = h; A.y = norm(axis); vec3 b = elbow - h; A.z = norm(b - A.y * dot(b, A.y)); A.x = cross(A.y, A.z) * side; return A; }
     void hands(FrameDesc& f, const Player& p, vec3 cam, float bobT, float bobA, float lagY, float lagP, float aimF, bool side) {
-        if (g_cage) return;   // panoptik: nothing in your hands, nothing in the way
+        if (g_cage || g_ring) return;   // panoptik, bullseye: nothing in your hands, nothing in the way
         if (g_fist) {   // punchbowl: your glove hovering at your right, or up in front of you when you block. Out on a punch, it's in the world instead
             if (p.fistS) return; const ViewDesc& v = f.view[0]; Xf C = { v.r, v.u, -v.f, cam }; Xf G = gloveXf(C, p.guardF, f.time); G.t = G.t + C.x * (sinf(bobT) * .02f * bobA - lagY * .4f) + C.y * (-fabsf(cosf(bobT)) * .022f * bobA + lagP * .35f);
             f.inst[2][M_GLOVE].push_back(gloveInst(G, g_handWho)); return; }

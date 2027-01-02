@@ -38,9 +38,9 @@ void hostStart() { if (role != R_CLIENT && rstate == RS_LOBBY) beginRound(); }
 void setupRound(int md, u32 seed, int no, bool spawnMine) {
     mode = md; roundSeed = seed; roundNo = no; lastMode = md; clearMatch(); rstate = RS_INTRO; rT = T(T_STATIC); playT = 0; graceDone = false; startCount = 0; roundWinner = matchWinner = -1;
     slope = md == MODE_SKI ? T(T_S_SLOPE) : 0;
-    setWorldSize(md == MODE_MURK || md == MODE_SKI || md == MODE_FIST || md == MODE_CAGE || md == MODE_DARK ? 256.0f : md == MODE_JUNGLE ? ((seed & 15u) <= 4 ? 128.0f : 160.0f) : 512.0f);   // murk and skiibal loop every 256 m; the train and the lot need the full 512
+    setWorldSize(md == MODE_MURK || md == MODE_SKI || md == MODE_FIST || md == MODE_CAGE || md == MODE_DARK || md == MODE_RING ? 256.0f : md == MODE_JUNGLE ? ((seed & 15u) <= 4 ? 128.0f : 160.0f) : 512.0f);   // murk and skiibal loop every 256 m; the train and the lot need the full 512
     if (md == MODE_MURK) { mapId = MAP_HILLS; world.generate(seed, MAP_HILLS); addPools(seed); murkCentre(seed); murkClearStarts(); if (ctf) ctfSetup(); }
-    else if (md == MODE_SKI) { skiGenerate(seed); skiClearStarts(seed); } else if (md == MODE_TOWER) towerGenerate(seed); else if (md == MODE_TRAIN) trainGenerate(seed); else if (md == MODE_LOT) lotGenerate(seed); else if (md == MODE_MOON) moonGenerate(seed); else if (md == MODE_FIST) fistGenerate(seed); else if (md == MODE_CAGE) cageGenerate(seed); else if (md == MODE_DARK) darkGenerate(seed); else if (md == MODE_JUNGLE) jungleGenerate(seed); else cubeGenerate(seed);
+    else if (md == MODE_SKI) { skiGenerate(seed); skiClearStarts(seed); } else if (md == MODE_TOWER) towerGenerate(seed); else if (md == MODE_TRAIN) trainGenerate(seed); else if (md == MODE_LOT) lotGenerate(seed); else if (md == MODE_MOON) moonGenerate(seed); else if (md == MODE_FIST) fistGenerate(seed); else if (md == MODE_CAGE) cageGenerate(seed); else if (md == MODE_DARK) darkGenerate(seed); else if (md == MODE_JUNGLE) jungleGenerate(seed); else if (md == MODE_RING) ringGenerate(seed); else cubeGenerate(seed);
     if (md != MODE_LOT) balloons.clear();
     worldDirty = true; hazards = true; boltNext = 6; droneNext = 10; killer = -1;
     for (int i = 0; i < MAXP; i++) { Player& p = pl[i]; if (!p.used) continue; p.alive = false; p.rkills = 0; p.inRound = false; p.hooked = p.flying = false; p.deadT = 0; p.snapN = 0; p.hazSent = false; p.pts = 0; }
@@ -61,7 +61,7 @@ void readRound(Msg& m) {
     rstate = rs; rT = t; roundWinner = w < MAXP ? w : -1; matchWinner = mw < MAXP ? mw : -1; playT = pt;
 }
 int aliveCount(int* last) const { int n = 0; for (int i = 0; i < MAXP; i++) if (pl[i].used && pl[i].alive) { n++; if (last) *last = i; } return n; }
-float timeLimit() const { return mode == MODE_MURK ? T(T_M_TIME) : mode == MODE_POTARK ? T(T_P_TIME) : mode == MODE_TOWER ? T(T_T_TIME) : mode == MODE_TRAIN ? T(T_R_TIME) : mode == MODE_LOT ? T(T_L_TIME) : mode == MODE_MOON ? T(T_O_TIME) : mode == MODE_FIST ? T(T_B_TIME) : mode == MODE_CAGE ? T(T_C_TIME) : mode == MODE_DARK ? T(T_D_TIME) : mode == MODE_JUNGLE ? T(T_J_TIME) : T(T_S_TIME); }
+float timeLimit() const { return mode == MODE_MURK ? T(T_M_TIME) : mode == MODE_POTARK ? T(T_P_TIME) : mode == MODE_TOWER ? T(T_T_TIME) : mode == MODE_TRAIN ? T(T_R_TIME) : mode == MODE_LOT ? T(T_L_TIME) : mode == MODE_MOON ? T(T_O_TIME) : mode == MODE_FIST ? T(T_B_TIME) : mode == MODE_CAGE ? T(T_C_TIME) : mode == MODE_DARK ? T(T_D_TIME) : mode == MODE_JUNGLE ? T(T_J_TIME) : mode == MODE_RING ? T(T_G_TIME) : T(T_S_TIME); }
 int slotOf(int self) const { int k = 0; for (int i = 0; i < self && i < MAXP; i++) k += pl[i].used; return k; }   // your place in the line-up: same on every machine
 int usedCount() const { int n = 0; for (int i = 0; i < MAXP; i++) n += pl[i].used; return tmax(n, 1); }
 // n points as far apart as they can be on a map that loops (a torus): the best lattice (k/n, k*a/n, k*b/n), shifted by the round's seed.
@@ -88,6 +88,7 @@ void stepRound(float dt) {
         bool over = false; int w = -1;
         if (startCount >= 2 && alive <= 1) { over = true; w = alive == 1 ? last : -1; }   // last one standing: over that very moment, however early
         if (graceDone && alive == 0) over = true;
+        if (mode == MODE_RING && !over) { int g = ringWinner(); if (g >= 0) { over = true; w = g; } }   // bullseye: first one standing on the middle
         if (mode == MODE_LOT) { w = -1; if (over || playT >= timeLimit() || !lotLeft()) { over = true; int best = 0; bool tie = false;   // poplot: nobody dies. The sky's empty, time's up or everyone else left: most points takes the star
                 for (int i = 0; i < MAXP; i++) if (pl[i].used) { if (pl[i].pts > best) { best = pl[i].pts; w = i; tie = false; } else if (pl[i].pts == best && best > 0) tie = true; } if (tie) w = -1; } }
         else if (!over && playT >= timeLimit()) over = true;                                     // out of time: a draw, nobody scores

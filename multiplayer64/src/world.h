@@ -27,6 +27,7 @@ enum MeshId {
     M_BLOCK,   // blackout: a plain unit box, scaled to size; the shader makes it concrete
     M_DISC,    // moons: a frisbee
     M_TRUNK, M_LIMB, M_LEAVES, M_VINE, M_FUNGUS,   // canopy: 12 m of trunk, a branch, a spray of big leaves, a hanging vine, glowing shelf mushrooms
+    M_PAD,     // bullseye: a disc of radius 1 with its top at y = 0, on a stem that thins away 16 m down
     M_COUNT
 };
 

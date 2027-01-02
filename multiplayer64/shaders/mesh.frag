@@ -23,6 +23,16 @@ void shade() {
         if (c.a > 0.99) T += 0.06 + misc.x*0.75; else T = mix(T, 0.40 + 0.58*c.a + 0.06*(a-0.5) + 0.06*N.y, fl.y * step(0.02, c.a));   // murk's own heat values
         o = vec4(vec3(mix(T, 0.10, fogAmt(rel,1.0)) + lights(rel,N).r*0.1), 1); return;
     }
+    if (misc.w < -4.5) {   // bullseye's pads: a disc of light on a stem that fades away into the dark under it. c: its colour. misc.x: 0..1 about to fall (it stutters). misc.y: 0 a pad, 1 a start pad, 2 the goal
+        float r = length(lp.xz), dn = -lp.y, t = v.cam.w; vec3 col = c.rgb, q; float blink = mix(1.0, 0.25 + 0.75*step(0.5, fract(t*9.0)), clamp(misc.x, 0.0, 1.0));
+        if (dn < 0.02 && N.y > 0.5) {   // the top: a soft field, a bright band just inside the edge, a thin ring halfway in
+            float w = fwidth(r)*1.2 + 0.004, band = smoothstep(0.80 - w, 0.80 + w, r)*(1.0 - smoothstep(0.93 - w, 0.93 + w, r)), inner = smoothstep(0.50 - w, 0.50 + w, r)*(1.0 - smoothstep(0.54 - w, 0.54 + w, r));
+            q = col*(0.34 + 0.16*(1.0 - r) + 0.05*sin(t*1.6 - r*5.0)) + (col*1.25 + 0.30)*band + col*0.55*inner - col*0.22*smoothstep(0.955, 0.99, r);
+            if (misc.y > 1.5) { float k = fract(r*3.0 - t*0.35); q += (col*0.9 + 0.15)*smoothstep(0.0, 0.08, k)*(1.0 - smoothstep(0.16, 0.24, k))*(1.0 - smoothstep(0.70, 0.78, r)) + col*0.6*(1.0 - smoothstep(0.0, 0.16, r)); }   // rings running in to the middle
+            else if (misc.y > 0.5) { float u = lp.z - abs(lp.x)*0.8, ch = (1.0 - smoothstep(0.045, 0.07, abs(u + 0.30))) + (1.0 - smoothstep(0.045, 0.07, abs(u - 0.02))); q += (col + 0.25)*ch*(1.0 - smoothstep(0.38, 0.42, abs(lp.x)))*(0.75 + 0.25*sin(t*4.0)); }   // two chevrons pointing the way
+            q *= blink;
+        } else { float k = exp(-max(dn - 0.4, 0.0)*0.15), edge = pow(1.0 - abs(dot(N, rel/d)), 2.0); q = (col*0.8 + 0.06)*(0.10 + 0.42*k + 0.55*edge*k) + col*(1.0 - smoothstep(0.0, 0.17, dn)); q = mix(skyCol(rel/d), q*blink, k); }   // the lip glows; the stem goes out on the way down
+        o = vec4(mix(q, skyCol(rel/d), fogAmt(rel, 1.0)), 1); return; }
     if (misc.w < -3.5) {   // canopy's bark: long furrows running up the trunk (misc.x 0) or out along the branch (1), wet, with moss on whatever faces up
         vec3 p = misc.x > 0.5 ? lp.xzy : vec3(lp.x, v.cam.y + rel.y, lp.z), s = p*vec3(5.5, 0.9, 5.5); float f0 = lump(s), f1 = lump(s*2.3 + 17.0), f2 = lump(p*vec3(26.0, 6.0, 26.0));
         float fur = 1.0 - abs(f0 - 0.5)*2.0, rut = smoothstep(0.72, 0.98, fur*0.7 + (1.0 - abs(f1 - 0.5)*2.0)*0.35); vec3 e = vec3(lump(s + vec3(0.35, 0.0, 0.0)) - f0, 0.0, lump(s + vec3(0.0, 0.0, 0.35)) - f0); if (misc.x > 0.5) e = e.xzy;
@@ -69,6 +79,7 @@ void shade() {
         if (hell()) q = q*vec3(0.95, 0.72, 0.62) + c.rgb*vec3(0.55, 0.13, 0.03)*(0.35 + 0.65*max(0.0, -N.y));
         if (tox()) q = q*vec3(1.05, 0.98, 1.25) + c.rgb*vec3(0.25, 0.85, 0.12)*(0.25 + 0.75*max(0.0, -N.y));
         if (room()) q = (q*1.15 + c.rgb*0.35)*roomTint();
+        if (ring()) q = q*vec3(0.70, 0.78, 1.0) + c.rgb*vec3(0.08, 0.24, 0.60)*(0.25 + 0.75*max(0.0, -N.y));
         o = vec4(mix(q, skyCol(rel/d), fogAmt(rel, 1.0)), 1); return; }
     if (glow && c.a > 0.91 && c.a < 0.93) {   // the gas mask's lenses (heat .92; drones and such glow at .9). misc.y: 1 + the player's colour slot when they glow, a sixteenth of that when they're only coloured glass, 0 when he's dead
         const vec3 EC[8] = vec3[](vec3(1,0,0), vec3(0,1,0.8), vec3(0,1,0), vec3(1,0,1), vec3(1,1,0), vec3(0,0.15,1), vec3(1,0.5,0), vec3(0.55,0,1));
@@ -83,6 +94,7 @@ void shade() {
     if (hell()) q = q*vec3(0.95, 0.72, 0.62) + c.rgb*vec3(0.55, 0.13, 0.03)*(0.35 + 0.65*max(0.0, -N.y));   // hell: everything lit red from the lava below
     if (tox()) q = q*vec3(1.05, 0.98, 1.25) + c.rgb*vec3(0.25, 0.85, 0.12)*(0.25 + 0.75*max(0.0, -N.y));   // punchbowl: the acid's green coming up from under everything
     if (room()) q = (q*1.15 + c.rgb*0.35)*roomTint();   // panoptik: light from everywhere, off the floor too
+    if (ring()) q = q*vec3(0.70, 0.78, 1.0) + c.rgb*vec3(0.08, 0.24, 0.60)*(0.25 + 0.75*max(0.0, -N.y));   // bullseye: the pads' blue coming up from below
     o = vec4(mix(q, skyCol(rel/d), fogAmt(rel, 1.0)), 1);
 }
 void main() {
