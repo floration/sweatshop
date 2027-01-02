@@ -106,14 +106,18 @@ struct FConcept { const char* label; const char* file; const wchar_t* face; int 
 static void fontTests() {
     LOG("---- the forged logo in ten fonts ----");
     if (FILE* fp = fopen("obj/fonts.txt", "rb")) { char line[700]; int n = 0; while (fgets(line, sizeof line, fp)) { line[strcspn(line, "\r\n")] = 0; if (!line[0]) continue; const std::wstring nm = ffLoad(line); LOG("font file %d of obj\\fonts.txt: %ls", ++n, nm.empty() ? L"could not be read" : nm.c_str()); } fclose(fp); }
-    static const FConcept FC[] = {
+    static const FConcept FC[] = {   // first the two fonts goochie sent, each four ways; the earlier ten only fill up if one of them can't be read
+        { "Thin Worms, line", "uploads/MB-Thin_Worms.ttf", 0, 400, "Gravecrawler", 0, .92f }, { "Diacrisis, line", "uploads/Diacrisis.otf", 0, 400, "Gravecrawler", 0, .92f },
+        { "Thin Worms, big ends", "uploads/MB-Thin_Worms.ttf", 0, 400, "GRAVECRAWLER", 4, .92f }, { "Diacrisis, big ends", "uploads/Diacrisis.otf", 0, 400, "GRAVECRAWLER", 4, .92f },
+        { "Thin Worms, arch", "uploads/MB-Thin_Worms.ttf", 0, 400, "GRAVECRAWLER", 1, .90f }, { "Diacrisis, rising", "uploads/Diacrisis.otf", 0, 400, "Gravecrawler", 3, .90f },
+        { "Thin Worms, rising", "uploads/MB-Thin_Worms.ttf", 0, 400, "Gravecrawler", 3, .90f }, { "Diacrisis, arch", "uploads/Diacrisis.otf", 0, 400, "GRAVECRAWLER", 1, .90f },
         { "Unifraktur Maguntia", 0, L"UnifrakturMaguntia", 400, "Gravecrawler", 0, .90f }, { "Pirata One", 0, L"Pirata One", 400, "Gravecrawler", 4, .90f }, { "Metal Mania", 0, L"Metal Mania", 400, "GRAVECRAWLER", 1, .92f },
         { "New Rocker", 0, L"New Rocker", 400, "Gravecrawler", 2, .90f }, { "Unifraktur Cook", 0, L"UnifrakturCook", 700, "Gravecrawler", 3, .90f }, { "Jacquard 24", 0, L"Jacquard 24", 400, "Gravecrawler", 0, .92f },
         { "Unbalanced", "uploads/Unbalanced.ttf", 0, 400, "GRAVECRAWLER", 4, .93f }, { "Alkhemikal", "../ggdice/assets/alkhemikal.ttf", 0, 400, "Gravecrawler", 2, .92f }, { "Impact", 0, L"Impact", 400, "GRAVECRAWLER", 1, .90f },
         { "Palatino", 0, L"Palatino Linotype", 700, "GRAVECRAWLER", 3, .88f }, { "Double Homicide", "assets/doublehomicide.ttf", 0, 400, "GRAVECRAWLER", 0, .93f }, { "Megalomania", "../duel/assets/megalomania.ttf", 0, 400, "GRAVECRAWLER", 4, .93f }, { "Georgia", 0, L"Georgia", 700, "GRAVECRAWLER", 0, .90f } };
     static BigForge* f = new BigForge; int made = 0; const int SS = 2;
     for (const FConcept& c : FC) {
-        if (made >= 10) break; std::wstring face = c.face ? c.face : L""; if (c.file) face = ffLoad(c.file); std::vector<FGlyph> G; if (face.empty() || !ffGlyphs(face.c_str(), c.weight, 120, c.word, G)) { LOG("%s: not on this PC, left out", c.label); continue; }
+        if (made >= 8) break; std::wstring face = c.face ? c.face : L""; if (c.file) face = ffLoad(c.file); std::vector<FGlyph> G; if (face.empty() || !ffGlyphs(face.c_str(), c.weight, 120, c.word, G)) { LOG("%s: not on this PC, left out", c.label); continue; }
         float adv = 0; int top = 0, bot = 0; for (auto& g : G) { adv += g.adv; top = tmin(top, g.oy); bot = tmax(bot, g.oy + g.h); } const bool two = c.layout == 2; int rowAdv = 0, a2 = 0; for (size_t i = 0; i < G.size(); i++) (i < 5 ? rowAdv : a2) += G[i].adv; if (two) adv = (float)tmax(rowAdv, a2); else adv *= c.layout == 3 ? 1.06f : c.layout == 4 ? 1.14f : 1;
         const float k1 = tmin((two ? 430.f : 455.f) / (adv * c.track), (two ? 60.f : c.layout == 4 ? 66.f : c.layout == 3 ? 62.f : 84.f) / tmax(1, bot - top)); const int px = tclamp((int)(120 * k1 * SS), 24, 420);
         if (!ffGlyphs(face.c_str(), c.weight, px, c.word, G)) continue; std::vector<FPut> P; const u32 seed = 100 + made * 37; ffLayout(G, 1.f / SS, c.layout, seed, c.track, P); ffForge(*f, G, P, 1.f / SS, seed);
