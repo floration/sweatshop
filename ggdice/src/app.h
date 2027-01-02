@@ -135,8 +135,8 @@ static void applyPreset(const Look& k, const std::string& font) { for (int i = 0
 static void applyStuff(int k) { for (int i = 0; i < (int)A.set.d.size(); i++) if (A.all || i == A.sel) A.set.d[i].look = libLook(k, A.set.d[i].look); }   // a gem or a workshop material: only the matter changes, the engraving and the build stay
 static void addDie(int shape) { needShape(shape); if (!faceTotalOk(g_shape[shape].sides)) { say((int)A.set.d.size() < 12 ? "Too many sides: 256 on one table at most" : "The table is full: 12 dice at most"); return; } DieDef d = newDie(shape, &A.D()); d.size = A.D().size; A.set.d.push_back(d); A.sel = (int)A.set.d.size() - 1; A.face = 0; A.on = ON_DIE; lineUp(); setAim(); }
 static const char* NOT_ANY = "Any number from D1 to D250";
-static void setSides(int n) {   // the picked die gets another number of sides and keeps its look
-    if (!anyN(n)) { say(NOT_ANY); return; } int k = dieFor(n); DieDef& d = A.D(); if (k == d.shape) return; needShape(k); if (faceTotal(A.set) - (int)d.face.size() + g_shape[k].sides > 256) { say("Too many sides: 256 on one table at most"); return; }
+static void setSides(int n, int st = -1) {   // the picked die gets another number of sides or another style and keeps its look
+    if (!anyN(n)) { say(NOT_ANY); return; } const int was = A.D().shape; if (st < 0) st = was >= ST0 || was == DC6 || was == DC8 ? styleOf(was) : ST_CLASSIC; int k = dieOf(st, n); if (st && !canStyle(st, n)) say(std::string(STYLE[st]) + " has no D" + std::to_string(n) + ", so this is the classic one"); DieDef& d = A.D(); if (k == d.shape) return; needShape(k); if (faceTotal(A.set) - (int)d.face.size() + g_shape[k].sides > 256) { say("Too many sides: 256 on one table at most"); return; }
     bool rune = d.face[0].kind == FK_RUNE; DieDef q = newDie(k, &d); q.size = d.size; if (rune) for (auto& f : q.face) f.kind = FK_RUNE; d = q; A.face = 0; A.swaps++; lineUp(); setAim();
 }
 static bool addAny(const std::string& t) {   // "17", "d17" or "3d17"

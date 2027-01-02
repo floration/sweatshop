@@ -58,15 +58,15 @@ static SetDef makeGame(int id, const DieDef* mine = nullptr, const SceneDef* roo
     for (const char* p = g.props; *p; p++) { if (*p == 'T') s.s.prop.push_back(newProp(PR_TOWER)); if (*p == 'C') s.s.prop.push_back(newProp(PR_CUP)); if (*p == 'Y') s.s.prop.push_back(newProp(PR_TRAY)); if (*p == 'c') { LampDef l = newLamp(LK_CANDLE); l.x = -5.5f; l.z = -5; s.s.lamp.push_back(l); } }   /* the candle stands behind the dice, never in front */ return s;
 }
 static bool gameFits(const SetDef& s) {   // are the dice this game needs still on the table
-    if (s.game < 0 || s.game >= GAMES || s.d.empty()) return false; const Game& g = g_game[s.game]; if (g.pool) { for (auto& d : s.d) if (d.shape != g.d[0].shape) return false; return true; }
-    size_t k = 0; for (auto& q : g.d) for (int i = 0; i < q.count; i++, k++) if (k >= s.d.size() || s.d[k].shape != q.shape) return false; return k == s.d.size();
+    if (s.game < 0 || s.game >= GAMES || s.d.empty()) return false; const Game& g = g_game[s.game]; if (g.pool) { for (auto& d : s.d) if (plainOf(d.shape) != g.d[0].shape) return false; return true; }   /* whatever style they come in */
+    size_t k = 0; for (auto& q : g.d) for (int i = 0; i < q.count; i++, k++) if (k >= s.d.size() || plainOf(s.d[k].shape) != q.shape) return false; return k == s.d.size();
 }
 
 struct Reading { bool sum = false; int total = 0; std::string big, note; std::vector<u8> out; };   // sum: total means something. out: dice that did not count
 // up: the side on top of every die. state: what the game remembers from throw to throw (the point, doubles, death saves)
 static Reading readGame(const SetDef& s, const std::vector<int>& up, int bonus, int& state) {
     Reading r; int id = s.game, n = (int)s.d.size(), all = 0, c[7] = {}; const Game& G = g_game[id]; std::vector<int> v(n); r.out.assign(n, 0); auto S = [](int k) { return std::to_string(k); }; auto sg = [](int k) { return (k < 0 ? "" : "+") + std::to_string(k); }; auto many = [&](int k, const char* w, const char* p = nullptr) { return S(k) + " " + (k == 1 ? std::string(w) : p ? std::string(p) : std::string(w) + "s"); };
-    for (int i = 0; i < n; i++) { v[i] = numOf(s.d[i], up[i]); if (s.d[i].shape == D100) v[i] *= 10; all += v[i]; if (s.d[i].shape == D6) c[v[i]]++; } auto sum = [&](int t) { r.sum = true; r.total = t; }; auto special = [&](int i) { return G.d.size() > 1 && s.d[i].look.c[K_A] == g_presets[G.d[1].look].k.c[K_A]; };
+    for (int i = 0; i < n; i++) { v[i] = numOf(s.d[i], up[i]); if (s.d[i].shape == D100) v[i] *= 10; all += v[i]; if (plainOf(s.d[i].shape) == D6) c[v[i]]++; } auto sum = [&](int t) { r.sum = true; r.total = t; }; auto special = [&](int i) { return G.d.size() > 1 && s.d[i].look.c[K_A] == g_presets[G.d[1].look].k.c[K_A]; };
     static const char* W[13] = { "No", "One", "Two", "Three", "Four", "Five", "Six", "Seven", "Eight", "Nine", "Ten", "Eleven", "Twelve" }; int most = 0, face = 0, pairs = 0, trips = 0, kinds = 0; for (int f = 1; f < 7; f++) { if (c[f] >= most) { most = c[f]; face = f; } pairs += c[f] == 2; trips += c[f] == 3; kinds += c[f] > 0; }
     auto d20 = [&](int i, int extra, std::string what) { sum(v[i] + extra + bonus); if (v[i] == 20) r.big = "Natural 20!"; else if (v[i] == 1) r.big = "Natural 1"; if (!r.big.empty()) r.note = "Total " + S(r.total); else if (extra || bonus) r.note = S(v[i]) + (extra ? " +" + S(extra) : "") + (bonus ? " " + sg(bonus) : ""); if (!what.empty()) r.note += (r.note.empty() ? "" : ", ") + what; };
     switch (id) {
