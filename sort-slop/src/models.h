@@ -4,8 +4,11 @@
 #include "pile.h"
 #include "font.h"
 
-enum { MS_ROOM = ME_ITEMS, MS_DRUM, MS_CORE, MS_TABLE, MS_LAMP, MS_LABEL0, MS_LABEL9 = MS_LABEL0 + DRUMS - 1, MS_WAND, MS_SCOOP, MS_MAGNET, MS_SCRAPER, MS_SIEVE0, MS_SIEVE4 = MS_SIEVE0 + 4, MS_PROPS, MS_LID, MS_FILL, M_N };
-enum { KM_RICE = 10, KM_LENTIL, KM_PLASTIC, KM_BEAN, KM_PEA, KM_PEBBLE, KM_GEM, KM_COIN, KM_CAP, KM_TIN, KM_BALL, KM_BEAD, KM_BRASS, KM_STAINLESS, KM_ZINC, KM_MARBLE, KM_ORGANIC, KM_MINERAL, KM_STEEL, KM_GRAIN, KM_FLOOR = 30, KM_BLOCK, KM_SHEET, KM_PAINT, KM_GALV, KM_BRUSHED, KM_TOP, KM_WOOD, KM_LAMP, KM_TEXT, KM_PAPER, KM_RUBBER, KM_CARD };
+enum { MS_ROOM = ME_ITEMS, MS_DRUM, MS_CORE, MS_TABLE, MS_LAMP, MS_LABEL0, MS_LABEL9 = MS_LABEL0 + DRUMS - 1, MS_WAND, MS_SCOOP, MS_MAGNET, MS_SCRAPER, MS_SIEVE0, MS_SIEVE4 = MS_SIEVE0 + 4, MS_PROPS, MS_LID, MS_FILL, MS_SKY, MS_YARD, MS_SITE, MS_BIGBIN, MS_YCORE, MS_YLABEL0, MS_YLABEL4 = MS_YLABEL0 + SETS - 1, MS_XBASE, MS_XHOUSE, MS_XBOOM, MS_XSTICK, MS_XCYL, MS_XROD, MS_XHEAD, MS_XJAW, M_N };
+enum { KM_RICE = 10, KM_LENTIL, KM_PLASTIC, KM_BEAN, KM_PEA, KM_PEBBLE, KM_GEM, KM_COIN, KM_CAP, KM_TIN, KM_BALL, KM_BEAD, KM_BRASS, KM_STAINLESS, KM_ZINC, KM_MARBLE, KM_ORGANIC, KM_MINERAL, KM_STEEL, KM_GRAIN, KM_FLOOR = 30, KM_BLOCK, KM_SHEET, KM_PAINT, KM_GALV, KM_BRUSHED, KM_TOP, KM_WOOD, KM_LAMP, KM_TEXT, KM_PAPER, KM_RUBBER, KM_CARD, KM_YARD, KM_SKY, KM_MASON, KM_YWOOD, KM_YPLASTIC };
+// the yard behind the hall, in meters. Every site has its own frame: its excavator stands at the origin and looks toward -z, the container is on its left, the bays on its right
+static const float YU = YMM * .001f, YS = 1 / YU, PEN = 8.6f, CBX = -5.0f, CBHX = 1.1f, CBHZ = 2.8f, CBF = .18f, CBT = 1.6f, BYX0 = 3.6f, BYX1 = 6.4f, BYW = 2.3f, XB = .2f, XSY = 1.75f, XSZ = .9f, XL1 = 5.1f, XL2 = 2.9f, SITEW = 19, HANG = 1.4f;
+static const vec3 YO = { 0, 0, 300 }; static vec3 siteAt(int j) { return V((j - 2) * SITEW, 0, YO.z); } static const float DOORX = -4.65f;
 // the place, in meters
 static const float TW = .86f, TD = .45f, BD = .26f, BH = .11f, TY = .86f, DX = -.805f, DZ = -.01f, DR = .286f, DH = .88f, LAMPY = 2.25f;
 static const float SPX = 2.15f, SPZ = 3.4f, RX = 7.2f, RZ0 = -5.4f, RZ1 = 12.4f, RY = 4.3f;
@@ -34,8 +37,9 @@ struct Models {
     static std::vector<vec3> ngon(int n, float r, float y, float tw = 0, float sx = 1, float sz = 1) { std::vector<vec3> o; for (int i = 0; i < n; i++) { float a = (i + tw) * 2 * PI / n; o.push_back(V(r * cosf(a) * sx, y, r * sinf(a) * sz)); } return o; }
 
 #include "more.h"
+#include "big.h"
     static void item(MB& k, int id, int lod) {
-        k.t = mS(.001f); k.col(0xffffff); if (id >= ME_ROSE) { more(k, id, lod); return; }
+        k.t = mS(.001f); k.col(0xffffff); if (id >= ME_YBRICK) { big(k, id, lod); return; } if (id >= ME_ROSE) { more(k, id, lod); return; }
         switch (id) {
         case ME_RICE: k.mat(.42f, 0, KM_RICE); skinOf(k, lod ? 5 : 10, lod ? 4 : 9, [](float u, float a) { float x = -cosf(PI * u), r = powf(tmax(0.f, 1 - powf(fabsf(x), 2.7f)), .55f) * 1.02f; if (u <= 0 || u >= 1) r = 0; return V(x * 3.27f, r * cosf(a) * .94f + .10f * x * x, r * sinf(a) * 1.04f); }); break;
         case ME_LENTIL: k.mat(.5f, 0, KM_LENTIL); skinOf(k, lod ? 7 : 16, lod ? 4 : 8, [](float u, float a) { float y = cosf(PI * u), r = powf(tmax(0.f, sinf(PI * u)), .82f); return V(r * cosf(a) * 2.45f, y * 1.12f, r * sinf(a) * 2.42f); }); break;
@@ -78,7 +82,7 @@ struct Models {
         k.col(0xe9e4d6).mat(.7f, 0, KM_PAPER); k.bx(0, 24, h + 2 * t + .3f, 30, 11, .3f, .05f);
     }
     static void stat(MB& k, const Font& f, int id) {
-        k.t = mI(); k.col(0xffffff);
+        k.t = mI(); k.col(0xffffff); if (id >= MS_SKY) { yardStat(k, f, id); return; }
         if (id == MS_ROOM) {
             k.mat(.6f, 0, KM_FLOOR); auto grid = [&](vec3 o, vec3 u, vec3 v, int n, int m) { for (int i = 0; i < n; i++) for (int j = 0; j < m; j++) k.quad(o + u * (i / (float)n) + v * (j / (float)m), o + u * ((i + 1) / (float)n) + v * (j / (float)m), o + u * ((i + 1) / (float)n) + v * ((j + 1) / (float)m), o + u * (i / (float)n) + v * ((j + 1) / (float)m)); }; const float D = RZ1 - RZ0, W = 2 * RX;
             grid(V(-RX, 0, RZ0), V(W, 0, 0), V(0, 0, D), 6, 5); k.mat(.75f, 0, KM_BLOCK); grid(V(-RX, 0, RZ0), V(W, 0, 0), V(0, RY, 0), 6, 2); grid(V(-RX, 0, RZ1), V(W, 0, 0), V(0, RY, 0), 6, 2); grid(V(-RX, 0, RZ0), V(0, 0, D), V(0, RY, 0), 5, 2); grid(V(RX, 0, RZ0), V(0, 0, D), V(0, RY, 0), 5, 2); k.mat(.6f, 0, KM_SHEET); grid(V(-RX, RY, RZ0), V(W, 0, 0), V(0, 0, D), 6, 5);
@@ -86,6 +90,7 @@ struct Models {
             for (int j = 0; j < SLOTS / 5; j++) { float z = -2.05f + j * SPZ; k.col(0xb8bcbc).mat(.4f, 1, KM_GALV); k.cyl(V(-RX, LAMPY + .72f, z), V(RX, LAMPY + .72f, z), .013f, .013f, 10, false); }
             k.col(0xb04a1e).mat(.4f, 0, KM_PAINT); k.cyl(V(-RX, 3.55f, RZ0 + .22f), V(RX, 3.55f, RZ0 + .22f), .05f, .05f, 18, false); k.col(0xb8bcbc).mat(.4f, 1, KM_GALV); k.cyl(V(-RX, 3.35f, RZ0 + .18f), V(RX, 3.35f, RZ0 + .18f), .025f, .025f, 12, false); k.cyl(V(-RX + .15f, 0, -3.4f), V(-RX + .15f, RY, -3.4f), .04f, .04f, 14, false);
             k.col(0x9aa09e).mat(.5f, 1, KM_GALV); for (int i = 0; i < 26; i++) k.bx(-3.1f * .5f - 3.1f, .06f + i * .12f, RZ0 + .05f, 1.25f, .055f, .016f, .012f); k.col(0xc79a1c).mat(.45f, 0, KM_PAINT); for (int s = -1; s <= 1; s += 2) k.bx(-4.65f + s * 1.32f, 1.62f, RZ0 + .07f, .06f, 1.62f, .05f, .006f); k.bx(-4.65f, 3.27f, RZ0 + .07f, 1.38f, .09f, .05f, .006f);
+            k.col(0xf0ebdc).mat(.75f, 0, KM_PAPER); k.bx(DOORX, 3.62f, RZ0 + .06f, .62f, .17f, .012f, .004f); k.col(0x1a1c1e); text(k, f, "YARD", V(DOORX, 3.72f, RZ0 + .075f), V(1, 0, 0), V(0, -1, 0), .26f);
         }
         if (id == MS_DRUM) drumShell(k, false); if (id == MS_LID) drumShell(k, true);
         if (id == MS_FILL) { k.mat(.95f, 0, 0); k.bx(0, -.02f, 0, .0052f, .02f, .0052f, .0004f); }

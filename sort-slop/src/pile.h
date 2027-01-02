@@ -34,5 +34,5 @@ static Pile bakePile(int id) {
 static void savePiles(const char* path, std::vector<Pile>& p) { FILE* f = fopen(path, "wb"); if (!f) return; for (Pile& q : p) { u32 h[3] = { (u32)q.p.size(), 0, 0 }; memcpy(h + 1, &q.tile, 4); memcpy(h + 2, &q.top, 4); fwrite(h, 4, 3, f); fwrite(q.p.data(), sizeof(PileP), q.p.size(), f); } fclose(f); }
 static std::vector<Pile> loadPiles() {
     std::vector<Pile> o; HRSRC r = FindResourceA(0, MAKEINTRESOURCEA(100), MAKEINTRESOURCEA(10)); if (!r) return o; const u8* p = (const u8*)LockResource(LoadResource(0, r)); size_t n = SizeofResource(0, r), at = 0;
-    while (at + 12 <= n && o.size() < DRUMS) { u32 h[3]; memcpy(h, p + at, 12); at += 12; if (at + h[0] * sizeof(PileP) > n || h[0] > 100000) break; Pile q; memcpy(&q.tile, h + 1, 4); memcpy(&q.top, h + 2, 4); q.p.resize(h[0]); memcpy(q.p.data(), p + at, h[0] * sizeof(PileP)); at += h[0] * sizeof(PileP); o.push_back(q); } if (o.size() != DRUMS) o.clear(); return o;
+    while (at + 12 <= n && o.size() < PILES) { u32 h[3]; memcpy(h, p + at, 12); at += 12; if (at + h[0] * sizeof(PileP) > n || h[0] > 100000) break; Pile q; memcpy(&q.tile, h + 1, 4); memcpy(&q.top, h + 2, 4); q.p.resize(h[0]); memcpy(q.p.data(), p + at, h[0] * sizeof(PileP)); at += h[0] * sizeof(PileP); o.push_back(q); } if (o.size() != PILES) o.clear(); return o;
 }

@@ -29,10 +29,38 @@ THE DRUMS
   18 tool bits: Phillips, flat, Torx and hex bits, 3 and 6 mm drills  24,000
   19 fasteners: nails, hex bolts, wing nuts, wall plugs, lock washers  24,000
 
+THE YARD
+  Behind the roller door marked YARD are five big containers, each with its
+  own excavator and four bays to sort into. Everything is its real size.
+  1  masonry: red bricks, concrete blocks, paving slabs, curb stones  1,200
+  2  pallets and timber: wood pallets, plastic pallets, sleepers,
+     cable reels                                    120
+  3  power tools: drills, circular saws, angle grinders, jigsaws    1,400
+  4  tires and drums: tires, steel drums, gas bottles, traffic cones  160
+  5  appliances: washing machines, microwaves, old TVs, water heaters  120
+
 WALKING
   W A S D or arrows   walk            Shift   walk faster
-  Mouse               look            E or left button   step up to a table
+  Mouse               look            E or left button   step up to a table,
+                                      go through the yard door, climb into
+                                      an excavator
   Esc                 pause menu      F11 or Alt+Enter   full screen
+
+IN AN EXCAVATOR
+  Mouse left, right   swing           Mouse forward, back   reach out, pull in
+  W, S or the wheel   raise and lower the grab
+  Left button, Space  shut the grab, and open it again
+  A, D                turn the grab   Right button   look closer
+  C                   view from behind or from the cab
+  Esc or Q            climb out. This also saves.
+  Shut the grab low over the container and it takes a mixed bite (12 bricks,
+  3 pallets, 14 tools, 4 tires or 2 appliances). Put the bite on the ground.
+  Shut the grab over something lying there and it takes that one kind,
+  whatever of it lies within reach; open it over the bay with that name.
+  Opened over the container, everything goes back in. Shut and empty, the
+  grab pushes things around. A bay that is full is emptied by a truck; what
+  was in it stays counted. Anything that rolls where the arm cannot get at
+  it is put back in front of the machine.
 
 AT A TABLE
   Mouse               move the hand
@@ -69,6 +97,9 @@ WHAT IS SIMULATED
   its own shape. What is still in the drum is not simulated: it is a pile that
   was settled with the same physics beforehand, and it sinks as you scoop.
   A drum is 400 medium scoops. A real drum of rice would be millions of grains.
+  The yard works the same way: what is in a container is a settled pile, a
+  bite out of it is real bodies. Its physics is a 1:16 model whose clock runs
+  at a quarter speed, which is how things that size really fall and tumble.
 
   To keep it fast:
   - In a bin, pieces that are buried under others stop being bodies. They stay
@@ -82,15 +113,17 @@ WHAT IS SIMULATED
     picture stuttering.
 
 The save file is sort-slop.sav, next to the exe. Delete it to start over, or
-fill one drum up again from the pause menu while you stand at it.
+fill one drum up again from the pause menu while you stand at it (a
+container: while you sit in its excavator or look at it).
 
 BUILDING
   Run build.bat. It finds Visual Studio or its Build Tools, or g++ otherwise.
   With the Vulkan SDK the shaders are compiled again, without it the ones in
-  src\spv are used. After building, a bot works all nineteen tables; only if that
-  passes does the exe become sort-slop_prebuilt.exe. Logs are in obj\.
+  src\spv are used. After building, a bot works all nineteen tables and drives
+  all five excavators; only if that passes does the exe become
+  sort-slop_prebuilt.exe. Logs are in obj\.
   An empty file called shots.req next to build.bat makes pictures in shots\
-  (with the word "new" in it, only of drums 11 to 19),
+  (with the word "new" in it, only of drums 11 to 19; with "yard", only the yard),
   one called bake.req settles the drum piles again. Each is used up by a build.
 
 Raw C++17, Win32 and Vulkan, no libraries. The lettering ("Tare"), the coins,

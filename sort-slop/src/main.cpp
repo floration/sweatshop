@@ -42,7 +42,7 @@ static LRESULT CALLBACK wndProc(HWND h, UINT m, WPARAM wp, LPARAM lp) {
     return DefWindowProcA(h, m, wp, lp);
 }
 
-static int runBake() { makeKinds(); std::vector<Pile> p(DRUMS); Crew c; c.start(9); c.run(DRUMS, [&](int i) { p[i] = bakePile(i); }); char f[MAX_PATH + 32]; snprintf(f, sizeof f, "%sdata\\piles.bin", g_dir); savePiles(f, p); for (Pile& q : p) if (q.p.size() < 50 || !std::isfinite(q.top)) return 4; return 0; }
+static int runBake() { makeKinds(); std::vector<Pile> p(PILES); Crew c; c.start(9); c.run(PILES,[&](int i) { p[i] = bakePile(i); }); char f[MAX_PATH + 32]; snprintf(f, sizeof f, "%sdata\\piles.bin", g_dir); savePiles(f, p); for (Pile& q : p) if (q.p.size() < 50 || !std::isfinite(q.top)) return 4; return 0; }
 
 // ---- --selftest: no window, no graphics card. A bot works the tables with the same mouse and keys as a player.
 static int runTest() {
@@ -66,7 +66,18 @@ static int runTest() {
     // put it all back, save, load
     { b.key('2'); Station& s = g.c(); int l = s.left(); b.scoop(V(DC.x, 20, DC.z)); b.run(.3f); want("a scoop can go back into the drum", s.left() == l && g.held.empty() && whole(8)); g.leave(); snprintf(g.savePath, sizeof g.savePath, "%sobj\\test.sav", g_dir); g.save(); Game* h = new Game(); h->dry = true; memcpy(h->savePath, g.savePath, sizeof g.savePath); h->init(&g_r, 0); bool same = true; for (int i = 0; i < DRUMS; i++) { same &= h->s[i].left() == g.s[i].left() && h->s[i].w.b.size() == g.s[i].w.b.size(); g.s[i].count(); same &= abs(h->s[i].inBins() - g.s[i].inBins()) < 3; } want("saving and loading keeps every piece", same); DeleteFileA(g.savePath); g.savePath[0] = 0; }
     // a drum worked empty: the last scoops, the last piece
-    { Station& s = g.s[9]; s.reset(9, &g.crew); for (int k = 0; k < 4; k++) s.rem[k] = 6; s.total = 24; b.enter(9); b.scoop(V(40, 0, 30)); b.quiet(4); for (int k = 0; k < 40 && b.vacuum(6); k++) {} b.quiet(4); b.run(1); LOG("   last drum: %d left, %d on the table, %d wrong", s.left(), s.out, s.wrong()); want("an empty drum is done", s.done); } return bad ? 5 : 0;
+    { Station& s = g.s[9]; s.reset(9, &g.crew); for (int k = 0; k < 4; k++) s.rem[k] = 6; s.total = 24; b.enter(9); b.scoop(V(40, 0, 30)); b.quiet(4); for (int k = 0; k < 40 && b.vacuum(6); k++) {} b.quiet(4); b.run(1); LOG("   last drum: %d left, %d on the table, %d wrong", s.left(), s.out, s.wrong()); want("an empty drum is done", s.done); }
+    // ---- the yard: every container gets a bite taken out, put on the ground and sorted into the bays with the excavator
+    { g.leave(); g.toYard(); b.run(.3f); auto wholeY = [&](int j) { Site& s = g.ys[j]; int n[4] = {}; for (int k = 0; k < 4; k++) n[k] = s.rem[k] + s.bankK[k]; for (Body& q : s.w.b) { n[q.kind - s.D().k0]++; if (!std::isfinite(q.x.x + q.x.y + q.x.z + q.q.w)) return false; } for (int k = 0; k < 4; k++) if (n[k] != s.total / 4 + (k < s.total % 4)) return false; return true; };
+      for (int j = 0; j < SETS; j++) {
+        g.climbIn(j); Site& s = g.y(); b.digTo(V(CBX, 3.4f, .4f)); b.digTo(V(CBX, .3f, .4f), 3); b.digClick(); b.run(.6f); const int n = (int)s.held.size(); b.digTo(V(.3f, 3.2f, -5.4f)); b.digTo(V(.3f, 1.3f, -5.4f), 3); b.digClick(); const float t = b.digQuiet(12); s.count(); int gone = 0; for (Body& q : s.w.b) gone += len(q.x * YU - V(.3f, 0, -5.4f)) > 4.5f;
+        LOG("   %-16s a bite of %d, at rest after %.1f s (%d awake), %d on the ground, %d rolled far", s.D().name, n, t, s.w.nAct, s.out, gone); want(fmt("container %d: a bite lands on the ground and lies still", j + 1), n == s.D().portion && s.w.nAct == 0 && s.out == n && gone == 0 && wholeY(j));
+        for (int k = 0; k < 30 && b.digSort(); k++) {} b.digQuiet(8); b.run(.5f); s.count(); LOG("      sorted: %d of %d in the bays, %d wrong, %d left on the ground", s.inBays(), n, s.wrong(), s.out); want("the excavator sorts into the bays", s.inBays() * 10 >= n * 7 && s.wrong() * 5 <= s.inBays() && wholeY(j));
+        if (j == 0) { const int l = s.left(); b.digTo(V(CBX, 3.4f, -.8f)); b.digTo(V(CBX, .3f, -.8f), 3); b.digClick(); b.run(.5f); const int m = (int)s.held.size(); b.digTo(V(CBX, 2.6f, .8f), 3); b.digClick(); b.run(.5f); want("a bite can go back into the container", m > 0 && s.left() == l && s.held.empty() && wholeY(0));
+            for (int i = 0; i < 150; i++) { const vec3 p = V(Site::bayAt(0).x + (i % 5 - 2) * .4f, .1f + (i / 25) * .09f, Site::bayAt(0).z + (i / 5 % 5 - 2) * .3f) * YS; s.w.add(s.D().k0, p, qI()); s.w.b.back().st = 1; s.rem[0]--; } b.run(1); LOG("      150 bricks in one bay: %d went with the truck, %d bodies are left", s.bankG[0], (int)s.w.b.size()); want("a truck takes a full bay", s.bankG[0] >= 150 && wholeY(0)); }
+        g.climbOut(); b.run(.2f); }
+      g.s[9].reset(9, &g.crew); snprintf(g.savePath, sizeof g.savePath, "%sobj\\test.sav", g_dir); g.save(); Game* h = new Game(); h->dry = true; memcpy(h->savePath, g.savePath, sizeof g.savePath); h->init(&g_r, 0); bool same = true; for (int j = 0; j < SETS; j++) { h->ys[j].count(false); g.ys[j].count(false); same &= h->ys[j].left() == g.ys[j].left() && h->ys[j].w.b.size() == g.ys[j].w.b.size() && h->ys[j].inBays() == g.ys[j].inBays(); } want("saving and loading keeps the yard", same); DeleteFileA(g.savePath); g.savePath[0] = 0; b.each = 0; g.toHall(); }
+    return bad ? 5 : 0;
 }
 
 // ---- --shots: a tour rendered into shots\ without showing a window
@@ -74,7 +85,21 @@ static void runShots() {
     Game& g = *G; char d[MAX_PATH]; snprintf(d, sizeof d, "%sshots", g_dir); CreateDirectoryA(d, 0); int count = 0; Bot b(g, (float)g_r.headW, (float)g_r.headH); auto shot = [&](const char* n) { snprintf(g_r.shotPath, sizeof g_r.shotPath, "%sshots\\%02d_%s.png", g_dir, ++count, n); g_r.frame(g.fi); }; g_r.frame(g.fi);
     auto look = [&](int i, vec3 e, vec3 a, float f, const char* n) { g.shot = true; vec3 o = stationAt(i); g.shotE = o + e; g.shotA = o + a; g.shotF = f; b.tick(); shot(n); g.shot = false; };
     b.run(2); shot("title"); g.st = ST_WALK; g.ps = V(.1f, 0, -1.0f); b.run(.2f); shot("walk"); g.ps = V(-4.5f, 0, 4.0f); g.yaw = .9f; g.pitch = -.2f; b.run(.1f); shot("hall");
-    bool only = false; { FILE* f = fopen("shots.req", "r"); char w[32] = ""; if (f) { fgets(w, sizeof w, f); fclose(f); } only = strstr(w, "new") != 0; }   /* shots.req holding the word "new": only the drums of the second delivery, from close up */
+    bool only = false, yardOnly = false; { FILE* f = fopen("shots.req", "r"); char w[32] = ""; if (f) { fgets(w, sizeof w, f); fclose(f); } only = strstr(w, "new") != 0; yardOnly = strstr(w, "yard") != 0; }   /* shots.req holding the word "new": only the drums of the second delivery, from close up; "yard": only the yard */
+    auto yardShots = [&]() {
+        auto ylook = [&](int j, vec3 e, vec3 a, float f, const char* n) { g.shot = true; vec3 o = siteAt(j); g.shotE = o + e; g.shotA = o + a; g.shotF = f; b.tick(); shot(n); g.shot = false; }; char n[40];
+        g.leave(); g.st = ST_WALK; g.ps = V(DOORX, 0, RZ0 + 2.6f); g.yaw = 0; g.pitch = .05f; b.run(.2f); shot("yard_door"); g.toYard(); b.run(.3f); shot("yard"); g.yps = V(-9, 0, 12.5f); g.yaw = -.55f; g.pitch = -.03f; b.run(.2f); shot("yard_walk");
+        for (int j = 0; j < SETS; j++) {
+            g.climbIn(j); Site& s = g.y(); const int k0 = s.D().k0; for (int k = 0; k < 4; k++) { s.w.add(k0 + k, V(-2.4f + k * 1.6f, .9f, -4.2f) * YS, qaxis(V(0, 1, 0), .5f)); s.rem[k]--; }   /* one of each, side by side, to look at */
+            b.digTo(V(CBX, 3.4f, .4f)); b.digTo(V(CBX, .3f, .4f), 3); b.digClick(); b.run(.6f); snprintf(n, sizeof n, "dig_%d_bite", j + 1); shot(n); { const vec3 G = s.G * YU; snprintf(n, sizeof n, "dig_%d_grab", j + 1); ylook(j, G + V(2.4f, 1.1f, 2.8f), G + V(0, .2f, 0), .7f, n); }
+            b.digTo(V(.3f, 3.2f, -5.8f)); snprintf(n, sizeof n, "dig_%d_carry", j + 1); shot(n); b.digTo(V(.3f, 1.3f, -5.8f), 3); b.digClick(); b.digQuiet(10); snprintf(n, sizeof n, "dig_%d_ground", j + 1); ylook(j, V(2.8f, 1.8f, -3.0f), V(.1f, .3f, -5.4f), .75f, n);
+            snprintf(n, sizeof n, "dig_%d_lineup", j + 1); ylook(j, V(0, 1.3f, -1.9f), V(0, .3f, -4.2f), .85f, n); snprintf(n, sizeof n, "dig_%d_lineupA", j + 1); ylook(j, V(-1.6f, .95f, -2.9f), V(-1.6f, .3f, -4.2f), .65f, n); snprintf(n, sizeof n, "dig_%d_lineupB", j + 1); ylook(j, V(1.6f, .95f, -2.9f), V(1.6f, .3f, -4.2f), .65f, n);
+            for (int k = 0; k < 8 && b.digSort(); k++) {} b.digQuiet(6); snprintf(n, sizeof n, "dig_%d_sorted", j + 1); shot(n); snprintf(n, sizeof n, "dig_%d_bays", j + 1); ylook(j, V(.8f, 3.6f, 0), V(5.0f, .6f, 0), .95f, n); snprintf(n, sizeof n, "dig_%d_box", j + 1); ylook(j, V(CBX + 2.8f, 3.8f, 3.6f), V(CBX, 1.2f, 0), .8f, n);
+            if (j == 0) { g.cab = true; b.run(.3f); shot("dig_cab"); g.cab = false; ylook(0, V(5.2f, 2.3f, 6.6f), V(0, 1.9f, -1.2f), .8f, "excavator"); ylook(0, V(-3.4f, 2.6f, -2.2f), V(.2f, 1.6f, .2f), .8f, "excavator_front"); ylook(0, V(1.5f, 2.2f, -4.2f), s.G * YU + V(0, .8f, 0), .7f, "excavator_grab"); }
+            g.climbOut(); b.run(.2f); }
+        g.yps = V(20, 0, 13); g.yaw = -.9f; g.pitch = -.02f; b.run(.2f); shot("yard_after");
+    };
+    if (yardOnly) { yardShots(); return; }
     char n[40]; for (int i = only ? 10 : 0; i < DRUMS; i++) { b.enter(i); b.scoop(V(20, 0, 10)); b.quiet(4); b.key('1'); b.hover(V(60, 0, 90), .3f); snprintf(n, sizeof n, "work_%02d", i + 1); shot(n); snprintf(n, sizeof n, "close_%02d", i + 1); look(i, V(.02f, TY + .20f, .22f), V(.01f, TY, .01f), .55f, n); snprintf(n, sizeof n, "drum_%02d", i + 1); look(i, V(DX + .05f, 1.35f, .42f), V(DX, .80f, 0), .75f, n);
         if (i >= 10) { snprintf(n, sizeof n, "macro_%02d", i + 1); const bool lg = DRUM[i].portion < 10; look(i, lg ? V(.03f, TY + .16f, .17f) : V(.025f, TY + .085f, .10f), V(.02f, TY + .005f, .015f), .5f, n); for (int k = 0; k < 12 && b.vacuum(6); k++) {} b.quiet(2); snprintf(n, sizeof n, "bins_%02d", i + 1); look(i, V(.0f, TY + .42f, -.02f), V(0, TY - .1f, -.34f), .9f, n); } }
     if (only) return;
@@ -87,6 +112,7 @@ static void runShots() {
     { b.enter(1); b.key('2'); g.size = 3; b.hover(V(DC.x + 40, 20, 0), .5f); b.down(); b.hover(V(DC.x + 40, 20, 0), .6f); b.hover(V(40, 0, 20), .5f); shot("huge_scoop"); look(1, V(.10f, TY + .34f, .44f), V(.05f, TY + .06f, .02f), .6f, "huge_close"); b.up(); b.run(2.5f); b.quiet(3); shot("huge_tipped"); g.leave(); g.s[1].reset(1, &g.crew); g.size = 1; }
     { LARGE_INTEGER f, t0, t1; QueryPerformanceFrequency(&f); b.enter(0); b.scoop(V(20, 0, 10)); QueryPerformanceCounter(&t0); for (int i = 0; i < 60; i++) { b.tick(); g_r.frame(g.fi); } vkDeviceWaitIdle(g_r.dev); QueryPerformanceCounter(&t1); LOG("one picture at the table: %.1f ms, %.1f million triangles", (t1.QuadPart - t0.QuadPart) * 1000.0 / f.QuadPart / 60, g_r.drawn / 1e6f); }
     { g.fi.ui.clear(); UI& u = g.ui; Input z; u.begin(&g.fi.ui, &g_r.font, &z, g.W, g.S); u.rr(0, 0, u.W, u.H, 0, PAPER); const char* T[5] = { "ABCDEFGHIJKLM", "NOPQRSTUVWXYZ", "0123456789 $%", ".,:!?-+/()'\"=&<>*#", "SPHINX OF BLACK QUARTZ" }; for (int i = 0; i < 5; i++) u.text(30, 30 + i * 118.0f, T[i], 84, INK, 0, i == 4 ? .5f : 0); u.text(30, 640, "THE QUICK BROWN FOX JUMPS OVER THE LAZY DOG. 1,234.56", 24, INK); shot("font"); }
+    yardShots();
 }
 
 int WINAPI WinMain(HINSTANCE hi, HINSTANCE, LPSTR cmd, int) {

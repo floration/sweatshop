@@ -33,7 +33,7 @@ struct Audio {
     }
     static DWORD WINAPI thread(LPVOID p) { ((Audio*)p)->run(); return 0; }
     void run() { while (!quit) { WaitForSingleObject(ev, 50); for (int i = 0; i < BUFS && !quit; i++) if (hdr[i].dwFlags & WHDR_DONE) { mix(buf[i]); hdr[i].dwFlags &= ~WHDR_DONE; waveOutWrite(dev, &hdr[i], sizeof(WAVEHDR)); } } }
-    float g[4] = {}, p1 = 0, p2 = 0, p3 = 0, l1 = 0, l2 = 0, l3 = 0, l4 = 0, l5 = 0, l6 = 0, crk = 0;
+    float g[4] = {}, p1 = 0, p2 = 0, p3 = 0, l1 = 0, l2 = 0, l3 = 0, l4 = 0, l5 = 0, l6 = 0, crk = 0, ge = 0, gl = 0, p4 = 0, p5 = 0, l7 = 0; volatile float eng = 0, load = 0;   // eng: the excavator's diesel runs; load: how hard its hydraulics work
     void mix(short* o) {
         static float m[N * 2]; const float T = 2 * PI, want[4] = { vac, suck, hum, rub };
         for (int i = 0; i < N; i++) {
@@ -41,6 +41,7 @@ struct Audio {
             if (g[0] > .002f) { p1 += (210 + 260 * g[0] - 50 * g[1]) / RATE; p1 -= floorf(p1); l2 += (w - l2) * .22f; l3 += (l2 - l3) * .05f; x += g[0] * (.030f * sinf(T * p1) + .016f * sinf(T * 2 * p1) + .008f * sinf(T * 7 * p1) + (l2 - l3) * .14f); if (r.f() < .004f * g[1]) crk = 1; crk *= .992f; x += crk * n() * .10f; }
             if (g[2] > .002f) { p2 += 60.f / RATE; p2 -= floorf(p2); x += g[2] * (sinf(T * 2 * p2) + .5f * sinf(T * 4 * p2) + .25f * sinf(T * 6 * p2)) * .030f; }
             if (g[3] > .002f) { l4 += (w - l4) * .45f; l5 += (l4 - l5) * .12f; x += (l4 - l5) * g[3] * .12f; }
+            ge += (eng - ge) * .0003f; gl += (load - gl) * .0010f; if (ge > .002f) { p4 += (27 + 15 * gl) / RATE; p4 -= floorf(p4); const float s = powf(1 - p4, 5); l7 += (w * (.3f + s) - l7) * .06f; p5 += (330 + 240 * gl) / RATE; p5 -= floorf(p5); x += ge * ((s - .17f) * .075f + sinf(T * 2 * p4) * .020f + l7 * .55f + gl * (.007f * sinf(T * p5) + .004f * sinf(T * 2.02f * p5))); }
             x *= vol; m[i * 2] = x; m[i * 2 + 1] = x;
         }
         EnterCriticalSection(&cs); for (size_t k = 0; k < voices.size();) { Voice& v = voices[k]; const std::vector<float>& s = *v.s; bool done = false; for (int i = 0; i < N; i++) { size_t p = (size_t)v.pos; if (p + 1 >= s.size()) { done = true; break; } float f = (float)(v.pos - p), x = (s[p] + (s[p + 1] - s[p]) * f) * vol; m[i * 2] += x * v.l; m[i * 2 + 1] += x * v.r; v.pos += v.rate; } if (done) { voices[k] = voices.back(); voices.pop_back(); } else k++; } LeaveCriticalSection(&cs);
@@ -51,7 +52,7 @@ struct Audio {
         ev = CreateEventA(0, FALSE, FALSE, 0); if (waveOutOpen(&dev, WAVE_MAPPER, &f, (DWORD_PTR)ev, 0, CALLBACK_EVENT) != MMSYSERR_NOERROR) { LOG("audio: no output device"); return; }
         memset(hdr, 0, sizeof hdr); for (int i = 0; i < BUFS; i++) { hdr[i].lpData = (LPSTR)buf[i]; hdr[i].dwBufferLength = N * 4; memset(buf[i], 0, sizeof buf[i]); waveOutPrepareHeader(dev, &hdr[i], sizeof(WAVEHDR)); waveOutWrite(dev, &hdr[i], sizeof(WAVEHDR)); } ok = true; th = CreateThread(0, 0, thread, this, 0, 0); SetThreadPriority(th, THREAD_PRIORITY_TIME_CRITICAL);
     }
-    bool check() { InitializeCriticalSection(&cs); r.s = 4242; synth(); for (int i = 0; i < S_COUNT; i++) { float e = 0; for (float x : snd[i]) { if (!(fabsf(x) <= 1.01f)) return false; e += x * x; } if (e < .5f) { LOG("   sound %d is silent", i); return false; } } vac = suck = hum = rub = 1; long hot = 0; for (int i = 0; i < 300; i++) { mix(buf[0]); for (int k = 0; k < N * 2; k++) hot += abs(buf[0][k]) > 30900; } vac = suck = hum = rub = 0; return hot < 300; }
+    bool check() { InitializeCriticalSection(&cs); r.s = 4242; synth(); for (int i = 0; i < S_COUNT; i++) { float e = 0; for (float x : snd[i]) { if (!(fabsf(x) <= 1.01f)) return false; e += x * x; } if (e < .5f) { LOG("   sound %d is silent", i); return false; } } vac = suck = hum = rub = 1; eng = 1; load = 1; long hot = 0; for (int i = 0; i < 300; i++) { mix(buf[0]); for (int k = 0; k < N * 2; k++) hot += abs(buf[0][k]) > 30900; } vac = suck = hum = rub = 0; eng = 0; load = 0; return hot < 300; }
     void shutdown() { if (!ok) return; quit = true; SetEvent(ev); WaitForSingleObject(th, 1000); waveOutReset(dev); for (int i = 0; i < BUFS; i++) waveOutUnprepareHeader(dev, &hdr[i], sizeof(WAVEHDR)); waveOutClose(dev); ok = false; }
     void play(int id, float gain = .5f, float rate = 1, float pan = 0) { if (!ok || id < 0 || gain < .003f) return; Voice v = { &snd[id], 0, rate, gain * (1 - tmax(0.0f, pan)), gain * (1 + tmin(0.0f, pan)) }; EnterCriticalSection(&cs); if (voices.size() < 90) voices.push_back(v); LeaveCriticalSection(&cs); }
 };
