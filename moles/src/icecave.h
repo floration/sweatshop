@@ -92,8 +92,8 @@ static float chip(float x, float y, int cw, int ch, int seed, float& edge) {
 // one icicle, or with up a tooth of ice that stands: dark on one side, a bright face, a dark edge
 static void icicle(Strip& s, float cx, float y0, float len, float w, float tone, bool up, u32 id) {
     float lean = ((id >> 3 & 15) - 7.5f) * .010f; for (int j = 0; j < (int)len; j++) {
-        float t = j / len, hw = w * (powf(1 - t, .72f) * .9f + .1f * (1 - t)); u32 h = hash2((int)(id & 0xFFFF), j / 6); hw *= .84f + (h & 255) / 255.f * .30f; if (up) hw = w * (1 - (float)(j / 7 * 7) / len) * (.75f + (h & 255) / 255.f * .5f); int x0 = (int)floorf(cx + lean * j), y = (int)(up ? y0 - j : y0 + j);
-        for (int i = (int)-hw; i <= (int)hw; i++) { float u = hw < 1 ? .1f : i / hw, v = tone + (u < -.55f ? -1.2f : u < -.1f ? .3f : u < .42f ? 1.3f : u < .75f ? 0.f : -1.1f) + t * .9f; if (w > 3 && (hash2((int)(id * 31 & 0xFFFF) + i, j / 11) & 7) < 2) v += (hash2(i, j / 11 + (int)(id & 255)) & 1) ? .9f : -.9f; if (up && j > len - 6) v += 1; s.set(x0 + i, y, tclamp(skyDither(v, x0 + i + SKP, y + 64, .35f), 0, 8)); }
+        float t = j / len, hw = w * (powf(1 - t, .72f) * .9f + .1f * (1 - t)); u32 h = hash2((int)(id & 0xFFFF), j / 6); hw *= .84f + (h & 255) / 255.f * .30f; if (up) hw = w * (1 - (float)(j / 7 * 7) / len) * (.75f + (h & 255) / 255.f * .5f) + w * .9f * expf(-j / 4.f); int x0 = (int)floorf(cx + lean * j), y = (int)(up ? y0 - j : y0 + j);
+        for (int i = (int)-hw; i <= (int)hw; i++) { float u = hw < 1 ? .1f : i / hw, v = tone + (u < -.55f ? -1.2f : u < -.1f ? .3f : u < .42f ? 1.3f : u < .75f ? 0.f : -1.1f) + t * .9f; if (w > 3 && (hash2((int)(id * 31 & 0xFFFF) + i, j / 11) & 7) < 2) v += (hash2(i, j / 11 + (int)(id & 255)) & 1) ? .9f : -.9f; if (up && j > len - 6) v += 1; if (up) { const int g = s.get(x0 + i, (int)y0 + 3); if (g != 255) { const float k = sat(j / tmin(len * .6f, 22.f)); v = lerpf((float)g, v, k * k); } } s.set(x0 + i, y, tclamp(skyDither(v, x0 + i + SKP, y + 64, .35f), 0, 8)); }
     }
 }
 static float iceLine(int l, bool floor_, float x);
@@ -129,9 +129,18 @@ static void hook(Strip& s, float x, float y, float k, float dir, float tone, int
     float px = x, py = cy; for (float a = .1f; a < 3.6f; a += .1f) { const float r = lerpf(2.3f * k, .5f, powf(a / 3.6f, 1.7f)), nx = cx + dir * cosf(a) * R, ny = cy + sinf(a) * R * 1.1f; if (!part || a > 2.5f) iceBar(s, px, py, nx, ny, r, r, tone + (part ? .6f : 0)); px = nx; py = ny; }
 }
 // something frozen stiff, in the flat tones of the ice: frost on whatever looks up, and icicles under it
-static void frozen(Strip& s, const Relief& r, float cx, float cy, float rot, float scale, bool flip, float tone, uint32_t& q) {
+// soft: how much of its own light and dark is left. coat: how thick the lump of ice around it is. layer: if given, what ends lowest on it
+// (its legs) has run down as ice and stands on the floor of that strip, wide at the foot and in the tone of the floor there
+static void frozen(Strip& s, const Relief& r, float cx, float cy, float rot, float scale, bool flip, float tone, uint32_t& q, float soft = 1, int coat = 0, int layer = -1) {
     const float c = cosf(rot) / scale, n = sinf(rot) / scale; const int R = (int)((r.w + r.h) * scale * .75f) + 2; auto at = [&](int i, int j) { float u = i * c + j * n, v = -i * n + j * c; if (flip) u = -u; return r.at((int)floorf(u + r.cx), (int)floorf(v + r.cy)); };
-    for (int j = -R; j <= R; j++) for (int i = -R; i <= R; i++) { const float t = at(i, j); if (t < 0) continue; const int x = (int)cx + i, y = (int)cy + j; float v = tone + (t < .09f ? -1 : t < .20f ? 0 : t < .38f ? 1 : 2); if (at(i, j - 1) < 0 || (at(i, j - 2) < 0 && (hash2(x, y) & 1))) v = tone + 3; else if ((hash2(x / 2 + 9, y / 9) & 7) == 0) v += 1; iceSet(s, x, y, v); }
+    if (coat) for (int j = -R - coat; j <= R + coat; j++) for (int i = -R - coat; i <= R + coat; i++) { if (at(i, j) >= 0) continue; const int x = (int)cx + i, y = (int)cy + j; const float rr = coat * (.3f + 1.0f * vnoise(x / 7.f, y / 12.f, 450)); bool in = false;
+        for (int k = 0; k < 8 && !in; k++) { const float ca = cosf(k * PI / 4), sa = sinf(k * PI / 4); in = at((int)(i + ca * rr), (int)(j + sa * rr)) >= 0 || at((int)(i + ca * rr * .5f), (int)(j + sa * rr * .5f)) >= 0; }
+        if (in) iceSet(s, x, y, tone - .7f + ((hash2(x / 2, y / 19) & 3) - 1.5f) * .55f + (at(i + 2, j + 2) >= 0 ? 1.2f : 0)); }
+    if (layer >= 0) { std::vector<int> low(2 * R + 1, -9999); int deepest = -9999; for (int i = -R; i <= R; i++) { for (int j = R; j >= -R; j--) if (at(i, j) >= 0) { low[i + R] = j; break; } deepest = tmax(deepest, low[i + R]); }
+        for (int i = -R - 40; i <= R + 40; i++) { int d = 999, gap = 0; for (int k = -R; k <= R; k++) if (low[k + R] > deepest - 14 * scale && abs(k - i) < d) { d = abs(k - i); gap = low[k + R]; } if (d > 40) continue;
+            const int x = (int)cx + i, fy = (int)iceLine(layer, true, fmodf(x + SKP * 2.f, (float)SKP)) + 5, from = (int)cy + gap; if (fy <= from) continue; const int top = d ? fy - (int)(tmin(fy - from, 44) * expf(-d / (6 * scale)) * (.7f + .6f * vnoise(x / 5.f, 3, 451))) : from; if (fy - top < 2) continue;
+            const int g = s.get(x, fy + 3); for (int y = top; y <= fy + 2; y++) { const float k = sat((y - top) / (float)(fy - top)); float v = tone + ((hash2(x / 2, 77) & 3) - 1.5f) * .6f + ((hash2(x / 2 + 5, y / 13) & 7) == 0 ? .9f : 0); if (y == top && d) v = tone + 2.5f; if (g != 255) v = lerpf(v, (float)g, k * k); iceSet(s, x, y, v); } } }
+    for (int j = -R; j <= R; j++) for (int i = -R; i <= R; i++) { const float t = at(i, j); if (t < 0) continue; const int x = (int)cx + i, y = (int)cy + j; float v = tone + soft * (t < .09f ? -1 : t < .20f ? 0 : t < .38f ? 1 : 2); if (at(i, j - 1) < 0 || (at(i, j - 2) < 0 && (hash2(x, y) & 1))) v = tone + 3; else if ((hash2(x / 2 + 9, y / 9) & 7) == 0) v += 1; iceSet(s, x, y, v); }
     for (int i = -R; i <= R; i++) { int low = -9999; for (int j = R; j >= -R; j--) if (at(i, j) >= 0) { low = j; break; } if (low > -9999 && xrand(q) % 6 == 0) icicle(s, cx + i, cy + low, frange(q, 6, 24) * scale, frange(q, 1.2f, 2.4f), tone + .2f, false, xrand(q)); }
 }
 // A statue is part of the cave: where it is, there is ice (iceSolid), and the planes of that ice are darker and lighter the way its face is
@@ -144,7 +153,8 @@ static float iceHeap(float x) {   // where old ice has slumped against itself: l
 }
 static float iceLine(int l, bool floor_, float x) {   // the upper end of the floor of a strip, and the lower end of its ceiling
     if (floor_) { static const float Y[ICEL] = { 262, 296, 334, 388 }; return Y[l] - (l == 2 ? iceHeap(x) : 0) + crag(x, 128, 300 + l) * 9 + crag(x, 32, 310 + l) * (l == 3 ? 12 : 6) + crag(x, 8, 320 + l) * 3 - fang(x, 64, l == 0 ? 20.f : l == 3 ? 26.f : 9.f, 330 + l); }
-    static const float Y[ICEL] = { 92, 78, 84, 112 }; return Y[l] + crag(x, 160, 340 + l) * 17 + crag(x, 40, 350 + l) * 9 + crag(x, 8, 360 + l) * 4 + fang(x, 40, l == 3 ? 30.f : 16.f, 370 + l);
+    static const float Y[ICEL] = { 92, 78, 84, 112 }; const float y = Y[l] + crag(x, 160, 340 + l) * 17 + crag(x, 40, 350 + l) * 9 + crag(x, 8, 360 + l) * 4; if (l != 3) return y + fang(x, 40, 16.f, 370 + l);
+    const float m = sat(.5f + .5f * crag(x, 320, 377)); return y + fang(x, 40, 30.f, 373) * (.15f + 1.4f * m * m) + fang(x, 160, 58.f, 378) * (1 - m) + fang(x, 16, 12.f, 379) * m;   // the black edge right in front: here a stretch of small teeth, there one heavy mass, nothing in a row
 }
 struct Pillar { float x, w, waist; }; static const Pillar PILLAR[3][5] = { { { 40, 46, .52f }, { 330, 30, .45f }, { 560, 62, .60f }, { 850, 36, .42f }, { 1090, 54, .55f } }, { { 215, 52, .66f }, { 760, 58, .70f }, { 1e6f, 0, 0 }, { 1e6f, 0, 0 }, { 1e6f, 0, 0 } }, { { 520, 82, .76f }, { 1130, 66, .74f }, { 1e6f, 0, 0 }, { 1e6f, 0, 0 }, { 1e6f, 0, 0 } } };
 static bool iceSolid(int l, float x, float y) {
@@ -209,17 +219,19 @@ static void makeIce() {
       static const float TONE[3] = { 3, 3, 1 }; uint32_t c = 9001; for (int i = 0; i < 5; i++) xrand(c);
       for (auto& h : CH) { const int l = (int)h[0], what = (int)h[4]; Strip& s = g_ice[l]; const float x = h[1], k = h[3], tone = TONE[l], dir = xrand(c) & 1 ? 1.f : -1.f; chain(s, x, 20, h[2], k, tone, c); if (what == 3) continue;
           float cx, cy; hook(s, x, h[2], k, dir, tone, 0, cx, cy); const float low = cy + 8.8f * k; if (!what) continue;
-          if (what == 2) frozen(s, g_big[(int)x % BIGS], cx + dir * 4 * k, low + 2 * k, frange(c, -.5f, .5f) + dir * .5f, k * .62f, dir < 0, tone, c); else frozen(s, g_torso[what == 4], cx, low + 17 * k, frange(c, -.12f, .12f), k * .6f, false, tone, c);
+          if (what == 2) frozen(s, g_big[(int)x % BIGS], cx + dir * 4 * k, low + 2 * k, frange(c, -.5f, .5f) + dir * .5f, k * .62f, dir < 0, tone, c, .6f, 6); else frozen(s, g_torso[what == 4], cx, low + 17 * k, frange(c, -.12f, .12f), k * .6f, false, tone, c, .85f, 3, l);
           hook(s, x, h[2], k, dir, tone, 1, cx, cy); } }
     uint32_t q = 60617; for (int i = 0; i < 6; i++) xrand(q);
-    { Strip& s = g_ice[0]; for (int i = 0; i < 26; i++) { float x = i * 49.2f + frange(q, -14, 14); bundle(s, x, iceLine(0, false, fmodf(x + SKP, (float)SKP)) - 8, frange(q, 9, 24), frange(q, 24, 92), 3.6f, false, q); } for (int i = 0; i < 20; i++) { float x = i * 64 + frange(q, -22, 22); bundle(s, x, iceLine(0, true, fmodf(x + SKP, (float)SKP)) + 7, frange(q, 9, 26), frange(q, 16, 62), 4.0f, true, q); } }
+    { Strip& s = g_ice[0]; for (int i = 0; i < 26; i++) { float x = i * 49.2f + frange(q, -14, 14); bundle(s, x, iceLine(0, false, fmodf(x + SKP, (float)SKP)) - 8, frange(q, 9, 24), frange(q, 24, 92), 3.6f, false, q); } for (int i = 0; i < 20; i++) { float x = i * 64 + frange(q, -22, 22); bundle(s, x, iceLine(0, true, fmodf(x + SKP, (float)SKP)) + 7, frange(q, 9, 26), frange(q, 16, 62), 3.2f, true, q); } }
     { Strip& s = g_ice[1]; static const float HANG[6][3] = { { 60, 58, 168 }, { 350, 40, 120 }, { 505, 66, 182 }, { 905, 52, 150 }, { 1060, 36, 104 }, { 1195, 48, 138 } };   // the great chandeliers
       for (int i = 0; i < 24; i++) { float x = i * 53.3f + frange(q, -15, 15); bundle(s, x, iceLine(1, false, fmodf(x + SKP, (float)SKP)) - 8, frange(q, 8, 17), frange(q, 18, 60), 4.0f, false, q); } for (auto& h : HANG) { bundle(s, h[0], 66, h[1], h[2], 4.6f, false, q); bundle(s, h[0] + frange(q, -12, 12), 66, h[1] * .55f, h[2] * .72f, 5.9f, false, q); }
-      for (int i = 0; i < 13; i++) { float x = i * 98 + frange(q, -20, 20); bundle(s, x, iceLine(1, true, fmodf(x + SKP, (float)SKP)) + 9, frange(q, 16, 38), frange(q, 24, 88), 4.9f, true, q); }
+      for (int i = 0; i < 13; i++) { float x = i * 98 + frange(q, -20, 20); bundle(s, x, iceLine(1, true, fmodf(x + SKP, (float)SKP)) + 9, frange(q, 16, 38), frange(q, 24, 88), 3.9f, true, q); }
       static const float SH[2][3] = { { 420, -.95f, 58 }, { 985, -1.05f, 66 } }; for (auto& h : SH) { float y = iceLine(1, true, h[0]) + 8; for (int k = 0; k < 9; k++) shard(s, h[0] + frange(q, -26, 26), y, h[1] + frange(q, -.85f, .85f), frange(q, .18f, .42f) * h[2], frange(q, 3, 7), 4.2f); shard(s, h[0], y + 4, h[1], h[2], h[2] * .11f, 3.6f); g_glint.push_back({ (int)(h[0] + cosf(h[1]) * h[2] * .7f), (int)(y + sinf(h[1]) * h[2] * .7f) }); for (int k = 0; k < 5; k++) shard(s, h[0] + frange(q, -20, 20), y + 5, h[1] + frange(q, -1.1f, 1.1f), frange(q, .14f, .26f) * h[2], frange(q, 3, 5), 5.2f); } }
     { Strip& s = g_ice[2]; for (int i = 0; i < 22; i++) { float x = i * 58.2f + frange(q, -18, 18); bundle(s, x, iceLine(2, false, fmodf(x + SKP, (float)SKP)) - 8, frange(q, 9, 22), frange(q, 22, 84), 2.5f, false, q); }
-      for (int i = 0; i < 12; i++) { float x = i * 107 + frange(q, 0, 70); bundle(s, x, iceLine(2, true, fmodf(x, (float)SKP)) + 9, frange(q, 9, 20), frange(q, 12, 38), 2.9f, true, q); } }
-    { Strip& s = g_ice[3]; for (int i = 0; i < 30; i++) { float x = i * 42.7f + frange(q, -18, 18); int big = i % 7 == 0; icicle(s, x, iceLine(3, false, fmodf(x + SKP, (float)SKP)) - 6, big ? frange(q, 70, 112) : frange(q, 14, 60), big ? 7.f : frange(q, 2, 4.5f), .2f, false, xrand(q)); } }
+      for (int i = 0; i < 12; i++) { float x = i * 107 + frange(q, 0, 70); bundle(s, x, iceLine(2, true, fmodf(x, (float)SKP)) + 9, frange(q, 9, 20), frange(q, 12, 38), 2.3f, true, q); } }
+    { Strip& s = g_ice[3]; for (float x = frange(q, 0, 30); x < SKP - 8; ) {   // in bunches and with gaps, long needles next to stumps
+          const int kind = xrand(q) % 9; const float len = kind == 0 ? frange(q, 80, 128) : kind == 8 ? frange(q, 12, 26) : kind < 3 ? frange(q, 40, 74) : frange(q, 8, 34), w = kind == 0 || kind == 8 ? frange(q, 5, 9) : frange(q, 1.5f, 4.5f);
+          icicle(s, x, iceLine(3, false, fmodf(x + SKP, (float)SKP)) - 6, len, w, .2f, false, xrand(q)); const float u = frange(q, 0, 1); x += kind < 4 && (xrand(q) & 1) ? frange(q, 4, 12) : 5 + u * u * 110; } }
 }
 
 // ---- what moves ----
