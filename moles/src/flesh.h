@@ -177,11 +177,29 @@ static void grow(const Organ& g, Meat& m) {
     }
     m.shade(5, cover, wet);
 }
+// A face under the skin of it. Nothing is painted over anything: what is already there only gets darker where the sockets and the mouth
+// sink in, and lighter over brow, nose and cheeks. So every fiber, fold and seam runs on across it, its outline is nowhere, it is warped
+// like the flesh it is in, and in places it is gone. (face() in dirt.h lays a patch of plain dirt, which on this looked like a mask.)
+static void fleshFace(int x, int y, float r, float ang) {
+    if (g_headless) return; const uint32_t h = hash2(x, y); const float ew = .85f + (h & 7) * .05f, ey = .8f + (h >> 3 & 7) * .08f, mh = .7f + (h >> 6 & 7) * .12f, mx = ((h >> 9 & 7) - 3.5f) * .04f, droop = ((h >> 12 & 7) - 3.5f) * .05f;
+    const float ca = cosf(ang), sa = sinf(ang); const int R = (int)(r * 1.6f); auto pit = [](float u, float v, float a, float b) { return sat(1.25f - u * u / (a * a) - v * v / (b * b)); };
+    for (int j = -R; j <= R; j++) for (int i = -R; i <= R; i++) {
+        const int X = x + i, Y = y + j; const float wx = (g_cloud[(Y * 2 + 40) & DM][(X * 2 + 300) & DM] - 128) / 128.f, wy = (g_cloud[(Y * 2 + 500) & DM][(X * 2 + 77) & DM] - 128) / 128.f;
+        const float u = (i * ca + j * sa) / r + wx * .10f, v = (-i * sa + j * ca) / r + wy * .10f, q = u * u * 1.9f + v * v * .8f; if (q > 1) continue;
+        const float in = sat((1 - q) * 1.7f) * sat(.25f + 1.5f * g_cloud[(Y + 210) & DM][(X + 95) & DM] / 255.f), au = fabsf(u); float k = (.1f - u * .45f - v * .25f) * .5f;
+        const float brow = fabsf(v + .42f - au * .30f); k += sat(1 - brow / .13f) * sat(1.6f - fabsf(au - .30f) * 6) * 1.2f; k -= sat(1 - fabsf(v + .64f + u * u * .5f) / .05f) * .6f;
+        k += pit(au - .42f, v - .12f, .20f, .13f) * .8f + sat(1 - au / .08f) * sat((v + .28f) * 8) * sat((.14f - v) * 8) * 1.0f;   // cheeks and the ridge of the nose
+        for (int e = -1; e <= 1; e += 2) if (v > 0 && v < .8f) k -= sat(1 - fabsf(u - e * (.31f + .05f * sinf(v * 9 + e))) / .05f) * .9f * sat(1.2f - v);   // what ran out of the eyes
+        float sv = v + .16f + (u > 0 ? droop : -droop) + au * .12f; if (sv > 0) sv *= .62f;   // the sockets sag
+        const float dark = tmax(tmax(pit(au - .30f, sv, .19f * ew, .15f * ey), pit(u - mx, v - .62f, .20f, .36f * mh)), pit(au - .10f, v - .16f, .06f, .05f) * .6f);
+        const float now = groundShade(X, Y) * (1 - .9f * sat(dark * 1.3f) * in) + k * in; put(X, Y, tclamp((int)floorf(now + rough(X, Y) * .8f), 0, 5));
+    }
+}
 // How many of each, for a place of 1920x795 pixels full of soil
 static const short FLESH[F_KINDS] = { 24, 16, 18, 7, 20, 14, 13, 16, 5, 40, 46, 26, 34 };
 static void buryFlesh(uint32_t s, const std::vector<Pt>& in) {
     g_dread.clear(); if (in.empty() || g_headless) return; const float share = in.size() * (float)(INSTEP * INSTEP) / (1920 * 795) * 1.3f; std::vector<Organ> todo, over; auto any = [&]() -> const Pt& { return in[xrand(s) % in.size()]; };
-    for (int i = 0, n = (int)(13 * share + .5f); i < n; i++) { const Pt& p = any(); float r = frange(s, 20, 44); face((int)p.x, (int)p.y, r, frange(s, -.5f, .5f)); g_dread.push_back({ -1, p.x, p.y, r * .9f }); }
+    for (int i = 0, n = (int)(13 * share + .5f); i < n; i++) { const Pt& p = any(); float r = frange(s, 20, 44); fleshFace((int)p.x, (int)p.y, r, frange(s, -.5f, .5f)); g_dread.push_back({ -1, p.x, p.y, r * .9f }); }
     for (int k : { F_ROOTS, F_LYMPH, F_VEINS }) for (int i = 0, n = (int)(FLESH[k] * share + .5f); i < n; i++) { const Pt& p = any(); (i % 5 == 0 ? over : todo).push_back({ k, p.x, p.y, frange(s, 0, TAU), xrand(s) }); }
     for (int k : { F_CARCASS, F_GUTS, F_MUSCLE, F_BRAIN, F_CORD, F_VESSEL, F_MAGGOTS, F_EGGS, F_SPINE }) for (int i = 0, n = (int)(FLESH[k] * share + .5f); i < n; i++) for (int t = 0; t < 30; t++) {
         const Pt& p = any(); bool ok = roomy((int)p.x, (int)p.y, F_ROOM[k] * .72f); for (auto& o : g_dread) if (ok && fabsf(o.y - p.y) < 130) { float dx = (float)gapX((int)o.x, (int)p.x), dy = o.y - p.y; if (sqrtf(dx * dx + dy * dy) < (o.r + F_ROOM[k]) * .88f) ok = false; } if (!ok) continue;

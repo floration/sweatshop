@@ -25,7 +25,8 @@ MAIN MENU
   Options         hotkeys, settings, how to play, and the level editor
   Esc goes back a page. Behind it all is a throat of flesh that never ends (src\tunnel.h): rings of wet cords that come
   closer and squeeze, eyes that blink and follow the mouse, maws, threads of slime, and something at the far end that looks
-  back. Every ring is a layer of its own and shifts with the mouse by as much as it is near.
+  back. Every ring is a layer of its own and shifts with the mouse by as much as it is near. The near rings are nearly
+  black, the middle ones are lit from the upper left, the far ones sink into a dull glow.
 
 STYLES
   Five looks for your centipede, in the settings, also during a match: Bone, Forged (riveted plates), Flayed (muscle, its ribs are
@@ -86,7 +87,8 @@ MAPS
     The Furnace     4096x2560, nine huge islands and about 30 small ones in the gaps between them, under a green vortex.
                     Dark monoliths lean out of the rock in front of it, and the crosses on them only show from certain spots
   And every level you paint yourself: the Map button goes on to those.
-  Three skies: Blood moon, Vortex, and Ice cavern, where insects and skulls are frozen into the ice (src\icecave.h).
+  Three skies: Blood moon, Vortex, and Ice cavern (src\icecave.h): chains with hooks hang from its roof, some with a frozen
+  body or a skull on them, and three huge faces in pain are cut into the ice like statues.
   Every sky comes in 16 colors: Blood, Poison, Glacier, Bruise, Sulfur, Ash, Ember, Trench, Midnight, Plague, Nerve, Bone,
   Eclipse, Gangrene, Hellmouth, Last light (SKYCOL in src\vortex.h). It starts in its own one. Once you pick another color, it
   stays when you change the sky.

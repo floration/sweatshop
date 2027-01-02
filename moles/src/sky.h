@@ -147,7 +147,7 @@ static void drawSkyC(double camx, int camy, float time, int kind, bool loop, int
     }
     if (vortex) g_skyFull = tmax(1, drawVortex(mx, my, time));
     else { static int full = 0; if (!full) for (auto& r : g_moonPx) for (u8 v : r) full += v == 9; g_skyFull = full; for (int j = 0; j < 2 * MOONR; j++) for (int i = 0; i < 2 * MOONR; i++) if (g_moonPx[j][i] != 255) pset(mx + i - MOONR, my + j - MOONR, SKY_PAL[g_moonPx[j][i]]); }
-    lay(g_streaks, 2 - camy * 0.13f, 0.045f, 1.6f, true);   // every cloud is in front of the moon
+    if (!vortex) lay(g_streaks, 2 - camy * 0.13f, 0.045f, 1.6f, true);   // every cloud is in front of the moon; the vortex has none of these thin ones
     lay(g_bankA, 56 - camy * 0.17f, 0.08f, 3.0f, true);
     if (!vortex) lay(g_ridge[0], 78 - camy * 0.22f, 0.12f, 0, false);
     lay(g_bankB, 68 - camy * 0.25f, 0.17f, 6.5f, true);
