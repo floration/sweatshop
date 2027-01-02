@@ -199,5 +199,5 @@ FILES
   src\draw.h     font, sprites, ground              src\audio.h     synthesized sounds
   src\forge.h    the iron: HUD, pickups, shots      src\music.h     synthesized music
   src\keys.h     hotkeys, settings and their menus  src\styles.h   what centipedes can look like
-  src\tunnel.h   the throat behind the main menu    src\logos.h, forgelogo.h   concepts for a title logo (pictures only)
+  src\tunnel.h   the throat behind the main menu    src\logos.h, forgelogo.h, forgefonts.h   concepts for a title logo (pictures only)
   src\vk.h       Vulkan presenter                   src\tests.h, isletest.h, edittest.h, hudtest.h   the self-test

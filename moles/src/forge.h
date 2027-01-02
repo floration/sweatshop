@@ -11,7 +11,7 @@ static const u32 METAL[3][8] = {
 static const u32 CLEAR = 0xFFFFFFFFu;
 struct Stamp { int w = 0, h = 0; std::vector<u32> px; void draw(int x, int y) const { for (int j = tmax(0, -y); j < h && y + j < H; j++) for (int i = tmax(0, -x); i < w && x + i < W; i++) { u32 c = px[j * w + i]; if (c != CLEAR) FB[(y + j) * W + x + i] = c; } } };
 template <int FW_, int FH_> struct ForgeT {   // FW_, FH_: the room on its anvil
-    static const int FW = FW_, FH = FH_; struct Px { float z, nx, ny, nz; u8 m; }; Px p[FH][FW]; int w = FW, h = FH; float ox = 0, oy = 0, c = 1, s = 0;
+    static const int FW = FW_, FH = FH_; struct Px { float z, nx, ny, nz; u8 m; }; Px p[FH][FW]; int w = FW, h = FH; float ox = 0, oy = 0, c = 1, s = 0; bool clean = false;   // clean: no rust comes through the iron
     void begin(int w_, int h_, float x = 0, float y = 0, float a = 0) { w = tmin(w_, FW); h = tmin(h_, FH); ox = x; oy = y; c = cosf(a); s = sinf(a); for (int j = 0; j < h; j++) for (int i = 0; i < w; i++) p[j][i] = { -99, 0, 0, 1, MT_NONE }; }   // x, y: where 0, 0 is; a: turned by that much
     void at(float& x, float& y) const { float u = x * c - y * s + ox, v = x * s + y * c + oy; x = u; y = v; }
     void put(int x, int y, float z, float nx, float ny, float nz, int m) { if ((unsigned)x < (unsigned)w && (unsigned)y < (unsigned)h && z > p[y][x].z) { float l = 1 / sqrtf(nx * nx + ny * ny + nz * nz); p[y][x] = { z, nx * l, ny * l, nz * l, (u8)m }; } }
@@ -50,7 +50,7 @@ template <int FW_, int FH_> struct ForgeT {   // FW_, FH_: the room on its anvil
                 o = spec > .93f && !dark ? S[0] : S[3 + tclamp((int)(2.7f + 5.6f * in + v + d * .8f - dim), 0, 8)]; continue; }
             }
             float v = 1.35f + 3.9f * dif + 3.3f * spec + (vnoise(x / 3.1f, y / 2.3f, 5 + seed) - .5f) * 1.7f; if (hash2(x * 7 + seed, y * 3) % 23 == 0) v -= 1.3f; if (q.ny > -.05f && q.ny < .35f && q.nz < .9f) v -= .7f; if (dark) v = tmin(v - 1.8f, 2.2f); v -= dim;
-            int pal = q.m - MT_IRON; if (pal == 0 && vnoise(x / 6.f, y / 5.f, 91 + seed) > .66f && v < 4.5f) pal = 2;   // rust in the iron
+            int pal = q.m - MT_IRON; if (pal == 0 && !clean && vnoise(x / 6.f, y / 5.f, 91 + seed) > .66f && v < 4.5f) pal = 2;   // rust in the iron
             if (q.nx * .45f + q.ny * .80f + q.nz * .1f > .8f && !dark && dim <= 0) { o = SPIDER_PAL[d < .5f ? 8 : 7]; continue; } o = METAL[pal][tclamp((int)(v + d * .55f), 0, 7)];   // first the red light of the sky from below
         }
     }
