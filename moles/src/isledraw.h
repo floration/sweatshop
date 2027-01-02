@@ -47,6 +47,19 @@ static void drawNail(const Nail& n, int sx, int sy) {   // a forged nail with a 
     float d = n.t * NAIL_V, e = tmin(d + 15, n.len); if (d >= n.len) return; const u32* S = HUE_PAL[n.slot]; float x = n.x - sx, y = n.y - sy; auto L = [&](float a, float b, float t, u32 c) { a = tmax(a, 0.f); if (b > a) lineThick(x + n.c * a, y + n.s * a, x + n.c * b, y + n.s * b, t, c); };
     L(d - 30, d, 1, S[7]); L(d - 16, d, 1.4f, S[9]); L(d - 1, e + 1, 4.6f, METAL[0][0]); L(d, e, 2.6f, METAL[0][4]); L(d, e - 4, 1, METAL[0][6]); L(d - 1, d + 2, 5.4f, METAL[0][2]); L(e - 4, e + 1, 2, S[11]); L(e - 2, e + 1, 1.2f, S[0]);
 }
+// The smoke of rockets and grenades, painted the way the clouds of the sky are (clouds.h), only thinner and in small bubbles: every
+// puff is one flat dark tone, and what shows it is the light on its upper right edge, a bright line with a softer one inside. The newer
+// ones lie over the older ones, so a trail is one mass with many small arcs in it. Hot at the shot, darker as it gets old and shrinks
+static void drawSmoke(int sx, int sy) {
+    for (auto& p : g_puffs) {
+        const float u = p.t / (float)p.life, r = p.r * (.5f + .5f * sat(u / .18f)) * (1 - .85f * smooth01(.6f, 1, u)), x = p.x - sx, y = p.y - sy; if (r < .6f || x < -8 || x > W + 8 || y < -8 || y > H + 8) continue;
+        const u32* S = HUE_PAL[p.slot]; const int age = u < .10f ? 0 : u < .55f ? 1 : 2, body = age == 0 ? 9 : age == 1 ? 7 : 6, mid = age == 0 ? 10 : age == 1 ? 9 : 8, rim = age == 0 ? 0 : age == 1 ? 11 : 10, cx = fl(x), cy = fl(y), R = (int)ceilf(r);
+        for (int j = -R; j <= R; j++) for (int i = -R; i <= R; i++) {
+            float dx = cx + i + .5f - x, dy = cy + j + .5f - y, d = sqrtf(dx * dx + dy * dy); if (d > r) continue; float in = r - d, lit = (dx * .34f - dy * .94f) / tmax(d, .01f), w = r * .72f * smooth01(-.35f, .7f, lit);
+            int k = body; if (w > .45f) { if (in < w * .5f) k = rim; else if (in < w) k = mid; } else if (in < 1 && lit < -.45f && r > 1.6f) k = body - 2;   // the underside, away from the light, is a dark line
+            pset(cx + i, cy + j, S[k]); }
+    }
+}
 // Fire in the colors of whoever it was: a flash, then a torn ball that burns out from the inside. The thin ring runs out to where it stops hurting
 static void drawBoom(const Boom& b, int sx, int sy) {
     const u32* S = HUE_PAL[b.slot]; const u32 FIRE[8] = { S[0], S[11], S[11], S[10], S[9], S[8], S[7], S[5] }; float x = b.x - sx, y = b.y - sy, k = b.t / 26.f; if (b.t < 2) { circleFill(x, y, b.r * .95f, S[3]); circleFill(x, y, b.r * .8f, S[0]); return; }
@@ -57,12 +70,13 @@ static void drawBoom(const Boom& b, int sx, int sy) {
         pset(cx + i, cy + j, FIRE[tclamp((int)(heat + bayer8(cx + i, cy + j) / 64.f), 0, 7)]); }
     float w = b.r * 1.6f + 8, u = 1 - (1 - k) * (1 - k); if (k < .6f) ring(x, y, lerpf(b.r * .8f, w, tmin(1.f, u * 1.2f)), k < .2f ? 2.4f : 1.4f, S[10], .95f - k * 1.5f);
 }
-// What a railgun leaves behind: a white core that is gone at once, and along it the spine of a centipede, whose iron legs spread out and break off
+// What a railgun leaves behind: a white core that is gone at once, and along it the spine of a centipede, whose iron legs spread out. Then its segments go out in order, starting at the mouth
 static void drawBeam(const Beam& b, int sx, int sy) {
     const u32* S = HUE_PAL[b.slot]; float x = b.x - sx, y = b.y - sy, l = tmax(1.f, sqrtf(b.dx * b.dx + b.dy * b.dy)), c = b.dx / l, s = b.dy / l, k = b.t / 30.f;
     if (b.t < 16) { float w = 1 - b.t / 16.f; lineThick(x, y, x + b.dx, y + b.dy, 7.5f * w, S[8]); circleFill(x + b.dx, y + b.dy, 3.7f * w, S[8]); lineThick(x, y, x + b.dx, y + b.dy, 5 * w, S[11]); circleFill(x + b.dx, y + b.dy, 2.5f * w, S[11]); if (w > .25f) lineThick(x, y, x + b.dx, y + b.dy, 2.6f * w, S[0]); }
-    const float grow = tmin(1.f, .55f + b.t * .07f); for (int i = 0; i < (int)((l - 8) / 9); i++) {
-        float d = 10 + i * 9.f; if ((hash2(i, (int)b.x) & 255) / 255.f < k * 1.2f - .22f) continue; auto at = [&](float u, float v, float& X, float& Y) { X = x + c * u - s * v; Y = y + s * u + c * v; };
+    // the segments go one after the other, from the mouth to the far end
+    const float grow = tmin(1.f, .55f + b.t * .07f); const int n = (int)((l - 8) / 9); for (int i = 0; i < n; i++) {
+        float d = 10 + i * 9.f; if (i + .5f < (k * 1.25f - .25f) * n) continue; auto at = [&](float u, float v, float& X, float& Y) { X = x + c * u - s * v; Y = y + s * u + c * v; };
         for (int side = -1; side <= 1; side += 2) { float w = sinf(i * .9f + b.t * .35f + side) * 1.4f, r = grow * (1 + .25f * k), ax, ay, bx, by, ex, ey; at(d, side * 1.5f, ax, ay); at(d + 3 + w, side * 6.5f * r, bx, by); at(d - 3.5f + w, side * 12.5f * r, ex, ey); for (int pass = 0; pass < 2; pass++) { lineThick(ax, ay, bx, by, pass ? 1.5f : 3.4f, pass ? METAL[0][k < .4f ? 5 : 4] : METAL[0][0]); lineThick(bx, by, ex, ey, pass ? 1.1f : 2.8f, pass ? S[k < .3f ? 11 : k < .6f ? 9 : 8] : METAL[0][0]); } }
         if (b.t > 4) { float ax, ay, bx, by; at(d - 3, 0, ax, ay); at(d + 3, 0, bx, by); lineThick(ax, ay, bx, by, 5, METAL[0][0]); lineThick(ax, ay, bx, by, 3, METAL[0][k < .5f ? 5 : 3]); at(d + 1, 0, ax, ay); circleFill(ax, ay, 1.3f, S[k < .4f ? 11 : 8]); }
     }

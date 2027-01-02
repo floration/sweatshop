@@ -79,7 +79,7 @@ static void loadIsles(int map, uint32_t seed) {
     clearMatch();
 }
 static void clearMatch() {
-    g_rng = (GetTickCount() * 48271u) | 1; g_proj.clear(); g_bits.clear(); g_booms.clear(); g_beams.clear(); g_nails.clear(); g_pops.clear(); g_gibs.clear(); g_shake = 0; g_heartOn = true; g_heartT = 0; for (auto& q : g_items) { q.on = true; q.t = 0; }
+    g_rng = (GetTickCount() * 48271u) | 1; g_proj.clear(); g_bits.clear(); g_booms.clear(); g_beams.clear(); g_nails.clear(); g_pops.clear(); g_puffs.clear(); g_gibs.clear(); g_shake = 0; g_heartOn = true; g_heartT = 0; for (auto& q : g_items) { q.on = true; q.t = 0; }
 }
 static void applyEv(const Ev& e) {
     static const char* const DID[WEAPONS] = { " shot ", " rocketed ", " blew up ", " railed " }; Pl& p = g_pl[e.a % PLAYERS]; const std::string n = p.name;
@@ -240,7 +240,7 @@ static void lookAround() {   // for games on this network, while the menu is ope
 // ---- a tick ----
 static void shiftIsles(int maps) {   // moves everything by whole maps, which nobody can see
     float d = (float)maps * WW; g_lap -= d; g_camX += d; g_mx += d; for (auto& p : g_pl) { p.m.x += d; p.camX += d; p.mx += d; p.fx += d; p.tx += d; p.b.gx += d; p.b.lx += d; for (auto& q : p.body.s) q.x += d; for (auto& q : p.shots) { q.x += d; q.tx += d; } }
-    for (auto& q : g_proj) q.x += d; for (auto& q : g_bits) q.x += d; for (auto& q : g_booms) q.x += d; for (auto& q : g_beams) q.x += d; for (auto& q : g_nails) q.x += d; for (auto& q : g_pops) q.x += d; for (auto& q : g_gibs) q.x += d;
+    for (auto& q : g_proj) q.x += d; for (auto& q : g_bits) q.x += d; for (auto& q : g_booms) q.x += d; for (auto& q : g_beams) q.x += d; for (auto& q : g_nails) q.x += d; for (auto& q : g_pops) q.x += d; for (auto& q : g_gibs) q.x += d; for (auto& q : g_puffs) q.x += d;
 }
 static void comeNear(Pl& p, float x) { float d = nearX(p.m.x, x) - p.m.x; if (!d) return; p.m.x += d; p.camX += d; p.mx += d; p.fx += d; p.tx += d; p.b.gx += d; p.b.lx += d; for (auto& q : p.body.s) q.x += d; }   // everybody at the copy of the map that the picture shows
 static void follow(const Pl& p, float lookX, float lookY, float& cx, float& cy) {   // the camera looks ahead, but never above the top of the map or below its bottom. Whoever falls in is awaited where they land

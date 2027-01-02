@@ -28,12 +28,16 @@ STYLES
 
 WEAPONS
   They never run out. Changing to another one takes 150 ms. Everything a player fires has that player's color.
-  1 Shotgun    25 damage: five pellets of 5. One shot every 250 ms. The pellets fly 230 pixels
+  1 Shotgun    25 damage to everybody who is hit by at least one of its five spines, no matter which or how many. One shot
+               every 250 ms. The spines fly 230 pixels
   2 Rocket     50 damage on a direct hit, one every second. Flies at 14 pixels a tick and bores through soil at 10
   3 Grenade    50 damage on a direct hit, one every second. Bounces, blinks and goes off after 2 seconds, or at once when it
                touches somebody
   4 Railgun    50 damage, one shot every 1500 ms. Hits at once, goes through soil and everybody in the way, 367 pixels far:
-               from the middle of the screen to its corner, so straight up it leaves the picture. Its tunnel has a round end
+               from the middle of the screen to its corner, so straight up it leaves the picture. Its tunnel has a round end.
+               The spine it leaves in the air goes out segment by segment, from the mouth to the far end
+  Rockets and grenades leave smoke in the color of whoever fired them: small bubbles that grow together, painted like the
+  clouds of the sky, with the light on their upper edge (drawSmoke in src\isledraw.h).
   Blasts       50 damage in the middle, still 40 at two thirds of the radius, then quickly down to 0 at the edge (blastDmg).
                They reach 53 pixels for a rocket, 59 for a grenade, and throw whoever they hurt hard enough to be hit again in
                the air. Your own only throw you
@@ -60,7 +64,7 @@ HEALTH
 MOVING
   Eating starts at 1.1 pixels a tick, and every pixel of fresh soil adds to it, up to 6.6 (x6.0) after about 600 pixels of
   tunnel, 3 seconds. Each spur adds 1.1 (x1.0) to that limit, up to 11 (x10.0). The legs of everybody
-  show how fast they are: they start to glow at the tail, at x10 all of them do, and at the top speed sparks come off. The faster
+  show how fast they are: they start to glow at the tail, at x10 all of them do, and at the top speed thin streaks a few pixels long stay behind, along the way it goes. The faster
   you are, the wider you turn. In a tunnel that is already eaten you slowly lose speed again.
   Out of the soil you keep all of it; falls can take you past your limit. Holding eat while you fly into soil goes on eating at the
   speed you arrive with.

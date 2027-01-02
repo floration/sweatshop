@@ -95,23 +95,24 @@ static void toTitle() { g_fromEdit = false; leaveGame(""); g_field = -1; g_mode 
 static int nextLimit(int l) { static const int L[6] = { 5, 10, 15, 20, 30, 50 }; for (int v : L) if (v > l) return v; return L[0]; }
 static void tryJoin(const char* where) { netSettings(true); g_field = -1; joinGame(where); }
 #include "editor.h"
-// The main menu, over the picked map with nobody on it. Left everything to play here, right everything to play with somebody else
+// The main menu, over the picked map with nobody on it. One column like the pause menu: playing here first, then hosting, then joining
 static void drawTitle(float time) {
-    g_camX = WW / 2 - W / 2 + time * 14; g_camY = 120 + (.5f - .5f * cosf(time * .05f)) * (WH - H - 240); g_shake = 0; drawWorld(time); titleBars(W / 2, 30, "MOLES", 5, time); const int A = 104, B = 346, BW = 190;
+    g_camX = WW / 2 - W / 2 + time * 14; g_camY = 120 + (.5f - .5f * cosf(time * .05f)) * (WH - H - 240); g_shake = 0; drawWorld(time); titleBars(W / 2, 26, "MOLES", 3, time);
     if (g_net == NET_JOINING || g_net == NET_CLIENT) { barBox(W / 2 - 110, 150, 220, 74); textC(W / 2, 164, "Connecting...", TK(7)); if (button(190, "Cancel")) leaveGame(""); return; }
-    bool away = g_lmbHit; text(A, 98, "Play", TK(7)); text(B, 98, "Join somebody", TK(7));
-    if (buttonAt(A, 114, BW, fmt("Map: %s", mapTitle(g_setMap)).c_str())) { g_setMap = (g_setMap + 1) % mapCount(); g_showAt = time + .7f; }
-    if (buttonAt(A, 138, BW, fmt("Kills to win: %d", g_setLimit).c_str())) g_setLimit = nextLimit(g_setLimit);
-    if (buttonAt(A, 162, BW, "Bot match, 7 bots")) { leaveGame(""); startIsles(7); return; }
-    if (buttonAt(A, 196, BW, fmt("Bots when hosting: %d", g_setBots).c_str())) g_setBots = (g_setBots + 1) % PLAYERS;
-    if (buttonAt(A, 220, BW, "Host a game")) { if (hostGame()) { startIsles(g_setBots); return; } }
-    typeField(0, B, 114, BW, g_selfName, "Your name", time); typeField(1, B, 138, BW, g_addr, "Address of the host", time);
-    if (buttonAt(B, 162, BW, "Join") && g_addr[0]) { tryJoin(g_addr); return; }
-    text(B, 194, "Games on this network", TK(7)); int y = 210; for (auto& s : g_seen) { char ip[32] = ""; inet_ntop(AF_INET, &s.a.sin_addr, ip, sizeof ip); if (buttonAt(B, y, BW, fmt("%s, %d of 8", s.name, s.players).c_str())) { tryJoin(fmt("%s:%d", ip, ntohs(s.a.sin_port)).c_str()); return; } y += 23; } if (g_seen.empty()) { barBox(B, y, BW, 22); text(B + 8, y + 7, "None found so far", TK(4)); }
-    if (buttonAt(80, 308, 104, "Level editor")) { netSettings(true); leaveGame(""); scanLevels(); edNew(); g_lmbHit = false; drawEditor(time); return; }
-    if (buttonAt(188, 308, 80, "Hotkeys")) openMenu(M_KEYS); if (buttonAt(272, 308, 96, "How to play")) openMenu(M_HELP); if (buttonAt(372, 308, 80, "Settings")) openMenu(M_SETTINGS);
-    if (buttonAt(456, 308, 104, "Quit")) { netSettings(true); g_quit = true; }
-    if (g_why[0]) textC(W / 2, 338, g_why, TK(7)); if (away && g_lmbHit) g_field = -1; if (g_showAt >= 0 && time > g_showAt) { if (g_shown != g_setMap) showMap(); g_showAt = -1; }
+    const int w = 176, a = W / 2 - w - 1, b = W / 2 + 1; int y = 84; auto next = [&] { int at = y; y += 24; return at; }; bool away = g_lmbHit;
+    if (button(next(), fmt("Map: %s", mapTitle(g_setMap)).c_str())) { g_setMap = (g_setMap + 1) % mapCount(); g_showAt = time + .7f; }
+    if (button(next(), fmt("Kills to win: %d", g_setLimit).c_str())) g_setLimit = nextLimit(g_setLimit);
+    if (button(next(), "Bot match, 7 bots")) { leaveGame(""); startIsles(7); return; }
+    { int at = next(); if (buttonAt(a, at, w, "Host a game")) { if (hostGame()) { startIsles(g_setBots); return; } } if (buttonAt(b, at, w, fmt("Bots when hosting: %d", g_setBots).c_str())) g_setBots = (g_setBots + 1) % PLAYERS; }
+    { int at = next(); typeField(0, a, at, w, g_selfName, "Your name", time); typeField(1, b, at, w, g_addr, "Address of the host", time); }
+    if (button(next(), "Join") && g_addr[0]) { tryJoin(g_addr); return; }
+    // games on this network: two to a row, four at most
+    if (g_seen.empty()) { int at = next(); barBox(W / 2 - 95, at, 190, 22); textC(W / 2, at + 7, "No games on this network", TK(4)); }
+    else { int k = 0, at = 0; for (auto& s : g_seen) { if (k == 4) break; if (!(k & 1)) at = next(); char ip[32] = ""; inet_ntop(AF_INET, &s.a.sin_addr, ip, sizeof ip); if (buttonAt(g_seen.size() == 1 ? W / 2 - 95 : k & 1 ? b : a, at, g_seen.size() == 1 ? 190 : w, fmt("%s, %d of 8", s.name, s.players).c_str())) { tryJoin(fmt("%s:%d", ip, ntohs(s.a.sin_port)).c_str()); return; } k++; } }
+    if (button(next(), "Level editor")) { netSettings(true); leaveGame(""); scanLevels(); edNew(); g_lmbHit = false; drawEditor(time); return; }
+    { int at = next(); if (buttonAt(W / 2 - 145, at, 94, "Hotkeys")) openMenu(M_KEYS); if (buttonAt(W / 2 - 47, at, 94, "How to play")) openMenu(M_HELP); if (buttonAt(W / 2 + 51, at, 94, "Settings")) openMenu(M_SETTINGS); }
+    if (button(next(), "Quit")) { netSettings(true); g_quit = true; }
+    if (g_why[0]) { int tw = textW(g_why); rectFill(W / 2 - tw / 2 - 8, 60, tw + 16, 17, TK(0)); textC(W / 2, 64, g_why, TK(7)); } if (away && g_lmbHit) g_field = -1; if (g_showAt >= 0 && time > g_showAt) { if (g_shown != g_setMap) showMap(); g_showAt = -1; }
 }
 static void drawPause() {   // the match goes on behind it
     bool host = isHost(); int y = 84; auto next = [&] { int at = y; y += 24; return at; };
